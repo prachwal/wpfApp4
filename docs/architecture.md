@@ -46,6 +46,9 @@ Projekty modeli układów mają nazwę producenta w `Devices.<Producent>`; wspó
 
 ## 4. Rozszerzenia
 
+Samodzielne uruchamianie rdzeni CPU opisuje [pracownia CPU](emulation/cpu-workbench.md).
+Korzysta ona ze wspólnego monitora procesora dostępnego również w debuggerach maszyn.
+
 Rozszerzenia maszyn są opisywane przez wspólne kontrakty. Projekt i zakres migracji opisuje [specyfikacja deklaratywnych rozszerzeń](emulation/specs/2026-12-02-declarative-extensions-design.md).
 
 ## 5. Konfiguracja PC

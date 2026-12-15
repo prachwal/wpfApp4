@@ -460,6 +460,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             }),
             TerminalControlTool.Schema(_serviceProvider.GetService<ITerminalController>()),
             ChipDemosControlTool.Schema(_serviceProvider.GetService<IChipDemosController>()),
+            CpuWorkbenchTool.Schema(),
             MachineConfigureTool.Schema(_serviceProvider.GetServices<ConfigurationCatalog>()),
             BuildToolSchema("raster_display", "Control the raster display demo source (Raster Display page): action status, start, stop or set. set changes the pattern, refresh loop, FPS limit, delay (for delayedscene), sampling filter and CRT look; a refused value changes nothing. The response reports the current state and the option lists.", new JsonObject
             {
@@ -670,6 +671,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 "raster_display" => await RunOnUiAsync(() => HandleRasterDisplay(args), cancellationToken).ConfigureAwait(false),
                 "terminal_control" => await RunOnUiAsync(() => TerminalControlTool.Handle(TerminalControlTool.Resolve(_serviceProvider), args), cancellationToken).ConfigureAwait(false),
                 "chip_demos" => await RunOnUiAsync(() => ChipDemosControlTool.Handle(ChipDemosControlTool.Resolve(_serviceProvider), args), cancellationToken).ConfigureAwait(false),
+                "cpu_workbench" => await RunOnUiAsync(() => CpuWorkbenchTool.Handle(_serviceProvider, args), cancellationToken).ConfigureAwait(false),
                 "machine_configure" => await RunOnUiAsync(() => HandleMachineConfigure(args), cancellationToken).ConfigureAwait(false),
                 _ => throw new KeyNotFoundException($"Unknown MCP tool '{toolName}'.")
             };

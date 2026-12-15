@@ -27,6 +27,7 @@ public sealed class CpuMonitorViewModelTests
         public bool Available { get; set; } = true;
         public Dictionary<string, uint> Registers { get; } = new() { ["PC"] = 0x0038, ["AF"] = 0x0045, ["SP"] = 0xFF3A };
         public Dictionary<uint, byte> Memory { get; } = new();
+        public uint LastReadAddress { get; private set; }
         public List<(uint Address, byte[] Data)> Written { get; } = [];
         public List<(string Name, long Value)> RegisterWrites { get; } = [];
 
@@ -41,6 +42,7 @@ public sealed class CpuMonitorViewModelTests
 
         public byte[] ReadMemory(uint address, int length)
         {
+            LastReadAddress = address;
             byte[] data = new byte[length];
             for (int index = 0; index < length; index++)
             {
@@ -177,6 +179,18 @@ public sealed class CpuMonitorViewModelTests
         vm.CommitRegisterCommand.Execute(pc);
 
         Assert.Equal(("PC", 0x1234L), session.RegisterWrites.Single());
+    }
+
+    [Fact]
+    public void MemoryAddressPreservesUpperBits()
+    {
+        FakeDebugSession session = new();
+        CpuMonitorViewModel vm = Create(session);
+        vm.MemoryAddressHex = "12345678";
+
+        vm.Refresh();
+
+        Assert.Equal(0x12345678u, session.LastReadAddress);
     }
 
     [Fact]

@@ -107,6 +107,7 @@
                   FontSize="11"
                   Margin="0,0,4,0" />
           <Button Content="{Binding Loc[Debugger_Frame]}"
+                  Visibility="{Binding HasStepFrame, Converter={StaticResource BoolToVis}}"
                   Command="{Binding StepFrameCommand}"
                   Height="26"
                   Padding="10,0"

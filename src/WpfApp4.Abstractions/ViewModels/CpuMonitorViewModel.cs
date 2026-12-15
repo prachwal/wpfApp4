@@ -57,7 +57,7 @@ public sealed partial class CpuMonitorViewModel : ObservableObject
     private readonly Func<CpuMonitorDefinition?> _monitorDefinition;
     private readonly uint _maximumAddress;
     private readonly IMachineDebugTargetSession? _debugTargetSession;
-    private readonly ushort _defaultMemoryAddress;
+    private readonly uint _defaultMemoryAddress;
     private readonly Func<bool>? _isRunning;
     private readonly Action? _toggleRunPause;
     private readonly Func<bool>? _canWriteMemory;
@@ -90,7 +90,8 @@ public sealed partial class CpuMonitorViewModel : ObservableObject
         Action<string, long>? setRegister = null,
         Func<bool>? canRunTo = null,
         Func<uint, bool>? runTo = null,
-        IMachineDebugTargetSession? debugTargetSession = null)
+        IMachineDebugTargetSession? debugTargetSession = null,
+        bool hasStepFrame = true)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         ArgumentNullException.ThrowIfNull(localizationService);
@@ -114,6 +115,7 @@ public sealed partial class CpuMonitorViewModel : ObservableObject
         _disassembleAt = disassembleAt;
         _stepInstruction = stepInstruction;
         _stepFrame = stepFrame;
+        HasStepFrame = hasStepFrame;
         _toggleBreakpoint = toggleBreakpoint;
         _clearBreakpoints = clearBreakpoints;
         _getBreakpoints = getBreakpoints;
@@ -188,6 +190,8 @@ public sealed partial class CpuMonitorViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool HasRunControl { get; set; }
+
+    public bool HasStepFrame { get; }
 
     [ObservableProperty]
     public partial bool IsRunning { get; set; }
@@ -271,7 +275,9 @@ public sealed partial class CpuMonitorViewModel : ObservableObject
         IReadOnlyList<CpuMonitorGroup> groups = definition?.Groups
             ?? [new CpuMonitorGroup("Registers", [.. regs.Select(static r => new CpuMonitorRegister(r.Name, r.BitWidth))])];
 
-        if (Groups.Count != groups.Count)
+        if (Groups.Count != groups.Count || Groups.Where((group, index) =>
+            group.Title != groups[index].Title ||
+            !group.Cells.Select(cell => cell.Name).SequenceEqual(groups[index].Registers.Select(register => register.Name))).Any())
         {
             Groups.Clear();
             foreach (CpuMonitorGroup group in groups)
@@ -320,7 +326,7 @@ public sealed partial class CpuMonitorViewModel : ObservableObject
         uint? pairValue = definition.FlagsPairRegister is string pair ? FindRegisterValue(regs, pair) : null;
         uint flagValue = FindRegisterValue(regs, flagsRegister) ?? ((pairValue ?? 0) & 0xFF);
 
-        if (Flags.Count != flags.Count)
+        if (Flags.Count != flags.Count || Flags.Where((flag, index) => flag.Flag != flags[index]).Any())
         {
             Flags.Clear();
             foreach (CpuMonitorFlag flag in flags)
@@ -480,8 +486,8 @@ public sealed partial class CpuMonitorViewModel : ObservableObject
         return null;
     }
 
-    private static ushort ParseHexAddress(string? text, ushort fallback) =>
-        TryParseHexAddress(text, out uint addr) ? (ushort)addr : fallback;
+    private static uint ParseHexAddress(string? text, uint fallback) =>
+        TryParseHexAddress(text, out uint addr) ? addr : fallback;
 
     private static bool TryParseHexAddress(string? text, out uint address)
     {

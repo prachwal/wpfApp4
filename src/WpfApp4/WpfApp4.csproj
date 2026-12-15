@@ -316,6 +316,16 @@
           DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.ChipDemos\"
           SkipUnchangedFiles="true"
           Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
+    <ItemGroup>
+      <_CpuWorkbenchDeps Include="..\Modules\WpfApp4.Modules.CpuWorkbench\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.Cpu.*.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_CpuWorkbenchDeps)"
+          DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.CpuWorkbench\"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_CpuWorkbenchDeps)"
+          DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.CpuWorkbench\"
+          SkipUnchangedFiles="true"
+          Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
   </Target>
 
 </Project>

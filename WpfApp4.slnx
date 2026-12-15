@@ -108,6 +108,7 @@
     <Project Path="src/Modules/WpfApp4.Modules.SerialDevices/WpfApp4.Modules.SerialDevices.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Terminal/WpfApp4.Modules.Terminal.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.ChipDemos/WpfApp4.Modules.ChipDemos.csproj" />
+    <Project Path="src/Modules/WpfApp4.Modules.CpuWorkbench/WpfApp4.Modules.CpuWorkbench.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Configurator/WpfApp4.Modules.Configurator.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.ZxSpectrum/WpfApp4.Modules.ZxSpectrum.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Zx80/WpfApp4.Modules.Zx80.csproj" />
@@ -227,6 +228,7 @@
     <Project Path="tests/Modules/WpfApp4.Modules.SerialDevices.Tests/WpfApp4.Modules.SerialDevices.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Terminal.Tests/WpfApp4.Modules.Terminal.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.ChipDemos.Tests/WpfApp4.Modules.ChipDemos.Tests.csproj" />
+    <Project Path="tests/Modules/WpfApp4.Modules.CpuWorkbench.Tests/WpfApp4.Modules.CpuWorkbench.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Configurator.Tests/WpfApp4.Modules.Configurator.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.ZxSpectrum.Tests/WpfApp4.Modules.ZxSpectrum.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Zx80.Tests/WpfApp4.Modules.Zx80.Tests.csproj" />

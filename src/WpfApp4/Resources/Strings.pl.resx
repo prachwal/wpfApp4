@@ -3444,4 +3444,14 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Zx_JoystickLeft" xml:space="preserve"><value>LEWO</value></data>
   <data name="Zx_JoystickRight" xml:space="preserve"><value>PRAWO</value></data>
   <data name="Zx_JoystickFire" xml:space="preserve"><value>OGIEŃ</value></data>
+  <data name="Nav_CpuWorkbench" xml:space="preserve"><value>Pracownia CPU</value></data>
+  <data name="CpuWorkbench_Reset" xml:space="preserve"><value>Resetuj</value></data>
+  <data name="CpuWorkbench_LoadAddress" xml:space="preserve"><value>Adres ładowania</value></data>
+  <data name="CpuWorkbench_Entry" xml:space="preserve"><value>Adres wejścia</value></data>
+  <data name="CpuWorkbench_Open" xml:space="preserve"><value>Otwórz plik</value></data>
+  <data name="CpuWorkbench_LoadHex" xml:space="preserve"><value>Wczytaj hex</value></data>
+  <data name="CpuWorkbench_Paused" xml:space="preserve"><value>Wstrzymano</value></data>
+  <data name="CpuWorkbench_Breakpoint" xml:space="preserve"><value>Osiągnięto punkt przerwania</value></data>
+  <data name="CpuWorkbench_Halted" xml:space="preserve"><value>CPU zatrzymany</value></data>
+  <data name="CpuWorkbench_Limit" xml:space="preserve"><value>Osiągnięto limit instrukcji</value></data>
 </root>
