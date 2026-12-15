@@ -21,6 +21,7 @@ Zasada: **emulacja nie zna WPF**, moduł UI nie zawiera logiki sprzętu. Dzięki
 | Rodzaj | Projekty `WpfApp4.Emu.*` | Rola |
 |---|---|---|
 | Procesory | `Cpu.Mos6502`, `Cpu.Z80`, `Cpu.I8080`, `Cpu.M6809`, `Cpu.M68000`, `Cpu.I8086`, `Cpu.I80286`, `Cpu.I80386` | rdzenie CPU bez zależności od UI |
+| Rdzeń CDP1802 | `Cpu.Cdp1802`, `Cdp1802.Core` | samodzielny, testowany rdzeń CDP1802 i wariantów AC; bez modułu maszyny WPF: [dokumentacja](emulation/chips/processors/cdp1802/README.md) |
 | Baza Custom CPU | `Cpu.Framework` (`CpuBase`, `OpcodeTable`), `Cpu.I8085` (`Intel8080Cpu`, `Intel8085Cpu`) | wspólna klasa bazowa z tabelą opkodów i punktami nadpisania dla nowych procesorów oraz pilot 8080/8085; jeszcze bez maszyny: [dokumentacja](emulation/custom-cpu-framework.md) |
 | Partie urządzeń | `Machine` (`Emu.Runtime`) liczy takty urządzeń partiami, gdy magistrala ma `IDeviceAccessSync`; magistrala z `IPendingInterruptSource` (AT) wymusza wysunięcie partii, gdy PIC ma żądanie, a CPU może je przyjąć | bez tego krótkie okno STI mija między partiami |
 | Maszyny | `Machines.C64`, `Vic20`, `Pet`, `Plus4`, `Atari800`, `ZxSpectrum`, `Msx`, `Cpc`, `Cpm`, `Kaypro`, `Trs80`, `Apple1`, `Console6502`, `Console68000`, `SinclairQl`, `Macintosh`, `AtariSt`, `MegaDrive`, `GameBoy`, `Nes`, `AppleLisa`, `Amiga`, `X68000`, `Pc` | procesor + pamięć + układy; szczegóły i luki: [dokumentacja maszyn](emulation/README.md) |

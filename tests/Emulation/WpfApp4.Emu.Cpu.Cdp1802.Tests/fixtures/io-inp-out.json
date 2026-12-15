@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "source": {
+    "kind": "hand-authored",
+    "reference": "RCA MPM-201A (1976), rozdz. 3 (SEX/OUT/INP/STR) i rozdz. 4 (porty); Renesas CDP1802AC/3 FN1441 Rev. 3.00, tabela 4",
+    "note": "Program wysyla bajt z pamieci na port 1, czyta port 2 bez inkrementacji R3 i nadpisuje komorke wynikiem z portu.",
+    "trust": "Pelny slad 21 cykli z transferami pamieci i portow wyprowadzony recznie; wartosci portow 99 i 5C pochodza z fixture, a nie z testowanego kodu."
+  },
+  "model": "CDP1802",
+  "profile": "cdp1802-hardware/9T",
+  "program": {
+    "origin": 0,
+    "bytes": ["F8", "5A", "A3", "F8", "7E", "B3", "E3", "61", "6A", "F8", "22", "53", "00"],
+    "registers": {
+      "2": "0100"
+    },
+    "memory": { "addr": "7E5A", "value": "99" },
+    "io": {
+      "inputs": {
+        "2": "5C"
+      }
+    }
+  },
+  "expected": {
+    "d": "22",
+    "df": false,
+    "q": false,
+    "x": "3",
+    "p": "0",
+    "ie": false,
+    "r0": "000D",
+    "registers": {
+      "2": "0100",
+      "3": "7E5B"
+    },
+    "io": {
+      "1": "99",
+      "2": "5C"
+    },
+    "memory": [
+      { "addr": "7E5A", "value": "99" },
+      { "addr": "7E5B", "value": "22" }
+    ],
+    "totalClocks": 169,
+    "idle": true,
+    "runStatus": "BudgetExhausted"
+  },
+  "expectedCycles": [
+    { "status": "Executed", "cycle": "Init", "opcode": "00", "clocksBefore": 0, "clocksAfter": 9, "transfers": [] },
+    { "status": "Executed", "cycle": "S0", "opcode": "F8", "clocksBefore": 9, "clocksAfter": 17, "transfers": [
+      { "kind": "Read", "address": "0000", "value": "F8" } ] },
+    { "status": "Executed", "cycle": "S1", "opcode": "F8", "clocksBefore": 17, "clocksAfter": 25, "transfers": [
+      { "kind": "Read", "address": "0001", "value": "5A" } ] },
+    { "status": "Executed", "cycle": "S0", "opcode": "A3", "clocksBefore": 25, "clocksAfter": 33, "transfers": [
+      { "kind": "Read", "address": "0002", "value": "A3" } ] },
+    { "status": "Executed", "cycle": "S1", "opcode": "A3", "clocksBefore": 33, "clocksAfter": 41, "transfers": [] },
+    { "status": "Executed", "cycle": "S0", "opcode": "F8", "clocksBefore": 41, "clocksAfter": 49, "transfers": [
+      { "kind": "Read", "address": "0003", "value": "F8" } ] },
+    { "status": "Executed", "cycle": "S1", "opcode": "F8", "clocksBefore": 49, "clocksAfter": 57, "transfers": [
+      { "kind": "Read", "address": "0004", "value": "7E" } ] },
+    { "status": "Executed", "cycle": "S0", "opcode": "B3", "clocksBefore": 57, "clocksAfter": 65, "transfers": [
+      { "kind": "Read", "address": "0005", "value": "B3" } ] },
+    { "status": "Executed", "cycle": "S1", "opcode": "B3", "clocksBefore": 65, "clocksAfter": 73, "transfers": [] },
+    { "status": "Executed", "cycle": "S0", "opcode": "E3", "clocksBefore": 73, "clocksAfter": 81, "transfers": [
+      { "kind": "Read", "address": "0006", "value": "E3" } ] },
+    { "status": "Executed", "cycle": "S1", "opcode": "E3", "clocksBefore": 81, "clocksAfter": 89, "transfers": [] },
+    { "status": "Executed", "cycle": "S0", "opcode": "61", "clocksBefore": 89, "clocksAfter": 97, "transfers": [
+      { "kind": "Read", "address": "0007", "value": "61" } ] },
+    { "status": "Executed", "cycle": "S1", "opcode": "61", "clocksBefore": 97, "clocksAfter": 105, "transfers": [
+      { "kind": "Read", "address": "7E5A", "value": "99" },
+      { "kind": "PortWrite", "address": "0001", "value": "99" } ] },
+    { "status": "Executed", "cycle": "S0", "opcode": "6A", "clocksBefore": 105, "clocksAfter": 113, "transfers": [
+      { "kind": "Read", "address": "0008", "value": "6A" } ] },
+    { "status": "Executed", "cycle": "S1", "opcode": "6A", "clocksBefore": 113, "clocksAfter": 121, "transfers": [
+      { "kind": "PortRead", "address": "0002", "value": "5C" },
+      { "kind": "Write", "address": "7E5B", "value": "5C" } ] },
+    { "status": "Executed", "cycle": "S0", "opcode": "F8", "clocksBefore": 121, "clocksAfter": 129, "transfers": [
+      { "kind": "Read", "address": "0009", "value": "F8" } ] },
+    { "status": "Executed", "cycle": "S1", "opcode": "F8", "clocksBefore": 129, "clocksAfter": 137, "transfers": [
+      { "kind": "Read", "address": "000A", "value": "22" } ] },
+    { "status": "Executed", "cycle": "S0", "opcode": "53", "clocksBefore": 137, "clocksAfter": 145, "transfers": [
+      { "kind": "Read", "address": "000B", "value": "53" } ] },
+    { "status": "Executed", "cycle": "S1", "opcode": "53", "clocksBefore": 145, "clocksAfter": 153, "transfers": [
+      { "kind": "Write", "address": "7E5B", "value": "22" } ] },
+    { "status": "Executed", "cycle": "S0", "opcode": "00", "clocksBefore": 153, "clocksAfter": 161, "transfers": [
+      { "kind": "Read", "address": "000C", "value": "00" } ] },
+    { "status": "Executed", "cycle": "S1", "opcode": "00", "clocksBefore": 161, "clocksAfter": 169, "transfers": [] }
+  ]
+}

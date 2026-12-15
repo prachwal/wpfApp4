@@ -6,6 +6,8 @@ Indeks obejmuje wszystkie maszyny z checklisty możliwości. Nie ma potwierdzone
 
 Status sprzętu i ograniczenia pochodzą z roadmapy, checklisty, testów oraz kart źródłowych. Wspólna checklista na kartach dotyczy funkcji aplikacji, nie zgodności sprzętowej.
 
+Rdzeń [RCA CDP1802](../chips/processors/cdp1802/README.md) jest dostępny jako biblioteka. Maszyna z modułem WPF nie została jeszcze dodana.
+
 ## Maszyny
 
 | ID | Emulator | Start / boot | Karta |

@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "source": {
+    "kind": "hand-authored",
+    "reference": "RCA MPM-201A (1976), rozdz. 3 i dodatek A; MAME cosmac.cpp (INIT 8T) wylacznie jako porownanie implementacyjne",
+    "note": "Ten sam program co minimal-ldi-str-idl, ale z profilem zgodnosci MAME (INIT 8T). Roznica jest swiadomie deklarowana i ograniczona do INIT.",
+    "trust": "Transfery i kolejnosc cykli sa identyczne z profilem sprzetowym; rozni sie wylacznie dlugosc INIT, a wszystkie znaczniki czasu sa o 1 mniejsze.",
+    "profileNote": "Profil cdp1802-mame/8T jest obejściem synchronizacji CDP1861, nie czasem sprzetowym. Porownanie z profilem 9T wymaga jawnego uwzglednienia roznicy 1 taktu w INIT; ten fixture sluzy do sprawdzenia, ze harness nie porownuje roznych profili po cichu."
+  },
+  "model": "CDP1802",
+  "profile": "cdp1802-mame/8T",
+  "program": {
+    "origin": 0,
+    "bytes": ["F8", "42", "51", "00"],
+    "registers": {
+      "0": "0000",
+      "1": "0100"
+    }
+  },
+  "expected": {
+    "d": "42",
+    "df": false,
+    "q": false,
+    "x": "0",
+    "p": "0",
+    "ie": false,
+    "r0": "0004",
+    "registers": { "1": "0100" },
+    "memory": { "addr": "0100", "value": "42" },
+    "totalClocks": 56,
+    "idle": true,
+    "runStatus": "BudgetExhausted"
+  },
+  "expectedCycles": [
+    { "status": "Executed", "cycle": "Init", "opcode": "00", "clocksBefore": 0, "clocksAfter": 8, "transfers": [] },
+    { "status": "Executed", "cycle": "S0", "opcode": "F8", "clocksBefore": 8, "clocksAfter": 16, "transfers": [
+      { "kind": "Read", "address": "0000", "value": "F8" } ] },
+    { "status": "Executed", "cycle": "S1", "opcode": "F8", "clocksBefore": 16, "clocksAfter": 24, "transfers": [
+      { "kind": "Read", "address": "0001", "value": "42" } ] },
+    { "status": "Executed", "cycle": "S0", "opcode": "51", "clocksBefore": 24, "clocksAfter": 32, "transfers": [
+      { "kind": "Read", "address": "0002", "value": "51" } ] },
+    { "status": "Executed", "cycle": "S1", "opcode": "51", "clocksBefore": 32, "clocksAfter": 40, "transfers": [
+      { "kind": "Write", "address": "0100", "value": "42" } ] },
+    { "status": "Executed", "cycle": "S0", "opcode": "00", "clocksBefore": 40, "clocksAfter": 48, "transfers": [
+      { "kind": "Read", "address": "0003", "value": "00" } ] },
+    { "status": "Executed", "cycle": "S1", "opcode": "00", "clocksBefore": 48, "clocksAfter": 56, "transfers": [] }
+  ]
+}

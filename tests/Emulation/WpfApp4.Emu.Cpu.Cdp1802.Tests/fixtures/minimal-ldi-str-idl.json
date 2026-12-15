@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "source": {
+    "kind": "hand-authored",
+    "reference": "RCA MPM-201A (1976), rozdz. 3 i dodatek A; Renesas CDP1802AC/3 FN1441 Rev. 3.00, tabela 4",
+    "note": "Oczekiwany slad minimalnego programu dla profilu sprzetowego (INIT 9T). Nie jest generowany przez kod testowany.",
+    "trust": "Pelny slad cykli i transferow wyprowadzony recznie z tabeli instrukcji i czasow producenta; obejmuje INIT, LDI, STR i IDL."
+  },
+  "model": "CDP1802",
+  "profile": "cdp1802-hardware/9T",
+  "program": {
+    "origin": 0,
+    "bytes": ["F8", "42", "51", "00"],
+    "registers": {
+      "0": "0000",
+      "1": "0100"
+    }
+  },
+  "expected": {
+    "d": "42",
+    "df": false,
+    "q": false,
+    "x": "0",
+    "p": "0",
+    "ie": false,
+    "r0": "0004",
+    "registers": { "1": "0100" },
+    "memory": { "addr": "0100", "value": "42" },
+    "totalClocks": 57,
+    "idle": true,
+    "runStatus": "BudgetExhausted"
+  },
+  "expectedCycles": [
+    { "status": "Executed", "cycle": "Init", "opcode": "00", "clocksBefore": 0, "clocksAfter": 9, "transfers": [] },
+    { "status": "Executed", "cycle": "S0", "opcode": "F8", "clocksBefore": 9, "clocksAfter": 17, "transfers": [
+      { "kind": "Read", "address": "0000", "value": "F8" } ] },
+    { "status": "Executed", "cycle": "S1", "opcode": "F8", "clocksBefore": 17, "clocksAfter": 25, "transfers": [
+      { "kind": "Read", "address": "0001", "value": "42" } ] },
+    { "status": "Executed", "cycle": "S0", "opcode": "51", "clocksBefore": 25, "clocksAfter": 33, "transfers": [
+      { "kind": "Read", "address": "0002", "value": "51" } ] },
+    { "status": "Executed", "cycle": "S1", "opcode": "51", "clocksBefore": 33, "clocksAfter": 41, "transfers": [
+      { "kind": "Write", "address": "0100", "value": "42" } ] },
+    { "status": "Executed", "cycle": "S0", "opcode": "00", "clocksBefore": 41, "clocksAfter": 49, "transfers": [
+      { "kind": "Read", "address": "0003", "value": "00" } ] },
+    { "status": "Executed", "cycle": "S1", "opcode": "00", "clocksBefore": 49, "clocksAfter": 57, "transfers": [] }
+  ]
+}

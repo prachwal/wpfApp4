@@ -108,6 +108,7 @@ Ta lista porównuje klasy w bieżącym drzewie kodu z testami i dokumentacją. S
 |---|---|---|---|---|
 | 🟠 | MOS 6502 | [Cpu6502.cs](../../../src/Emulation/WpfApp4.Emu.Cpu.Mos6502/Cpu6502.cs) | brak wskazanego testu układu | Maszyny 6502/6510 |
 | 🟠 | Zilog Z80 | [CpuZ80.cs](../../../src/Emulation/WpfApp4.Emu.Cpu.Z80/CpuZ80.cs) | brak wskazanego testu układu | ZX, MSX, CPC, Kaypro i inne |
+| 🟠 | RCA CDP1802, 1804AC, 1805AC, 1806AC | [CPU](../../../src/Emulation/WpfApp4.Emu.Cpu.Cdp1802/Cpu.cs) | [testy CPU](../../../tests/Emulation/WpfApp4.Emu.Cpu.Cdp1802.Tests/Cdp1802RegistryTests.cs) | Rdzeń z testami ISA i cykli; brak integracji z maszyną WPF |
 | 🟠 | Intel 8080 | [Cpu8080.cs](../../../src/Emulation/WpfApp4.Emu.Cpu.I8080/Cpu8080.cs) | brak wskazanego testu układu | Maszyny CP/M i inne |
 | 🟠 | Intel 8086 | [Cpu8086.cs](../../../src/Emulation/WpfApp4.Emu.Cpu.I8086/Cpu8086.cs) | brak wskazanego testu układu | PC/XT |
 | 🟠 | Intel 80286 | [Cpu80286.cs](../../../src/Emulation/WpfApp4.Emu.Cpu.I80286/Cpu80286.cs) | brak wskazanego testu układu | PC/AT |
