@@ -300,12 +300,12 @@ public sealed class ViewModelsTests
         MainWindowViewModel mainVm = provider.GetRequiredService<MainWindowViewModel>();
         ILocalizationService localizationService = provider.GetRequiredService<ILocalizationService>();
 
-        Assert.Equal(["Start", "Diagnostyka", "Commodore 64", "Amstrad CPC", "MSX", "ZX Spectrum", "Kaypro II/4", "Sinclair ZX80", "Atari 800/XL", "Sinclair ZX81", "Konsola 6502", "Konsola 68000", "Apple I", "Atari ST", "Sinclair QL", "CP/M", "Macintosh Classic", "TRS-80 Model I", "Sega Mega Drive", "VIC-20", "Apple Lisa", "Commodore Plus/4", "Commodore Amiga 500", "Nintendo Game Boy", "Nintendo Entertainment System", "Commodore PET", "Obrazy nośników", "Sharp X68000", "IBM PC", "Odtwarzacz muzyki", "Tester AdLib", "Ustawienia"], mainVm.NavigationItems.Select(item => item.Label));
+        Assert.Equal(["Start", "Diagnostyka", "Commodore 64", "Amstrad CPC", "MSX", "ZX Spectrum", "Kaypro II/4", "Sinclair ZX80", "Atari 800/XL", "Sinclair ZX81", "Konsola CDP1802", "Konsola 6502", "Konsola 68000", "Apple I", "Atari ST", "Sinclair QL", "CP/M", "Macintosh Classic", "TRS-80 Model I", "Sega Mega Drive", "VIC-20", "Apple Lisa", "Commodore Plus/4", "Commodore Amiga 500", "Nintendo Game Boy", "Nintendo Entertainment System", "Commodore PET", "Obrazy nośników", "Sharp X68000", "IBM PC", "Odtwarzacz muzyki", "Tester AdLib", "Ustawienia"], mainVm.NavigationItems.Select(item => item.Label));
         Assert.Equal("Widok: Start  •  Motyw: Systemowy", mainVm.StatusMessage);
 
         localizationService.SetLanguage("en-US");
 
-        Assert.Equal(["Home", "Diagnostics", "Commodore 64", "Amstrad CPC", "MSX", "ZX Spectrum", "Kaypro II/4", "Sinclair ZX80", "Atari 800/XL", "Sinclair ZX81", "6502 Console", "68000 Console", "Apple I", "Atari ST", "Sinclair QL", "CP/M", "Macintosh Classic", "TRS-80 Model I", "Sega Mega Drive", "VIC-20", "Apple Lisa", "Commodore Plus/4", "Commodore Amiga 500", "Nintendo Game Boy", "Nintendo Entertainment System", "Commodore PET", "Media Explorer", "Sharp X68000", "IBM PC", "Music Player", "AdLib tester", "Settings"], mainVm.NavigationItems.Select(item => item.Label));
+        Assert.Equal(["Home", "Diagnostics", "Commodore 64", "Amstrad CPC", "MSX", "ZX Spectrum", "Kaypro II/4", "Sinclair ZX80", "Atari 800/XL", "Sinclair ZX81", "CDP1802 Console", "6502 Console", "68000 Console", "Apple I", "Atari ST", "Sinclair QL", "CP/M", "Macintosh Classic", "TRS-80 Model I", "Sega Mega Drive", "VIC-20", "Apple Lisa", "Commodore Plus/4", "Commodore Amiga 500", "Nintendo Game Boy", "Nintendo Entertainment System", "Commodore PET", "Media Explorer", "Sharp X68000", "IBM PC", "Music Player", "AdLib tester", "Settings"], mainVm.NavigationItems.Select(item => item.Label));
         Assert.Equal("View: Home  •  Theme: System", mainVm.StatusMessage);
     }
 

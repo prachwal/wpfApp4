@@ -73,7 +73,7 @@ Bez nowych narzędzi i bez zmian [EmulatorExtensionContracts.cs](../../../src/Wp
 - [x] Przykładowa pętla sesji z breakpointem (test: zatrzymanie na PC, kontynuacja po usunięciu).
 - [x] `DisassemblerCdp1802` + testy (pełny zestaw bazowy, w tym cele krótkich i długich gałęzi).
 - [x] Moduł maszyny z `IMachineDebugSession`: [Konsola CDP1802](../machines/console1802.md) (`console1802`, maszyna szkoleniowa wg wzorca Konsoli 6502).
-- [ ] Weryfikacja w działającej aplikacji przez MCP z screenshotem panelu.
+- [x] Weryfikacja w działającej aplikacji przez MCP z screenshotem: baner `READY` i echo przez `emulator_control`, panel debuggera otwarty z tytułem „Konsola CDP1802 · RCA CDP1802", rejestry R0–R15/D/P/X/T/DF/IE/Q i deasemblacja przez `debug_inspect`, program z asemblera załadowany przez `emulator_media` `program_load` (tabela Fibonacciego odczytana `debug_read_memory` pod `$1000`).
 
 ## Powiązane materiały
 
