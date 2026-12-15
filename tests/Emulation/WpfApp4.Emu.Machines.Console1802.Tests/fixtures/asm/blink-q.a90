@@ -1,0 +1,14 @@
+; Blink the Q line: SEQ/REQ with a software delay (R3 low byte as counter).
+        LDI $40
+        PLO R3          ; delay counter
+on:     SEQ
+d1:     DEC R3
+        GLO R3
+        BNZ d1
+        LDI $40
+        PLO R3
+off:    REQ
+d2:     DEC R3
+        GLO R3
+        BNZ d2
+        BR on

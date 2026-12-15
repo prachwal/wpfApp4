@@ -71,8 +71,8 @@ Bez nowych narzędzi i bez zmian [EmulatorExtensionContracts.cs](../../../src/Wp
 
 - [x] `Cdp1802Monitor` zgodny z `IDebuggableCpu` (test zgodności nazw i szerokości).
 - [x] Przykładowa pętla sesji z breakpointem (test: zatrzymanie na PC, kontynuacja po usunięciu).
-- [ ] `DisassemblerCdp1802` + testy na złotych śladach.
-- [ ] Moduł maszyny z `IMachineDebugSession` (po wyborze maszyny docelowej).
+- [x] `DisassemblerCdp1802` + testy (pełny zestaw bazowy, w tym cele krótkich i długich gałęzi).
+- [x] Moduł maszyny z `IMachineDebugSession`: [Konsola CDP1802](../machines/console1802.md) (`console1802`, maszyna szkoleniowa wg wzorca Konsoli 6502).
 - [ ] Weryfikacja w działającej aplikacji przez MCP z screenshotem panelu.
 
 ## Powiązane materiały

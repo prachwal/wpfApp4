@@ -1,0 +1,9 @@
+; Increment the byte at $1000 forever (R4 points at it).
+        LDI $10
+        PHI R4
+        LDI $00
+        PLO R4          ; R4 = $1000
+loop:   LDN R4
+        ADI $01
+        STR R4
+        BR loop

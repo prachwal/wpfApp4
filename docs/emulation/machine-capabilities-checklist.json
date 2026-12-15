@@ -1349,6 +1349,47 @@
         "Display: the ZX81 video path paints the picture only partially (the boot cursor renders, but whole-screen redraws do not all reach the frame buffer); ReadScreenText therefore reads the display file, which the ROM keeps correct (verified: PRINT, LIST and RUN output).",
         "No sound (the ZX81 has no speaker)."
       ]
+    },
+    {
+      "machineId": "console1802",
+      "displayName": "CDP1802 Console",
+      "module": "WpfApp4.Modules.Console1802",
+      "cpu": "RCA CDP1802 (1/2/4 MHz)",
+      "video": "Terminal tekstowy 80x25 (font Spleen)",
+      "audio": "brak",
+      "models": [
+        "console1802-1mhz",
+        "console1802-2mhz",
+        "console1802-4mhz"
+      ],
+      "mediaFormats": [
+        ".bin"
+      ],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "implemented",
+        "keyboardAndCommandBar": "implemented",
+        "gamepadJoystickMapping": "n/a",
+        "winMmAudioWithUserSettings": "n/a",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "n/a",
+        "monochromePhosphorFilter": "implemented",
+        "crtColorAdjustments": "implemented",
+        "saveStatesF5F9": "implemented",
+        "cpuRamDebugger": "implemented"
+      },
+      "platformSpecificTodo": [
+        "Nowa maszyna: wszystkie funkcje do zaimplementowania."
+      ]
     }
   ],
   "futureMachinesFromWpfApp": [

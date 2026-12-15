@@ -1775,29 +1775,56 @@
   <data name="Nav_Console6502" xml:space="preserve">
     <value>6502 Console</value>
   </data>
+  <data name="Nav_Console1802" xml:space="preserve">
+    <value>CDP1802 Console</value>
+  </data>
   <data name="Console6502_ProgramHeader" xml:space="preserve">
+    <value>Binary program</value>
+  </data>
+  <data name="Console1802_ProgramHeader" xml:space="preserve">
     <value>Binary program</value>
   </data>
   <data name="Console6502_ProgramHint" xml:space="preserve">
     <value>Raw .bin copied into RAM ($0000-$7FFF). Addresses are hexadecimal.</value>
   </data>
+  <data name="Console1802_ProgramHint" xml:space="preserve">
+    <value>Raw .bin copied into RAM ($0000-$7FFF). Addresses are hexadecimal.</value>
+  </data>
   <data name="Console6502_LoadAddressLabel" xml:space="preserve">
+    <value>Load address $</value>
+  </data>
+  <data name="Console1802_LoadAddressLabel" xml:space="preserve">
     <value>Load address $</value>
   </data>
   <data name="Console6502_StartAddressLabel" xml:space="preserve">
     <value>Start address $</value>
   </data>
+  <data name="Console1802_StartAddressLabel" xml:space="preserve">
+    <value>Start address $</value>
+  </data>
   <data name="Console6502_LoadProgramButton" xml:space="preserve">
+    <value>Load .bin…</value>
+  </data>
+  <data name="Console1802_LoadProgramButton" xml:space="preserve">
     <value>Load .bin…</value>
   </data>
   <data name="Console6502_ProgramLoadedFormat" xml:space="preserve">
     <value>Loaded {0} at ${1}.</value>
   </data>
+  <data name="Console1802_ProgramLoadedFormat" xml:space="preserve">
+    <value>Loaded {0} at ${1}.</value>
+  </data>
   <data name="Console6502_ProgramDoesNotFit" xml:space="preserve">
+    <value>The program does not fit in RAM ($0000-$7FFF).</value>
+  </data>
+  <data name="Console1802_ProgramDoesNotFit" xml:space="preserve">
     <value>The program does not fit in RAM ($0000-$7FFF).</value>
   </data>
   <data name="Console6502_BadAddress" xml:space="preserve">
     <value>Enter a hexadecimal address, for example 0200.</value>
+  </data>
+  <data name="Console1802_BadAddress" xml:space="preserve">
+    <value>Enter a hexadecimal address, for example 0000.</value>
   </data>
   <data name="Emulator_FileErrorFormat" xml:space="preserve">
     <value>Cannot use the file {0}.</value>
@@ -1815,7 +1842,13 @@
   <data name="Nav_Console68000" xml:space="preserve"><value>68000 Console</value></data>  <data name="Console6502_InputLabel" xml:space="preserve">
     <value>Console input:</value>
   </data>
+  <data name="Console1802_InputLabel" xml:space="preserve">
+    <value>Console input:</value>
+  </data>
   <data name="Console6502_ProgramFilter" xml:space="preserve">
+    <value>Binary programs (*.bin)|*.bin|All files (*.*)|*.*</value>
+  </data>
+  <data name="Console1802_ProgramFilter" xml:space="preserve">
     <value>Binary programs (*.bin)|*.bin|All files (*.*)|*.*</value>
   </data>
   <data name="Nav_Apple1" xml:space="preserve">

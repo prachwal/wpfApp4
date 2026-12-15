@@ -1,0 +1,15 @@
+; Print a message to the console data port at $FF00, then idle.
+        LDI $FF
+        PHI R1
+        LDI $00
+        PLO R1          ; R1 = $FF00 (data port)
+        LDI HI(msg)
+        PHI R2
+        LDI LO(msg)
+        PLO R2          ; R2 = message
+next:   LDA R2          ; D = M(R2), R2++
+        BZ done         ; zero terminator
+        STR R1          ; print
+        BR next
+done:   IDL
+msg:    DB "HELLO 1802", 0
