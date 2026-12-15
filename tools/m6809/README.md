@@ -1,11 +1,11 @@
 # Motorola 6809 assembler
 
 The CLI uses the shared two-pass assembler in `tools/asm`. The CPU definition
-is in `tools/asm/m6809.py`. It targets the documented MC6809 instruction set.
+is in `tools/asm/assemblers/cpu_6809/assembler.py`. It targets the documented MC6809 instruction set.
 
 ```powershell
-python tools/m6809/asm6809.py program.a09 -o program.bin --listing program.lst --symbols program.sym
-python tools/m6809/asm6809.py program.a09 -o program.hex --format hex
+python tools/asm/assemble.py 6809 program.a09 -o program.bin --listing program.lst --symbols program.sym
+python tools/asm/assemble.py 6809 program.a09 -o program.hex --format hex
 ```
 
 ## Operand syntax
@@ -36,9 +36,9 @@ from address zero to `ORG`.
 ## Verification
 
 ```powershell
-python tools/asm/test_m6809.py
-python tools/asm/selftest.py
-python tools/asm/e2etest.py
+python tools/asm/tests/cpu_6809/test_m6809.py
+python tools/asm/tests/shared/selftest.py
+python tools/asm/tests/shared/e2etest.py
 ```
 
 The 6809 tests check opcode pages, indexed postbytes, branch boundaries,
@@ -52,8 +52,8 @@ The optional comparison script accepts a local checkout of
 [Spasm](https://github.com/smittytone/Spasm). Run it with the path to that checkout.
 
 ```powershell
-python tools/asm/compare_m6809.py PATH_TO_COCOASSEMBLER
-python tools/asm/compare_m6809.py PATH_TO_SPASM --spasm
+python tools/asm/tests/cpu_6809/compare_m6809.py PATH_TO_COCOASSEMBLER
+python tools/asm/tests/cpu_6809/compare_m6809.py PATH_TO_SPASM --spasm
 ```
 
 The script exits with a nonzero status on any mismatch or reference error.
@@ -65,7 +65,7 @@ The official [asm6809 2.17](https://www.6809.org.uk/asm6809/) Windows binary was
 also tested in 6809 mode.
 
 ```powershell
-python tools/asm/compare_m6809.py PATH_TO_ASM6809_EXE --asm6809
+python tools/asm/tests/cpu_6809/compare_m6809.py PATH_TO_ASM6809_EXE --asm6809
 ```
 
 Of 375 cases, 374 produced identical bytes. The remaining case,

@@ -5,8 +5,8 @@ extends the 8080 instruction set with `RIM` and `SIM`. Undocumented opcodes
 are excluded.
 
 ```powershell
-python tools/i8080/asm8080.py program.asm -o program.bin
-python tools/i8085/asm8085.py program.asm -o program.hex --format hex --listing program.lst --symbols program.sym
+python tools/asm/assemble.py 8080 program.asm -o program.bin
+python tools/asm/assemble.py 8085 program.asm -o program.hex --format hex --listing program.lst --symbols program.sym
 ```
 
 Use Intel register names. Register pairs are `B`, `D`, `H` and `SP`
@@ -29,10 +29,10 @@ little-endian byte order.
 ## Verification
 
 ```powershell
-python tools/asm/test_intel8080.py
-python tools/asm/selftest.py
-python tools/asm/e2etest.py
-python tools/asm/compare_intel8080.py PATH_TO_SUITE8080_CHECKOUT
+python tools/asm/tests/cpu_8080/test_intel8080.py
+python tools/asm/tests/shared/selftest.py
+python tools/asm/tests/shared/e2etest.py
+python tools/asm/tests/cpu_8080/compare_intel8080.py PATH_TO_SUITE8080_CHECKOUT
 ```
 
 The comparison uses [Suite8080](https://github.com/pamoroso/suite8080) as an

@@ -1,11 +1,11 @@
 # Intel 80286 assembler
 
-The CPU definition in `tools/asm/i80286.py` extends the 8086 assembler with
+The CPU definition in `tools/asm/assemblers/cpu_80286/assembler.py` extends the 8086 assembler with
 documented 80186 and 80286 instructions. It uses 16-bit Intel syntax.
 
 ```powershell
-python tools/i80286/asm80286.py program.asm -o program.bin
-python tools/i80286/asm80286.py program.asm -o program.hex --format hex --listing program.lst --symbols program.sym
+python tools/asm/assemble.py 80286 program.asm -o program.bin
+python tools/asm/assemble.py 80286 program.asm -o program.hex --format hex --listing program.lst --symbols program.sym
 ```
 
 Example
@@ -31,19 +31,19 @@ The 8086 operand and directive conventions also apply. Symbolic effective
 addresses and immediates use 16 bits when their size is unknown in pass one.
 `JMP SHORT` and conditional branches require an in-range displacement.
 The CLI emits raw code or Intel HEX. It does not link DOS executables.
-80287 instructions are available through the [x87 module](../asm/x87.md).
+80287 instructions are available through the [x87 module](../asm/assemblers/cpu_x87/README.md).
 Undocumented instructions such as `LOADALL` and later x86 extensions are
 outside this module.
 
 ## Verification
 
 ```powershell
-python tools/asm/test_i80286.py
-python tools/asm/test_i8086.py
-python tools/asm/selftest.py
-python tools/asm/e2etest.py
-python tools/asm/compare_i80286.py PATH_TO_NASM_EXECUTABLE
-python tools/asm/compare_i80286.py PATH_TO_FASM_EXECUTABLE --fasm
+python tools/asm/tests/cpu_80286/test_i80286.py
+python tools/asm/tests/cpu_8086/test_i8086.py
+python tools/asm/tests/shared/selftest.py
+python tools/asm/tests/shared/e2etest.py
+python tools/asm/tests/cpu_80286/compare_i80286.py PATH_TO_NASM_EXECUTABLE
+python tools/asm/tests/cpu_80286/compare_i80286.py PATH_TO_FASM_EXECUTABLE --fasm
 ```
 
 The comparison uses NASM with `BITS 16` and `CPU 286`, or FASM with

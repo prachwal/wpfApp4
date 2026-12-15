@@ -1,13 +1,13 @@
 # Zilog Z80 assembler
 
 The CLI uses the shared two-pass engine and the CPU definition in
-`tools/asm/z80.py`. It targets documented Z80 instructions. Undocumented
+`tools/asm/assemblers/cpu_z80/assembler.py`. It targets documented Z80 instructions. Undocumented
 instructions, including SLL and the IXH/IXL and IYH/IYL register forms, are
 excluded.
 
 ```powershell
-python tools/z80/asmz80.py program.asm -o program.bin
-python tools/z80/asmz80.py program.asm -o program.hex --format hex --listing program.lst --symbols program.sym
+python tools/asm/assemble.py z80 program.asm -o program.bin
+python tools/asm/assemble.py z80 program.asm -o program.hex --format hex --listing program.lst --symbols program.sym
 ```
 
 Use Zilog syntax, including parentheses for indirect operands and signed
@@ -36,11 +36,11 @@ Numeric literals may use `$hex`, `0xhex`, `%binary` or Intel suffixes.
 ## Verification
 
 ```powershell
-python tools/asm/test_z80.py
-python tools/asm/selftest.py
-python tools/asm/e2etest.py
-python tools/asm/compare_z80.py PATH_TO_Z80ASM_CHECKOUT/Z80Asm.py
-python tools/asm/compare_z80.py PATH_TO_PYZ80_CHECKOUT/src/pyz80/pyz80.py --pyz80
+python tools/asm/tests/cpu_z80/test_z80.py
+python tools/asm/tests/shared/selftest.py
+python tools/asm/tests/shared/e2etest.py
+python tools/asm/tests/cpu_z80/compare_z80.py PATH_TO_Z80ASM_CHECKOUT/Z80Asm.py
+python tools/asm/tests/cpu_z80/compare_z80.py PATH_TO_PYZ80_CHECKOUT/src/pyz80/pyz80.py --pyz80
 ```
 
 The optional comparison uses the independent

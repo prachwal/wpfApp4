@@ -14,9 +14,9 @@ import sys
 _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(_HERE, '..', 'asm'))
 
-from mos6502 import SPEC, assemble  # noqa: E402  (re-exported for tests)
+from assemblers.cpu_6502.assembler import SPEC, assemble  # noqa: E402  (re-exported for tests)
 from engine import AsmError, to_intel_hex  # noqa: E402  (re-exported for tests)
 
 if __name__ == '__main__':
-    from engine import run_cli
-    sys.exit(run_cli(SPEC))
+    from assemble import main
+    sys.exit(main(['6502', *sys.argv[1:]]))

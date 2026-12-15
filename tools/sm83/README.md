@@ -1,11 +1,11 @@
 # Game Boy SM83 assembler
 
-The CPU definition in `tools/asm/sm83.py` targets the documented Game Boy
+The CPU definition in `tools/asm/assemblers/cpu_sm83/assembler.py` targets the documented Game Boy
 SM83 (LR35902) instruction set. The CLI uses the shared two-pass engine.
 
 ```powershell
-python tools/sm83/asmsm83.py program.asm -o program.bin
-python tools/sm83/asmsm83.py program.asm -o program.hex --format hex --listing program.lst --symbols program.sym
+python tools/asm/assemble.py sm83 program.asm -o program.bin
+python tools/asm/assemble.py sm83 program.asm -o program.hex --format hex --listing program.lst --symbols program.sym
 ```
 
 The instruction syntax follows RGBDS conventions. Memory operands use brackets,
@@ -31,11 +31,11 @@ are outside this CLI.
 ## Verification
 
 ```powershell
-python tools/asm/test_sm83.py
-python tools/asm/selftest.py
-python tools/asm/e2etest.py
-python tools/asm/compare_sm83.py PATH_TO_RGBDS_BIN_DIRECTORY
-python tools/asm/compare_sm83_wla.py PATH_TO_WLA_DX_BIN_DIRECTORY
+python tools/asm/tests/cpu_sm83/test_sm83.py
+python tools/asm/tests/shared/selftest.py
+python tools/asm/tests/shared/e2etest.py
+python tools/asm/tests/cpu_sm83/compare_sm83.py PATH_TO_RGBDS_BIN_DIRECTORY
+python tools/asm/tests/cpu_sm83/compare_sm83_wla.py PATH_TO_WLA_DX_BIN_DIRECTORY
 ```
 
 The optional comparison runs [RGBDS](https://github.com/gbdev/rgbds)

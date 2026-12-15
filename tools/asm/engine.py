@@ -323,7 +323,7 @@ def assemble(source: str, cpu: CpuSpec, source_name: str = 'source', base_dir: s
             level = int(fpu)
     x87_words = set()
     if level:
-        from x87 import X87_WORDS, encode_x87
+        from assemblers.cpu_x87.assembler import X87_WORDS, encode_x87
         x87_words = X87_WORDS
 
     def x87_bytes(mnemonic, operand, symbols, pc, strict):

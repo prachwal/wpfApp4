@@ -9,9 +9,9 @@ Domyślny tryb to 32 bity. Tryb określa domyślną szerokość operandu i adres
 ## Uruchamianie
 
 ```powershell
-python tools/i80386/asm80386.py program.asm -o program.bin
-python tools/i80386/asm80386.py --bits 16 program.asm -o program.bin
-python tools/i80386/asm80386.py program.asm -o program.hex --format hex --listing program.lst --symbols program.sym
+python tools/asm/assemble.py 80386 program.asm -o program.bin
+python tools/asm/assemble.py 80386 --bits 16 program.asm -o program.bin
+python tools/asm/assemble.py 80386 program.asm -o program.hex --format hex --listing program.lst --symbols program.sym
 ```
 
 ```asm
@@ -36,15 +36,15 @@ bliskiego, a `JMP SHORT` kodowania krótkiego. Adresy symboliczne w
 operacjach pamięciowych mają ustaloną szerokość w pierwszym przebiegu.
 Wynikiem jest surowy kod lub Intel HEX o rozmiarze do 64 KiB. Brak linkera
 i obsługi instrukcji późniejszych procesorów oraz dyrektyw NASM `BITS` i
-`SECTION`. Instrukcje koprocesora opisuje [moduł x87](../asm/x87.md).
+`SECTION`. Instrukcje koprocesora opisuje [moduł x87](../asm/assemblers/cpu_x87/README.md).
 
 ## Weryfikacja
 
 ```powershell
-python tools/asm/test_i80386.py
-python tools/asm/compare_i80386.py PATH_TO_NASM_EXECUTABLE
-python tools/asm/selftest.py
-python tools/asm/e2etest.py
+python tools/asm/tests/cpu_80386/test_i80386.py
+python tools/asm/tests/cpu_80386/compare_i80386.py PATH_TO_NASM_EXECUTABLE
+python tools/asm/tests/shared/selftest.py
+python tools/asm/tests/shared/e2etest.py
 ```
 
 Porównanie uruchamia NASM z `CPU 386` w obu trybach. Opcja `--bits`

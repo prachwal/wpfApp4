@@ -18,9 +18,9 @@ import sys
 _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(_HERE, '..', 'asm'))
 
-from cdp1802 import SPEC, assemble  # noqa: E402  (re-exported for tests)
+from assemblers.cpu_1802.assembler import SPEC, assemble  # noqa: E402  (re-exported for tests)
 from engine import AsmError, to_intel_hex  # noqa: E402  (re-exported for tests)
 
 if __name__ == '__main__':
-    from engine import run_cli
-    sys.exit(run_cli(SPEC))
+    from assemble import main
+    sys.exit(main(['1802', *sys.argv[1:]]))

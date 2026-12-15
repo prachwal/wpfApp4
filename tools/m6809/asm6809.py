@@ -6,8 +6,9 @@ import sys
 _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(_HERE, '..', 'asm'))
 
-from m6809 import SPEC, assemble  # noqa: E402
-from engine import AsmError, run_cli, to_intel_hex  # noqa: E402
+from assemblers.cpu_6809.assembler import SPEC, assemble  # noqa: E402
+from engine import AsmError, to_intel_hex  # noqa: E402
 
 if __name__ == '__main__':
-    sys.exit(run_cli(SPEC))
+    from assemble import main
+    sys.exit(main(['6809', *sys.argv[1:]]))

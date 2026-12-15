@@ -10,9 +10,9 @@ Implementacja w [i80486.py](../asm/i80486.py) rozszerza
 ## Uruchamianie
 
 ```powershell
-python tools/i80486/asm80486.py program.asm -o program.bin
-python tools/i80486/asm80486.py --bits 16 program.asm -o program.bin
-python tools/i80486/asm80486.py program.asm -o program.hex --format hex --listing program.lst --symbols program.sym
+python tools/asm/assemble.py 80486 program.asm -o program.bin
+python tools/asm/assemble.py 80486 --bits 16 program.asm -o program.bin
+python tools/asm/assemble.py 80486 program.asm -o program.hex --format hex --listing program.lst --symbols program.sym
 ```
 
 ```asm
@@ -27,18 +27,18 @@ Domyślny tryb to 32 bity. Składnia operandów, skoków i dyrektyw jest taka
 jak w [asemblerze 80386](../i80386/README.md). `BSWAP` przyjmuje wyłącznie
 rejestr 32-bitowy. `INVLPG` wymaga operandu pamięciowego.
 
-Instrukcje FPU obsługuje [moduł x87](../asm/x87.md). Moduł nie obsługuje
+Instrukcje FPU obsługuje [moduł x87](../asm/assemblers/cpu_x87/README.md). Moduł nie obsługuje
 `CPUID`, `RDTSC` ani niestandardowego kodowania `CMPXCHG486` z wczesnych
 wersji procesora. Emituje standardowe kodowanie `CMPXCHG` z bajtami `0F B0/B1`.
 
 ## Weryfikacja
 
 ```powershell
-python tools/asm/test_i80486.py
-python tools/asm/compare_i80486.py PATH_TO_NASM_EXECUTABLE
-python tools/asm/test_i80386.py
-python tools/asm/selftest.py
-python tools/asm/e2etest.py
+python tools/asm/tests/cpu_80486/test_i80486.py
+python tools/asm/tests/cpu_80486/compare_i80486.py PATH_TO_NASM_EXECUTABLE
+python tools/asm/tests/cpu_80386/test_i80386.py
+python tools/asm/tests/shared/selftest.py
+python tools/asm/tests/shared/e2etest.py
 ```
 
 Porównanie działa w obu trybach. Opcja `--bits` wybiera jeden z nich,
