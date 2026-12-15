@@ -34,7 +34,7 @@ DIRECTIVES = {'ORG', 'EQU', 'SET', 'DB', 'DW', 'DS', 'PAGE', 'ALIGN',
               'IF', 'ELSE', 'ENDI', 'INCL', 'END'}
 ENGINE_ALIASES = {'DC': 'DB', 'BYTE': 'DB', 'TEXT': 'DB', 'WORD': 'DW', 'BLK': 'DS'}
 
-TOKEN = re.compile(r'\s*(?:(\$[0-9A-Fa-f]+|0[xX][0-9A-Fa-f]+|%[01]+|\d+)|([A-Za-z_][A-Za-z0-9_]*)|(\'[^\']*\')|([(),+\-*/&|])|("([^"]*)"))')
+TOKEN = re.compile(r'\s*(?:(\$[0-9A-Fa-f]+|0[xX][0-9A-Fa-f]+|%[01]+|[0-9][0-9A-Fa-f]*[Hh]|[01]+[Bb]|[0-7]+[OoQq]|[0-9]+[Dd]|\d+)|([A-Za-z_][A-Za-z0-9_]*)|(\'[^\']*\')|([(),+\-*/&|])|("([^"]*)"))')
 
 
 class AsmError(Exception):
@@ -88,7 +88,7 @@ def tokenize(expr: str):
     return tokens
 
 
-def parse_expr(tokens, symbols, pc):
+def parse_expr(tokens, symbols, pc, *, wrap=True):
     pos = 0
 
     def peek():
@@ -103,6 +103,9 @@ def parse_expr(tokens, symbols, pc):
             return int(tok, 16)
         if tok.startswith('%'):
             return int(tok[1:], 2)
+        if tok[0].isdigit() and tok[-1].upper() in ('H', 'B', 'O', 'Q', 'D'):
+            base = {'H': 16, 'B': 2, 'O': 8, 'Q': 8, 'D': 10}[tok[-1].upper()]
+            return int(tok[:-1], base)
         if tok.isdigit():
             return int(tok)
         if tok.startswith("'"):
@@ -203,11 +206,11 @@ def parse_expr(tokens, symbols, pc):
     result = or_level()
     if pos != len(tokens):
         raise AsmError(f'trailing tokens in expression: {" ".join(tokens)!r}')
-    return result & 0xFFFF
+    return result & 0xFFFF if wrap else result
 
 
-def eval_expr(operand: str, symbols: dict[str, int], pc: int) -> int:
-    return parse_expr(tokenize(operand), symbols, pc)
+def eval_expr(operand: str, symbols: dict[str, int], pc: int, *, wrap=True) -> int:
+    return parse_expr(tokenize(operand), symbols, pc, wrap=wrap)
 
 
 def align_pad(pc: int, boundary: int) -> int:
