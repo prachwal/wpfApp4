@@ -7,6 +7,8 @@
     set       changes one capability status of one machine.
     models    replaces the profile ids of one machine (-Models a,b); they must match AvailableProfileIds.
     new       adds a machine skeleton with every capability "missing".
+              -Models takes the module's PROFILE IDs (the session's Profiles, e.g. console1802-1mhz),
+              never CPU model names; EmulationChecklistTests compares them 1:1 with the loaded module.
     set/new save the file only when the result passes the structural rules.
 .EXAMPLE
     pwsh -File scripts/emulation-checklist.ps1
@@ -122,7 +124,7 @@ switch ($Action) {
     }
     'new' {
         if (-not ($Machine -and $Name -and $Module -and $Models)) {
-            throw 'new requires -Machine, -Name, -Module and -Models. Use -Formats only when the machine supports insertable media.'
+            throw 'new requires -Machine, -Name, -Module and -Models (profile IDs, e.g. console1802-1mhz - not CPU names). Use -Formats only when the machine supports insertable media. -Cpu/-Video/-Audio fill the inventory fields.'
         }
         $capabilities = [ordered]@{}
         $keys | ForEach-Object { $capabilities[$_] = 'missing' }
@@ -141,6 +143,6 @@ switch ($Action) {
         }
         $checklist.machines = @(@($checklist.machines) + $entry)
         Save-Checklist
-        Write-Output "Added '$Machine'. Next: add it to machines-roadmap.md; EmulationChecklistTests stays red until the module registers it with the same profile IDs."
+        Write-Output "Added '$Machine'. Next: pass -Cpu/-Video/-Audio if you skipped them (the entry stays empty otherwise); add the machines-roadmap.md row. EmulationChecklistTests stays red until the module registers the same profile IDs AND the checklist mentions them."
     }
 }

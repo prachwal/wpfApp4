@@ -116,3 +116,18 @@ tests/Modules/WpfApp4.Modules.<Name>.Tests/   xUnit; VM tests construct VMs manu
 ```
 
 Localization: every user-facing string is a key in `src/WpfApp4/Resources/Strings.resx` (en-US) and `Strings.pl.resx` (pl-PL); XAML binds via `{Binding Loc[Key]}` or `{x:Static}`. Never hardcode UI text (physical button glyphs are the exception).
+
+## New machine module - registration checklist
+
+Every item below is a real failure caught while adding `console1802` (2026-12-15); a `dotnet build` alone passes with all of them missing. Follow in order:
+
+1. **Projects + slnx**: copy the csproj pair from the closest sibling machine; add all four `<Project>` entries to `WpfApp4.slnx` (machine, module, and both test projects).
+2. **`src/WpfApp4/appsettings.json`** -> `App:Modules`: without the entry the module does not load (startup rule 1).
+3. **`src/WpfApp4/WpfApp4.csproj`** -> `CopyModuleOutputs`: add a `_XxxDeps` item (`..\Modules\WpfApp4.Modules.<Name>\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll`) AND BOTH `Copy` tasks (`$(OutDir)Modules\...` and `$(PublishDir)Modules\...`). Missing this fails `EmulationChecklistTests`/`ModuleLoaderTests` with `FileNotFoundException` from the session constructor even though the build is green.
+4. **`tests/WpfApp4.Tests/ModuleLoaderTests.cs`**: add the `ExpectedModules` tuple AND update the loaded-ids assert list. The list order is module DISCOVERY order (assembly-file order, e.g. `console1802` sorts before `console6502`), not the `appsettings.json` order - run the test once and align.
+5. **Checklist**: `pwsh -File scripts/emulation-checklist.ps1 new -Machine <id> -Name <display> -Module <assembly> -Models <profileIds> -Formats <ext>`; `-Models` takes the session's PROFILE IDs (`console1802-1mhz`), never CPU names; `-Cpu/-Video/-Audio` fill the inventory fields. Then `set` the capability statuses and run `validate`.
+6. **Docs (same change)**: `machines-roadmap.md` row, `docs/emulation/machines/<id>.md` card, `machines/README.md` row, TWO `docs/project-index.md` rows (machine + module); both `validate` scripts must pass.
+7. **Non-6502 session traps**: `IRasterMachineSession.CpuArchitecture` DEFAULTS TO `"MOS 6502"` and leaks into the CPU monitor title, and `FormatRegisters` defaults to the 6502 one-line layout - a machine with a different CPU MUST override both or the debugger shows the wrong CPU and register summary.
+8. **Strings**: duplicate the sibling machine's resx keys under the new machine's prefix in BOTH `Strings.resx` and `Strings.pl.resx`.
+
+Runtime verification (see the `wpfapp4-runtime-mcp` skill): add + open the machine via `machines_control`, check the banner/echo with `emulator_control status`, toggle `MachineDebugToggleButton`, and confirm the monitor via `ui_inspect_tree` with `maxDepth` raised (the panel sits below the default 14) plus a screenshot.
