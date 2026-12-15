@@ -36,10 +36,10 @@ internal static class Pc8086Disassembler
         byte Peek() => readByte(unchecked((ushort)(address + bytes.Count)));
         byte opcode;
         List<string> prefixes = [];
-        while (IsPrefix(Peek()) && bytes.Count < 8)
+        while (IsPrefix(Peek(), is80286) && bytes.Count < 8)
         {
             byte prefix = Fetch();
-            prefixes.Add(prefix switch { 0xF0 => "LOCK", 0xF2 => "REPNE", 0xF3 => "REP", 0x26 => "ES:", 0x2E => "CS:", 0x36 => "SS:", _ => "DS:" });
+            prefixes.Add(prefix switch { 0xF0 or 0xF1 => "LOCK", 0xF2 => "REPNE", 0xF3 => "REP", 0x26 => "ES:", 0x2E => "CS:", 0x36 => "SS:", _ => "DS:" });
         }
 
         opcode = Fetch();
@@ -56,7 +56,7 @@ internal static class Pc8086Disassembler
                 0xC8 => $"ENTER #${Fetch16():X4},#${Fetch():X2}",
                 _ => "LEAVE"
             };
-            return new DecodedInstruction(bytes, instruction);
+            return new DecodedInstruction(bytes, prefixes.Count == 0 ? instruction : $"{string.Join(' ', prefixes)} {instruction}");
         }
         string mnemonic;
         string operands = string.Empty;
@@ -83,7 +83,7 @@ internal static class Pc8086Disassembler
         else if (is80286 && opcode is 0x68 or 0x6A) { mnemonic = "PUSH"; immediate = opcode == 0x68 ? 2 : 1; }
         else if (is80286 && opcode is 0x69 or 0x6B) { mnemonic = "IMUL"; modRm = true; immediate = opcode == 0x69 ? 2 : 1; }
         else if (is80286 && opcode is >= 0x6C and <= 0x6F) { mnemonic = opcode switch { 0x6C => "INSB", 0x6D => "INSW", 0x6E => "OUTSB", _ => "OUTSW" }; }
-        else if (opcode is >= 0x70 and <= 0x7F) { mnemonic = Conditions[opcode & 15]; relative8 = true; }
+        else if (opcode is >= 0x70 and <= 0x7F || !is80286 && opcode is >= 0x60 and <= 0x6F) { mnemonic = Conditions[opcode & 15]; relative8 = true; }
         else if (opcode is >= 0x80 and <= 0x83) { mnemonic = "GRP1"; modRm = true; immediate = opcode is 0x81 ? 2 : 1; }
         else if (opcode is >= 0x84 and <= 0x8F) { mnemonic = opcode switch { 0x84 or 0x85 => "TEST", 0x86 or 0x87 => "XCHG", 0x88 or 0x89 or 0x8A or 0x8B => "MOV", 0x8C or 0x8E => "MOV", 0x8D => "LEA", _ => "POP" }; modRm = true; }
         else if (opcode is >= 0x90 and <= 0x97) { mnemonic = opcode == 0x90 ? "NOP" : $"XCHG AX,{Registers16[opcode & 7]}"; }
@@ -92,8 +92,8 @@ internal static class Pc8086Disassembler
         else if (opcode is >= 0xB0 and <= 0xB7) { mnemonic = $"MOV {Registers8[opcode & 7]}"; immediate = 1; }
         else if (opcode is >= 0xB8 and <= 0xBF) { mnemonic = $"MOV {Registers16[opcode & 7]}"; immediate = 2; }
         else if (is80286 && opcode is 0xC0 or 0xC1) { mnemonic = "SHIFT"; modRm = true; immediate = 1; }
-        else if (opcode is 0xC2 or 0xCA) { mnemonic = opcode == 0xC2 ? "RET" : "RETF"; immediate = 2; }
-        else if (opcode is 0xC3 or 0xCB) { mnemonic = opcode == 0xC3 ? "RET" : "RETF"; }
+        else if (opcode is 0xC2 or 0xCA || !is80286 && opcode is 0xC0 or 0xC8) { mnemonic = opcode is 0xC0 or 0xC2 ? "RET" : "RETF"; immediate = 2; }
+        else if (opcode is 0xC3 or 0xCB || !is80286 && opcode is 0xC1 or 0xC9) { mnemonic = opcode is 0xC1 or 0xC3 ? "RET" : "RETF"; }
         else if (opcode is 0xC4 or 0xC5 or 0xC6 or 0xC7) { mnemonic = opcode is 0xC4 ? "LES" : opcode is 0xC5 ? "LDS" : "MOV"; modRm = true; immediate = opcode is 0xC6 ? 1 : opcode is 0xC7 ? 2 : 0; }
         else if (opcode == 0xCC) { mnemonic = "INT3"; }
         else if (opcode == 0xCD) { mnemonic = "INT"; immediate = 1; }
@@ -255,7 +255,7 @@ internal static class Pc8086Disassembler
         return new(bytes, $"{mnemonic} {operands}");
     }
 
-    private static bool IsPrefix(byte opcode) => opcode is 0xF0 or 0xF2 or 0xF3 or 0x26 or 0x2E or 0x36 or 0x3E;
+    private static bool IsPrefix(byte opcode, bool is80286) => opcode is 0xF0 or 0xF2 or 0xF3 or 0x26 or 0x2E or 0x36 or 0x3E || !is80286 && opcode == 0xF1;
 
     private static readonly string[] SegmentRegisters = ["ES", "CS", "SS", "DS", "??", "??", "??", "??"];
 
@@ -271,7 +271,7 @@ internal static class Pc8086Disassembler
 
     private static string FixedMnemonic(byte opcode) => opcode switch
     {
-        0x06 => "PUSH ES", 0x07 => "POP ES", 0x0E => "PUSH CS", 0x16 => "PUSH SS", 0x17 => "POP SS", 0x1E => "PUSH DS", 0x1F => "POP DS",
+        0x06 => "PUSH ES", 0x07 => "POP ES", 0x0E => "PUSH CS", 0x0F => "POP CS", 0x16 => "PUSH SS", 0x17 => "POP SS", 0x1E => "PUSH DS", 0x1F => "POP DS",
         0x27 => "DAA", 0x2F => "DAS", 0x37 => "AAA", 0x3F => "AAS", 0x98 => "CBW", 0x99 => "CWD", 0x9B => "WAIT", 0x9C => "PUSHF", 0x9D => "POPF", 0x9E => "SAHF", 0x9F => "LAHF",
         0xA4 => "MOVSB", 0xA5 => "MOVSW", 0xA6 => "CMPSB", 0xA7 => "CMPSW", 0xAA => "STOSB", 0xAB => "STOSW", 0xAC => "LODSB", 0xAD => "LODSW", 0xAE => "SCASB", 0xAF => "SCASW",
         0xD6 => "SALC", 0xF1 => "DB $F1", 0xF5 => "CMC", _ => $"DB ${opcode:X2}"

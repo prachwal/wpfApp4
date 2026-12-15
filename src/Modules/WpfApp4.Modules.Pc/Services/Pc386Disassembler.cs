@@ -12,6 +12,7 @@ internal static class Pc386Disassembler
     private static readonly string[] SegmentRegisters = ["ES", "CS", "SS", "DS", "FS", "GS"];
     private static readonly string[] Conditions = ["JO", "JNO", "JB", "JAE", "JE", "JNE", "JBE", "JA", "JS", "JNS", "JP", "JNP", "JL", "JGE", "JLE", "JG"];
     private static readonly string[] Alu = ["ADD", "OR", "ADC", "SBB", "AND", "SUB", "XOR", "CMP"];
+    private static readonly string[] Shifts = ["ROL", "ROR", "RCL", "RCR", "SHL", "SHR", "SHL", "SAR"];
     private static readonly string[] EffectiveAddress16 = ["BX+SI", "BX+DI", "BP+SI", "BP+DI", "SI", "DI", "BP", "BX"];
     private static readonly string[] EffectiveAddress32 = ["EAX", "ECX", "EDX", "EBX", "ESP", "EBP", "ESI", "EDI"];
 
@@ -65,6 +66,67 @@ internal static class Pc386Disassembler
         opcode = Fetch();
         string mnemonic;
         string operands = string.Empty;
+        string? fixedInstruction = opcode switch
+        {
+            0x06 => "PUSH ES", 0x07 => "POP ES", 0x0E => "PUSH CS", 0x16 => "PUSH SS", 0x17 => "POP SS", 0x1E => "PUSH DS", 0x1F => "POP DS",
+            0x27 => "DAA", 0x2F => "DAS", 0x37 => "AAA", 0x3F => "AAS",
+            0x98 => operand32 ? "CWDE" : "CBW", 0x99 => operand32 ? "CDQ" : "CWD", 0x9B => "WAIT",
+            0x9C => operand32 ? "PUSHFD" : "PUSHF", 0x9D => operand32 ? "POPFD" : "POPF", 0x9E => "SAHF", 0x9F => "LAHF",
+            0xCB => "RETF", 0xCC => "INT3", 0xCE => "INTO", 0xCF => operand32 ? "IRETD" : "IRET",
+            0xD6 => "SALC", 0xD7 => "XLAT", 0xF5 => "CMC", 0xF8 => "CLC", 0xF9 => "STC", 0xFA => "CLI",
+            0xFB => "STI", 0xFC => "CLD", 0xFD => "STD", _ => null
+        };
+        if (fixedInstruction is not null) return Finish(fixedInstruction);
+        if (opcode is >= 0x91 and <= 0x97) return Finish($"XCHG {Reg(0, operand32)},{Reg(opcode & 7, operand32)}");
+        if (opcode is 0x04 or 0x0C or 0x14 or 0x1C or 0x24 or 0x2C or 0x34 or 0x3C)
+            return Finish($"{Alu[opcode >> 3]} AL,#${Fetch():X2}");
+        if (opcode is 0x68 or 0x6A)
+        {
+            uint value = opcode == 0x68 ? FetchOperand(operand32) : SignExtendByte(Fetch(), operand32);
+            return Finish($"PUSH #${value.ToString(operand32 ? "X8" : "X4", CultureInfo.InvariantCulture)}");
+        }
+        if (opcode is 0x62 or 0x63 or 0x69 or 0x6B or 0x84 or 0x85 or 0x86 or 0x87 or 0x8F or 0xC4 or 0xC5)
+        {
+            byte modRm = Fetch();
+            int group = (modRm >> 3) & 7;
+            bool byteWidth = opcode is 0x84 or 0x86;
+            bool wordOnly = opcode == 0x63;
+            string rm = FormatRm(modRm, address32, operand32 && !wordOnly, byteWidth, Fetch, Fetch16, Fetch32);
+            string reg = byteWidth ? Registers8[group] : Reg(group, operand32 && !wordOnly);
+            if (opcode is 0x62 or 0xC4 or 0xC5 && modRm >= 0xC0 || opcode == 0x8F && group != 0)
+                return Finish($"DB ${opcode:X2},${modRm:X2}");
+            if (opcode is 0x69 or 0x6B)
+            {
+                uint value = opcode == 0x69 ? FetchOperand(operand32) : SignExtendByte(Fetch(), operand32);
+                return Finish($"IMUL {reg},{rm},#${value.ToString(operand32 ? "X8" : "X4", CultureInfo.InvariantCulture)}");
+            }
+            return Finish(opcode switch
+            {
+                0x62 => $"BOUND {reg},{rm}", 0x63 => $"ARPL {rm},{reg}", 0x84 or 0x85 => $"TEST {rm},{reg}",
+                0x86 or 0x87 => $"XCHG {rm},{reg}", 0x8F => $"POP {rm}", 0xC4 => $"LES {reg},{rm}", _ => $"LDS {reg},{rm}"
+            });
+        }
+        if (opcode is >= 0x6C and <= 0x6F)
+        {
+            string stem = opcode < 0x6E ? "INS" : "OUTS";
+            return Finish(stem + ((opcode & 1) == 0 ? "B" : operand32 ? "D" : "W"));
+        }
+        if (opcode is 0xC0 or 0xC1 or 0xD0 or 0xD1 or 0xD2 or 0xD3)
+        {
+            byte modRm = Fetch();
+            string rm = FormatRm(modRm, address32, operand32, (opcode & 1) == 0, Fetch, Fetch16, Fetch32);
+            string count = opcode is 0xC0 or 0xC1 ? $"#${Fetch():X2}" : opcode is 0xD0 or 0xD1 ? "1" : "CL";
+            return Finish($"{Shifts[(modRm >> 3) & 7]} {rm},{count}");
+        }
+        if (opcode is 0xFE or 0xFF)
+        {
+            byte modRm = Fetch();
+            int group = (modRm >> 3) & 7;
+            string rm = FormatRm(modRm, address32, operand32, opcode == 0xFE, Fetch, Fetch16, Fetch32);
+            string? operation = opcode == 0xFE ? group switch { 0 => "INC", 1 => "DEC", _ => null }
+                : group switch { 0 => "INC", 1 => "DEC", 2 => "CALL", 3 when modRm < 0xC0 => "CALL FAR", 4 => "JMP", 5 when modRm < 0xC0 => "JMP FAR", 6 => "PUSH", _ => null };
+            return Finish(operation is null ? $"DB ${opcode:X2},${modRm:X2}" : $"{operation} {rm}");
+        }
         if (opcode is >= 0xB0 and <= 0xB7)
             return Finish($"MOV {Registers8[opcode & 7]},#${Fetch():X2}");
         if (opcode is >= 0xB8 and <= 0xBF)
@@ -83,8 +145,29 @@ internal static class Pc386Disassembler
         if (opcode == 0xF4) return Finish("HLT");
         if (opcode == 0xC3) return Finish("RET");
         if (opcode == 0xC2) return Finish($"RET ${Fetch16():X4}");
+        if (opcode == 0xCA) return Finish($"RETF ${Fetch16():X4}");
+        if (opcode == 0xCD) return Finish($"INT ${Fetch():X2}");
         if (opcode == 0xC8) return Finish($"ENTER ${Fetch16():X4},${Fetch():X2}");
         if (opcode == 0xC9) return Finish("LEAVE");
+        if (opcode is 0x9A or 0xEA)
+        {
+            uint offset = FetchOperand(operand32);
+            ushort segment = Fetch16();
+            return Finish($"{(opcode == 0x9A ? "CALL" : "JMP")} FAR ${segment:X4}:{offset.ToString(operand32 ? "X8" : "X4", CultureInfo.InvariantCulture)}");
+        }
+        if (opcode is >= 0xE0 and <= 0xE3)
+        {
+            sbyte displacement = unchecked((sbyte)Fetch());
+            string operation = opcode switch { 0xE0 => "LOOPNE", 0xE1 => "LOOPE", 0xE2 => "LOOP", _ => address32 ? "JECXZ" : "JCXZ" };
+            return Finish($"{operation} ${unchecked(address + (uint)bytes.Count + (uint)displacement):X8}");
+        }
+        if (opcode is >= 0xE4 and <= 0xE7 or >= 0xEC and <= 0xEF)
+        {
+            string accumulator = (opcode & 1) == 0 ? "AL" : Reg(0, operand32);
+            string port = opcode < 0xEC ? $"${Fetch():X2}" : "DX";
+            return Finish((opcode & 2) == 0 ? $"IN {accumulator},{port}" : $"OUT {port},{accumulator}");
+        }
+        if (opcode is 0xD4 or 0xD5) return Finish($"{(opcode == 0xD4 ? "AAM" : "AAD")} ${Fetch():X2}");
         if (opcode == 0xEB)
         {
             sbyte displacement = unchecked((sbyte)Fetch());
@@ -92,8 +175,8 @@ internal static class Pc386Disassembler
         }
         if (opcode is 0xE8 or 0xE9)
         {
-            uint displacement = FetchOperand(operand32);
-            uint target = unchecked(address + (uint)bytes.Count + displacement);
+            int displacement = operand32 ? unchecked((int)Fetch32()) : unchecked((short)Fetch16());
+            uint target = unchecked(address + (uint)bytes.Count + (uint)displacement);
             return Finish($"{(opcode == 0xE8 ? "CALL" : "JMP")} ${target:X8}");
         }
         if (opcode is 0x05 or 0x0D or 0x15 or 0x1D or 0x25 or 0x2D or 0x35 or 0x3D)
@@ -107,13 +190,18 @@ internal static class Pc386Disassembler
             string accumulator = (opcode & 1) == 0 ? "AL" : Reg(0, operand32);
             return Finish(opcode is 0xA0 or 0xA1 ? $"MOV {accumulator},[${offset:X}]" : $"MOV [${offset:X}],{accumulator}");
         }
+        if (opcode is 0xA8 or 0xA9)
+        {
+            bool byteWidth = opcode == 0xA8;
+            uint value = byteWidth ? Fetch() : FetchOperand(operand32);
+            return Finish($"TEST {(byteWidth ? "AL" : Reg(0, operand32))},#${value.ToString(byteWidth ? "X2" : operand32 ? "X8" : "X4", CultureInfo.InvariantCulture)}");
+        }
         if (opcode is >= 0xA4 and <= 0xAF)
         {
             string stem = opcode switch { 0xA4 or 0xA5 => "MOVS", 0xA6 or 0xA7 => "CMPS", 0xAA or 0xAB => "STOS", 0xAC or 0xAD => "LODS", 0xAE or 0xAF => "SCAS", _ => string.Empty };
             string suffix = (opcode & 1) == 0 ? "B" : operand32 ? "D" : "W";
             return Finish(stem + suffix);
         }
-        if (opcode == 0x9B) return Finish("WAIT");
         if (opcode is >= 0xD8 and <= 0xDF)
         {
             byte modRm = Fetch();
@@ -133,11 +221,11 @@ internal static class Pc386Disassembler
         if (opcode is 0x88 or 0x89 or 0x8A or 0x8B or 0x8D or
             0x00 or 0x01 or 0x02 or 0x03 or 0x08 or 0x09 or 0x0A or 0x0B or 0x10 or 0x11 or 0x12 or 0x13 or 0x18 or 0x19 or 0x1A or 0x1B or
             0x20 or 0x21 or 0x22 or 0x23 or 0x28 or 0x29 or 0x2A or 0x2B or 0x30 or 0x31 or 0x32 or 0x33 or 0x38 or 0x39 or 0x3A or 0x3B or
-            0x80 or 0x81 or 0x83 or 0xC6 or 0xC7 or 0xF6 or 0xF7)
+            0x80 or 0x81 or 0x82 or 0x83 or 0xC6 or 0xC7 or 0xF6 or 0xF7)
         {
             byte modRm = Fetch();
             int group = (modRm >> 3) & 7;
-            bool byteWidth = opcode is 0x80 or 0xC6 or 0xF6 or 0x88 or 0x8A or
+            bool byteWidth = opcode is 0x80 or 0x82 or 0xC6 or 0xF6 or 0x88 or 0x8A or
                 0x00 or 0x02 or 0x08 or 0x0A or 0x10 or 0x12 or 0x18 or 0x1A or 0x20 or 0x22 or 0x28 or 0x2A or 0x30 or 0x32 or 0x38 or 0x3A;
             string rm = FormatRm(modRm, address32, operand32, byteWidth, Fetch, Fetch16, Fetch32);
             string reg = byteWidth ? Registers8[group] : Reg(group, operand32);
@@ -145,27 +233,30 @@ internal static class Pc386Disassembler
             {
                 case 0x88: case 0x89: operands = $"{rm},{reg}"; mnemonic = "MOV"; break;
                 case 0x8A: case 0x8B: operands = $"{reg},{rm}"; mnemonic = "MOV"; break;
-                case 0x8D: operands = $"{reg},{rm}"; mnemonic = "LEA"; break;
-                case 0x80: case 0x81: case 0x83:
+                case 0x8D:
+                    if (modRm >= 0xC0) return Finish($"DB ${opcode:X2},${modRm:X2}");
+                    operands = $"{reg},{rm}"; mnemonic = "LEA"; break;
+                case 0x80: case 0x81: case 0x82: case 0x83:
                     mnemonic = Alu[group];
                     uint aluImmediate;
-                    if (opcode == 0x80) aluImmediate = Fetch();
+                    if (opcode is 0x80 or 0x82) aluImmediate = Fetch();
                     else if (opcode == 0x83)
                     {
                         sbyte signedImmediate = unchecked((sbyte)Fetch());
                         aluImmediate = operand32 ? unchecked((uint)(int)signedImmediate) : unchecked((ushort)signedImmediate);
                     }
                     else aluImmediate = FetchOperand(operand32);
-                    operands = $"{rm},#${aluImmediate.ToString(opcode == 0x80 ? "X2" : operand32 ? "X8" : "X4", CultureInfo.InvariantCulture)}";
+                    operands = $"{rm},#${aluImmediate.ToString(opcode is 0x80 or 0x82 ? "X2" : operand32 ? "X8" : "X4", CultureInfo.InvariantCulture)}";
                     break;
                 case 0xC6: case 0xC7:
+                    if (group != 0) return Finish($"DB ${opcode:X2},${modRm:X2}");
                     mnemonic = "MOV";
                     uint moveImmediate = byteWidth ? Fetch() : FetchOperand(operand32);
                     operands = $"{rm},#${moveImmediate.ToString(byteWidth ? "X2" : operand32 ? "X8" : "X4", CultureInfo.InvariantCulture)}";
                     break;
                 case 0xF6: case 0xF7:
-                    mnemonic = group switch { 0 => "TEST", 2 => "NOT", 3 => "NEG", 4 => "MUL", 5 => "IMUL", 6 => "DIV", 7 => "IDIV", _ => "DB" };
-                    if (group == 0) operands = $"{rm},#${(byteWidth ? Fetch() : FetchOperand(operand32)).ToString(byteWidth ? "X2" : operand32 ? "X8" : "X4", CultureInfo.InvariantCulture)}";
+                    mnemonic = group switch { 0 or 1 => "TEST", 2 => "NOT", 3 => "NEG", 4 => "MUL", 5 => "IMUL", 6 => "DIV", _ => "IDIV" };
+                    if (group <= 1) operands = $"{rm},#${(byteWidth ? Fetch() : FetchOperand(operand32)).ToString(byteWidth ? "X2" : operand32 ? "X8" : "X4", CultureInfo.InvariantCulture)}";
                     else operands = rm;
                     break;
                 default:
@@ -178,6 +269,7 @@ internal static class Pc386Disassembler
         return Finish($"DB ${opcode:X2}");
 
         byte Peek() => readByte(address + (uint)bytes.Count);
+        static uint SignExtendByte(byte value, bool wide) => wide ? unchecked((uint)(sbyte)value) : unchecked((ushort)(sbyte)value);
         DecodedInstruction Finish(string text) => new(bytes, prefixes.Count == 0 ? text : $"{string.Join(' ', prefixes)} {text}");
     }
 
@@ -254,8 +346,8 @@ internal static class Pc386Disassembler
         string text;
         if (opcode is >= 0x80 and <= 0x8F)
         {
-            uint displacement = operand32 ? fetch32() : fetch16();
-            text = $"{Conditions[opcode & 15]} ${unchecked(address + (uint)bytes.Count + displacement):X8}";
+            int displacement = operand32 ? unchecked((int)fetch32()) : unchecked((short)fetch16());
+            text = $"{Conditions[opcode & 15]} ${unchecked(address + (uint)bytes.Count + (uint)displacement):X8}";
         }
         else if (opcode == 0xA2 && is486 && supportsCpuid) text = "CPUID";
         else if (opcode == 0x06) text = "CLTS";

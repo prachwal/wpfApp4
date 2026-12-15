@@ -285,7 +285,7 @@ public sealed class PcEmulatorSessionTests : IDisposable
         Assert.Contains("SGDT [BX]", listing, StringComparison.Ordinal);
         Assert.Contains("LAR AX,AX", listing, StringComparison.Ordinal);
         Assert.Contains("LOADALL", listing, StringComparison.Ordinal);
-        Assert.Contains("DB $0F", listing8088, StringComparison.Ordinal);
+        Assert.Contains("POP CS", listing8088, StringComparison.Ordinal);
     }
 
     [Fact]
