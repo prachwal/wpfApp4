@@ -47,4 +47,5 @@ public sealed record PcBusState(
     PcLptPrinterState? LptPrinter = null,
     Fpu8087Snapshot? Fpu = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PcSerialBusState? Serial = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VirtualAbsoluteMouseState? VirtMouse = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VirtualAbsoluteMouseState? VirtMouse = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Lpt1Irq = null);

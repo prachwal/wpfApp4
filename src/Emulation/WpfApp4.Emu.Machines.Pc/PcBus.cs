@@ -61,6 +61,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
     private readonly PcSerialDevices _serialDevices;
     private readonly byte[]? _egaBiosRom;
     private readonly ushort _lpt1DataPort;
+    private readonly int _lpt1Irq;
     private readonly byte[]? _xtIdeRom;
     private readonly uint _xtIdeRomAddress;
     private Cpu8086? _cpu;
@@ -151,6 +152,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
 
         var lptBase = (ushort)(lpt1Jumpers?.BasePort ?? Lpt1DataPort);
         var lptIrq = lpt1Jumpers?.Irq ?? Lpt1Irq;
+        _lpt1Irq = lptIrq;
         _lpt1DataPort = lptBase;
         var comBase = (ushort)(com1Jumpers?.BasePort ?? Com1BasePort);
         var comIrq = com1Jumpers?.Irq ?? Com1Irq;
@@ -483,7 +485,6 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
             ? SoundBlaster.GetType() == typeof(SoundBlaster) && SoundBlaster.CanCaptureState && _cpuClockHz == PcMachine.ClockHz
             : AdLib is null || (AdLib.GetType() == typeof(AdLibOpl2) && _cpuClockHz == PcMachine.ClockHz))
         && (_fpu is null || (_fpu.GetType() == typeof(Fpu8087) && !_atCompatibleFdc && _cpuClockHz == PcMachine.ClockHz))
-        && (Lpt1 is null || Covox is not null || LptPrinter is not null)
         && (LptPrinter is null || (Covox is null && LptPrinter.CanCaptureState))
         && _serialDevices.CanCaptureState && Cassette is null;
 
@@ -498,7 +499,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
             GamePort?.CaptureState(), Mcga?.CaptureState(), _pcClockRemainder, _cpuClockHz, Ega is VgaAdapter ? null : Ega?.CaptureState(), Covox?.CaptureState(), _lpt1DataPort, Lpt1?.CaptureState(),
             SoundBlaster is null ? AdLib?.CaptureState() : null, SoundBlaster?.CaptureState(), _soundBlasterConfiguration,
             Ega is VgaAdapter vga ? vga.CaptureState() : null, LptPrinter?.CaptureState(), (_fpu as Fpu8087)?.CaptureSnapshot(), _serialDevices.CaptureState(),
-            VirtMouse?.CaptureState());
+            VirtMouse?.CaptureState(), Lpt1 is null ? null : _lpt1Irq);
     }
 
     /// <summary>Przywraca stan z <see cref="CaptureState"/>. Zła konfiguracja lub długość RAM zgłasza <see cref="InvalidDataException"/>.</summary>
@@ -538,6 +539,8 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
             SoundBlaster.ValidateState(state.SoundBlaster, _soundBlasterConfiguration!.BasePort, PcMachine.ClockHz);
         }
         if ((Lpt1 is null) != (state.Lpt1 is null)) throw new InvalidDataException("Stan pochodzi z innej konfiguracji LPT.");
+        if ((Lpt1 is null && state.Lpt1Irq is not null) || (Lpt1 is not null && (state.Lpt1Irq ?? Lpt1Irq) != _lpt1Irq))
+            throw new InvalidDataException("Stan pochodzi z innej konfiguracji IRQ LPT.");
         if (state.Lpt1 is not null) ParallelPort.ValidateState(state.Lpt1, _lpt1DataPort);
         if ((LptPrinter is null) != (state.LptPrinter is null)) throw new InvalidDataException("Stan pochodzi z innej konfiguracji drukarki LPT.");
         if (state.LptPrinter is not null) PcLptPrinter.ValidateState(state.LptPrinter, LptPrinter!.CaptureBuffer is not null);

@@ -50,6 +50,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
     private readonly IReadOnlyList<PortRange>? _com1Ports;
     private readonly IReadOnlyList<PortRange>? _com2Ports;
     private readonly IReadOnlyList<PortRange>? _lpt1Ports;
+    private readonly int _lpt1Irq = PcBus.Lpt1Irq;
     private const int Ne2000DataOffset = 0x10;
     private readonly ushort _ne2000Base;
     private readonly int _ne2000Data = -1; // port of the remote DMA data register, or -1 without the card (one compare in InWord/OutWord)
@@ -162,6 +163,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         {
             var lptBase = (ushort)(lpt1Jumpers?.BasePort ?? PcBus.Lpt1DataPort);
             var lptIrq = lpt1Jumpers?.Irq ?? PcBus.Lpt1Irq;
+            _lpt1Irq = lptIrq;
             Lpt1 = new ParallelPort(() => InterruptController.RequestIrq(lptIrq), lptBase);
         }
         Pit.ChannelOutputChanged += OnTimerOutputChanged;
@@ -259,7 +261,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         && (SoundBlaster is not null
             ? SoundBlaster.CanCaptureState
             : AdLib is null || AdLib.GetType() == typeof(AdLibOpl2))
-        && _serialDevices.CanCaptureState && Lpt1 is null
+        && _serialDevices.CanCaptureState
         && (CdController is null || (Is386Snapshot && CdController.CanCaptureState))
         && (Ne2000 is null || Ne2000.CanCaptureState);
 
@@ -277,7 +279,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
             (Ega as VgaAdapter)?.CaptureState(), (_fpu as Fpu80287)?.Capture80287Snapshot(),
             _snapshotCpuModel, (_fpu as Fpu80387)?.Capture80387Snapshot(), CdController?.CaptureState(), CaptureExtendedRam(),
             SoundBlaster is null ? AdLib?.CaptureState() : null, SoundBlaster?.CaptureState(), _soundBlasterConfiguration, _serialDevices.CaptureState(),
-            Ne2000?.CaptureState(), VirtMouse?.CaptureState());
+            Ne2000?.CaptureState(), VirtMouse?.CaptureState(), Lpt1?.CaptureState(), Lpt1 is null ? null : _lpt1Irq);
     }
 
     private AtBusRamPage[]? CaptureExtendedRam()
@@ -346,6 +348,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         if (state.SoundBlaster is not null) SoundBlaster!.RestoreState(state.SoundBlaster);
         if (state.Ne2000 is not null) Ne2000!.RestoreState(state.Ne2000);
         if (state.VirtMouse is not null) VirtMouse!.RestoreState(state.VirtMouse);
+        if (state.Lpt1 is not null) Lpt1!.RestoreState(state.Lpt1);
         _serialDevices.RestoreState(state.Serial);
         Dma.RestoreState(state.Dma);
         InterruptController.RestoreState(state.Pic);
@@ -367,6 +370,10 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
             throw new InvalidDataException("AT save state does not match the machine configuration.");
         ValidateExtendedRam(state.ExtendedRamPages);
         _serialDevices.ValidateState(state.Serial);
+        if ((Lpt1 is null) != (state.Lpt1 is null) || (Lpt1 is null && state.Lpt1Irq is not null)
+            || (Lpt1 is not null && (state.Lpt1Irq ?? PcBus.Lpt1Irq) != _lpt1Irq))
+            throw new InvalidDataException("AT save state does not match the parallel port configuration.");
+        if (state.Lpt1 is not null) ParallelPort.ValidateState(state.Lpt1, Lpt1!.BasePort);
         if ((Ne2000 is null) != (state.Ne2000 is null) || (VirtMouse is null) != (state.VirtMouse is null))
             throw new InvalidDataException("AT save state does not match the network or virtual mouse configuration.");
         if (state.Ne2000 is not null)
