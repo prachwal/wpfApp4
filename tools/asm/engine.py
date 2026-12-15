@@ -63,7 +63,10 @@ class CpuSpec:
 def strip_comment(line: str) -> str:
     out = []
     quote = None  # the currently open quote character: '"' for strings, "'" for chars
-    for ch in line:
+    for index, ch in enumerate(line):
+        if quote is None and ch == "'" and index and (line[index - 1].isalnum() or line[index - 1] == '_'):
+            out.append(ch)  # Alternate Z80 register AF'
+            continue
         if quote is None and ch in ('"', "'"):
             quote = ch
         elif quote == ch:
