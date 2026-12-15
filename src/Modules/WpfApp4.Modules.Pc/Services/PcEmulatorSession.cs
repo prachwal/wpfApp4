@@ -83,7 +83,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     private volatile bool _captureRequested;
     private readonly Func<string, string?> _findRom;
     private readonly string? _cmosDirectory;
-    private readonly HashSet<ushort> _breakpoints = [];
+    private readonly HashSet<uint> _breakpoints = [];
     private PcFrameRenderer _renderer = new(BuiltInRetroFont.Instance);
     private readonly string?[] _floppyPaths = new string?[2];
     private readonly bool[] _floppyWritable = new bool[2];
@@ -936,12 +936,13 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     {
         lock (_sync)
         {
-            if (_breakpoints.Remove((ushort)address))
+            uint offset = Runs386 || Runs486 ? address : (ushort)address;
+            if (_breakpoints.Remove(offset))
             {
                 return false;
             }
 
-            return _breakpoints.Add((ushort)address);
+            return _breakpoints.Add(offset);
         }
     }
 
@@ -953,12 +954,12 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         }
     }
 
-    /// <summary>Breakpoints match the instruction pointer (IP), in any segment.</summary>
+    /// <summary>Breakpoints match the instruction pointer (IP or EIP), in any segment.</summary>
     public IReadOnlyList<uint> GetBreakpoints()
     {
         lock (_sync)
         {
-            return [.. _breakpoints.Order().Select(static address => (uint)address)];
+            return [.. _breakpoints.Order()];
         }
     }
 
@@ -1340,7 +1341,8 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
 
         public bool Halted => _cpu86?.Halted ?? _cpu286?.Halted ?? _cpu386!.Halted;
 
-        public ushort InstructionPointer => _cpu86?.InstructionPointer ?? _cpu286?.InstructionPointer ?? (ushort)_cpu386!.GetRegister("IP");
+        public uint InstructionPointer => _cpu86 is not null ? _cpu86.InstructionPointer
+            : _cpu286 is not null ? _cpu286.InstructionPointer : (uint)_cpu386!.GetRegister("EIP");
 
         public bool Default32BitCodeAt(uint address) => _cpu386 is not null
             && _cpu386.ProgramCounter == address && (_cpu386.GetRegister("CR0") & 0x80000000L) == 0

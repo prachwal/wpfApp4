@@ -45,7 +45,7 @@ Poniższe maszyny mają pozycje częściowe lub brakujące we wspólnym standard
 |---|---:|---:|---|
 | IBM PC 5150 / XT 5160 | 2 | 0 | [Karta](./pc.md) |
 
-Debugger PC odczytuje pamięć fizyczną do limitu CPU (XT 20-bit, 286 24-bit, 386/486 32-bit) bez zawijania adresu. Listing 8088/286 zachowuje pełny adres fizyczny; cel skoku względnego jest liniowy bez znanej bazy CS. Dekoder obejmuje instrukcje całkowitoliczbowe, systemowe i x87 D8–DF, w tym warianty 387. Dla bieżącego PC 386/486 bez stronicowania dekoder używa rozmiaru z CS; dla pozostałych adresów przyjmuje tryb 16-bitowy; pełne dekodowanie pozostaje otwarte.
+Breakpointy 386/486 zachowują pełny offset EIP; dla 8086/286 używają IP. Debugger PC odczytuje pamięć fizyczną do limitu CPU (XT 20-bit, 286 24-bit, 386/486 32-bit) bez zawijania adresu. Listing 8088/286 zachowuje pełny adres fizyczny; cel skoku względnego jest liniowy bez znanej bazy CS. Dekoder obejmuje instrukcje całkowitoliczbowe, systemowe i x87 D8–DF, w tym warianty 387. Dla bieżącego PC 386/486 bez stronicowania dekoder używa rozmiaru z CS; dla pozostałych adresów przyjmuje tryb 16-bitowy; pełne dekodowanie pozostaje otwarte.
 
 Save state PC obsługuje XT-IDE, port gier, XT EGA/VGA, MCGA, Covox, AdLib, Sound Blaster, XT 8087 i podgląd drukarki LPT bez przypiętego pliku. Zapis AT obejmuje profile pc5170-ega i pc5170-vga (2 MiB, 6 MHz), opcjonalny 80287, AdLib i Sound Blaster. Profile pc386-vga, pc486sx-vga, pc486dx-vga i pc486dx2-vga obsługują RAM do 64 MiB, zegary bazowe, ATAPI i 80387, jeśli jest obecny. Migawki XT i AT obejmują także COM1/COM2, mysz szeregową i stan myszy PS/2, jeśli jest podłączona. Zewnętrzne połączenie szeregowe blokuje zapis. Zapis i odczyt 5170 EGA oraz 486DX2 sprawdzono przez MCP.
 
