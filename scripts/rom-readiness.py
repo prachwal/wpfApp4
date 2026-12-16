@@ -30,6 +30,7 @@ FIRMWARE = [
     ('amiga', 'amiga/kick204.rom', [512 * 1024], USER, 'Kickstart 2.04; personal dump'),
     ('amiga', 'amiga/open-firmware/EmuTOS-1.4/contents/emutos-amiga-rom-1.4/emutos-amiga.rom', [256 * 1024, 512 * 1024], FREE, 'EmuTOS 1.4, GPL-2.0'),
     ('applelisa', 'applelisa/boot_h.rom', [16 * 1024], USER, 'Lisa boot ROM; personal dump (no free replacement exists)'),
+    ('apple2', 'apple2/apple2.rom', [8 * 1024], USER, 'Apple II ROM; personal dump (diagnostic fallback is built in)'),
     ('atarist', 'atarist/etos192k.img', [192 * 1024], FREE, 'EmuTOS, GPL-2.0'),
     ('macintosh', 'macintosh/mac-512k.rom', [64 * 1024], USER, 'Mac 512K ROM; personal dump'),
     ('macintosh', 'macintosh/mac-plus.rom', [128 * 1024], USER, 'Mac Plus ROM; personal dump'),

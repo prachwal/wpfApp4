@@ -1,0 +1,110 @@
+namespace WpfApp4.Emu.Machines.Apple2.Tests;
+
+public sealed class Apple2BusTests
+{
+    [Fact]
+    public void BusMapsRamAndRomAndKeepsPeekSideEffectFree()
+    {
+        byte[] rom = new byte[Apple2MachineRomLength];
+        rom[0] = 0xA9;
+        Apple2Bus bus = new(rom);
+        bus.Write(0xBFFF, 0x42);
+        bus.SendKey((byte)'A');
+
+        Assert.Equal(0x42, bus.Read(0xBFFF));
+        Assert.Equal(0xC1, bus.Peek(0xC000));
+        Assert.True(bus.KeyboardStrobe);
+        Assert.Equal(0xA9, bus.Peek(0xE000));
+        Assert.Equal((byte)'A', bus.Read(0xC010));
+        Assert.False(bus.KeyboardStrobe);
+    }
+
+    [Fact]
+    public void ExpansionBusSelectsCardAndReleasesSharedWindowAtCfff()
+    {
+        Apple2ExpansionBus bus = new();
+        bus.Insert(2, new TestCard(0x22, 0x82));
+        bus.Insert(5, new TestCard(0x55, 0x85));
+
+        Assert.Equal(0x22, bus.Read(0xC200));
+        Assert.Equal(2, bus.SelectedSlot);
+        Assert.Equal(0x82, bus.Read(0xC800));
+        Assert.Equal(0x82, bus.Read(0xCFFF));
+        Assert.Equal(-1, bus.SelectedSlot);
+        Assert.Equal(0xFF, bus.Read(0xC800));
+        Assert.Equal(0x55, bus.Read(0xC500));
+        Assert.Equal(0x85, bus.Read(0xC801));
+    }
+
+    [Fact]
+    public void LanguageCardRequiresPrewriteAndSwitchesBanks()
+    {
+        Apple2ExpansionBus slots = new();
+        Apple2LanguageCard card = new();
+        slots.Insert(0, card);
+        Apple2Bus bus = new(new byte[Apple2MachineRomLength], slots);
+
+        bus.Read(0xC083);
+        Assert.Equal(0, bus.Peek(0xD000));
+        bus.Write(0xD000, 0x12);
+        Assert.Equal(0, bus.Peek(0xD000));
+        bus.Read(0xC083);
+        bus.Write(0xD000, 0x12);
+        Assert.Equal(0x12, bus.Peek(0xD000));
+
+        bus.Read(0xC08B);
+        bus.Read(0xC08B);
+        bus.Write(0xD000, 0x34);
+        Assert.Equal(0x34, bus.Peek(0xD000));
+        bus.Read(0xC083);
+        Assert.Equal(0x12, bus.Peek(0xD000));
+    }
+
+    [Fact]
+    public void ExpansionBusRejectsInvalidAndOccupiedSlots()
+    {
+        Apple2ExpansionBus bus = new();
+        bus.Insert(1, new TestCard(1, 2));
+
+        Assert.Throws<InvalidOperationException>(() => bus.Insert(1, new TestCard(1, 2)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => bus.Insert(8, new TestCard(1, 2)));
+    }
+
+    [Fact]
+    public void ExpansionWithoutRomDoesNotClaimSharedWindow()
+    {
+        Apple2ExpansionBus bus = new();
+        bus.Insert(3, new TestCard(0x33, 0x83, false));
+
+        Assert.Equal(0xFF, bus.Read(0xC300));
+        Assert.Equal(-1, bus.SelectedSlot);
+        Assert.Equal(0xFF, bus.Read(0xC800));
+    }
+
+    [Fact]
+    public void MachineStartsAtRomResetVector()
+    {
+        byte[] rom = new byte[Apple2MachineRomLength];
+        rom[0x1FFC] = 0x34;
+        rom[0x1FFD] = 0xF2;
+        Apple2Machine machine = Apple2Machine.Create(rom);
+
+        Assert.Equal(0xF234u, machine.Machine.Cpu.ProgramCounter);
+    }
+
+    private const int Apple2MachineRomLength = 8 * 1024;
+
+    private sealed class TestCard(byte rom, byte expansionRom, bool hasExpansionRom = true) : IApple2ExpansionCard
+    {
+        public string Name => "Test card";
+        public bool HasSlotRom => hasExpansionRom;
+        public bool HasExpansionRom => hasExpansionRom;
+        public byte ReadIo(uint offset) => (byte)(0x10 | offset);
+        public void WriteIo(uint offset, byte value) { }
+        public byte ReadRom(uint offset) => rom;
+        public byte ReadExpansionRom(uint offset) => expansionRom;
+        public void WriteExpansion(uint offset, byte value) { }
+        public void Reset() { }
+        public void Advance(long cycles) { }
+    }
+}

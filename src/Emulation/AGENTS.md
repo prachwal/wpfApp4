@@ -23,6 +23,7 @@ These instructions apply to everything under `src/Emulation/` (and, via `src/Mod
 
 ## Local firmware and ROMs
 - `python scripts/rom-readiness.py` reports per machine whether the ignored `roms/` tree holds the firmware the session expects (names and sizes mirror the session constants) and who supplies it; run it before a boot attempt. Exit code 1 means a free image is missing or mis-sized. Firmware without a redistribution licence is never downloaded — only free or explicitly licensed images are, plus personal dumps placed by the user (`roms/68000-test-firmware/README.md`).
+- When a session loads ROMs from `AppContext.BaseDirectory`, copy matching ignored images from the repository `roms/` tree into the app output on build and publish, so `rom-readiness.py` checks the same images the running app uses.
 
 ## Outside-the-app harness
 - A machine that halts or renders nothing before the UI can be diagnosed without the app: copy `src/Emulation/<Machine>/bin/Debug/net10.0/*.dll` into a throwaway console project outside the repo, reference the copies, and drive `AppleLisaMachine.Create`-style entry points, `Cpu.Step()`, `Machine.Cpu.ProgramCounter`, `Bus.ConsumeBusError()` and `Disassembler68000.Disassemble` yourself. Referencing copies keeps `dotnet build` of the solution from locking against the running app, and `halted`/`shutdown` plus the last executed PC turn "hangs" into a named fault.

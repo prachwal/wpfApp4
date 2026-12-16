@@ -1390,6 +1390,51 @@
       "platformSpecificTodo": [
         "Nowa maszyna: wszystkie funkcje do zaimplementowania."
       ]
+    },
+    {
+      "machineId": "apple2",
+      "displayName": "Apple II",
+      "module": "WpfApp4.Modules.Apple2",
+      "cpu": "MOS 6502 (1.022727 MHz)",
+      "video": "Text/lo-res/hi-res motherboard soft switches (display output pending)",
+      "audio": "Speaker toggle callback (audio output pending)",
+      "models": [
+        "apple2-48k"
+      ],
+      "mediaFormats": [],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "partial",
+        "crtScanlinesAndAspect4x3": "partial",
+        "keyboardAndCommandBar": "implemented",
+        "gamepadJoystickMapping": "missing",
+        "winMmAudioWithUserSettings": "missing",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "partial",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "missing",
+        "monochromePhosphorFilter": "implemented",
+        "crtColorAdjustments": "implemented",
+        "saveStatesF5F9": "implemented",
+        "cpuRamDebugger": "missing"
+      },
+      "platformSpecificTodo": [
+        "Jest rdzeń Apple2Machine, Apple2Bus i Apple2ExpansionBus z testami. Brak modułu WPF, wyjścia rastra/audio i integracji MCP.",
+        "Firmware to lokalny scalony obraz 8 KiB. Brak domyślnego obrazu Apple ROM i Integer BASIC.",
+        "Sloty 1-7 przyjmują karty przez API rdzenia. W slotach 0-7 brak katalogu kart WPF/MCP.",
+        "Language Card ma RAM i przełączniki podstawowe, brakuje pełnej zgodności czasowej i testu z oryginalnym ROM-em.",
+        "Jeden profil apple2-48k; lokalny ROM ładowany automatycznie, bez wyboru firmware w UI.",
+        "Tekstowy renderer jest dostępny; tryby graficzne i proporcje obrazu do weryfikacji.",
+        "Apple II game connector / joystick is not emulated.",
+        "Speaker register toggles; PCM/audio player not wired.",
+        "Attached copy expansion persists; single machine profile is fixed."
+      ]
     }
   ],
   "futureMachinesFromWpfApp": [

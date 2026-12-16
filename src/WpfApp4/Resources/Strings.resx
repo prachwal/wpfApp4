@@ -1856,6 +1856,11 @@
   <data name="Nav_Apple1" xml:space="preserve">
     <value>Apple I</value>
   </data>
+  <data name="Nav_Apple2" xml:space="preserve"><value>Apple II</value></data>
+  <data name="Apple2_InputLabel" xml:space="preserve"><value>Type a key or BASIC command for Apple II</value></data>
+  <data name="Apple2_ExpansionHeader" xml:space="preserve"><value>Expansion slots</value></data>
+  <data name="Apple2_LanguageCard" xml:space="preserve"><value>16 KiB Language Card (RAM)</value></data>
+  <data name="Apple2_LanguageCardHint" xml:space="preserve"><value>Slot 0 memory card with no Autostart ROM.</value></data>
   <data name="Apple1_InputLabel" xml:space="preserve">
     <value>Keyboard:</value>
   </data>

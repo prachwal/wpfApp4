@@ -2,6 +2,8 @@
 
 Macierz porównuje funkcje i obszary opisane w `docs/` z serwerem `wpfapp4-runtime` skonfigurowanym w `.mcp.json`. Źródłem prawdy o narzędziach jest `src/WpfApp4/Services/Mcp/McpServerHostedService.cs` oraz wyspecjalizowane handlery MCP. Serwer działa pod `http://127.0.0.1:51923/mcp`.
 
+Apple II udostępnia standardowe `machines_control`, `emulator_control`, debugger oraz `set_expansion` dla Language Card. Tryby lo-res/hi-res mają przełączniki sprzętowe, ale nie są jeszcze renderowane.
+
 ## Macierz
 
 | Obszar | Dokumentacja | Pokrycie MCP | Uwagi |

@@ -81,6 +81,7 @@
       <_AmigaDeps Include="..\Modules\WpfApp4.Modules.Amiga\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_X68000Deps Include="..\Modules\WpfApp4.Modules.X68000\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_Apple1Deps Include="..\Modules\WpfApp4.Modules.Apple1\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
+      <_Apple2Deps Include="..\Modules\WpfApp4.Modules.Apple2\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_CpmDeps Include="..\Modules\WpfApp4.Modules.Cpm\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_Trs80Deps Include="..\Modules\WpfApp4.Modules.Trs80\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_PcDeps Include="..\Modules\WpfApp4.Modules.Pc\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
@@ -149,6 +150,9 @@
           SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_Apple1Deps)"
           DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Apple1\"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_Apple2Deps)"
+          DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Apple2\"
           SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_CpmDeps)"
           DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Cpm\"
@@ -265,6 +269,10 @@
           DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.Apple1\"
           SkipUnchangedFiles="true"
           Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
+    <Copy SourceFiles="@(_Apple2Deps)"
+          DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.Apple2\"
+          SkipUnchangedFiles="true"
+          Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
     <Copy SourceFiles="@(_CpmDeps)"
           DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.Cpm\"
           SkipUnchangedFiles="true"
@@ -324,6 +332,21 @@
           SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_CpuWorkbenchDeps)"
           DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.CpuWorkbench\"
+          SkipUnchangedFiles="true"
+          Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
+  </Target>
+
+  <ItemGroup>
+    <_Apple2LocalRom Include="..\..\roms\apple2\apple2.rom" Condition="Exists('..\..\roms\apple2\apple2.rom')" />
+    <_Apple2LocalRom Include="..\..\roms\apple2\character.rom" Condition="Exists('..\..\roms\apple2\character.rom')" />
+  </ItemGroup>
+
+  <Target Name="CopyLocalApple2Roms" AfterTargets="Build;Publish" Condition="'@(_Apple2LocalRom)' != ''">
+    <Copy SourceFiles="@(_Apple2LocalRom)"
+          DestinationFiles="@(_Apple2LocalRom->'$(OutDir)roms\apple2\%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_Apple2LocalRom)"
+          DestinationFiles="@(_Apple2LocalRom->'$(PublishDir)roms\apple2\%(Filename)%(Extension)')"
           SkipUnchangedFiles="true"
           Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
   </Target>

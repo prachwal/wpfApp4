@@ -1,0 +1,39 @@
+using System.Diagnostics;
+using WpfApp4.Emu.Machines.Apple2;
+using Xunit.Abstractions;
+
+namespace WpfApp4.Emu.Machines.Apple2.Tests;
+
+public sealed class Apple2PerformanceTests(ITestOutputHelper output)
+{
+    // perf-reviewed 2026-12-16: Apple II CPU + bus, Release best of three, 22.37 M steps/s and 0 B allocated.
+    [Fact]
+    [Trait("Category", "Performance")]
+    public void CpuStepLoopReportsThroughputAndAllocations()
+    {
+        const int steps = 5_000_000;
+        byte[] rom = new byte[Apple2Machine.RomLength];
+        rom[0] = 0x4C;
+        rom[1] = 0x00;
+        rom[2] = 0xE0;
+        rom[0x1FFC] = 0x00;
+        rom[0x1FFD] = 0xE0;
+        Apple2Machine machine = Apple2Machine.Create(rom);
+        for (var index = 0; index < 20_000; index++) machine.Machine.Cpu.Step();
+
+        double bestMilliseconds = double.MaxValue;
+        long bestAllocated = long.MaxValue;
+        for (var pass = 0; pass < 3; pass++)
+        {
+            var stopwatch = Stopwatch.StartNew();
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var index = 0; index < steps; index++) machine.Machine.Cpu.Step();
+            stopwatch.Stop();
+            bestMilliseconds = Math.Min(bestMilliseconds, stopwatch.Elapsed.TotalMilliseconds);
+            bestAllocated = Math.Min(bestAllocated, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+
+        output.WriteLine($"Apple II: {steps:N0} CPU steps, Release best of three {bestMilliseconds:F1} ms, {steps / (bestMilliseconds / 1_000) / 1_000_000:F2} M steps/s, best allocation result {bestAllocated} B");
+        Assert.Equal(0, bestAllocated);
+    }
+}

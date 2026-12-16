@@ -21,6 +21,7 @@ Rdzeń [RCA CDP1802](../chips/processors/cdp1802/README.md) jest dostępny jako 
 | console6502 | 6502 Console | Brak zgłoszonej usterki startu; pełna zgodność bootu niepotwierdzona. | [Karta](./console6502.md) |
 | console1802 | CDP1802 Console | Maszyna szkoleniowa (bez wzorca sprzętowego); boot i echo zweryfikowane testami. | [Karta](./console1802.md) |
 | apple1 | Apple I | Woz Monitor/ACI oraz Krusader są testowane z ROM-ami; Krusader wymaga 16 KB RAM. MiniMonitor jest wbudowany. | [Karta](./apple1.md) |
+| apple2 | Apple II | Częściowy rdzeń z 48 KiB RAM i szyną slotów; brak WPF, ROM-u i wyjścia obrazu. | [Karta](./apple2.md) |
 | cpm | CP/M | CP/M-lite ma CCP/BDOS po stronie hosta; nie bootuje z obrazu dysku ani oryginalnego BIOS-u. | [Karta](./cpm.md) |
 | trs80 | TRS-80 Model I | Level II 1.2/1.3 oraz NEWDOS/80 są zweryfikowane; Level II 1.4 nie jest obsługiwany. | [Karta](./trs80.md) |
 | vic20 | Commodore VIC-20 | Brak zgłoszonej usterki startu; pełna zgodność bootu niepotwierdzona. | [Karta](./vic20.md) |

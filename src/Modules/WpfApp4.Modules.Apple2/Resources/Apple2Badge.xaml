@@ -1,0 +1,5 @@
+<Viewbox xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Stretch="Uniform">
+  <Grid Width="96" Height="60" Background="#D6C9A6">
+    <TextBlock Text="] [" FontFamily="Consolas" FontWeight="Bold" FontSize="32" Foreground="#28251D" HorizontalAlignment="Center" VerticalAlignment="Center" />
+  </Grid>
+</Viewbox>

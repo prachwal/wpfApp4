@@ -17,6 +17,7 @@ Pełny indeks 26 kart statusu: [indeks kart maszyn](machines/README.md).
 - [Nintendo Entertainment System](nes/README.md)
 - [Commodore Amiga 500](amiga.md)
 - [Apple Lisa](apple-lisa.md)
+- [Apple II](machines/apple2.md)
 - [Atari ST](atari-st.md)
 - [Konsola 68000](console68000.md)
 - [Macintosh Classic](macintosh-classic.md)

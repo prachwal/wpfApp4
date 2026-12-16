@@ -30,6 +30,7 @@
     <Project Path="src/Emulation/WpfApp4.Emu.Devices.Pokey/WpfApp4.Emu.Devices.Pokey.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.C64/WpfApp4.Emu.Machines.C64.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Apple1/WpfApp4.Emu.Machines.Apple1.csproj" />
+    <Project Path="src/Emulation/WpfApp4.Emu.Machines.Apple2/WpfApp4.Emu.Machines.Apple2.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Pc.Configuration/WpfApp4.Emu.Machines.Pc.Configuration.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Pc.Mapping/WpfApp4.Emu.Machines.Pc.Mapping.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Pc/WpfApp4.Emu.Machines.Pc.csproj" />
@@ -99,6 +100,7 @@
     <Project Path="src/Modules/WpfApp4.Modules.X68000/WpfApp4.Modules.X68000.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.AppleLisa/WpfApp4.Modules.AppleLisa.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Apple1/WpfApp4.Modules.Apple1.csproj" />
+    <Project Path="src/Modules/WpfApp4.Modules.Apple2/WpfApp4.Modules.Apple2.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Cpm/WpfApp4.Modules.Cpm.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Trs80/WpfApp4.Modules.Trs80.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Pc/WpfApp4.Modules.Pc.csproj" />
@@ -155,6 +157,7 @@
     <Project Path="tests/Emulation/WpfApp4.Emu.Devices.ZxCassette.Tests/WpfApp4.Emu.Devices.ZxCassette.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.C64.Tests/WpfApp4.Emu.Machines.C64.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.Apple1.Tests/WpfApp4.Emu.Machines.Apple1.Tests.csproj" />
+    <Project Path="tests/Emulation/WpfApp4.Emu.Machines.Apple2.Tests/WpfApp4.Emu.Machines.Apple2.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Devices.Printers.Tests/WpfApp4.Emu.Devices.Printers.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Devices.Pc.Tests/WpfApp4.Emu.Devices.Pc.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Devices.Network.Tests/WpfApp4.Emu.Devices.Network.Tests.csproj" />
@@ -219,6 +222,7 @@
     <Project Path="tests/Modules/WpfApp4.Modules.Macintosh.Tests/WpfApp4.Modules.Macintosh.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.AtariSt.Tests/WpfApp4.Modules.AtariSt.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Apple1.Tests/WpfApp4.Modules.Apple1.Tests.csproj" />
+    <Project Path="tests/Modules/WpfApp4.Modules.Apple2.Tests/WpfApp4.Modules.Apple2.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Cpm.Tests/WpfApp4.Modules.Cpm.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Trs80.Tests/WpfApp4.Modules.Trs80.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Pc.Tests/WpfApp4.Modules.Pc.Tests.csproj" />
