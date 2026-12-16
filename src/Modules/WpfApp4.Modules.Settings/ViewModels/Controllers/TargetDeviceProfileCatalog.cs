@@ -27,11 +27,12 @@ public static class TargetDeviceProfileCatalog
 
         new(
             Id: "paddle",
-            DisplayName: "Paddle (Atari 2600 / Pong / C64)",
-            Subtitle: "Analog rotary dial axis + digital nudge + Fire button",
+            DisplayName: "Paddle (Apple II / Atari 2600 / Pong / C64)",
+            Subtitle: "Two analog axes, digital nudge + Fire button",
             Controls:
             [
                 new("PaddleAxis", "Paddle Dial (Analog Axis)", "LStickX", IsAnalogAxis: true),
+                new("PaddleAxisY", "Second Paddle (Analog Axis)", "LStickY", IsAnalogAxis: true),
                 new("PaddleLeft", "Turn Left (Digital)", "LT"),
                 new("PaddleRight", "Turn Right (Digital)", "RT"),
                 new("Fire", "Paddle Fire", "A")

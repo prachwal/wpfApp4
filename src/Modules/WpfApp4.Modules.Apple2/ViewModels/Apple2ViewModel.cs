@@ -2,19 +2,27 @@ using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Modules.Apple2;
 using WpfApp4.Modules.Apple2.Services;
 using WpfApp4.Services;
+using WpfApp4.Configuration;
+using WpfApp4.Emu.Abstractions;
 
 namespace WpfApp4.ViewModels;
 
-public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorCopyExpansions
+public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorCopyExpansions, IEmulatorJoystickController
 {
     private readonly Apple2EmulatorSession _session;
     private readonly ExpansionSet<Apple2ViewModel> _expansions;
+    private readonly IUserSettingsService _settings;
+    private readonly IGamepadInputService? _gamepad;
+    private JoystickButtons _remoteJoystick;
 
     public Apple2ViewModel(Apple2EmulatorSession session, IUserSettingsService settings,
-        ILocalizationService localization, IWindowFullscreenService? fullscreenService = null)
+        ILocalizationService localization, IWindowFullscreenService? fullscreenService = null,
+        IGamepadInputService? gamepad = null)
         : base(session, settings, localization, "apple2", "Nav_Apple2", "E000", fullscreenService)
     {
         _session = session;
+        _settings = settings;
+        _gamepad = gamepad;
         _expansions = new ExpansionSet<Apple2ViewModel>(this, Apple2Expansions.All, localization,
             () => OnPropertyChanged(nameof(Expansions)), session.Reset);
     }
@@ -41,4 +49,74 @@ public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorC
         OnMachineTick();
         return changed;
     }
+
+    public bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire)
+    {
+        if (port != 1) return false;
+        _remoteJoystick = (up ? JoystickButtons.Up : JoystickButtons.None)
+            | (down ? JoystickButtons.Down : JoystickButtons.None)
+            | (left ? JoystickButtons.Left : JoystickButtons.None)
+            | (right ? JoystickButtons.Right : JoystickButtons.None)
+            | (fire ? JoystickButtons.Fire : JoystickButtons.None);
+        OnMachineTick();
+        return true;
+    }
+
+    public IReadOnlyList<int> JoystickPorts { get; } = [1];
+
+    protected override void OnMachineTick()
+    {
+        UserSettings settings = _settings.Current;
+        GamepadState state = _gamepad?.GetState(settings.ControllerSlotIndex,
+            Math.Clamp(settings.ControllerDeadzonePercent, 0, 50) / 100.0) ?? default;
+        if (!state.IsConnected)
+        {
+            _session.SetPaddle(0, Has(_remoteJoystick, JoystickButtons.Left) ? (byte)0 : Has(_remoteJoystick, JoystickButtons.Right) ? (byte)255 : (byte)128);
+            _session.SetPaddle(1, Has(_remoteJoystick, JoystickButtons.Up) ? (byte)0 : Has(_remoteJoystick, JoystickButtons.Down) ? (byte)255 : (byte)128);
+            _session.SetGameButton(0, Has(_remoteJoystick, JoystickButtons.Fire));
+            return;
+        }
+        Dictionary<string, string>? map = settings.ControllerTargetMappings.GetValueOrDefault("paddle");
+        int x = ToPaddle(ReadAxis(map?.GetValueOrDefault("PaddleAxis") ?? "LStickX", state));
+        int y = ToPaddle(-ReadAxis(map?.GetValueOrDefault("PaddleAxisY") ?? "LStickY", state));
+        if (Has(_remoteJoystick, JoystickButtons.Left)) x = 0;
+        else if (Has(_remoteJoystick, JoystickButtons.Right)) x = 255;
+        if (Has(_remoteJoystick, JoystickButtons.Up)) y = 0;
+        else if (Has(_remoteJoystick, JoystickButtons.Down)) y = 255;
+        if (IsPressed(map?.GetValueOrDefault("PaddleLeft") ?? "LT", state)) x = Math.Max(0, x - 16);
+        if (IsPressed(map?.GetValueOrDefault("PaddleRight") ?? "RT", state)) x = Math.Min(255, x + 16);
+        _session.SetPaddle(0, (byte)x);
+        _session.SetPaddle(1, (byte)y);
+        string fire = map?.GetValueOrDefault("Fire") ?? "A";
+        _session.SetGameButton(0, IsPressed(fire, state) || Has(_remoteJoystick, JoystickButtons.Fire));
+    }
+
+    private static byte ToPaddle(double value) => (byte)Math.Clamp((int)Math.Round((Math.Clamp(value, -1, 1) + 1) * 127.5), 0, 255);
+    private static double ReadAxis(string axis, GamepadState state) => axis switch
+    {
+        "LStickY" => state.LeftThumbY, "RStickX" => state.RightThumbX, "RStickY" => state.RightThumbY,
+        _ => state.LeftThumbX
+    };
+    private static bool IsPressed(string binding, GamepadState state) => binding switch
+    {
+        "A" => (state.Buttons & GamepadButtons.A) != 0,
+        "B" => (state.Buttons & GamepadButtons.B) != 0,
+        "X" => (state.Buttons & GamepadButtons.X) != 0,
+        "Y" => (state.Buttons & GamepadButtons.Y) != 0,
+        "LB" => (state.Buttons & GamepadButtons.LeftShoulder) != 0,
+        "RB" => (state.Buttons & GamepadButtons.RightShoulder) != 0,
+        "LT" => state.LeftTrigger >= 0.5,
+        "RT" => state.RightTrigger >= 0.5,
+        "Start" => (state.Buttons & GamepadButtons.Start) != 0,
+        "Back" => (state.Buttons & GamepadButtons.Back) != 0,
+        "L3" => (state.Buttons & GamepadButtons.LeftThumb) != 0,
+        "R3" => (state.Buttons & GamepadButtons.RightThumb) != 0,
+        "DPadUp" => (state.Buttons & GamepadButtons.DPadUp) != 0,
+        "DPadDown" => (state.Buttons & GamepadButtons.DPadDown) != 0,
+        "DPadLeft" => (state.Buttons & GamepadButtons.DPadLeft) != 0,
+        "DPadRight" => (state.Buttons & GamepadButtons.DPadRight) != 0,
+        _ => (state.Buttons & GamepadButtons.A) != 0
+    };
+
+    private static bool Has(JoystickButtons state, JoystickButtons button) => (state & button) != 0;
 }

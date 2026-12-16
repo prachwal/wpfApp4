@@ -1411,7 +1411,7 @@
         "profileOrRomSelector": "partial",
         "crtScanlinesAndAspect4x3": "partial",
         "keyboardAndCommandBar": "implemented",
-        "gamepadJoystickMapping": "missing",
+        "gamepadJoystickMapping": "implemented",
         "winMmAudioWithUserSettings": "missing",
         "mcpIntegration": "implemented",
         "localizationPlAndEn": "implemented",
@@ -1431,7 +1431,7 @@
         "Language Card ma RAM i przełączniki podstawowe, brakuje pełnej zgodności czasowej i testu z oryginalnym ROM-em.",
         "Jeden profil apple2-48k; lokalny ROM ładowany automatycznie, bez wyboru firmware w UI.",
         "Tekstowy renderer jest dostępny; tryby graficzne i proporcje obrazu do weryfikacji.",
-        "Apple II game connector / joystick is not emulated.",
+        "Game I/O paddle timing advances after each CPU instruction and is approximate.",
         "Speaker register toggles; PCM/audio player not wired.",
         "Attached copy expansion persists; single machine profile is fixed."
       ]

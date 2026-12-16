@@ -46,6 +46,9 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession
     int IRasterMachineSession.FramesPerSecond => FramesPerSecond;
     public bool HasLanguageCard { get { lock (_sync) return _machine.Bus.Expansions.GetCard(0) is Apple2LanguageCard; } }
 
+    public void SetPaddle(int index, byte value) { lock (_sync) _machine.Bus.SetPaddle(index, value); }
+    public void SetGameButton(int index, bool pressed) { lock (_sync) _machine.Bus.SetButton(index, pressed); }
+
     public bool SetLanguageCard(bool attached)
     {
         lock (_sync)
@@ -89,6 +92,7 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession
                     ? _machine.Machine.Run(Math.Min(InputSliceCycles, budget - executed), CancellationToken.None).CyclesExecuted
                     : _machine.Machine.RunInstruction();
                 if (cycles <= 0) break;
+                _machine.Bus.AdvanceCycles(cycles);
                 executed += cycles;
                 BreakpointHit = _breakpoints.Contains((ushort)_machine.Machine.Cpu.ProgramCounter);
             }
@@ -99,7 +103,7 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession
         }
     }
 
-    public void StepInstruction() { lock (_sync) { TotalCycles += _machine.Machine.RunInstruction(); _version++; } }
+    public void StepInstruction() { lock (_sync) { long cycles = _machine.Machine.RunInstruction(); _machine.Bus.AdvanceCycles(cycles); TotalCycles += cycles; _version++; } }
 
     public bool TypeText(string text)
     {

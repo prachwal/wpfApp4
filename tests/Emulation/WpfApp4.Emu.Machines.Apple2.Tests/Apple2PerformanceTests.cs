@@ -6,7 +6,7 @@ namespace WpfApp4.Emu.Machines.Apple2.Tests;
 
 public sealed class Apple2PerformanceTests(ITestOutputHelper output)
 {
-    // perf-reviewed 2026-12-16: Apple II CPU + bus, Release best of three, 22.37 M steps/s and 0 B allocated.
+    // perf-reviewed 2026-12-16: ROM reads short-circuit before I/O decode; Release best of three, 24.75 M steps/s and 0 B allocated.
     [Fact]
     [Trait("Category", "Performance")]
     public void CpuStepLoopReportsThroughputAndAllocations()

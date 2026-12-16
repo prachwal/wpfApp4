@@ -92,6 +92,48 @@ public sealed class Apple2BusTests
         Assert.Equal(0xF234u, machine.Machine.Cpu.ProgramCounter);
     }
 
+    [Fact]
+    public void GameIoReadsButtonsAndTimesPaddlesAfterTrigger()
+    {
+        Apple2Bus bus = new(new byte[Apple2MachineRomLength]);
+        bus.SetPaddle(0, 2);
+        bus.SetButton(0, true);
+        Assert.Equal(0x80, bus.Read(0xC061));
+        Assert.Equal(0x80, bus.Peek(0xC069));
+        bus.Write(0xC070, 0);
+        Assert.Equal(0x80, bus.Read(0xC064));
+        bus.AdvanceCycles(22);
+        Assert.Equal(0x00, bus.Read(0xC064));
+    }
+
+    [Fact]
+    public void PaddleTimerUsesCpuCyclesAndLatchesPositionAtTrigger()
+    {
+        byte[] rom = new byte[Apple2MachineRomLength];
+        Array.Fill(rom, (byte)0xEA);
+        rom[0x1FFC] = 0x00;
+        rom[0x1FFD] = 0xE0;
+        Apple2Machine machine = Apple2Machine.Create(rom);
+        machine.Bus.SetPaddle(0, 2);
+        machine.Bus.Write(0xC070, 0);
+        machine.Bus.SetPaddle(0, 255);
+
+        for (int i = 0; i < 10; i++) machine.Machine.Cpu.Step();
+        Assert.Equal(0x80, machine.Bus.Peek(0xC064));
+        machine.Machine.Cpu.Step();
+        Assert.Equal(0x00, machine.Bus.Peek(0xC064));
+    }
+
+    [Fact]
+    public void AnnunciatorSoftSwitchesSetAndClearOutputs()
+    {
+        Apple2Bus bus = new(new byte[Apple2MachineRomLength]);
+        bus.Write(0xC059, 0);
+        Assert.True(bus.Annunciators[0]);
+        bus.Read(0xC058);
+        Assert.False(bus.Annunciators[0]);
+    }
+
     private const int Apple2MachineRomLength = 8 * 1024;
 
     private sealed class TestCard(byte rom, byte expansionRom, bool hasExpansionRom = true) : IApple2ExpansionCard

@@ -16,7 +16,9 @@ public sealed class Apple2Machine
     {
         Apple2Bus bus = new(rom, expansions, speakerClick);
         List<WpfApp4.Emu.Abstractions.IDevice> devices = [bus.Expansions];
-        Machine machine = new(new Cpu6502(bus), bus, devices, new MachineTiming(ClockHz));
+        Cpu6502 cpu = new(bus);
+        bus.SetCycleSource(() => cpu.TotalCycles);
+        Machine machine = new(cpu, bus, devices, new MachineTiming(ClockHz));
         Apple2Machine apple2 = new(machine, bus);
         apple2.Reset();
         return apple2;

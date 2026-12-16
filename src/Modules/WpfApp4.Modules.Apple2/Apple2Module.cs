@@ -14,7 +14,7 @@ public sealed class Apple2Module : MachineModuleBase
         : base(new MachinePresentation(ModuleId, "Nav_Apple2", Order: 64, Glyph: "\uE765",
                 BadgeCaption: "II", BadgeBackground: "#D6C9A6", BadgeForeground: "#28251D"),
             typeof(Apple2EmulatorSession), typeof(Apple2ViewModel),
-            typeof(IEmulatorRuntimeController), typeof(IEmulatorCopyExpansions))
+            typeof(IEmulatorRuntimeController), typeof(IEmulatorCopyExpansions), typeof(IEmulatorJoystickController))
     {
     }
 
