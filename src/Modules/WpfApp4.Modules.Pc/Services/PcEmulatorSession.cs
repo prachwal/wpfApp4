@@ -1364,7 +1364,9 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
 
         public IReadOnlyList<RegisterValue> Registers => _cpu86?.Registers ?? _cpu286?.Registers ?? _cpu386!.Registers;
 
-        public bool Halted => _cpu86?.Halted ?? _cpu286?.Halted ?? _cpu386!.Halted;
+        public bool Halted => _cpu86 is not null ? _cpu86.Halted && !_cpu86.InterruptsEnabled
+            : _cpu286 is not null ? _cpu286.Halted && !_cpu286.InterruptsEnabled
+            : _cpu386!.Halted && (_cpu386.GetRegister("EFLAGS") & 0x200L) == 0;
 
         public uint InstructionPointer => _cpu86 is not null ? _cpu86.InstructionPointer
             : _cpu286 is not null ? _cpu286.InstructionPointer : (uint)_cpu386!.GetRegister("EIP");

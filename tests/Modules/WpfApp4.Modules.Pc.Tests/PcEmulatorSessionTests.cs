@@ -404,4 +404,28 @@ public sealed class PcEmulatorSessionTests : IDisposable
 
         Assert.Throws<InvalidDataException>(() => session.LoadState([1, 2, 3]));
     }
+
+    [Fact]
+    public void IsHalted_IsFalse_WhenCpuExecutesHltWithInterruptsEnabled()
+    {
+        // MOV AL, 0FFh / OUT 21h, AL / STI / HLT (PIC masked so no IRQ wakes the CPU during the frame)
+        PcEmulatorSession session = Session(program: [0xB0, 0xFF, 0xE6, 0x21, 0xFB, 0xF4]);
+
+        session.PowerCycle();
+        _ = session.StepFrame();
+
+        Assert.False(session.IsHalted);
+    }
+
+    [Fact]
+    public void IsHalted_IsTrue_WhenCpuExecutesHltWithInterruptsDisabled()
+    {
+        // CLI / HLT
+        PcEmulatorSession session = Session(program: [0xFA, 0xF4]);
+
+        session.PowerCycle();
+        _ = session.StepFrame();
+
+        Assert.True(session.IsHalted);
+    }
 }
