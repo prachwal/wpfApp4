@@ -6,17 +6,19 @@ public sealed record Apple2BusState(byte[] Ram, byte Keyboard, bool KeyboardStro
     bool MixedMode, bool Page2, bool HiRes, Apple2LanguageCardState? LanguageCard,
     byte[]? Paddles = null, bool[]? Annunciators = null, bool[]? Buttons = null,
     long PaddleCycles = 0, long ElapsedCycles = 0, byte[]? LatchedPaddles = null, bool PaddleTriggered = false,
-    long[]? PaddleTriggerCycles = null, bool[]? PaddleTimerTriggered = null);
+    long[]? PaddleTriggerCycles = null, bool[]? PaddleTimerTriggered = null, Apple2Disk2CardState? Disk2 = null);
 
 /// <summary>48 KiB Apple II memory, motherboard I/O, video switches and expansion slots.</summary>
 public sealed class Apple2Bus : IBus
 {
     public const int RamLength = 48 * 1024;
     public const int RomLength = 8 * 1024;
+    public const int ProgrammerAidRomLength = 2 * 1024;
     private readonly byte[] _ram = new byte[RamLength];
     private readonly byte[] _rom;
-    private readonly Action? _speakerClick;
+    private readonly Action<long>? _speakerClick;
     private readonly Apple2CassetteInterface _cassette;
+    private readonly byte[]? _programmerAidRom;
     private byte _keyboard;
     private bool _keyboardStrobe;
     private bool _textMode = true;
@@ -32,8 +34,8 @@ public sealed class Apple2Bus : IBus
     private long _elapsedCycles;
     private Func<long>? _cycleSource;
 
-    public Apple2Bus(byte[] rom, Apple2ExpansionBus? expansions = null, Action? speakerClick = null,
-        Apple2CassetteInterface? cassette = null)
+    public Apple2Bus(byte[] rom, Apple2ExpansionBus? expansions = null, Action<long>? speakerClick = null,
+        Apple2CassetteInterface? cassette = null, byte[]? programmerAidRom = null)
     {
         ArgumentNullException.ThrowIfNull(rom);
         if (rom.Length != RomLength) throw new ArgumentException("Apple II firmware must be 8 KiB.", nameof(rom));
@@ -41,6 +43,9 @@ public sealed class Apple2Bus : IBus
         Expansions = expansions ?? new Apple2ExpansionBus();
         _speakerClick = speakerClick;
         _cassette = cassette ?? new Apple2CassetteInterface();
+        if (programmerAidRom is not null && programmerAidRom.Length != ProgrammerAidRomLength)
+            throw new ArgumentException("Apple Programmer's Aid firmware must be 2 KiB.", nameof(programmerAidRom));
+        _programmerAidRom = programmerAidRom?.ToArray();
     }
 
     public Apple2ExpansionBus Expansions { get; }
@@ -62,23 +67,14 @@ public sealed class Apple2Bus : IBus
     public Apple2BusState CaptureState() => new(_ram.ToArray(), _keyboard, _keyboardStrobe, _textMode,
         _mixedMode, _page2, _hiRes, GetLanguageCard()?.CaptureState(), _paddles.ToArray(), _annunciators.ToArray(),
         _buttons.ToArray(), 0, CurrentCycles, _latchedPaddles.ToArray(), false,
-        _paddleTriggerCycles.ToArray(), _paddleTimerTriggered.ToArray());
+        _paddleTriggerCycles.ToArray(), _paddleTimerTriggered.ToArray(), GetDisk2Card()?.CaptureState());
 
     public void RestoreState(Apple2BusState state)
     {
-        ArgumentNullException.ThrowIfNull(state);
-        if (state.Ram.Length != _ram.Length) throw new ArgumentException("Apple II RAM image must be 48 KiB.", nameof(state));
-        if (state.Paddles is { Length: not 4 } || state.Annunciators is { Length: not 4 }
-            || state.Buttons is { Length: not 3 } || state.LatchedPaddles is { Length: not 4 }
-            || state.PaddleTriggerCycles is { Length: not 4 } || state.PaddleTimerTriggered is { Length: not 4 }
-            || (state.PaddleTriggerCycles is null) != (state.PaddleTimerTriggered is null))
-            throw new ArgumentException("Apple II Game I/O state has the wrong length.", nameof(state));
-        if ((state.LanguageCard is null) != (GetLanguageCard() is null))
-            throw new ArgumentException("Language Card configuration does not match the saved state.", nameof(state));
-        if (state.LanguageCard is { } savedCard && (savedCard.Bank0.Length != 0x1000 || savedCard.Bank1.Length != 0x1000 || savedCard.Common.Length != 0x2000))
-            throw new ArgumentException("Language Card memory image has the wrong length.", nameof(state));
+        ValidateState(state);
         RestoreRam(state.Ram);
         if (state.LanguageCard is { } cardState) GetLanguageCard()!.RestoreState(cardState);
+        if (state.Disk2 is { } disk2State) GetDisk2Card()!.RestoreState(disk2State);
         _keyboard = state.Keyboard;
         _keyboardStrobe = state.KeyboardStrobe;
         _textMode = state.TextMode;
@@ -108,6 +104,25 @@ public sealed class Apple2Bus : IBus
         }
     }
 
+    public void ValidateState(Apple2BusState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.Ram is not { Length: RamLength } || state.ElapsedCycles < 0 || state.PaddleCycles < 0
+            || state.PaddleTriggerCycles?.Any(cycles => cycles < 0) == true)
+            throw new ArgumentException("Apple II RAM or cycle state is invalid.", nameof(state));
+        if (state.Paddles is { Length: not 4 } || state.Annunciators is { Length: not 4 }
+            || state.Buttons is { Length: not 3 } || state.LatchedPaddles is { Length: not 4 }
+            || state.PaddleTriggerCycles is { Length: not 4 } || state.PaddleTimerTriggered is { Length: not 4 }
+            || (state.PaddleTriggerCycles is null) != (state.PaddleTimerTriggered is null))
+            throw new ArgumentException("Apple II Game I/O state has the wrong length.", nameof(state));
+        if ((state.LanguageCard is null) != (GetLanguageCard() is null))
+            throw new ArgumentException("Language Card configuration does not match the saved state.", nameof(state));
+        if ((state.Disk2 is null) != (GetDisk2Card() is null))
+            throw new ArgumentException("Disk II configuration does not match the saved state.", nameof(state));
+        if (state.LanguageCard is { } savedCard) Apple2LanguageCard.ValidateState(savedCard);
+        if (state.Disk2 is { } disk2State) GetDisk2Card()!.ValidateStateCompatibility(disk2State);
+    }
+
     public void RestoreRam(byte[] ram)
     {
         ArgumentNullException.ThrowIfNull(ram);
@@ -135,7 +150,7 @@ public sealed class Apple2Bus : IBus
             return _keyboard;
         }
         if (address is >= 0xC020 and <= 0xC02F) { _cassette.ToggleOutput(); return 0xFF; }
-        if (address is >= 0xC030 and <= 0xC03F) { _speakerClick?.Invoke(); return 0xFF; }
+        if (address is >= 0xC030 and <= 0xC03F) { _speakerClick?.Invoke(CurrentCycles); return 0xFF; }
         if (address is >= 0xC050 and <= 0xC07F) return ReadGameIo(address);
         if (address >= 0xD000 && address < 0xE000) return ReadLanguageCard(address);
         return 0xFF;
@@ -159,7 +174,7 @@ public sealed class Apple2Bus : IBus
         if (address < RamLength) { _ram[address] = value; return; }
         if (address is >= 0xC080 and <= 0xC0FF || address is >= 0xC100 and <= 0xCFFF) { Expansions.Write(address, value); return; }
         if (address is >= 0xC020 and <= 0xC02F) { _cassette.ToggleOutput(); return; }
-        if (address is >= 0xC030 and <= 0xC03F) { _speakerClick?.Invoke(); return; }
+        if (address is >= 0xC030 and <= 0xC03F) { _speakerClick?.Invoke(CurrentCycles); return; }
         if (address is >= 0xC050 and <= 0xC07F) { WriteGameIo(address); return; }
         if (address >= 0xD000 && GetLanguageCard() is { } card) card.WriteMemory(address, value);
     }
@@ -178,7 +193,11 @@ public sealed class Apple2Bus : IBus
         Expansions.Reset();
     }
 
-    private byte ReadLanguageCard(uint address) => GetLanguageCard() is { ReadsMemory: true } card ? card.ReadMemory(address) : (byte)0xFF;
+    private byte ReadLanguageCard(uint address)
+    {
+        if (GetLanguageCard() is { ReadsMemory: true } card) return card.ReadMemory(address);
+        return address < 0xD800 && _programmerAidRom is { } rom ? rom[address - 0xD000] : (byte)0xFF;
+    }
 
     private byte ReadRom(uint address)
     {
@@ -187,6 +206,8 @@ public sealed class Apple2Bus : IBus
     }
 
     private Apple2LanguageCard? GetLanguageCard() => Expansions.GetCard(0) as Apple2LanguageCard;
+
+    private Apple2Disk2Card? GetDisk2Card() => Expansions.GetCard(6) as Apple2Disk2Card;
 
     private void SetVideoSwitch(int index)
     {

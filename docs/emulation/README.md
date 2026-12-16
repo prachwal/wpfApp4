@@ -18,6 +18,7 @@ Pełny indeks 26 kart statusu: [indeks kart maszyn](machines/README.md).
 - [Commodore Amiga 500](amiga.md)
 - [Apple Lisa](apple-lisa.md)
 - [Apple II](machines/apple2.md)
+- [Plan dokończenia Apple II 48K](plans/2026-12-16-apple2-completion-plan.md)
 - [Atari ST](atari-st.md)
 - [Konsola 68000](console68000.md)
 - [Macintosh Classic](macintosh-classic.md)

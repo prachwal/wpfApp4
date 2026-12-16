@@ -80,6 +80,38 @@
     "source": "https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Computers/Apple-1/Apple-1/ROM%20Images/Apple-1%20ROM.bin"
   },
   {
+    "name": "apple2-autostart-f8",
+    "file": "apple2/autostart_f8.bin",
+    "size": 2048,
+    "sha256": "29465303E7844FA56A8C846D0565E45F5EE082F98F2CCF1B261DE4A7E902201B",
+    "crc32": "079589C4",
+    "source": "https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Computers/Apple%20II/Apple%20II%20plus/ROM%20Images/Apple%20II%20plus%20ROM%20Pages%20F8-FF%20-%20341-0020%20-%20Autostart%20Monitor.bin; local testing only"
+  },
+  {
+    "name": "apple2-parallel-centronics",
+    "file": "apple2/parallel_centronics.bin",
+    "size": 256,
+    "sha256": "4C5451E744CC0D257729CCA7A879A3F5602F1C80FC78CF2DF03B529E43D47966",
+    "crc32": "700C2388",
+    "source": "https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Interface%20Cards/Parallel/Apple%20II%20Parallel%20Interface%20Card/ROM%20Images/Apple%20II%20Parallel%20Interface%20Card%20ROM%20Centronics%20Mode.bin; local testing only"
+  },
+  {
+    "name": "apple2-parallel-mode",
+    "file": "apple2/parallel_mode.bin",
+    "size": 256,
+    "sha256": "E1B91E0156CABC879663F4C3936B3866BDA74182FB0506667CD2D01E19D9E471",
+    "crc32": "2813909E",
+    "source": "https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Interface%20Cards/Parallel/Apple%20II%20Parallel%20Interface%20Card/ROM%20Images/Apple%20II%20Parallel%20Interface%20Card%20ROM%20Parallel%20Mode.bin; local testing only"
+  },
+  {
+    "name": "apple2-parallel-printer",
+    "file": "apple2/parallel_printer.bin",
+    "size": 256,
+    "sha256": "F2F13623669E983345E9B86F9CE7E4DD7F335AF15AC365EAD283CABD2B7EAEF8",
+    "crc32": "DD31E049",
+    "source": "https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Interface%20Cards/Parallel/Apple%20II%20Parallel%20Printer%20Interface%20Card/ROM%20Images/Apple%20II%20Parallel%20Printer%20Interface%20Card%20ROM.bin; local testing only"
+  },
+  {
     "name": "applelisa-boot-h",
     "file": "applelisa/boot_h.rom",
     "size": 16384,

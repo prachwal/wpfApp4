@@ -20,11 +20,31 @@ public sealed class Apple2ExpansionBus : IDevice
     public const int SlotCount = 8;
     private readonly IApple2ExpansionCard?[] _cards = new IApple2ExpansionCard[SlotCount];
     private int _selectedSlot = -1;
+    private Action<bool>? _irqSink;
 
     public int SelectedSlot => _selectedSlot;
     public string Name => $"Apple II expansion slots ({_cards.Count(card => card is not null)} cards)";
 
     public IApple2ExpansionCard? GetCard(int slot) => _cards[ValidateSlot(slot)];
+
+    public bool InterruptPending
+    {
+        get
+        {
+            for (int i = 0; i < _cards.Length; i++)
+            {
+                if (_cards[i] is Apple2SuperSerialCard { Acia.Irq: true }) return true;
+            }
+            return false;
+        }
+    }
+
+    public void SetIrqSink(Action<bool> irqSink)
+    {
+        ArgumentNullException.ThrowIfNull(irqSink);
+        _irqSink = irqSink;
+        SynchronizeIrq();
+    }
 
     public void Insert(int slot, IApple2ExpansionCard card)
     {
@@ -36,6 +56,7 @@ public sealed class Apple2ExpansionBus : IDevice
         }
 
         _cards[slot] = card;
+        SynchronizeIrq();
     }
 
     public IApple2ExpansionCard? Remove(int slot)
@@ -44,6 +65,7 @@ public sealed class Apple2ExpansionBus : IDevice
         if (_selectedSlot == slot) _selectedSlot = -1;
         IApple2ExpansionCard? card = _cards[slot];
         _cards[slot] = null;
+        SynchronizeIrq();
         return card;
     }
 
@@ -52,7 +74,9 @@ public sealed class Apple2ExpansionBus : IDevice
         if (address is >= 0xC080 and <= 0xC0FF)
         {
             int slot = (int)((address - 0xC080) >> 4);
-            return _cards[slot]?.ReadIo(address & 0x0F) ?? 0xFF;
+            byte value = _cards[slot]?.ReadIo(address & 0x0F) ?? 0xFF;
+            SynchronizeIrq();
+            return value;
         }
 
         if (address is >= 0xC100 and <= 0xC7FF)
@@ -88,6 +112,7 @@ public sealed class Apple2ExpansionBus : IDevice
         {
             int slot = (int)((address - 0xC080) >> 4);
             _cards[slot]?.WriteIo(address & 0x0F, value);
+            SynchronizeIrq();
         }
         else if (address is >= 0xC100 and <= 0xC7FF)
         {
@@ -105,12 +130,16 @@ public sealed class Apple2ExpansionBus : IDevice
     {
         _selectedSlot = -1;
         foreach (IApple2ExpansionCard? card in _cards) card?.Reset();
+        SynchronizeIrq();
     }
 
     public void Advance(long cycles)
     {
         foreach (IApple2ExpansionCard? card in _cards) card?.Advance(cycles);
+        SynchronizeIrq();
     }
+
+    private void SynchronizeIrq() => _irqSink?.Invoke(InterruptPending);
 
     private static int ValidateSlot(int slot)
     {

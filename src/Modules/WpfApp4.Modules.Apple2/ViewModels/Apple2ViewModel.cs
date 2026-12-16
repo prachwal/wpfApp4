@@ -9,26 +9,66 @@ using WpfApp4.Modules.Apple2.Services;
 using WpfApp4.Services;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Serial;
+using WpfApp4.Emu.Machines.Apple2;
+using WpfApp4.Emu.Devices.Printers;
 
 namespace WpfApp4.ViewModels;
 
-public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorCopyExpansions, IEmulatorJoystickController
+public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorCopyExpansions, IEmulatorJoystickController,
+    IEmulatorFirmwareController, IEmulatorDiskFirmwareController, IEmulatorDiskDrives,
+    IEmulatorPrinterController, IEmulatorPrinterNotifications, IPrinterExpansionHost, IEmulatorSerialHost,
+    IEmulatorCardFirmwareController
 {
     private readonly Apple2EmulatorSession _session;
     private readonly ExpansionSet<Apple2ViewModel> _expansions;
     private readonly IUserSettingsService _settings;
+    private readonly WinMmPcmPlayer _audioPlayer;
     private readonly IGamepadInputService? _gamepad;
     private JoystickButtons _remoteJoystick;
     private string? _tapePath;
+    private readonly string _copyKey;
+    private readonly PrintoutPreviewViewModel _printout;
+    public SerialPortViewModel Serial { get; }
+    IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
+
+    internal static IReadOnlyList<PrinterPanelChoice> PrinterExpansionChoices =>
+        [new("fx80", "Epson FX-80")];
+
+    public event EventHandler? PrinterChanged;
 
     public Apple2ViewModel(Apple2EmulatorSession session, IUserSettingsService settings,
         ILocalizationService localization, IWindowFullscreenService? fullscreenService = null,
-        IGamepadInputService? gamepad = null)
+        IGamepadInputService? gamepad = null, MachineCopy? machineCopy = null,
+        IEnumerable<ISerialPeripheralFactory>? serialDevices = null)
         : base(session, settings, localization, "apple2", "Nav_Apple2", "E000", fullscreenService)
     {
         _session = session;
         _settings = settings;
         _gamepad = gamepad;
+        _copyKey = machineCopy is { Number: > 1 } copy ? $"apple2-{copy.Number}" : "apple2";
+        MachineFirmwareSetting firmware = settings.Current.MachineFirmwares.GetValueOrDefault(_copyKey) ?? new();
+        _ = session.ConfigureFirmware(firmware);
+        _ = session.ConfigureDisk2Firmware(firmware.Disk2P5Path, firmware.Disk2P6Path);
+        byte[]? serialRom = firmware.SuperSerialRomPath is { } path
+            && Apple2FirmwareLoader.TryReadSuperSerialRom(path, out byte[] loadedRom) ? loadedRom : null;
+        _ = session.ConfigureSuperSerialRom(serialRom);
+        byte[]? silentypeRom = firmware.SilentypeRomPath is { } silentypePath
+            && Apple2FirmwareLoader.TryReadSilentypeRom(silentypePath, out byte[] loadedSilentypeRom) ? loadedSilentypeRom : null;
+        _ = session.ConfigureSilentypeRom(silentypeRom);
+        byte[]? parallelPrinterRom = firmware.ParallelPrinterRomPath is { } parallelPath
+            && Apple2FirmwareLoader.TryReadParallelPrinterRom(parallelPath, out byte[] loadedParallelRom) ? loadedParallelRom : null;
+        _ = session.ConfigureParallelPrinterRom(parallelPrinterRom);
+        SerialLink serialLink = new(serialDevices ?? []);
+        session.SerialSocket.Link = serialLink;
+        Serial = new SerialPortViewModel(serialLink, localization, () => _session.HasSuperSerialCard);
+        _audioPlayer = new WinMmPcmPlayer(session.ReadSamples, session.SampleRate, "Apple2-Audio");
+        _printout = new PrintoutPreviewViewModel(this, localization);
+        PrinterPanel = new PrinterPanelViewModel(this, localization, PrinterExpansionChoices,
+            SetPrinterPanelSelection, "Apple2Printer", "Apple2", titleKey: "Emulator_PrinterCentronicsTitle");
+        _session.PrinterChanged += OnSessionPrinterChanged;
+        settings.SettingsChanged += OnSettingsChanged;
+        _audioPlayer.UpdateSettings(settings.Current.AudioDeviceId, settings.Current.AudioVolumePercent, settings.Current.AudioMuted);
         _expansions = new ExpansionSet<Apple2ViewModel>(this, Apple2Expansions.All, localization,
             () => OnPropertyChanged(nameof(Expansions)), session.Reset);
     }
@@ -37,6 +77,13 @@ public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorC
     protected override IMachineDebugSession? DebugSession => _session;
     public override string StateFileExtension => ".apple2state";
     public override string InputLabel => Loc.GetString("Apple2_InputLabel");
+    public override PrintoutPreviewViewModel Printout => _printout;
+    public override PrinterPanelViewModel PrinterPanel { get; }
+    public PrinterStatus? PrinterStatus => _session.PrinterStatus;
+    public byte[] RawPrintout() => _session.RawPrintout();
+    public IReadOnlyList<PrintoutPage> RenderPrintout() => _session.RenderPrintout();
+    public IReadOnlyList<string> SavePrintout(string filePath) => _session.SavePrintout(filePath);
+    public void ClearPrintout() => _session.ClearPrintout();
 
     [ObservableProperty]
     public partial string TapeStatusText { get; set; } = string.Empty;
@@ -48,6 +95,74 @@ public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorC
     public partial bool IsTapeMoving { get; set; }
     public IReadOnlyList<EmulatorExpansion> Expansions => _expansions.Expansions;
     public IReadOnlyList<string> CopyExpansionIds => _expansions.CopyExpansionIds;
+    public IReadOnlyList<EmulatorCardFirmwareStatus> CardFirmwareStatus
+    {
+        get
+        {
+            MachineFirmwareSetting firmware = FirmwareSetting;
+            return
+            [
+                DescribeCardFirmware("super-serial", Loc.GetString("Apple2_SuperSerialCardName"), Apple2SuperSerialCard.Slot,
+                    firmware.SuperSerialRomPath, Apple2SuperSerialCard.RomLength,
+                    firmware.SuperSerialRomPath is { } serialPath && Apple2FirmwareLoader.TryReadSuperSerialRom(serialPath, out _)),
+                DescribeCardFirmware("silentype", Loc.GetString("Apple2_SilentypeCardName"), Apple2SilentypeCard.Slot,
+                    firmware.SilentypeRomPath, Apple2SilentypeCard.RomLength,
+                    firmware.SilentypeRomPath is { } silentypePath && Apple2FirmwareLoader.TryReadSilentypeRom(silentypePath, out _)),
+                DescribeCardFirmware("parallel-printer", Loc.GetString("Apple2_ParallelPrinterCardName"), 1,
+                    firmware.ParallelPrinterRomPath, Apple2ParallelPrinterCard.RomLength,
+                    firmware.ParallelPrinterRomPath is { } parallelPath && Apple2FirmwareLoader.TryReadParallelPrinterRom(parallelPath, out _)),
+            ];
+        }
+    }
+    public EmulatorFirmwareStatus FirmwareStatus
+    {
+        get
+        {
+            EmulatorFirmwareStatus status = _session.FirmwareStatus;
+            string main = status.MainFirmware switch
+            {
+                "Diagnostic firmware" => Loc.GetString("Apple2_FirmwareDiagnosticActive"),
+                "Diagnostic firmware fallback" => Loc.GetString("Apple2_FirmwareDiagnosticFallback"),
+                "Local ROM" => Loc.GetString("Apple2_FirmwareLocalDefault"),
+                "Imported pages E000–F800" => Loc.GetString("Apple2_FirmwarePagesActive"),
+                _ => status.MainFirmware
+            };
+            string extension = status.ExtensionFirmware == "Disabled"
+                ? Loc.GetString("Apple2_FirmwareAidDisabled")
+                : status.ExtensionFirmware;
+            string? error = status.Error switch
+            {
+                "The selected main ROM is missing or is not 8 KiB." => Loc.GetString("Apple2_FirmwareMainSizeError"),
+                "The selected Programmer's Aid ROM is missing or is not 2 KiB." => Loc.GetString("Apple2_FirmwareAidSizeError"),
+                { } message when message.StartsWith("ROM page ", StringComparison.Ordinal) => Loc.GetString("Apple2_FirmwarePageSizeError"),
+                _ => status.Error
+            };
+            return status with { MainFirmware = main, ExtensionFirmware = extension, Error = error };
+        }
+    }
+    public EmulatorDiskFirmwareStatus DiskFirmwareStatus => new(_session.Disk2FirmwareStatus.P5Name,
+        _session.Disk2FirmwareStatus.P6Name, _session.Disk2FirmwareStatus.Error, _session.Disk2FirmwareStatus.Installed);
+    public Apple2Disk2FirmwareStatus Disk2FirmwareStatus => _session.Disk2FirmwareStatus;
+    public string Disk2StatusText
+    {
+        get
+        {
+            Apple2Disk2FirmwareStatus status = Disk2FirmwareStatus;
+            if (status.Error is not null)
+            {
+                return status.Error switch
+                {
+                    "Both Disk II PROM files are required." => Loc.GetString("Apple2_Disk2PromPairRequired"),
+                    "The selected files are not recognized 256-byte Disk II PROMs." => Loc.GetString("Apple2_Disk2PromSizeError"),
+                    "The selected files are not a matching 13-sector or 16-sector Disk II P5/P6 PROM pair." => Loc.GetString("Apple2_Disk2PromPairError"),
+                    _ => status.Error
+                };
+            }
+            return status.Installed
+                ? Loc.Format("Apple2_Disk2FirmwareActive", status.P5Name ?? string.Empty, status.P6Name ?? string.Empty)
+                : Loc.GetString("Apple2_Disk2FirmwareDisabled");
+        }
+    }
     public bool HasLanguageCard
     {
         get => _session.HasLanguageCard;
@@ -61,18 +176,262 @@ public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorC
     {
         bool changed = _expansions.SetAttached(id, attached);
         if (changed) OnPropertyChanged(nameof(HasLanguageCard));
+        if (changed) NotifyPrinterProperties();
+        if (changed) Serial.Refresh();
         OnMachineTick();
         return changed;
     }
+
+    bool IPrinterExpansionHost.SetPrinter(string profileId, bool attached) => attached
+        ? _session.SetPrinter(profileId)
+        : PrinterStatus?.ProfileId != profileId || _session.SetPrinter(null);
+
+    private bool SetPrinterPanelSelection(string? profileId)
+    {
+        bool success = string.IsNullOrEmpty(profileId)
+            ? PrinterStatus is null || _session.SetPrinter(null)
+            : _session.SetPrinter(profileId);
+        NotifyPrinterProperties();
+        return success;
+    }
+
+    private void NotifyPrinterProperties()
+    {
+        OnPropertyChanged(nameof(PrinterStatus));
+        OnPropertyChanged(nameof(Expansions));
+        PrinterPanel?.Refresh();
+    }
+
+    private void OnSessionPrinterChanged(object? sender, EventArgs e)
+    {
+        PrinterChanged?.Invoke(this, EventArgs.Empty);
+        DispatchUi(NotifyPrinterProperties);
+    }
+
+    public async Task<bool> SelectSuperSerialFirmwareAsync(string? filePath)
+    {
+        byte[]? rom = null;
+        if (filePath is not null)
+        {
+            if (!Apple2FirmwareLoader.TryReadSuperSerialRom(filePath, out byte[] loadedRom)) return false;
+            rom = loadedRom;
+        }
+        if (!_session.ConfigureSuperSerialRom(rom)) return false;
+        MachineFirmwareSetting next = FirmwareSetting with { SuperSerialRomPath = filePath };
+        await _settings.UpdateAsync(current =>
+        {
+            Dictionary<string, MachineFirmwareSetting> firmwares = new(current.MachineFirmwares, StringComparer.OrdinalIgnoreCase)
+            {
+                [_copyKey] = next
+            };
+            return current with { MachineFirmwares = firmwares };
+        }).ConfigureAwait(true);
+        StatusMessage = filePath is null ? Loc.GetString("Apple2_SuperSerialRomDisabled") : Loc.GetString("Apple2_SuperSerialRomLoaded");
+        OnPropertyChanged(nameof(CardFirmwareStatus));
+        OnMachineTick();
+        return true;
+    }
+
+    [RelayCommand]
+    private async Task BrowseSuperSerialFirmwareAsync()
+    {
+        OpenFileDialog dialog = new() { Filter = Loc.GetString("Apple2_RomFilter") };
+        if (FileDialogs.Show(dialog)) _ = await SelectSuperSerialFirmwareAsync(dialog.FileName);
+    }
+
+    [RelayCommand]
+    private async Task ClearSuperSerialFirmwareAsync() => _ = await SelectSuperSerialFirmwareAsync(null);
+
+    public async Task<bool> SelectSilentypeFirmwareAsync(string? filePath)
+    {
+        byte[]? rom = null;
+        if (filePath is not null)
+        {
+            if (!Apple2FirmwareLoader.TryReadSilentypeRom(filePath, out byte[] loadedRom)) return false;
+            rom = loadedRom;
+        }
+        if (!_session.ConfigureSilentypeRom(rom)) return false;
+        MachineFirmwareSetting next = FirmwareSetting with { SilentypeRomPath = filePath };
+        await _settings.UpdateAsync(current =>
+        {
+            Dictionary<string, MachineFirmwareSetting> firmwares = new(current.MachineFirmwares, StringComparer.OrdinalIgnoreCase)
+            {
+                [_copyKey] = next
+            };
+            return current with { MachineFirmwares = firmwares };
+        }).ConfigureAwait(true);
+        StatusMessage = filePath is null ? Loc.GetString("Apple2_SilentypeRomDisabled") : Loc.GetString("Apple2_SilentypeRomLoaded");
+        OnPropertyChanged(nameof(Expansions));
+        OnPropertyChanged(nameof(CardFirmwareStatus));
+        OnMachineTick();
+        return true;
+    }
+
+    [RelayCommand]
+    private async Task BrowseSilentypeFirmwareAsync()
+    {
+        OpenFileDialog dialog = new() { Filter = Loc.GetString("Apple2_RomFilter") };
+        if (FileDialogs.Show(dialog)) _ = await SelectSilentypeFirmwareAsync(dialog.FileName);
+    }
+
+    [RelayCommand]
+    private async Task ClearSilentypeFirmwareAsync() => _ = await SelectSilentypeFirmwareAsync(null);
+
+    public async Task<bool> SelectParallelPrinterFirmwareAsync(string? filePath)
+    {
+        byte[]? rom = null;
+        if (filePath is not null)
+        {
+            if (!Apple2FirmwareLoader.TryReadParallelPrinterRom(filePath, out byte[] loadedRom)) return false;
+            rom = loadedRom;
+        }
+        if (!_session.ConfigureParallelPrinterRom(rom)) return false;
+        MachineFirmwareSetting next = FirmwareSetting with { ParallelPrinterRomPath = filePath };
+        await _settings.UpdateAsync(current =>
+        {
+            Dictionary<string, MachineFirmwareSetting> firmwares = new(current.MachineFirmwares, StringComparer.OrdinalIgnoreCase)
+            {
+                [_copyKey] = next
+            };
+            return current with { MachineFirmwares = firmwares };
+        }).ConfigureAwait(true);
+        StatusMessage = filePath is null ? Loc.GetString("Apple2_ParallelPrinterRomDisabled") : Loc.GetString("Apple2_ParallelPrinterRomLoaded");
+        OnPropertyChanged(nameof(CardFirmwareStatus));
+        OnMachineTick();
+        return true;
+    }
+
+    [RelayCommand]
+    private async Task BrowseParallelPrinterFirmwareAsync()
+    {
+        OpenFileDialog dialog = new() { Filter = Loc.GetString("Apple2_RomFilter") };
+        if (FileDialogs.Show(dialog)) _ = await SelectParallelPrinterFirmwareAsync(dialog.FileName);
+    }
+
+    [RelayCommand]
+    private async Task ClearParallelPrinterFirmwareAsync() => _ = await SelectParallelPrinterFirmwareAsync(null);
+
+    public Task<bool> SelectCardFirmwareAsync(string cardId, string? filePath) => cardId.ToLowerInvariant() switch
+    {
+        "super-serial" => SelectSuperSerialFirmwareAsync(filePath),
+        "silentype" => SelectSilentypeFirmwareAsync(filePath),
+        "parallel-printer" => SelectParallelPrinterFirmwareAsync(filePath),
+        _ => Task.FromResult(false),
+    };
+
+    private EmulatorCardFirmwareStatus DescribeCardFirmware(string cardId, string name, int slot, string? path,
+        int requiredBytes, bool loaded) => new(cardId, name, slot, path, requiredBytes, loaded,
+            loaded ? Loc.GetString("Apple2_CardFirmwareLoaded")
+                : path is null ? Loc.GetString("Apple2_CardFirmwareNotSelected") : Loc.GetString("Apple2_CardFirmwareInvalid"));
 
     public override EmulatorRuntimeStatus GetStatus()
     {
         Apple2TapeStatus tape = _session.ReadTapeStatus();
         return base.GetStatus() with
         {
+            MountedDiskPath = _session.ActiveDiskPath,
             MountedTapePath = tape.Path,
             TapeState = tape.Name is null ? null : DescribeTape(tape),
         };
+    }
+
+    public override bool InsertDisk(string filePath, int driveIndex = 0)
+    {
+        try
+        {
+            _session.InsertDisk(filePath, driveIndex);
+            StatusMessage = Loc.Format("Apple2_DiskInserted", driveIndex + 1, Path.GetFileName(filePath));
+            OnMachineTick();
+            return true;
+        }
+        catch (MediaInUseException)
+        {
+            StatusMessage = Loc.Format("Media_ErrorInUse", Path.GetFileName(filePath));
+            return false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        {
+            StatusMessage = ex.Message;
+            return false;
+        }
+    }
+
+    public override bool EjectDisk(int driveIndex = 0)
+    {
+        try
+        {
+            bool ejected = _session.EjectDisk(driveIndex);
+            OnMachineTick();
+            return ejected;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentOutOfRangeException or InvalidOperationException)
+        {
+            StatusMessage = ex.Message;
+            return false;
+        }
+    }
+
+    public IReadOnlyList<EmulatorDiskDriveStatus> DiskDrives => _session.DiskDrives
+        .Select(drive => new EmulatorDiskDriveStatus(drive.DriveIndex, drive.Path, drive.Writable, drive.UnsavedChanges)).ToArray();
+    public bool IsDrive1Inserted => DiskDrives[0].Path is not null;
+    public bool IsDrive2Inserted => DiskDrives[1].Path is not null;
+    public bool IsDrive1Unsaved => DiskDrives[0].UnsavedChanges;
+    public bool IsDrive2Unsaved => DiskDrives[1].UnsavedChanges;
+    public string Drive1Label => DiskDriveLabel(0);
+    public string Drive2Label => DiskDriveLabel(1);
+    public bool DiskDrivesEnabled => Disk2FirmwareStatus.Installed;
+
+    public bool SaveDisk(int driveIndex = 0)
+    {
+        try
+        {
+            bool saved = _session.SaveDisk(driveIndex);
+            OnMachineTick();
+            return saved;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentOutOfRangeException or InvalidOperationException)
+        {
+            StatusMessage = ex.Message;
+            return false;
+        }
+    }
+
+    [RelayCommand] private void InsertDrive1() => BrowseDisk(0);
+    [RelayCommand] private void InsertDrive2() => BrowseDisk(1);
+    [RelayCommand] private void EjectDrive1() => EjectDisk(0);
+    [RelayCommand] private void EjectDrive2() => EjectDisk(1);
+    [RelayCommand] private void SaveDrive1() => SaveDisk(0);
+    [RelayCommand] private void SaveDrive2() => SaveDisk(1);
+
+    private void BrowseDisk(int driveIndex)
+    {
+        OpenFileDialog dialog = new()
+        {
+            Title = Loc.Format("Apple2_DiskBrowseTitle", driveIndex + 1),
+            Filter = Loc.GetString("Apple2_DiskFilter"),
+            CheckFileExists = true
+        };
+        if (FileDialogs.Show(dialog)) InsertDisk(dialog.FileName, driveIndex);
+    }
+
+    private string DiskDriveLabel(int driveIndex)
+    {
+        EmulatorDiskDriveStatus drive = DiskDrives[driveIndex];
+        string name = drive.Path is { } path ? Path.GetFileName(path) : Loc.GetString("Apple2_NoDisk");
+        if (drive.UnsavedChanges) name += Loc.GetString("Apple2_Unsaved");
+        return Loc.Format("Apple2_DriveLabel", driveIndex + 1, name);
+    }
+
+    private void NotifyDisks()
+    {
+        OnPropertyChanged(nameof(DiskDrives));
+        OnPropertyChanged(nameof(IsDrive1Inserted));
+        OnPropertyChanged(nameof(IsDrive2Inserted));
+        OnPropertyChanged(nameof(IsDrive1Unsaved));
+        OnPropertyChanged(nameof(IsDrive2Unsaved));
+        OnPropertyChanged(nameof(Drive1Label));
+        OnPropertyChanged(nameof(Drive2Label));
+        OnPropertyChanged(nameof(DiskDrivesEnabled));
     }
 
     public override bool LoadTape(string filePath)
@@ -124,6 +483,7 @@ public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorC
         try
         {
             bool success = _session.ControlTape(action);
+            if (success && string.Equals(action, "eject", StringComparison.OrdinalIgnoreCase)) _tapePath = null;
             OnMachineTick();
             return success;
         }
@@ -148,8 +508,148 @@ public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorC
 
     public IReadOnlyList<int> JoystickPorts { get; } = [1];
 
+    public async Task<bool> UseDiagnosticFirmwareAsync()
+    {
+        MachineFirmwareSetting next = FirmwareSetting with { MainRomPath = null, Page0Path = null, Page1Path = null,
+            Page2Path = null, Page3Path = null, UseDiagnosticFirmware = true };
+        return await ApplyFirmwareAsync(next).ConfigureAwait(true);
+    }
+
+    public async Task<bool> SelectMainFirmwareAsync(string filePath)
+    {
+        if (!Apple2FirmwareLoader.TryReadMainRom(filePath, out _)) return false;
+        MachineFirmwareSetting next = FirmwareSetting with { MainRomPath = filePath, Page0Path = null, Page1Path = null,
+            Page2Path = null, Page3Path = null, UseDiagnosticFirmware = false };
+        return await ApplyFirmwareAsync(next).ConfigureAwait(true);
+    }
+
+    public async Task<bool> SelectFirmwarePageAsync(string pageId, string filePath)
+    {
+        if (!Apple2FirmwareLoader.TryReadPage(filePath, out _)) return false;
+        MachineFirmwareSetting current = FirmwareSetting with { UseDiagnosticFirmware = false };
+        MachineFirmwareSetting next = pageId.ToUpperInvariant() switch
+        {
+            "E000" => current with { Page0Path = filePath },
+            "E800" => current with { Page1Path = filePath },
+            "F000" => current with { Page2Path = filePath },
+            "F800" => current with { Page3Path = filePath },
+            _ => current
+        };
+        if (next == current) return false;
+        if (next.Page0Path is not null && next.Page1Path is not null && next.Page2Path is not null && next.Page3Path is not null)
+            next = next with { MainRomPath = null };
+        return await ApplyFirmwareAsync(next).ConfigureAwait(true);
+    }
+
+    public async Task<bool> SelectExtensionFirmwareAsync(string? filePath)
+    {
+        if (filePath is not null && !Apple2FirmwareLoader.TryReadExtensionRom(filePath, out _)) return false;
+        return await ApplyFirmwareAsync(FirmwareSetting with { ExtensionRomPath = filePath }).ConfigureAwait(true);
+    }
+
+    public async Task<bool> SelectDisk2P5FirmwareAsync(string filePath) =>
+        await ApplyDisk2FirmwareAsync(FirmwareSetting with { Disk2P5Path = filePath }).ConfigureAwait(true);
+
+    public async Task<bool> SelectDisk2P6FirmwareAsync(string filePath) =>
+        await ApplyDisk2FirmwareAsync(FirmwareSetting with { Disk2P6Path = filePath }).ConfigureAwait(true);
+
+    public async Task<bool> ClearDisk2FirmwareAsync() =>
+        await ApplyDisk2FirmwareAsync(FirmwareSetting with { Disk2P5Path = null, Disk2P6Path = null }).ConfigureAwait(true);
+
+    private MachineFirmwareSetting FirmwareSetting => _settings.Current.MachineFirmwares.GetValueOrDefault(_copyKey) ?? new();
+
+    private async Task<bool> ApplyFirmwareAsync(MachineFirmwareSetting setting)
+    {
+        if (!_session.ConfigureFirmware(setting)) return false;
+        await _settings.UpdateAsync(current =>
+        {
+            Dictionary<string, MachineFirmwareSetting> firmwares = new(current.MachineFirmwares, StringComparer.OrdinalIgnoreCase)
+            {
+                [_copyKey] = setting
+            };
+            return current with { MachineFirmwares = firmwares };
+        }).ConfigureAwait(true);
+        OnPropertyChanged(nameof(FirmwareStatus));
+        StatusMessage = FirmwareStatus.Error ?? FirmwareStatus.MainFirmware;
+        OnMachineTick();
+        return true;
+    }
+
+    private async Task<bool> ApplyDisk2FirmwareAsync(MachineFirmwareSetting setting)
+    {
+        bool valid = _session.ConfigureDisk2Firmware(setting.Disk2P5Path, setting.Disk2P6Path);
+        await _settings.UpdateAsync(current =>
+        {
+            Dictionary<string, MachineFirmwareSetting> firmwares = new(current.MachineFirmwares, StringComparer.OrdinalIgnoreCase)
+            {
+                [_copyKey] = setting
+            };
+            return current with { MachineFirmwares = firmwares };
+        }).ConfigureAwait(true);
+        OnPropertyChanged(nameof(Disk2FirmwareStatus));
+        OnPropertyChanged(nameof(Disk2StatusText));
+        StatusMessage = Disk2StatusText;
+        OnMachineTick();
+        return valid;
+    }
+
+    [RelayCommand]
+    private async Task BrowseMainFirmwareAsync()
+    {
+        OpenFileDialog dialog = new() { Filter = Loc.GetString("Apple2_RomFilter") };
+        if (FileDialogs.Show(dialog)) _ = await SelectMainFirmwareAsync(dialog.FileName);
+    }
+
+    [RelayCommand]
+    private async Task BrowseExtensionFirmwareAsync()
+    {
+        OpenFileDialog dialog = new() { Filter = Loc.GetString("Apple2_RomFilter") };
+        if (FileDialogs.Show(dialog)) _ = await SelectExtensionFirmwareAsync(dialog.FileName);
+    }
+
+    [RelayCommand]
+    private async Task BrowseFirmwarePageAsync(string pageId)
+    {
+        OpenFileDialog dialog = new() { Filter = Loc.GetString("Apple2_RomFilter") };
+        if (FileDialogs.Show(dialog)) _ = await SelectFirmwarePageAsync(pageId, dialog.FileName);
+    }
+
+    [RelayCommand]
+    private async Task BrowseDisk2P5FirmwareAsync()
+    {
+        OpenFileDialog dialog = new() { Filter = Loc.GetString("Apple2_Disk2PromFilter") };
+        if (FileDialogs.Show(dialog)) _ = await SelectDisk2P5FirmwareAsync(dialog.FileName);
+    }
+
+    [RelayCommand]
+    private async Task BrowseDisk2P6FirmwareAsync()
+    {
+        OpenFileDialog dialog = new() { Filter = Loc.GetString("Apple2_Disk2PromFilter") };
+        if (FileDialogs.Show(dialog)) _ = await SelectDisk2P6FirmwareAsync(dialog.FileName);
+    }
+
+    [RelayCommand]
+    private async Task UseDiagnosticFirmware()
+    {
+        _ = await UseDiagnosticFirmwareAsync();
+    }
+
+    [RelayCommand]
+    private async Task ClearExtensionFirmware()
+    {
+        _ = await SelectExtensionFirmwareAsync(null);
+    }
+
+    [RelayCommand]
+    private async Task ClearDisk2Firmware()
+    {
+        _ = await ClearDisk2FirmwareAsync();
+    }
+
     protected override void OnMachineTick()
     {
+        Serial?.Refresh();
+        NotifyDisks();
         Apple2TapeStatus tape = _session.ReadTapeStatus();
         HasTape = tape.Name is not null;
         IsTapeMoving = tape.Mode is WpfApp4.Emu.Devices.Cassette.CassetteMode.Playing
@@ -235,4 +735,25 @@ public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorC
 
     private static string DescribeTape(Apple2TapeStatus tape) => string.Create(CultureInfo.InvariantCulture,
         $"{tape.Name} • {tape.Mode} • {tape.Position:mm\\:ss} / {tape.Length:mm\\:ss} • {(tape.Writable ? "RW" : "RO")}");
+
+    protected override IWavRecordingSession? WavSession => _session;
+    protected override void StartAudio() => _audioPlayer.Start();
+    protected override void StopAudio() => _audioPlayer.Stop();
+    protected override void SetAudioPaused(bool paused)
+    {
+        _audioPlayer.SetPaused(paused);
+        if (paused) _session.ResetAudioEpoch();
+    }
+    private void OnSettingsChanged(object? sender, UserSettings current) =>
+        _audioPlayer.UpdateSettings(current.AudioDeviceId, current.AudioVolumePercent, current.AudioMuted);
+
+    protected override void OnDisposing()
+    {
+        _session.PrinterChanged -= OnSessionPrinterChanged;
+        PrinterPanel.Dispose();
+        Serial.Dispose();
+        _settings.SettingsChanged -= OnSettingsChanged;
+        _audioPlayer.Dispose();
+        base.OnDisposing();
+    }
 }

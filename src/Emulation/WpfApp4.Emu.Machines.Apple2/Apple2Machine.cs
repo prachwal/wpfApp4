@@ -14,13 +14,14 @@ public sealed class Apple2Machine
     public Apple2CassetteInterface Cassette { get; }
     public void Reset() { Bus.Reset(); Machine.Reset(); }
 
-    public static Apple2Machine Create(byte[] rom, Apple2ExpansionBus? expansions = null, Action? speakerClick = null,
-        Apple2CassetteInterface? cassette = null)
+    public static Apple2Machine Create(byte[] rom, Apple2ExpansionBus? expansions = null, Action<long>? speakerClick = null,
+        Apple2CassetteInterface? cassette = null, byte[]? programmerAidRom = null)
     {
         cassette ??= new Apple2CassetteInterface();
-        Apple2Bus bus = new(rom, expansions, speakerClick, cassette);
+        Apple2Bus bus = new(rom, expansions, speakerClick, cassette, programmerAidRom);
         List<WpfApp4.Emu.Abstractions.IDevice> devices = [bus.Expansions, cassette];
         Cpu6502 cpu = new(bus);
+        bus.Expansions.SetIrqSink(cpu.SetIrq);
         bus.SetCycleSource(() => cpu.TotalCycles);
         Machine machine = new(cpu, bus, devices, new MachineTiming(ClockHz));
         Apple2Machine apple2 = new(machine, bus, cassette);

@@ -11,6 +11,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using WpfApp4.Configuration;
+using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.RasterDisplay;
 using WpfApp4.Services;
@@ -266,7 +267,7 @@ public sealed class McpServerTests
                      "quicksave", "quickload", "save_state", "load_state", "debug_open", "debug_close",
                      "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect",
                      "debug_read_memory", "set_display", "set_speed", "set_joystick", "nes_set_buttons",
-                     "nes_ppu_state", "nes_ppu_palette", "nes_ppu_oam", "nes_ppu_nametables", "nes_ppu_patterns", "set_expansion"
+                     "nes_ppu_state", "nes_ppu_palette", "nes_ppu_oam", "nes_ppu_nametables", "nes_ppu_patterns", "set_expansion", "printer_raw"
                  })
         {
             Assert.Contains(expected, actionValues);
@@ -284,6 +285,10 @@ public sealed class McpServerTests
         Assert.Contains("'printer-fx100'", expansionDescription, StringComparison.Ordinal);
         Assert.Contains("amstrad: Centronics printers", expansionDescription, StringComparison.Ordinal);
         Assert.Contains("msx: Centronics printers", expansionDescription, StringComparison.Ordinal);
+        Assert.Contains("apple2: 'printer-fx80' adds the Parallel Printer card in slot 1", expansionDescription, StringComparison.Ordinal);
+        Assert.Contains("PR#1 needs a local 341-0019 PROM", expansionDescription, StringComparison.Ordinal);
+        Assert.Contains("'super-serial' adds the slot-2 6551 card", expansionDescription, StringComparison.Ordinal);
+        Assert.Contains("'silentype' adds the separate slot-1 interface", expansionDescription, StringComparison.Ordinal);
         Assert.Contains("'zxprinter' (ZX Printer on 16K/48K/Spectrum+)", expansionDescription, StringComparison.Ordinal);
         Assert.Contains("atari800: 'fujinet'", expansionDescription, StringComparison.Ordinal);
         Assert.Contains("SIO device $40", expansionDescription, StringComparison.Ordinal);
@@ -295,9 +300,77 @@ public sealed class McpServerTests
         Assert.Contains("msx", saveDescription, StringComparison.Ordinal);
         Assert.Contains("zxspectrum", saveDescription, StringComparison.Ordinal);
         Assert.Contains("atari800", saveDescription, StringComparison.Ordinal);
+        Assert.Contains("apple2", saveDescription, StringComparison.Ordinal);
         string[] nesButtons = properties["nesButtons"]!["items"]!["enum"]!.AsArray()
             .Select(button => button!.GetValue<string>()).ToArray();
         Assert.Equal(NesControllerButtonNames, nesButtons);
+    }
+
+    [Fact]
+    public async Task ToolsList_MachineFirmwareSchema_ExposesExpansionCardRomActions()
+    {
+        using McpServerHostedService server = CreateServer();
+        JsonArray tools = JsonNode.Parse(await server.HandleJsonRpcAsync("""{"jsonrpc":"2.0","id":7,"method":"tools/list"}"""))!["result"]!["tools"]!.AsArray();
+        JsonObject tool = tools.Select(t => t!.AsObject()).Single(t => t["name"]!.GetValue<string>() == "machine_firmware");
+        JsonObject schema = tool["inputSchema"]!.AsObject();
+
+        string[] actions = schema["properties"]!["action"]!["enum"]!.AsArray().Select(a => a!.GetValue<string>()).ToArray();
+        Assert.Contains("card_select_rom", actions);
+        Assert.Contains("card_clear_rom", actions);
+        string[] cardIds = schema["properties"]!["cardId"]!["enum"]!.AsArray().Select(id => id!.GetValue<string>()).ToArray();
+        Assert.Collection(cardIds,
+            id => Assert.Equal("super-serial", id),
+            id => Assert.Equal("silentype", id));
+    }
+
+    [Fact]
+    public async Task ToolsList_EmulatorMediaSchema_DescribesAppleTwoDiskMedia()
+    {
+        using McpServerHostedService server = CreateServer();
+        JsonArray tools = JsonNode.Parse(await server.HandleJsonRpcAsync("""{"jsonrpc":"2.0","id":8,"method":"tools/list"}"""))!["result"]!["tools"]!.AsArray();
+        JsonObject tool = tools.Select(t => t!.AsObject()).Single(t => t["name"]!.GetValue<string>() == "emulator_media");
+        JsonObject properties = tool["inputSchema"]!["properties"]!.AsObject();
+
+        string mediaDescription = properties["filePath"]!["description"]!.GetValue<string>();
+        Assert.Contains(".do/.po: Apple II 16-sector 140 KiB", mediaDescription, StringComparison.Ordinal);
+        Assert.Contains(".d13: Apple II 13-sector DOS 3.2", mediaDescription, StringComparison.Ordinal);
+        Assert.Contains("Apple II: 0 or 1 for Disk II", properties["driveIndex"]!["description"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task MachineFirmware_CardRomSelectionReturnsCardStatus()
+    {
+        FakeEmulator emulator = new();
+        using McpServerHostedService server = CreateServer(emulator: emulator);
+
+        (bool isError, JsonObject payload) = await CallToolAsync(server, "machine_firmware",
+            """{"action":"card_select_rom","cardId":"silentype","filePath":"C:\\roms\\silentype.bin"}""");
+
+        Assert.False(isError);
+        Assert.True(payload["success"]!.GetValue<bool>());
+        Assert.Equal("silentype", emulator.LastCardFirmwareId);
+        Assert.Equal("C:\\roms\\silentype.bin", emulator.LastCardFirmwarePath);
+        Assert.Equal("silentype", payload["cardFirmware"]![0]!["cardId"]!.GetValue<string>());
+        Assert.Equal("C:\\roms\\silentype.bin", payload["cardFirmware"]![0]!["filePath"]!.GetValue<string>());
+
+        (bool clearError, JsonObject cleared) = await CallToolAsync(server, "machine_firmware",
+            """{"action":"card_clear_rom","cardId":"silentype"}""");
+        Assert.False(clearError);
+        Assert.Null(emulator.LastCardFirmwarePath);
+        Assert.Null(cleared["cardFirmware"]![0]!["filePath"]);
+    }
+
+    [Fact]
+    public async Task EmulatorControl_PrinterRaw_ReturnsCapturedBytesAsBase64()
+    {
+        FakeEmulator emulator = new() { PrinterBytes = [0x41, 0x0D, 0x0A] };
+        using McpServerHostedService server = CreateServer(emulator: emulator);
+
+        (bool isError, JsonObject payload) = await CallToolAsync(server, "emulator_control", """{"action":"printer_raw"}""");
+
+        Assert.False(isError);
+        Assert.Equal(Convert.ToBase64String([0x41, 0x0D, 0x0A]), payload["printerRaw"]!.GetValue<string>());
+        Assert.Equal(3, payload["printer"]!["status"]!["bytesReceived"]!.GetValue<int>());
     }
 
     [Fact]
@@ -1211,6 +1284,9 @@ public sealed class McpServerTests
         IEmulatorStateRefusal,
         IEmulatorVideoConnection,
         IEmulatorPrinterFileOutput,
+        IEmulatorPrinterController,
+        IEmulatorFirmwareController,
+        IEmulatorCardFirmwareController,
         IEmulatorConfigurationController,
         IEmulatorCiaRevision
     {
@@ -1381,6 +1457,28 @@ public sealed class McpServerTests
         }
 
         public string? PrinterOutputFile { get; private set; }
+        public byte[] PrinterBytes { get; set; } = [0x41];
+        public string? LastCardFirmwareId { get; private set; }
+        public string? LastCardFirmwarePath { get; private set; }
+        public PrinterStatus? PrinterStatus => new("fx80", "Epson FX-80", null, PrinterBytes.Length, false);
+        public IReadOnlyList<EmulatorCardFirmwareStatus> CardFirmwareStatus => LastCardFirmwareId is { } id
+            ? [new(id, id, id == "silentype" ? 1 : 2, LastCardFirmwarePath, 2_048, LastCardFirmwarePath is not null, "ready")]
+            : [];
+        public EmulatorFirmwareStatus FirmwareStatus => new("Local ROM", "Disabled", new Dictionary<string, string?>(), null);
+        public Task<bool> UseDiagnosticFirmwareAsync() => Task.FromResult(true);
+        public Task<bool> SelectMainFirmwareAsync(string filePath) => Task.FromResult(true);
+        public Task<bool> SelectFirmwarePageAsync(string pageId, string filePath) => Task.FromResult(true);
+        public Task<bool> SelectExtensionFirmwareAsync(string? filePath) => Task.FromResult(true);
+        public Task<bool> SelectCardFirmwareAsync(string cardId, string? filePath)
+        {
+            LastCardFirmwareId = cardId;
+            LastCardFirmwarePath = filePath;
+            return Task.FromResult(true);
+        }
+        public IReadOnlyList<string> SavePrintout(string filePath) => [];
+        public void ClearPrintout() => PrinterBytes = [];
+        public IReadOnlyList<PrintoutPage> RenderPrintout() => [];
+        public byte[] RawPrintout() => PrinterBytes;
         public void SetPrinterOutputFile(string? filePath)
         {
             if (filePath is "C:\\locked") throw new UnauthorizedAccessException("Access to the path is denied.");

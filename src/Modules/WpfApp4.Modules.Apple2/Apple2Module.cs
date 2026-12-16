@@ -14,7 +14,9 @@ public sealed class Apple2Module : MachineModuleBase
         : base(new MachinePresentation(ModuleId, "Nav_Apple2", Order: 64, Glyph: "\uE765",
                 BadgeCaption: "II", BadgeBackground: "#D6C9A6", BadgeForeground: "#28251D"),
             typeof(Apple2EmulatorSession), typeof(Apple2ViewModel),
-            typeof(IEmulatorRuntimeController), typeof(IEmulatorCopyExpansions), typeof(IEmulatorJoystickController))
+            typeof(IEmulatorRuntimeController), typeof(IEmulatorCopyExpansions), typeof(IEmulatorJoystickController),
+            typeof(IEmulatorFirmwareController), typeof(IEmulatorDiskDrives), typeof(IEmulatorPrinterController),
+            typeof(IEmulatorPrinterNotifications), typeof(IEmulatorSerialHost))
     {
     }
 
@@ -23,6 +25,7 @@ public sealed class Apple2Module : MachineModuleBase
     public override void RegisterServices(IServiceCollection services, IConfiguration configuration)
     {
         base.RegisterServices(services, configuration);
+        services.AddScoped<MachineCopy>();
         services.AddExpansions(Apple2Expansions.All);
     }
 }

@@ -13,6 +13,8 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\WpfApp4.Abstractions\WpfApp4.Abstractions.csproj"><Private>false</Private></ProjectReference>
+    <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Devices.Printers\WpfApp4.Emu.Devices.Printers.csproj" />
+    <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Abstractions\WpfApp4.Emu.Abstractions.csproj" />
     <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Cpu.Mos6502\WpfApp4.Emu.Cpu.Mos6502.csproj" />
     <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Machines.Apple2\WpfApp4.Emu.Machines.Apple2.csproj" />
   </ItemGroup>

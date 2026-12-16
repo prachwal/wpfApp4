@@ -20,9 +20,7 @@ public sealed class Apple2LanguageCard : IApple2ExpansionCard
 
     public void RestoreState(Apple2LanguageCardState state)
     {
-        ArgumentNullException.ThrowIfNull(state);
-        if (state.Bank0.Length != _bank0.Length || state.Bank1.Length != _bank1.Length || state.Common.Length != _common.Length)
-            throw new ArgumentException("Language Card memory image has the wrong length.", nameof(state));
+        ValidateState(state);
         state.Bank0.CopyTo(_bank0, 0);
         state.Bank1.CopyTo(_bank1, 0);
         state.Common.CopyTo(_common, 0);
@@ -30,6 +28,13 @@ public sealed class Apple2LanguageCard : IApple2ExpansionCard
         _writeEnabled = state.WriteEnabled;
         _prewrite = state.Prewrite;
         ReadsMemory = state.ReadsMemory;
+    }
+
+    public static void ValidateState(Apple2LanguageCardState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.Bank0 is not { Length: 0x1000 } || state.Bank1 is not { Length: 0x1000 } || state.Common is not { Length: 0x2000 })
+            throw new ArgumentException("Language Card memory image has the wrong length.", nameof(state));
     }
     public bool HasExpansionRom => false;
     public byte ReadIo(uint offset) { SetMode((int)(offset & 0x0F)); return 0xFF; }
@@ -58,7 +63,7 @@ public sealed class Apple2LanguageCard : IApple2ExpansionCard
     {
         _bank1Selected = (switchAddress & 0x08) == 0;
         bool writeSwitch = (switchAddress & 0x01) != 0;
-        ReadsMemory = (switchAddress & 0x02) != 0;
+        ReadsMemory = ((switchAddress & 0x02) != 0) == writeSwitch;
         _writeEnabled = writeSwitch && _prewrite;
         _prewrite = writeSwitch;
     }

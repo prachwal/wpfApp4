@@ -30,4 +30,31 @@ internal static class Apple2CharacterFont
         return new RasterGlyphFont("apple2-341-0036", "Apple II Character ROM", "341-0036 ROM", "character.rom",
             glyphWidth: 7, glyphHeight: CharacterHeight, glyphCount: 256, glyphs);
     }
+
+    public static RasterGlyphFont CreateFallback()
+    {
+        RasterGlyphFont source = BuiltInRetroFont.Instance;
+        byte[] glyphs = new byte[256 * CharacterHeight];
+        for (int code = 0; code < 256; code++)
+        {
+            int appleGlyph = code & (CharacterCount - 1);
+            int sourceCode = appleGlyph < 0x20 ? appleGlyph + 0x40 : appleGlyph;
+            ReadOnlySpan<byte> sourceRows = source.GetGlyphRows(sourceCode);
+            bool inverse = code < 0x80;
+            for (int row = 0; row < CharacterHeight; row++)
+            {
+                byte sourcePixels = sourceRows[row * 2];
+                byte pixels = 0;
+                for (int column = 0; column < 7; column++)
+                {
+                    int sourceColumn = column * source.GlyphWidth / 7;
+                    if ((sourcePixels & (0x80 >> sourceColumn)) != 0) pixels |= (byte)(0x80 >> column);
+                }
+                glyphs[code * CharacterHeight + row] = inverse ? (byte)(pixels ^ PixelMask) : pixels;
+            }
+        }
+
+        return new RasterGlyphFont("apple2-fallback-7x8", "Apple II fallback", "Spleen 8x16 scaled to 7x8",
+            "spleen-8x16.psfu", glyphWidth: 7, glyphHeight: CharacterHeight, glyphCount: 256, glyphs);
+    }
 }

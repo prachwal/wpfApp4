@@ -1,22 +1,32 @@
 using System.IO;
 using System.Text.Json;
+using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Cpu.Mos6502;
 using WpfApp4.Emu.Devices.Cassette;
+using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Machines.Apple2;
+using WpfApp4.Emu.Machines.Serial;
 using WpfApp4.RasterDisplay.Glyphs;
 using WpfApp4.Services;
 
 namespace WpfApp4.Modules.Apple2.Services;
 
-internal sealed record Apple2SaveState(int Version, long TotalCycles, CpuSnapshot Cpu, Apple2BusState Bus);
+internal sealed record Apple2SaveState(int Version, long TotalCycles, CpuSnapshot Cpu, Apple2BusState Bus,
+    Apple2Disk2MediaState? Drive1 = null, Apple2Disk2MediaState? Drive2 = null);
 public sealed record Apple2TapeStatus(string? Path, string? Name, CassetteMode Mode, TimeSpan Position, TimeSpan Length, bool Writable);
+public sealed record Apple2Disk2FirmwareStatus(string? P5Name, string? P6Name, string? Error, bool Installed);
+public sealed record Apple2DiskDriveStatus(int DriveIndex, string? Path, bool Writable, bool UnsavedChanges);
 
-public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder, IDisposable
+public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder, IWavRecordingSession, IAudioStreamAvailability,
+    IEmulatorPrinterNotifications, IDisposable
 {
     public const int Columns = 40;
     public const int Rows = 24;
+    private const int RasterWidth = 280;
+    private const int RasterHeight = 192;
+    private const int HiResBytesPerRow = 40;
     public const int FramesPerSecond = 60;
     private const int SaveStateVersion = 1;
     private const int InputSliceCycles = 256;
@@ -27,11 +37,43 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
     public const string CharacterRomFileName = "character.rom";
     private const uint Foreground = 0xFFE8E3D2;
     private const uint Background = 0xFF17191C;
+    private const uint HiResBlack = 0xFF000000;
+    private const uint HiResWhite = 0xFFFFFFFF;
+    private static readonly uint[] HiResArtifactPalette =
+    [
+        0xFFD660EF, 0xFF68E043, 0xFF4BB8F1, 0xFFE6792E
+    ];
+    private static readonly uint[] LoresPalette =
+    [
+        0xFF000000, 0xFFDD0033, 0xFF000099, 0xFFDD22DD,
+        0xFF007722, 0xFF555555, 0xFF2222FF, 0xFF66AAFF,
+        0xFF885500, 0xFFFF6600, 0xFFAAAAAA, 0xFFFF9988,
+        0xFF11DD00, 0xFFFFFF00, 0xFF44FF99, 0xFFFFFFFF
+    ];
     private readonly Lock _sync = new();
     private readonly Queue<byte> _pendingInput = new();
     private readonly HashSet<ushort> _breakpoints = [];
+    private byte[]? _hiResBytes;
     private readonly Apple2CassetteInterface _cassette = new();
-    private readonly byte[] _rom = LoadRom();
+    private readonly SerialHostEndpoint _serialEndpoint = new();
+    private Apple2SuperSerialCard? _superSerialCard;
+    private byte[]? _superSerialRom;
+    private Apple2SilentypeCard? _silentypeCard;
+    private byte[]? _silentypeRom;
+    private byte[]? _parallelPrinterRom;
+    private PrintCapture? _printerCapture;
+    private readonly Apple2Speaker _speaker = new();
+    private readonly WavStreamRecorder _wavRecorder = new();
+    public SerialSocket SerialSocket { get; } = new();
+    private readonly PrinterHost _printerHost;
+    private readonly Apple2Disk2Media?[] _disk2Media = new Apple2Disk2Media?[Apple2Disk2Card.DriveCount];
+    private readonly short[] _wavSamples = new short[2_048];
+    private readonly byte[] _defaultRom = LoadRom();
+    private byte[] _rom;
+    private byte[]? _programmerAidRom;
+    private Apple2FirmwareImage _firmwareImage;
+    private Apple2Disk2FirmwareImage _disk2FirmwareImage = new(null, null, null, null);
+    private MachineFirmwareSetting _firmwareSetting = new();
     private readonly RasterGlyphFont _font = LoadCharacterFont();
     private Apple2Machine _machine;
     private long _version;
@@ -39,10 +81,22 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
     public Apple2EmulatorSession()
     {
         MediaLocks.Register(this);
-        _machine = Apple2Machine.Create(_rom, cassette: _cassette);
+        _printerHost = new PrinterHost(PrinterTransport.Centronics, AttachPrinterFromHost);
+        _printerHost.Changed += OnPrinterHostChanged;
+        _firmwareImage = Apple2FirmwareLoader.Load(new(), _defaultRom);
+        _rom = _firmwareImage.MainRom;
+        _programmerAidRom = _firmwareImage.ProgrammerAidRom;
+        _machine = Apple2Machine.Create(_rom, speakerClick: _speaker.Toggle, cassette: _cassette, programmerAidRom: _programmerAidRom);
     }
 
     public int ClockHz => Apple2Machine.ClockHz;
+    public int SampleRate => Apple2Speaker.SampleRate;
+    public bool HasAudioStream => true;
+    public event EventHandler? PrinterChanged;
+    public PrinterStatus? PrinterStatus => _printerHost.Status is { } status
+        ? new PrinterStatus(status.ProfileId, status.Name, null, status.BytesReceived, status.Overflowed)
+        : null;
+    public bool IsRecordingWav => _wavRecorder.IsRecording;
     public int FrameWidth => Columns * _font.GlyphWidth;
     public int FrameHeight => Rows * _font.GlyphHeight;
     public long TotalCycles { get; private set; }
@@ -53,6 +107,106 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
     int IRasterMachineSession.FrameHeight => FrameHeight;
     int IRasterMachineSession.FramesPerSecond => FramesPerSecond;
     public bool HasLanguageCard { get { lock (_sync) return _machine.Bus.Expansions.GetCard(0) is Apple2LanguageCard; } }
+    public bool HasSuperSerialCard { get { lock (_sync) return _superSerialCard is not null; } }
+    public bool HasSilentypeCard { get { lock (_sync) return _silentypeCard is not null; } }
+    public string? SilentypeUnavailableReasonKey
+    {
+        get
+        {
+            lock (_sync)
+            {
+                if (_silentypeRom is null) return "Apple2_SilentypeRomRequired";
+                return _machine.Bus.Expansions.GetCard(Apple2SilentypeCard.Slot) is not null && _silentypeCard is null
+                    ? "Apple2_SilentypeSlotOccupied"
+                    : null;
+            }
+        }
+    }
+    internal Apple2SuperSerialCard? SuperSerialCardForTests { get { lock (_sync) return _superSerialCard; } }
+    public Apple2Disk2FirmwareStatus Disk2FirmwareStatus
+    {
+        get
+        {
+            lock (_sync) return new(_disk2FirmwareImage.P5Name, _disk2FirmwareImage.P6Name,
+                _disk2FirmwareImage.Error, _machine.Bus.Expansions.GetCard(6) is Apple2Disk2Card);
+        }
+    }
+    public IReadOnlyList<Apple2DiskDriveStatus> DiskDrives
+    {
+        get
+        {
+            lock (_sync)
+            {
+                Apple2Disk2Card? card = GetDisk2CardUnsafe();
+                return
+                [
+                    new(0, _disk2Media[0]?.Path, _disk2Media[0]?.Writable ?? false, card?.HasUnsavedChanges(0) ?? false),
+                    new(1, _disk2Media[1]?.Path, _disk2Media[1]?.Writable ?? false, card?.HasUnsavedChanges(1) ?? false)
+                ];
+            }
+        }
+    }
+    public EmulatorFirmwareStatus FirmwareStatus
+    {
+        get
+        {
+            lock (_sync) return new(_firmwareImage.MainDescription, _firmwareImage.ExtensionDescription,
+                new Dictionary<string, string?> { ["E000"] = _firmwareSetting.Page0Path, ["E800"] = _firmwareSetting.Page1Path,
+                    ["F000"] = _firmwareSetting.Page2Path, ["F800"] = _firmwareSetting.Page3Path },
+                _firmwareImage.Error);
+        }
+    }
+
+    public bool ConfigureFirmware(MachineFirmwareSetting setting)
+    {
+        Apple2FirmwareImage image = Apple2FirmwareLoader.Load(setting, _defaultRom);
+        lock (_sync)
+        {
+            bool valid = image.Error is null;
+            Apple2ExpansionBus expansions = _machine.Bus.Expansions;
+            _rom = image.MainRom;
+            _programmerAidRom = image.ProgrammerAidRom;
+            _firmwareImage = image;
+            _firmwareSetting = setting;
+            _machine = Apple2Machine.Create(_rom, expansions, _speaker.Toggle, _cassette, _programmerAidRom);
+            TotalCycles = 0;
+            _speaker.Reset();
+            _version++;
+            return valid;
+        }
+    }
+
+    public bool ConfigureDisk2Firmware(string? p5Path, string? p6Path)
+    {
+        Apple2Disk2FirmwareImage image = Apple2Disk2FirmwareLoader.Load(p5Path, p6Path);
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            if (image.Error is not null)
+            {
+                _disk2FirmwareImage = image;
+                return false;
+            }
+            Apple2ExpansionBus expansions = _machine.Bus.Expansions;
+            Apple2Disk2Card? oldCard = GetDisk2CardUnsafe();
+            if (oldCard is not null)
+                for (int drive = 0; drive < _disk2Media.Length; drive++)
+                    if (_disk2Media[drive] is { } media) media.SaveFrom(oldCard, drive);
+            _ = expansions.Remove(6);
+            if (image.Card is { } card)
+            {
+                expansions.Insert(6, card);
+                for (int drive = 0; drive < _disk2Media.Length; drive++) _disk2Media[drive]?.InsertInto(card, drive);
+            }
+            else Array.Clear(_disk2Media);
+            _disk2FirmwareImage = image;
+            _machine.Reset();
+            TotalCycles = 0;
+            _speaker.Reset();
+            _version++;
+            return true;
+        }
+    }
 
     public void SetPaddle(int index, byte value) { lock (_sync) _machine.Bus.SetPaddle(index, value); }
     public void SetGameButton(int index, bool pressed) { lock (_sync) _machine.Bus.SetButton(index, pressed); }
@@ -66,9 +220,178 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
             if (attached) _machine.Bus.Expansions.Insert(0, new Apple2LanguageCard());
             else _ = _machine.Bus.Expansions.Remove(0);
             _machine.Reset();
+            TotalCycles = 0;
+            _speaker.Reset();
             _version++;
             return true;
         }
+    }
+
+    public bool SetSuperSerialCard(bool attached, byte[]? rom = null)
+    {
+        lock (_sync)
+        {
+            if ((_superSerialCard is not null) == attached) return false;
+            if (attached)
+            {
+                Apple2SuperSerialCard card = new(_serialEndpoint, rom ?? _superSerialRom);
+                _machine.Bus.Expansions.Insert(Apple2SuperSerialCard.Slot, card);
+                _superSerialCard = card;
+            }
+            else
+            {
+                _ = _machine.Bus.Expansions.Remove(Apple2SuperSerialCard.Slot);
+                _superSerialCard = null;
+                SerialSocket.Serve((WpfApp4.Emu.Abstractions.Serial.ISerialMachinePort?)null);
+            }
+            _machine.Reset();
+            TotalCycles = 0;
+            _speaker.Reset();
+            _version++;
+            return true;
+        }
+    }
+
+    public bool ConfigureSuperSerialRom(byte[]? rom)
+    {
+        if (rom is { Length: not Apple2SuperSerialCard.RomLength }) return false;
+        lock (_sync)
+        {
+            _superSerialRom = rom?.ToArray();
+            if (_superSerialCard is not null)
+            {
+                SerialSocket.Serve((WpfApp4.Emu.Abstractions.Serial.ISerialMachinePort?)null);
+                _ = _machine.Bus.Expansions.Remove(Apple2SuperSerialCard.Slot);
+                _superSerialCard = new Apple2SuperSerialCard(_serialEndpoint, _superSerialRom);
+                _machine.Bus.Expansions.Insert(Apple2SuperSerialCard.Slot, _superSerialCard);
+                _machine.Reset();
+                TotalCycles = 0;
+                _speaker.Reset();
+            }
+            _version++;
+            return true;
+        }
+    }
+
+    public bool SetSilentypeCard(bool attached)
+    {
+        lock (_sync)
+        {
+            if ((_silentypeCard is not null) == attached) return false;
+            if (attached)
+            {
+                if (_silentypeRom is null) return false;
+                if (_machine.Bus.Expansions.GetCard(Apple2SilentypeCard.Slot) is not null) return false;
+                Apple2SilentypeCard card = new(_silentypeRom);
+                _machine.Bus.Expansions.Insert(Apple2SilentypeCard.Slot, card);
+                _silentypeCard = card;
+            }
+            else
+            {
+                _ = _machine.Bus.Expansions.Remove(Apple2SilentypeCard.Slot);
+                _silentypeCard = null;
+            }
+            _machine.Reset();
+            TotalCycles = 0;
+            _speaker.Reset();
+            _version++;
+            return true;
+        }
+    }
+
+    public bool ConfigureSilentypeRom(byte[]? rom)
+    {
+        if (rom is { Length: not Apple2SilentypeCard.RomLength }) return false;
+        lock (_sync)
+        {
+            _silentypeRom = rom?.ToArray();
+            if (_silentypeCard is not null)
+            {
+                _ = _machine.Bus.Expansions.Remove(Apple2SilentypeCard.Slot);
+                _silentypeCard = null;
+                if (_silentypeRom is not null)
+                {
+                    _silentypeCard = new Apple2SilentypeCard(_silentypeRom);
+                    _machine.Bus.Expansions.Insert(Apple2SilentypeCard.Slot, _silentypeCard);
+                }
+                _machine.Reset();
+                TotalCycles = 0;
+                _speaker.Reset();
+            }
+            _version++;
+            return true;
+        }
+    }
+
+    public bool ConfigureParallelPrinterRom(byte[]? rom)
+    {
+        if (rom is { Length: not Apple2ParallelPrinterCard.RomLength }) return false;
+        lock (_sync)
+        {
+            _parallelPrinterRom = rom?.ToArray();
+            if (_machine.Bus.Expansions.GetCard(1) is Apple2ParallelPrinterCard && _printerCapture is { } capture)
+            {
+                _ = _machine.Bus.Expansions.Remove(1);
+                _machine.Bus.Expansions.Insert(1, new Apple2ParallelPrinterCard(value => _ = capture.Add(value), _parallelPrinterRom));
+            }
+            _version++;
+            return true;
+        }
+    }
+
+    public void InsertDisk(string filePath, int driveIndex = 0, bool writable = true)
+    {
+        ValidateDrive(driveIndex);
+        Apple2Disk2Media media = Apple2Disk2Media.Open(filePath, writable);
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            Apple2Disk2Card card = GetDisk2CardUnsafe()
+                ?? throw new InvalidOperationException("The Disk II card is not installed.");
+            if (media.SectorsPerTrack != card.SectorsPerTrack)
+                throw new InvalidOperationException("Disk image sector count does not match the installed Disk II PROM pair.");
+            MediaLocks.Claim(this, $"disk{driveIndex + 1}", media.Path, writable);
+            SaveDiskUnsafe(card, driveIndex);
+            if (_disk2Media[driveIndex] is { } current
+                && string.Equals(current.Path, media.Path, StringComparison.OrdinalIgnoreCase))
+                media = Apple2Disk2Media.Open(filePath, writable);
+            _disk2Media[driveIndex] = media;
+            media.InsertInto(card, driveIndex);
+            _version++;
+        }
+    }
+
+    public bool EjectDisk(int driveIndex = 0)
+    {
+        ValidateDrive(driveIndex);
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            if (_disk2Media[driveIndex] is null) return false;
+            Apple2Disk2Card card = GetDisk2CardUnsafe()
+                ?? throw new InvalidOperationException("The Disk II card is not installed.");
+            SaveDiskUnsafe(card, driveIndex);
+            for (int track = 0; track < Apple2Disk2Card.TrackCount; track++) card.SetTrack(driveIndex, track, null);
+            card.SetWriteProtected(driveIndex, true);
+            _disk2Media[driveIndex] = null;
+            _version++;
+            return true;
+        }
+    }
+
+    public bool SaveDisk(int driveIndex = 0)
+    {
+        ValidateDrive(driveIndex);
+        lock (_sync)
+        {
+            Apple2Disk2Card? card = GetDisk2CardUnsafe();
+            return card is not null && SaveDiskUnsafe(card, driveIndex);
+        }
+    }
+
+    public string? ActiveDiskPath
+    {
+        get { lock (_sync) return GetDisk2CardUnsafe() is { } card ? _disk2Media[card.ActiveDrive]?.Path : null; }
     }
 
     public bool SelectProfile(string profileId) => string.Equals(profileId, SelectedProfileId, StringComparison.OrdinalIgnoreCase);
@@ -78,13 +401,45 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
         lock (_sync)
         {
             Apple2ExpansionBus expansions = _machine.Bus.Expansions;
-            _machine = Apple2Machine.Create(_rom, expansions, cassette: _cassette);
+            _machine = Apple2Machine.Create(_rom, expansions, _speaker.Toggle, _cassette, _programmerAidRom);
             TotalCycles = 0;
+            _speaker.Reset();
             _version++;
         }
     }
 
-    public void Reset() { lock (_sync) { _machine.Reset(); _version++; } }
+    public void Reset() { lock (_sync) { _machine.Reset(); TotalCycles = 0; _speaker.Reset(); _version++; } }
+
+    public void ResetAudioEpoch()
+    {
+        lock (_sync) _speaker.Reset(_machine.Machine.Cpu.TotalCycles);
+    }
+
+    public int ReadSamples(Span<short> destination)
+    {
+        lock (_sync)
+        {
+            int read = _speaker.ReadSamples(destination);
+            return read;
+        }
+    }
+
+    public void StartWavRecording(string filePath) { lock (_sync) _wavRecorder.Start(filePath, SampleRate); }
+    public string? StopWavRecording() { lock (_sync) return _wavRecorder.Stop(); }
+
+    public bool SetPrinter(string? profileId) => _printerHost.SetPrinter(profileId);
+    public IReadOnlyList<PrintoutPage> RenderPrintout() => _printerHost.RenderPrintout();
+    public byte[] RawPrintout() => _printerHost.RawPrintout();
+    public IReadOnlyList<string> SavePrintout(string filePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        return PrintoutExporter.SavePng(RenderPrintout(), filePath);
+    }
+    public void ClearPrintout() => _printerHost.Clear();
+    internal Apple2ParallelPrinterCard? PrinterCardForTests
+    {
+        get { lock (_sync) return _machine.Bus.Expansions.GetCard(1) as Apple2ParallelPrinterCard; }
+    }
 
     public bool StepFrame()
     {
@@ -106,12 +461,15 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
             }
 
             TotalCycles += executed;
+            SerialSocket.Serve(_superSerialCard?.Acia);
+            _speaker.AdvanceToCycle(TotalCycles);
+            CaptureSpeakerSamplesUnsafe();
             _version++;
             return BreakpointHit;
         }
     }
 
-    public void StepInstruction() { lock (_sync) { long cycles = _machine.Machine.RunInstruction(); _machine.Bus.AdvanceCycles(cycles); TotalCycles += cycles; _version++; } }
+    public void StepInstruction() { lock (_sync) { long cycles = _machine.Machine.RunInstruction(); _machine.Bus.AdvanceCycles(cycles); TotalCycles += cycles; SerialSocket.Serve(_superSerialCard?.Acia); _speaker.AdvanceToCycle(TotalCycles); CaptureSpeakerSamplesUnsafe(); _version++; } }
 
     public bool TypeText(string text)
     {
@@ -137,30 +495,126 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
     {
         lock (_sync)
         {
+            Apple2Bus bus = _machine.Bus;
+            int pageAddress = bus.Page2 ? 0x0800 : 0x0400;
+            int firstVisibleTextRow = bus.TextMode ? 0 : bus.MixedMode ? Rows - 4 : Rows;
             System.Text.StringBuilder text = new(Rows * (Columns + 1));
             for (int row = 0; row < Rows; row++)
             {
-                for (int column = 0; column < Columns; column++) text.Append(DecodeScreenCharacter(_machine.Bus.Peek((ushort)TextAddress(row, column))));
+                for (int column = 0; column < Columns; column++)
+                {
+                    char character = row >= firstVisibleTextRow
+                        ? DecodeScreenCharacter(bus.Peek((ushort)TextAddress(row, column, pageAddress)))
+                        : ' ';
+                    text.Append(character);
+                }
                 if (row + 1 < Rows) text.Append('\n');
             }
             return text.ToString();
         }
     }
 
+    // perf-reviewed 2026-12-16: artifact color, Release best of five per 2,000 frames. Text 104.42 -> 106.00–107.31 ms, lo-res 48.96 -> 41.43–49.93 ms, HGR 118.21 -> 132.21–135.97 ms, 40 B in each mode.
     public bool TryRender(ref long lastVersion, Span<uint> bgra)
     {
         if (bgra.Length != FrameWidth * FrameHeight) throw new ArgumentException("The buffer must hold one frame.", nameof(bgra));
         Span<byte> cells = stackalloc byte[Columns * Rows];
+        bool loRes;
+        bool hiRes;
+        bool textMode;
+        bool mixedMode;
+        int graphicsRows;
+        int textRowStart;
         lock (_sync)
         {
             if (lastVersion == _version) return false;
             lastVersion = _version;
-            for (int row = 0; row < Rows; row++)
+            Apple2Bus bus = _machine.Bus;
+            textMode = bus.TextMode;
+            mixedMode = !textMode && bus.MixedMode;
+            loRes = !textMode && !bus.HiRes;
+            hiRes = !textMode && bus.HiRes;
+            graphicsRows = mixedMode ? (Rows - 4) * 8 : RasterHeight;
+            textRowStart = textMode ? 0 : mixedMode ? Rows - 4 : Rows;
+            int pageAddress = bus.Page2 ? 0x0800 : 0x0400;
+            if (hiRes)
+            {
+                byte[] hiResBytes = _hiResBytes ??= new byte[RasterHeight * HiResBytesPerRow];
+                int hiresPageAddress = bus.Page2 ? 0x4000 : 0x2000;
+                for (int row = 0; row < graphicsRows; row++)
+                    for (int column = 0; column < HiResBytesPerRow; column++)
+                        hiResBytes[row * HiResBytesPerRow + column] = bus.Peek((ushort)HiResAddress(row, column, hiresPageAddress));
+            }
+            int firstCellRow = loRes ? 0 : textRowStart;
+            for (int row = firstCellRow; row < Rows; row++)
+            {
                 for (int column = 0; column < Columns; column++)
-                    cells[row * Columns + column] = _machine.Bus.Peek((ushort)TextAddress(row, column));
+                    cells[row * Columns + column] = bus.Peek((ushort)TextAddress(row, column, pageAddress));
+            }
         }
-        TextCellRenderer.Render(_font, cells, Columns, bgra, Foreground, Background);
+        if (hiRes) RenderHiRes(_hiResBytes!, bgra, graphicsRows);
+        else if (loRes) RenderLoRes(cells, bgra, graphicsRows / 8);
+        if (textMode) TextCellRenderer.Render(_font, cells, Columns, bgra, Foreground, Background);
+        else if (mixedMode)
+        {
+            int firstCell = textRowStart * Columns;
+            TextCellRenderer.Render(_font, cells.Slice(firstCell), Columns,
+                bgra[(textRowStart * _font.GlyphHeight * RasterWidth)..], Foreground, Background);
+        }
         return true;
+    }
+
+    // Apple II Reference Manual, pp. 19-20: pixel phase, adjacent dots and byte bit 7 select the six HGR artifact colors.
+    private static void RenderHiRes(ReadOnlySpan<byte> bytes, Span<uint> bgra, int rows = RasterHeight)
+    {
+        for (int row = 0; row < rows; row++)
+        {
+            int sourceOffset = row * HiResBytesPerRow;
+            int destinationOffset = row * RasterWidth;
+            for (int column = 0; column < HiResBytesPerRow; column++)
+            {
+                byte data = bytes[sourceOffset + column];
+                byte previous = column == 0 ? (byte)0 : bytes[sourceOffset + column - 1];
+                byte next = column + 1 == HiResBytesPerRow ? (byte)0 : bytes[sourceOffset + column + 1];
+                int x = column * 7;
+                for (int bit = 0; bit < 7; bit++)
+                {
+                    bool lit = (data & (1 << bit)) != 0;
+                    if (!lit)
+                    {
+                        bgra[destinationOffset + x + bit] = HiResBlack;
+                        continue;
+                    }
+
+                    bool leftLit = bit == 0 ? (previous & 0x40) != 0 : (data & (1 << (bit - 1))) != 0;
+                    bool rightLit = bit == 6 ? (next & 0x01) != 0 : (data & (1 << (bit + 1))) != 0;
+                    uint color = leftLit || rightLit
+                        ? HiResWhite
+                        : HiResArtifactPalette[((data >> 7) << 1) | ((x + bit) & 1)];
+                    bgra[destinationOffset + x + bit] = color;
+                }
+            }
+        }
+    }
+
+    private static void RenderLoRes(ReadOnlySpan<byte> cells, Span<uint> bgra, int rows = Rows)
+    {
+        for (int row = 0; row < rows; row++)
+        {
+            for (int column = 0; column < Columns; column++)
+            {
+                byte cell = cells[row * Columns + column];
+                int x = column * 7;
+                int y = row * 8;
+                uint topColor = LoresPalette[cell & 0x0F];
+                uint bottomColor = LoresPalette[cell >> 4];
+                for (int halfRow = 0; halfRow < 4; halfRow++)
+                {
+                    bgra.Slice((y + halfRow) * RasterWidth + x, 7).Fill(topColor);
+                    bgra.Slice((y + halfRow + 4) * RasterWidth + x, 7).Fill(bottomColor);
+                }
+            }
+        }
     }
 
     public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
@@ -254,11 +708,55 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
     {
         get
         {
-            lock (_sync) return _cassette.Deck.ImagePath is { } path ? [new("tape", path, _cassette.Deck.IsWritable)] : [];
+            lock (_sync)
+            {
+                List<MediaUse> media = new(3);
+                for (int drive = 0; drive < _disk2Media.Length; drive++)
+                    if (_disk2Media[drive] is { } disk) media.Add(new($"disk{drive + 1}", disk.Path, disk.Writable));
+                if (_cassette.Deck.ImagePath is { } path) media.Add(new("tape", path, _cassette.Deck.IsWritable));
+                return media;
+            }
         }
     }
 
-    public void Dispose() => MediaLocks.Unregister(this);
+    public void Dispose()
+    {
+        SerialSocket.Serve((WpfApp4.Emu.Abstractions.Serial.ISerialMachinePort?)null);
+        _printerHost.Changed -= OnPrinterHostChanged;
+        _printerHost.Dispose();
+        MediaLocks.Unregister(this);
+        _wavRecorder.Dispose();
+    }
+
+    private void AttachPrinterFromHost(PrinterProfile? profile, PrintCapture? capture)
+    {
+        lock (_sync)
+        {
+            Apple2ExpansionBus expansions = _machine.Bus.Expansions;
+            _ = expansions.Remove(1);
+            _printerCapture = profile is not null ? capture : null;
+            if (profile is not null && capture is not null)
+                expansions.Insert(1, new Apple2ParallelPrinterCard(value => _ = capture.Add(value), _parallelPrinterRom));
+        }
+    }
+
+    private void OnPrinterHostChanged() => PrinterChanged?.Invoke(this, EventArgs.Empty);
+
+    private void CaptureSpeakerSamplesUnsafe()
+    {
+        int count = _speaker.ReadGeneratedSamples(_wavSamples);
+        if (count > 0 && _wavRecorder.IsRecording) _wavRecorder.WriteSamples(_wavSamples.AsSpan(0, count));
+    }
+
+    private Apple2Disk2Card? GetDisk2CardUnsafe() => _machine.Bus.Expansions.GetCard(6) as Apple2Disk2Card;
+
+    private bool SaveDiskUnsafe(Apple2Disk2Card card, int driveIndex) =>
+        _disk2Media[driveIndex]?.SaveFrom(card, driveIndex) ?? false;
+
+    private static void ValidateDrive(int driveIndex)
+    {
+        if ((uint)driveIndex >= Apple2Disk2Card.DriveCount) throw new ArgumentOutOfRangeException(nameof(driveIndex));
+    }
 
     public bool CanWriteMemory => true;
     public void WriteMemory(uint address, byte[] data)
@@ -274,24 +772,98 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
     public byte[] SaveState()
     {
         lock (_sync) return JsonSerializer.SerializeToUtf8Bytes(new Apple2SaveState(SaveStateVersion, TotalCycles,
-            _machine.Machine.Cpu.Capture(), _machine.Bus.CaptureState()));
+            _machine.Machine.Cpu.Capture(), _machine.Bus.CaptureState(), _disk2Media[0]?.CaptureState(), _disk2Media[1]?.CaptureState()));
     }
 
     public void LoadState(byte[] data)
     {
         ArgumentNullException.ThrowIfNull(data);
         Apple2SaveState? state = JsonSerializer.Deserialize<Apple2SaveState>(data);
-        if (state is not { Version: SaveStateVersion, Bus.Ram.Length: Apple2Bus.RamLength, Cpu: not null }) throw new InvalidDataException("Invalid Apple II state.");
+        if (state is not { Version: SaveStateVersion, Bus.Ram.Length: Apple2Bus.RamLength, Cpu: not null }
+            || state.TotalCycles < 0 || !ValidDiskState(state.Drive1) || !ValidDiskState(state.Drive2)
+            || state.Bus.Disk2 is null && (state.Drive1 is not null || state.Drive2 is not null))
+            throw new InvalidDataException("Invalid Apple II state.");
+        int stateSectorsPerTrack = state.Bus.Disk2?.SectorsPerTrack ?? 0;
+        if (state.Drive1 is { } firstMedia && MediaSectorCount(firstMedia) != stateSectorsPerTrack
+            || state.Drive2 is { } secondMedia && MediaSectorCount(secondMedia) != stateSectorsPerTrack)
+            throw new InvalidDataException("Invalid Apple II state disk format.");
+        if (state.Drive1 is { } first && state.Drive2 is { } second
+            && string.Equals(Path.GetFullPath(first.Path), Path.GetFullPath(second.Path), StringComparison.OrdinalIgnoreCase)
+            && (first.Writable || second.Writable)) throw new InvalidDataException("Invalid Apple II state.");
         lock (_sync)
         {
-            _machine.Bus.RestoreState(state.Bus);
-            _machine.Machine.Cpu.Restore(state.Cpu);
-            TotalCycles = state.TotalCycles;
-            _version++;
+            try
+            {
+                _machine.Bus.ValidateState(state.Bus);
+                Apple2Machine.Create(_rom).Machine.Cpu.Restore(state.Cpu);
+            }
+            catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or JsonException or NullReferenceException)
+            {
+                throw new InvalidDataException("Invalid Apple II state.", exception);
+            }
+        }
+        Apple2Disk2Media?[] restoredMedia = new Apple2Disk2Media?[Apple2Disk2Card.DriveCount];
+        bool[] writable = new bool[Apple2Disk2Card.DriveCount];
+        Apple2Disk2MediaState?[] savedMedia = [state.Drive1, state.Drive2];
+        for (int drive = 0; drive < savedMedia.Length; drive++)
+            if (savedMedia[drive] is { } saved) restoredMedia[drive] = Apple2Disk2Media.RestoreState(saved, out writable[drive]);
+
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            _machine.Bus.ValidateState(state.Bus);
+            Apple2Disk2Media?[] previousMedia = _disk2Media.ToArray();
+            Apple2Disk2Card? previousCard = GetDisk2CardUnsafe();
+            Array.Clear(_disk2Media);
+            try
+            {
+                for (int drive = 0; drive < restoredMedia.Length; drive++)
+                    if (restoredMedia[drive] is { } media)
+                        MediaLocks.Claim(this, $"disk{drive + 1}", media.Path, writable[drive]);
+                if (previousCard is { } card)
+                    for (int drive = 0; drive < previousMedia.Length; drive++)
+                        if (previousMedia[drive] is { } previous) previous.SaveFrom(card, drive);
+                _machine.Bus.RestoreState(state.Bus);
+                _machine.Machine.Cpu.Restore(state.Cpu);
+                restoredMedia.CopyTo(_disk2Media, 0);
+                if (GetDisk2CardUnsafe() is { } restoredCard)
+                    for (int drive = 0; drive < restoredMedia.Length; drive++)
+                        restoredCard.SetWriteProtected(drive, restoredMedia[drive] is null || !writable[drive]);
+                TotalCycles = state.TotalCycles;
+                _speaker.Reset(TotalCycles);
+                _version++;
+            }
+            catch
+            {
+                previousMedia.CopyTo(_disk2Media, 0);
+                throw;
+            }
         }
     }
 
-    private static int TextAddress(int row, int column) => 0x0400 + ((row & 7) << 7) + ((row >> 3) * Columns) + column;
+    private static bool ValidDiskState(Apple2Disk2MediaState? state)
+    {
+        if (state is null) return true;
+        if (string.IsNullOrWhiteSpace(state.Path) || !Path.IsPathFullyQualified(state.Path)) return false;
+        string extension = Path.GetExtension(state.Path);
+        return extension.Equals(".d13", StringComparison.OrdinalIgnoreCase)
+            ? state.Contents is { Length: Apple2Disk2Codec13.ImageSize }
+            : (extension.Equals(".do", StringComparison.OrdinalIgnoreCase)
+                || extension.Equals(".po", StringComparison.OrdinalIgnoreCase))
+                && state.Contents is { Length: Apple2Disk2Card.ImageSize };
+    }
+
+    private static int MediaSectorCount(Apple2Disk2MediaState state) =>
+        Path.GetExtension(state.Path).Equals(".d13", StringComparison.OrdinalIgnoreCase)
+            ? Apple2Disk2Codec13.SectorCount
+            : Apple2Disk2Card.SectorCount;
+
+    private static int TextAddress(int row, int column, int pageAddress = 0x0400) =>
+        pageAddress + ((row & 7) << 7) + ((row >> 3) * Columns) + column;
+
+    // Interleaved scan-line layout follows Apple II Reference Manual, p. 82: https://apple2history.org/dl/Apple_II_Redbook.pdf#page=82.
+    private static int HiResAddress(int row, int column, int pageAddress) =>
+        pageAddress + ((row & 7) << 10) + (((row >> 3) & 7) << 7) + ((row >> 6) * 0x28) + column;
 
     private static char DecodeScreenCharacter(byte value)
     {
@@ -304,7 +876,7 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
         string path = Path.Combine(AppContext.BaseDirectory, "roms", RomFolder, CharacterRomFileName);
         return File.Exists(path) && new FileInfo(path).Length == 2048
             ? Apple2CharacterFont.Create(File.ReadAllBytes(path))
-            : BuiltInRetroFont.Instance;
+            : Apple2CharacterFont.CreateFallback();
     }
 
     private static byte[] LoadRom()

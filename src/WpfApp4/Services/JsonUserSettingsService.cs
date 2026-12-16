@@ -248,6 +248,9 @@ public sealed partial class JsonUserSettingsService : IUserSettingsService, IDis
 
         WindowPlacementSettings? windowPlacement = SanitizeWindowPlacement(settings.WindowPlacement);
         List<RecentFileEntry> recentFiles = SanitizeRecentFiles(settings.RecentFiles, _maxRecentFiles);
+        Dictionary<string, MachineFirmwareSetting> machineFirmwares = settings.MachineFirmwares is null
+            ? new(StringComparer.OrdinalIgnoreCase)
+            : new(settings.MachineFirmwares, StringComparer.OrdinalIgnoreCase);
 
         return settings with
         {
@@ -255,7 +258,8 @@ public sealed partial class JsonUserSettingsService : IUserSettingsService, IDis
             AutoSaveIntervalSeconds = clampedInterval,
             Language = language,
             WindowPlacement = windowPlacement,
-            RecentFiles = recentFiles
+            RecentFiles = recentFiles,
+            MachineFirmwares = machineFirmwares
         };
     }
 

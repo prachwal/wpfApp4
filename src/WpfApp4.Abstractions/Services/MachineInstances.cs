@@ -141,6 +141,7 @@ public sealed partial class MachineInstances : IDisposable
         (instance.ViewModel as IEmulatorRuntimeController)?.PowerOff();
         Release(instance);
         ForgetDisplay(instance.Key);
+        ForgetFirmware(instance.Key);
         Save();
         Changed?.Invoke();
         return true;
@@ -390,6 +391,17 @@ public sealed partial class MachineInstances : IDisposable
         }
     }
 
+    private void ForgetFirmware(string key)
+    {
+        if (_settings.Current.MachineFirmwares.ContainsKey(key))
+        {
+            _ = WriteFirmwareAsync(settings => settings with
+            {
+                MachineFirmwares = WithoutFirmware(settings.MachineFirmwares, key)
+            });
+        }
+    }
+
     private static Dictionary<string, MachineDisplaySetting> WithDisplay(Dictionary<string, MachineDisplaySetting> displays, string key, MachineDisplaySetting picture)
     {
         Dictionary<string, MachineDisplaySetting> copy = new(displays, StringComparer.OrdinalIgnoreCase) { [key] = picture };
@@ -403,6 +415,13 @@ public sealed partial class MachineInstances : IDisposable
         return copy;
     }
 
+    private static Dictionary<string, MachineFirmwareSetting> WithoutFirmware(Dictionary<string, MachineFirmwareSetting> firmwares, string key)
+    {
+        Dictionary<string, MachineFirmwareSetting> copy = new(firmwares, StringComparer.OrdinalIgnoreCase);
+        _ = copy.Remove(key);
+        return copy;
+    }
+
     private async Task WriteDisplaysAsync(Func<UserSettings, UserSettings> updater)
     {
         try
@@ -412,6 +431,18 @@ public sealed partial class MachineInstances : IDisposable
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ObjectDisposedException)
         {
             System.Diagnostics.Trace.TraceWarning($"The machine picture was not saved: {exception.Message}");
+        }
+    }
+
+    private async Task WriteFirmwareAsync(Func<UserSettings, UserSettings> updater)
+    {
+        try
+        {
+            _ = await _settings.UpdateAsync(updater).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ObjectDisposedException)
+        {
+            System.Diagnostics.Trace.TraceWarning($"The machine firmware settings were not cleared: {exception.Message}");
         }
     }
 

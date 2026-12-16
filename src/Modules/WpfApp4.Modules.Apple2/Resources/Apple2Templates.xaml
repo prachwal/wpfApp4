@@ -2,9 +2,102 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:controls="clr-namespace:WpfApp4.Controls;assembly=WpfApp4.Abstractions"
                     xmlns:vm="clr-namespace:WpfApp4.ViewModels"
+                    xmlns:serial="clr-namespace:WpfApp4.Views;assembly=WpfApp4.Abstractions"
                     xmlns:views="clr-namespace:WpfApp4.Views;assembly=WpfApp4.Abstractions">
   <DataTemplate x:Key="Apple2SidePanel">
+    <DataTemplate.Resources><BooleanToVisibilityConverter x:Key="BoolToVis" /></DataTemplate.Resources>
     <StackPanel>
+    <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12">
+      <StackPanel>
+        <TextBlock Text="{Binding Loc[Apple2_FirmwareHeader]}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,8" />
+        <TextBlock AutomationProperties.AutomationId="Apple2FirmwareMainStatus" Text="{Binding FirmwareStatus.MainFirmware}" TextWrapping="Wrap" />
+        <TextBlock AutomationProperties.AutomationId="Apple2FirmwareAidStatus" Margin="0,4,0,0"
+                   Text="{Binding FirmwareStatus.ExtensionFirmware, StringFormat={}{0}}" TextWrapping="Wrap" />
+        <WrapPanel Margin="0,6,0,0">
+          <Button Content="{Binding Loc[Apple2_FirmwareChoose]}" Command="{Binding BrowseMainFirmwareCommand}" Height="26" Padding="8,0" FontSize="11" Margin="0,0,6,4" />
+          <Button Content="{Binding Loc[Apple2_FirmwareDiagnostic]}" Command="{Binding UseDiagnosticFirmwareCommand}" Height="26" Padding="8,0" FontSize="11" Margin="0,0,6,4" />
+          <Button Content="{Binding Loc[Apple2_FirmwareAid]}" Command="{Binding BrowseExtensionFirmwareCommand}" Height="26" Padding="8,0" FontSize="11" Margin="0,0,6,4" />
+          <Button Content="{Binding Loc[Apple2_FirmwareAidClear]}" Command="{Binding ClearExtensionFirmwareCommand}" Height="26" Padding="8,0" FontSize="11" Margin="0,0,0,4" />
+        </WrapPanel>
+        <TextBlock Text="{Binding FirmwareStatus.Error}" Foreground="OrangeRed" TextWrapping="Wrap" />
+        <ItemsControl ItemsSource="{Binding FirmwareStatus.Pages}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <DockPanel Margin="0,3,0,0">
+                <Button DockPanel.Dock="Right" Content="{Binding DataContext.Loc[Apple2_FirmwarePage], RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                        Command="{Binding DataContext.BrowseFirmwarePageCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                        CommandParameter="{Binding Key}" Height="24" Padding="8,0" FontSize="10" />
+                <TextBlock Text="{Binding Key}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding Value}" Margin="8,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+              </DockPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Text="{Binding Loc[Apple2_SuperSerialFirmware]}" FontSize="11" Margin="0,8,0,4" />
+        <WrapPanel>
+          <Button Content="{Binding Loc[Apple2_FirmwareChoose]}" Command="{Binding BrowseSuperSerialFirmwareCommand}" Height="26" Padding="8,0" FontSize="11" Margin="0,0,6,0" />
+          <Button Content="{Binding Loc[Apple2_FirmwareAidClear]}" Command="{Binding ClearSuperSerialFirmwareCommand}" Height="26" Padding="8,0" FontSize="11" />
+        </WrapPanel>
+        <TextBlock Text="{Binding Loc[Apple2_SilentypeFirmware]}" FontSize="11" Margin="0,8,0,4" />
+        <WrapPanel>
+          <Button Content="{Binding Loc[Apple2_FirmwareChoose]}" Command="{Binding BrowseSilentypeFirmwareCommand}" Height="26" Padding="8,0" FontSize="11" Margin="0,0,6,0" />
+          <Button Content="{Binding Loc[Apple2_FirmwareAidClear]}" Command="{Binding ClearSilentypeFirmwareCommand}" Height="26" Padding="8,0" FontSize="11" />
+        </WrapPanel>
+        <TextBlock Text="{Binding Loc[Apple2_ParallelPrinterFirmware]}" FontSize="11" Margin="0,8,0,4" />
+        <WrapPanel>
+          <Button Content="{Binding Loc[Apple2_FirmwareChoose]}" Command="{Binding BrowseParallelPrinterFirmwareCommand}" Height="26" Padding="8,0" FontSize="11" Margin="0,0,6,0" />
+          <Button Content="{Binding Loc[Apple2_FirmwareAidClear]}" Command="{Binding ClearParallelPrinterFirmwareCommand}" Height="26" Padding="8,0" FontSize="11" />
+        </WrapPanel>
+        <ItemsControl ItemsSource="{Binding CardFirmwareStatus}" Margin="0,8,0,0">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <StackPanel Margin="0,3,0,0">
+                <TextBlock Text="{Binding Name}" FontSize="11" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Status}" FontSize="11" Opacity="0.8" />
+                <TextBlock Text="{Binding FilePath}" FontSize="10" Opacity="0.7" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Text="{Binding Loc[Apple2_SilentypeOutputLimit]}" FontSize="11" Opacity="0.8" TextWrapping="Wrap" Margin="0,6,0,0" />
+      </StackPanel>
+    </Border>
+    <serial:SerialPortCard DataContext="{Binding Serial}" Margin="0,0,0,12" />
+    <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12">
+      <StackPanel>
+        <TextBlock Text="{Binding Loc[Apple2_PrinterHeader]}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,8" />
+        <serial:PrinterCard DataContext="{Binding PrinterPanel}" />
+        <TextBlock Text="{Binding Loc[Apple2_PrinterFirmwareMissing]}" FontSize="11" Opacity="0.8" TextWrapping="Wrap" Margin="0,6,0,0" />
+        <StackPanel Visibility="{Binding Printout.IsAvailable, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0">
+          <serial:PrintoutTabStrip DataContext="{Binding Printout}" />
+          <serial:PrintoutPreview DataContext="{Binding Printout}" Height="240" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+    <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12">
+      <StackPanel>
+        <TextBlock Text="{Binding Loc[Apple2_DiskDrivesHeader]}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,8" />
+        <TextBlock Text="{Binding Disk2StatusText}" TextWrapping="Wrap" Margin="0,0,0,8" />
+        <StackPanel IsEnabled="{Binding DiskDrivesEnabled}">
+        <controls:DriveTile Face="Floppy" Caption="{Binding Loc[Apple2_Drive1Title]}"
+                            MediaText="{Binding Drive1Label}" HasMedia="{Binding IsDrive1Inserted}"
+                            ShowWritableCheckBox="False" InsertCommand="{Binding InsertDrive1Command}"
+                            EjectCommand="{Binding EjectDrive1Command}" InsertButtonText="{Binding Loc[Apple2_InsertDisk]}"
+                            EjectButtonText="{Binding Loc[Apple2_EjectDisk]}" />
+        <Button Content="{Binding Loc[Apple2_SaveDisk]}" Command="{Binding SaveDrive1Command}"
+                IsEnabled="{Binding IsDrive1Unsaved}" Margin="0,4,0,8" />
+        <controls:DriveTile Face="Floppy" Caption="{Binding Loc[Apple2_Drive2Title]}"
+                            MediaText="{Binding Drive2Label}" HasMedia="{Binding IsDrive2Inserted}"
+                            ShowWritableCheckBox="False" InsertCommand="{Binding InsertDrive2Command}"
+                            EjectCommand="{Binding EjectDrive2Command}" InsertButtonText="{Binding Loc[Apple2_InsertDisk]}"
+                            EjectButtonText="{Binding Loc[Apple2_EjectDisk]}" />
+        <Button Content="{Binding Loc[Apple2_SaveDisk]}" Command="{Binding SaveDrive2Command}"
+                IsEnabled="{Binding IsDrive2Unsaved}" Margin="0,4,0,0" />
+        </StackPanel>
+        <TextBlock Text="{Binding StatusMessage}" Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                   TextWrapping="Wrap" Margin="0,8,0,0" />
+      </StackPanel>
+    </Border>
     <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12">
       <StackPanel>
         <TextBlock Text="{Binding Loc[Apple2_ExpansionHeader]}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,8" />
@@ -12,6 +105,14 @@
                   Content="{Binding Loc[Apple2_LanguageCard]}"
                   IsChecked="{Binding HasLanguageCard, Mode=TwoWay}" />
         <TextBlock Text="{Binding Loc[Apple2_LanguageCardHint]}" FontSize="11" Opacity="0.8" TextWrapping="Wrap" Margin="0,6,0,0" />
+        <Border Style="{DynamicResource SectionDividerStyle}" Margin="0,8,0,8" />
+        <TextBlock Text="{Binding Loc[Apple2_Disk2Header]}" FontWeight="SemiBold" />
+        <TextBlock AutomationProperties.AutomationId="Apple2Disk2FirmwareStatus" Text="{Binding Disk2StatusText}" TextWrapping="Wrap" Margin="0,4,0,0" />
+        <WrapPanel Margin="0,6,0,0">
+          <Button Content="{Binding Loc[Apple2_Disk2ChooseP5]}" Command="{Binding BrowseDisk2P5FirmwareCommand}" Height="26" Padding="8,0" FontSize="11" Margin="0,0,6,4" />
+          <Button Content="{Binding Loc[Apple2_Disk2ChooseP6]}" Command="{Binding BrowseDisk2P6FirmwareCommand}" Height="26" Padding="8,0" FontSize="11" Margin="0,0,6,4" />
+          <Button Content="{Binding Loc[Apple2_Disk2Clear]}" Command="{Binding ClearDisk2FirmwareCommand}" Height="26" Padding="8,0" FontSize="11" Margin="0,0,0,4" />
+        </WrapPanel>
       </StackPanel>
     </Border>
     <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12">

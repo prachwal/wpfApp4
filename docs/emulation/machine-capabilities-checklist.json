@@ -1398,23 +1398,23 @@
       "displayName": "Apple II",
       "module": "WpfApp4.Modules.Apple2",
       "cpu": "MOS 6502 (1.022727 MHz)",
-      "video": "Text/lo-res/hi-res motherboard soft switches (display output pending)",
-      "audio": "Speaker toggle callback (audio output pending)",
+      "video": "Text, 16-color lo-res, mixed-mode rendering and six-color phase-aware hi-res artifacts; simplified palette, no cycle-exact composite waveform",
+      "audio": "Cycle-timed 44.1 kHz mono PCM speaker, WinMM playback and machine WAV recording",
       "models": [
         "apple2-48k"
       ],
-      "mediaFormats": [],
+      "mediaFormats": [".do", ".po", ".d13"],
       "checklist": {
         "powerOnOff": "implemented",
         "startStopPause": "implemented",
         "reset": "implemented",
         "speedModes": "implemented",
         "telemetryFpsAndCycles": "implemented",
-        "profileOrRomSelector": "partial",
+        "profileOrRomSelector": "implemented",
         "crtScanlinesAndAspect4x3": "partial",
         "keyboardAndCommandBar": "implemented",
         "gamepadJoystickMapping": "implemented",
-        "winMmAudioWithUserSettings": "missing",
+        "winMmAudioWithUserSettings": "implemented",
         "mcpIntegration": "implemented",
         "localizationPlAndEn": "implemented",
         "zeroWarningsAndUnitTests": "implemented",
@@ -1424,10 +1424,16 @@
         "monochromePhosphorFilter": "implemented",
         "crtColorAdjustments": "implemented",
         "saveStatesF5F9": "implemented",
-        "cpuRamDebugger": "missing"
+        "cpuRamDebugger": "implemented"
       },
       "platformSpecificTodo": [
-        "Brak renderera grafiki lo-res/hi-res, wyjścia audio PCM, pełnej persystencji profilu i testu CPU/RAM debuggera."
+        "Brak cyklowego modelu przebiegu composite NTSC.",
+        "Nagrywanie kasety WAV jest niezależne od PCM głośnika nagrywanego przez IWavRecordingSession.",
+        "Wspólny widok ma proporcje 4:3 i scanlines, ale ustawienia wymagają weryfikacji zrzutem UI przez MCP.",
+        "DOS boot i guest SAVE/LOAD dla Disk II 16- i 13-sektorowego pozostają niezweryfikowane bez obrazu DOS.",
+    "Karta Parallel Printer przyjmuje bajty bezpośrednio, ale PR#1 wymaga lokalnego PROM-u 341-0019; weryfikacja UI/MCP czeka na ponowne uruchomienie aplikacji.",
+    "Super Serial Card w slocie 2 i 6551 są testowane w Release; ROM 341-0065 nie został dostarczony, więc PR#2/IN#2 nie są sprawdzone. Live runtime MCP i widok panelu serialowego pozostają do weryfikacji.",
+    "Karta Silentype w slocie 1 mapuje lokalny ROM 2 KiB przez C800 i współdzieli właściciela z SSC slot 2. Interfejs sygnałowy i mechanika są niezaimplementowane, guest PR#1/IN#1 i runtime MCP pozostają niezweryfikowane."
       ]
     }
   ],

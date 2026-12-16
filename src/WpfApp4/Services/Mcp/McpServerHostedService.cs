@@ -31,7 +31,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
 {
     private static readonly string IecPrinterExpansionIds = string.Join(", ", PrinterProfiles.For(PrinterTransport.Iec).Select(profile => $"'printer-{profile.Id}' (device {profile.DeviceNumber})"));
     private static readonly string CentronicsPrinterExpansionIds = string.Join(", ", PrinterProfiles.For(PrinterTransport.Centronics).Select(profile => $"'printer-{profile.Id}'"));
-    private static readonly string PrinterSaveMachineIds = string.Join(", ", ["c64", "vic20", "plus4", "pet", "cpm", "trs80", "amstrad", "msx", "zxspectrum", "kaypro", "atari800", "pc"]);
+    private static readonly string PrinterSaveMachineIds = string.Join(", ", ["c64", "vic20", "plus4", "pet", "cpm", "trs80", "amstrad", "msx", "zxspectrum", "kaypro", "atari800", "pc", "apple2"]);
     private const string IecPrinterMachines = "c64, vic20 and plus4";
     private const string ProtocolVersion = "2024-11-05";
 
@@ -462,6 +462,19 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             ChipDemosControlTool.Schema(_serviceProvider.GetService<IChipDemosController>()),
             CpuWorkbenchTool.Schema(),
             MachineConfigureTool.Schema(_serviceProvider.GetServices<ConfigurationCatalog>()),
+            BuildToolSchema("machine_firmware", "Read or select Apple II firmware for a machine copy. Local files stay at their chosen paths. Select an 8 KiB main ROM, one of the four 2 KiB E000/E800/F000/F800 pages, the 2 KiB Programmer's Aid ROM mapped at D000, Disk II P5/P6 PROMs (256 bytes each), or optional card ROMs for the Super Serial Card and Silentype. Language Card RAM takes priority when enabled.", new JsonObject
+            {
+                ["type"] = "object",
+                ["properties"] = new JsonObject
+                {
+                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Apple II machine or copy id, such as apple2 or apple2-2. Defaults to the active machine." },
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "diagnostic", "select_main", "select_page", "select_aid", "clear_aid", "disk2_select_p5", "disk2_select_p6", "disk2_clear", "card_select_rom", "card_clear_rom") },
+                    ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "Absolute local ROM file path for select_main (8 KiB), select_page/select_aid/card_select_rom (2 KiB), or disk2_select_p5/disk2_select_p6 (256 bytes)." },
+                    ["cardId"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("super-serial", "silentype"), ["description"] = "card_select_rom/card_clear_rom: expansion card whose local firmware path to set or clear." },
+                    ["pageId"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("E000", "E800", "F000", "F800"), ["description"] = "select_page: destination page." }
+                },
+                ["required"] = new JsonArray("action")
+            }),
             BuildToolSchema("raster_display", "Control the raster display demo source (Raster Display page): action status, start, stop or set. set changes the pattern, refresh loop, FPS limit, delay (for delayedscene), sampling filter and CRT look; a refused value changes nothing. The response reports the current state and the option lists.", new JsonObject
             {
                 ["type"] = "object",
@@ -563,23 +576,23 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 ["type"] = "object",
                 ["properties"] = new JsonObject
                 {
-                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800', 'console6502', 'apple1', 'cpm', 'trs80', 'pc' (IBM PC/XT), 'vic20', 'plus4', 'pet', 'gameboy', 'nes'). A second copy on the start page is 'vic20-2', 'gameboy-2', 'nes-2' and so on (see 'machines' in app_get_state); an action on a type that is not on the start page adds it, a read-only one (status, screenshot, serial_read, debug_inspect, debug_read_memory) is refused. Defaults to the active emulator view." },
+                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800', 'console6502', 'apple1', 'apple2', 'cpm', 'trs80', 'pc' (IBM PC/XT), 'vic20', 'plus4', 'pet', 'gameboy', 'nes'). A second copy on the start page is 'vic20-2', 'gameboy-2', 'nes-2' and so on (see 'machines' in app_get_state); an action on a type that is not on the start page adds it, a read-only one (status, screenshot, serial_read, debug_inspect, debug_read_memory) is refused. Defaults to the active emulator view." },
                     ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "disk_insert", "disk_eject", "disk_save", "tape_load", "tape_play", "tape_record", "tape_stop", "tape_rewind", "tape_eject", "cartridge_insert", "cartridge_eject", "microdrive_insert", "microdrive_eject", "microdrive_new", "microdrive_save", "microdrive_protect", "harddisk_insert", "harddisk_eject", "cdrom_insert", "cdrom_eject", "program_load") },
                     ["loadAddress"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 65535, ["description"] = "program_load: RAM address for the raw program (console6502: below $8000; cpm: a .COM file at 256)." },
                     ["startAddress"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 65535, ["description"] = "program_load: start address; defaults to loadAddress." },
                     ["writeProtected"] = new JsonObject { ["type"] = "boolean", ["description"] = "microdrive_protect: set or clear the cartridge write protection. harddisk_insert: true opens the IBM PC hard disk read-only (default: writable)." },
-                    ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "Absolute path to a disk (.dsk/.trd/.d64/.atr; Amiga: an .adf image of exactly 901120 bytes, DF0 or DF1 by driveIndex; cpm: a folder; IBM PC: a floppy image .img/.ima/.dsk/.raw of 160 KB to 1.44 MB (format from the file size), or a raw hard disk image for harddisk_insert; Generic PC 386: a CD image for cdrom_insert, .iso or a raw MODE1/2352 .bin, read only so the same file may be in several machines), tape (.cdt/.tap/.t64), cartridge (.crt/.rom/.car; Game Boy DMG: .gb/.gbc; NES: .nes) or Microdrive (.mdr) image." },
-                    ["driveIndex"] = new JsonObject { ["type"] = "integer", ["default"] = 0, ["description"] = "Drive number. trs80: 0-3 (fit it first with set_expansion). IBM PC: 0 = A:, 1 = B: for disk_insert and disk_eject. Amiga: 0 = DF0, 1 = DF1 for disk_insert, disk_eject and disk_save (disk_save writes the unsaved changes of that drive back to its .adf). Macintosh: 0 = internal drive, 1 = external drive (same three actions; a raw image of only zero bytes is a blank, unformatted disk the System offers to initialize)." }
+                    ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "Absolute path to a disk (.do/.po: Apple II 16-sector 140 KiB DOS/ProDOS order; .d13: Apple II 13-sector DOS 3.2 raw order, exactly 116480 bytes and requiring the matching 341-0009/0010 Disk II PROM pair; .dsk/.trd/.d64/.atr; Amiga: an .adf image of exactly 901120 bytes, DF0 or DF1 by driveIndex; cpm: a folder; IBM PC: a floppy image .img/.ima/.dsk/.raw of 160 KB to 1.44 MB (format from the file size), or a raw hard disk image for harddisk_insert; Generic PC 386: a CD image for cdrom_insert, .iso or a raw MODE1/2352 .bin, read only so the same file may be in several machines), tape (.cdt/.tap/.t64), cartridge (.crt/.rom/.car; Game Boy DMG: .gb/.gbc; NES: .nes) or Microdrive (.mdr) image." },
+                    ["driveIndex"] = new JsonObject { ["type"] = "integer", ["default"] = 0, ["description"] = "Drive number. Apple II: 0 or 1 for Disk II; accepts .do/.po with 16-sector PROMs or .d13 with matching 13-sector PROMs. trs80: 0-3 (fit it first with set_expansion). IBM PC: 0 = A:, 1 = B: for disk_insert and disk_eject. Amiga: 0 = DF0, 1 = DF1 for disk_insert, disk_eject and disk_save (disk_save writes the unsaved changes of that drive back to its .adf). Macintosh: 0 = internal drive, 1 = external drive (same three actions; a raw image of only zero bytes is a blank, unformatted disk the System offers to initialize)." }
                 },
                 ["required"] = new JsonArray("action")
             }),
-            BuildToolSchema("emulator_control", "Control power, execution, reset, profile, speed, display options, joystick, save states, PNG/WAV capture, text input and the CPU debugger (including memory reads) on an active or named emulator. NES also supports named pad buttons and read-only PPU state, palette, OAM, nametable and pattern memory captures (byte arrays encoded as base64). The response also reports, read only, the network card of the Generic PC 386 ('network': NE2000 port, IRQ, MAC, backend net-none or, only while the user has ticked the consent box in the panel, net-hub or net-slirp; requestedBackend; consent; allowLocalTargets and allowPrivateTargets from the settings file; frame counters; host: SLIRP connections, bytes and refusals by reason). The consent and the exceptions are never set from MCP.", new JsonObject
+            BuildToolSchema("emulator_control", "Control power, execution, reset, profile, speed, display options, joystick, save states, PNG/WAV capture, text input and the CPU debugger (including memory reads) on an active or named emulator. printer_raw returns the captured printer bytes as base64 in printerRaw. NES also supports named pad buttons and read-only PPU state, palette, OAM, nametable and pattern memory captures (byte arrays encoded as base64). The response also reports, read only, the network card of the Generic PC 386 ('network': NE2000 port, IRQ, MAC, backend net-none or, only while the user has ticked the consent box in the panel, net-hub or net-slirp; requestedBackend; consent; allowLocalTargets and allowPrivateTargets from the settings file; frame counters; host: SLIRP connections, bytes and refusals by reason). The consent and the exceptions are never set from MCP.", new JsonObject
             {
                 ["type"] = "object",
                 ["properties"] = new JsonObject
                 {
-                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800', 'console6502', 'apple1', 'cpm', 'trs80', 'pc' (IBM PC/XT), 'vic20', 'plus4', 'pet', 'gameboy', 'nes'). A second copy on the start page is 'vic20-2', 'gameboy-2', 'nes-2' and so on (see 'machines' in app_get_state); an action on a type that is not on the start page adds it, a read-only one (status, screenshot, serial_read, debug_inspect, debug_read_memory, nes_ppu_state, nes_ppu_palette, nes_ppu_oam, nes_ppu_nametables, nes_ppu_patterns) is refused. Defaults to the active emulator view." },
-                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "power_on", "power_off", "start", "stop", "send_text", "reset", "screenshot", "wav_start", "wav_stop", "select_profile", "quicksave", "quickload", "save_state", "load_state", "debug_open", "debug_close", "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect", "debug_read_memory", "set_display", "set_speed", "set_joystick", "nes_set_buttons", "nes_ppu_state", "nes_ppu_palette", "nes_ppu_oam", "nes_ppu_nametables", "nes_ppu_patterns", "set_expansion", "serial_attach", "serial_send", "serial_read", "serial_clear", "serial_configure", "serial_interface", "set_cia_revision", "printer_save", "printer_clear", "printer_file_attach", "printer_file_detach", "set_video_connection", "set_mouse", "set_light_pen", "get_pointer", "move_pointer", "onscreen_keyboard") },
+                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800', 'console6502', 'apple1', 'apple2', 'cpm', 'trs80', 'pc' (IBM PC/XT), 'vic20', 'plus4', 'pet', 'gameboy', 'nes'). A second copy on the start page is 'vic20-2', 'gameboy-2', 'nes-2' and so on (see 'machines' in app_get_state); an action on a type that is not on the start page adds it, a read-only one (status, screenshot, serial_read, printer_raw, debug_inspect, debug_read_memory, nes_ppu_state, nes_ppu_palette, nes_ppu_oam, nes_ppu_nametables, nes_ppu_patterns) is refused. Defaults to the active emulator view." },
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "power_on", "power_off", "start", "stop", "send_text", "reset", "screenshot", "wav_start", "wav_stop", "select_profile", "quicksave", "quickload", "save_state", "load_state", "debug_open", "debug_close", "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect", "debug_read_memory", "set_display", "set_speed", "set_joystick", "nes_set_buttons", "nes_ppu_state", "nes_ppu_palette", "nes_ppu_oam", "nes_ppu_nametables", "nes_ppu_patterns", "set_expansion", "serial_attach", "serial_send", "serial_read", "serial_clear", "serial_configure", "serial_interface", "set_cia_revision", "printer_raw", "printer_save", "printer_clear", "printer_file_attach", "printer_file_detach", "set_video_connection", "set_mouse", "set_light_pen", "get_pointer", "move_pointer", "onscreen_keyboard") },
                     ["text"] = new JsonObject { ["type"] = "string", ["description"] = "Text/command to type into the emulator (e.g. '|CPM\\r' or 'DIR\\r'). c64, amstrad, msx and kaypro queue at most 256 characters: a longer text, or one that does not fit what is still waiting, is refused whole (success false). apple1: also pastes whole listings; '\\f' presses CLEAR SCREEN. trs80: '\\f' is the CLEAR key, '\\u001b' BREAK. vic20 and plus4: '\\f' is CLR, '\\u001b' RUN/STOP, arrow characters move the cursor; keys without a character in braces: {F1}..{F8}, {HELP}, {HOME}, {CLR}, {DEL}, {INST}, {UP}, {DOWN}, {LEFT}, {RIGHT}, {CTRL+x}, {CBM+x}. pet: the same '\\f', '\\u001b' and arrows, {HOME}, {CLR}, {DEL}, {INST}; it has no CTRL or C=, so a text with those is refused. Profile superpet-6809 starts the Waterloo menu (type a language name, e.g. 'basic\\r', with its language disk inserted); its screenText is ASCII. In Waterloo capital letters are typed with Shift for you; in microAPL send APL symbols as Unicode (e.g. '+/\u2373 4'), screenText shows them the same way." },
                     ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = $"Target file path for screenshot (.png), wav_start (.wav), or save_state/load_state; printer_file_attach (Kaypro): the host file the printer appends to, created if missing; printer_save: the base name, pages are written next to it as name-0001.png, name-0002.png... ({PrinterSaveMachineIds} with a printer attached; kaypro always has its Centronics printer rendered as an Epson FX-80)" },
                     ["profileId"] = new JsonObject { ["type"] = "string", ["description"] = "Model or ROM profile ID for select_profile. IBM PC: 'pc5150-<card>' or 'pc5160-<card>', where card is cga, mda, hercules, ega or vga; or 'pc5170-ega' / 'pc5170-vga' for the IBM PC/AT 5170, or 'pc386-vga' for the Generic PC 386 (80386, Bochs legacy BIOS from roms/ibm-pc-386/) (changing it loads that configuration and starts the machine again; the old 'ibm-pc-*' ids are gone). VGA needs roms/ibm-vga/vgabios-lgpl-8086.bin." },
@@ -603,7 +616,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                     ["crtGlow"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 100, ["description"] = "set_display: CRT bloom, vignette and glass reflection intensity, 0 = off (default)." },
                     ["videoConnection"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray(Enum.GetNames<AtariVideoConnection>().Select(name => (JsonNode?)JsonValue.Create(name.ToLowerInvariant())).ToArray()), ["description"] = "set_video_connection: Atari 800 video connection, one of the enum values (the machine's 'videoConnection' in the response is the current one)." },
                     ["speed"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("realtime", "unlimited"), ["description"] = "set_speed value." },
-                    ["expansionId"] = new JsonObject { ["type"] = "string", ["description"] = $"set_expansion: device id from 'expansions' in the response (IBM PC: 'hdc' XT-IDE card, which resets the machine, and 'drive-a-write' / 'drive-b-write' floppy write enable; ZX:'kempston', 'melodik', 'interface1', 'zxnet', 'spectranet', and 'zxprinter' (ZX Printer on 16K/48K/Spectrum+); 'zxprinter' attaches without resetting; Spectranet is a network card on 16K/48K/128K, not with interface1; state in 'spectranet'; its NMI button is the element ZxSpectranetNmiButton; save states are refused while it is fitted); apple1 memory: 'ram8', 'ram16', 'ram32', 'ram48'; cpm: 'drive-a-write' lets programs change files, without a reset, and Centronics printers {CentronicsPrinterExpansionIds}; amstrad: Centronics printers 'printer-fx80'/'printer-fx100'; msx: Centronics printers 'printer-fx80'/'printer-fx100'; trs80: 'expansion-interface', 'ram4', 'ram16', 'ram32', drives 'drive-0'..'drive-3' and their write enable 'drive-0-write'..'drive-3-write', and Centronics printers 'printer-fx80'/'printer-fx100' when the interface is fitted; the inserted disk shows in the drive\'s name; vic20: RAM blocks 'ram-0400', 'ram-2000', 'ram-4000', 'ram-a000' (reset the machine) and 'disk-write' lets SAVE change the .d64, without a reset; plus4: 'disk-write' and the printers, the model is the profile and joystickPorts are 1 and 2; pet: 'printer-mps801'/'printer-mps803' on IEEE-488 primary address 4, plus 'disk-write'; no joystick or cartridge; atari800: 'fujinet' connects SIO to a local FujiNet-PC over NetSIO on UDP 127.0.0.1:9997, state in 'fujiNet'; save states are refused while it is attached; 'printer-fx80' adds an Epson FX-80 on SIO device $40 and takes priority over FujiNet for P:; on the IEC bus ({IecPrinterMachines}, not the exact 1541 mode): a printer, {IecPrinterExpansionIds}, one at a time, no reset, state in 'printer'; not with the exact 1541 mode); c64: {c64ExpansionIds}; save states are refused while a second SID or REU is fitted." },
+                    ["expansionId"] = new JsonObject { ["type"] = "string", ["description"] = $"set_expansion: device id from 'expansions' in the response (IBM PC: 'hdc' XT-IDE card, which resets the machine, and 'drive-a-write' / 'drive-b-write' floppy write enable; ZX:'kempston', 'melodik', 'interface1', 'zxnet', 'spectranet', and 'zxprinter' (ZX Printer on 16K/48K/Spectrum+); 'zxprinter' attaches without resetting; Spectranet is a network card on 16K/48K/128K, not with interface1; state in 'spectranet'; its NMI button is the element ZxSpectranetNmiButton; save states are refused while it is fitted); apple1 memory: 'ram8', 'ram16', 'ram32', 'ram48'; apple2: 'printer-fx80' adds the Parallel Printer card in slot 1 and FX-80 byte capture; PR#1 needs a local 341-0019 PROM; 'super-serial' adds the slot-2 6551 card and serial_* port; 'silentype' adds the separate slot-1 interface and local ROM is managed by machine_firmware; Silentype paper/protocol output is not emulated; cpm: 'drive-a-write' lets programs change files, without a reset, and Centronics printers {CentronicsPrinterExpansionIds}; amstrad: Centronics printers 'printer-fx80'/'printer-fx100'; msx: Centronics printers 'printer-fx80'/'printer-fx100'; trs80: 'expansion-interface', 'ram4', 'ram16', 'ram32', drives 'drive-0'..'drive-3' and their write enable 'drive-0-write'..'drive-3-write', and Centronics printers 'printer-fx80'/'printer-fx100' when the interface is fitted; the inserted disk shows in the drive\'s name; vic20: RAM blocks 'ram-0400', 'ram-2000', 'ram-4000', 'ram-a000' (reset the machine) and 'disk-write' lets SAVE change the .d64, without a reset; plus4: 'disk-write' and the printers, the model is the profile and joystickPorts are 1 and 2; pet: 'printer-mps801'/'printer-mps803' on IEEE-488 primary address 4, plus 'disk-write'; no joystick or cartridge; atari800: 'fujinet' connects SIO to a local FujiNet-PC over NetSIO on UDP 127.0.0.1:9997, state in 'fujiNet'; save states are refused while it is attached; 'printer-fx80' adds an Epson FX-80 on SIO device $40 and takes priority over FujiNet for P:; on the IEC bus ({IecPrinterMachines}, not the exact 1541 mode): a printer, {IecPrinterExpansionIds}, one at a time, no reset, state in 'printer'; not with the exact 1541 mode); c64: {c64ExpansionIds}; save states are refused while a second SID or REU is fitted." },
                     ["peripheralId"] = new JsonObject { ["type"] = "string", ["description"] = "serial_attach: device from 'serial.devices' in the response ('terminal', 'loopback', 'bbs' (a built-in text bulletin board that greets at once and asks for a name; it does not echo what you type), 'modem', 'modem-tcp' which may dial host:port over TCP, 'file' which appends the computer's bytes to a host file and sends a host file's bytes to it: the files are chosen in the serial panel with a file dialog, answered through file_dialog over MCP); empty unplugs. Machines with a serial port: c64, kaypro, vic20, plus4 (Plus/4 profiles), pet (SuperPET profiles), ibm-pc (COM1 must be fitted first with set_expansion expansionId=com1). serial_send types 'text' into the terminal; serial_read returns what the computer sent in 'serial.output'." },
                     ["baud"] = new JsonObject { ["type"] = "integer", ["enum"] = new JsonArray(SerialLineOptions.BaudRates.Select(b => (JsonNode?)JsonValue.Create(b)).ToArray()), ["description"] = "serial_configure: line speed of the far end in bits per second; only the panel's values are accepted (see enum); omitted keeps the current value." },
                     ["format"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray(SerialLineOptions.Formats.Select(f => (JsonNode?)JsonValue.Create(f)).ToArray()), ["description"] = "serial_configure: data bits, parity and stop bits in the usual short form; only the panel's values are accepted (see enum); omitted keeps the current value." },
@@ -668,6 +681,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 "file_dialog" => HandleFileDialog(args),
                 "emulator_media" => await RunOnUiAsync(() => HandleEmulatorMedia(args), cancellationToken).ConfigureAwait(false),
                 "emulator_control" => await RunOnUiAsync(() => HandleEmulatorControl(args), cancellationToken).ConfigureAwait(false),
+                "machine_firmware" => await RunOnUiAsync(() => HandleMachineFirmwareAsync(args), cancellationToken).ConfigureAwait(false),
                 "raster_display" => await RunOnUiAsync(() => HandleRasterDisplay(args), cancellationToken).ConfigureAwait(false),
                 "terminal_control" => await RunOnUiAsync(() => TerminalControlTool.Handle(TerminalControlTool.Resolve(_serviceProvider), args), cancellationToken).ConfigureAwait(false),
                 "chip_demos" => await RunOnUiAsync(() => ChipDemosControlTool.Handle(ChipDemosControlTool.Resolve(_serviceProvider), args), cancellationToken).ConfigureAwait(false),
@@ -810,6 +824,64 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         return MachineConfigureTool.Handle(machine, controller, instanceId, store, action, args, _localizationService.GetString);
     }
 
+    private async Task<object> HandleMachineFirmwareAsync(JsonObject args)
+    {
+        string action = GetOptionalString(args, "action") ?? "status";
+        IEmulatorRuntimeController machine = ResolveEmulatorController(args, mayAdd: false);
+        string normalizedAction = action.ToLowerInvariant();
+        if (normalizedAction is "card_select_rom" or "card_clear_rom")
+        {
+            IEmulatorCardFirmwareController cardFirmware = Require<IEmulatorCardFirmwareController>(machine);
+            string? cardId = GetOptionalString(args, "cardId");
+            if (string.IsNullOrWhiteSpace(cardId)) throw new ArgumentException($"Parameter 'cardId' is required for {normalizedAction}.");
+            string? cardRomPath = GetOptionalString(args, "filePath");
+            if (normalizedAction == "card_select_rom" && string.IsNullOrWhiteSpace(cardRomPath))
+                throw new ArgumentException("Parameter 'filePath' is required for card_select_rom.");
+            IEmulatorFirmwareController cardStatus = Require<IEmulatorFirmwareController>(machine);
+            bool cardSuccess = await cardFirmware.SelectCardFirmwareAsync(cardId,
+                normalizedAction == "card_clear_rom" ? null : cardRomPath).ConfigureAwait(true);
+            return new { success = cardSuccess, firmware = cardStatus.FirmwareStatus, cardFirmware = cardFirmware.CardFirmwareStatus };
+        }
+        if (normalizedAction is "disk2_select_p5" or "disk2_select_p6" or "disk2_clear")
+        {
+            IEmulatorDiskFirmwareController diskFirmware = Require<IEmulatorDiskFirmwareController>(machine);
+            string? diskRomPath = GetOptionalString(args, "filePath");
+            bool diskSuccess = normalizedAction switch
+            {
+                "disk2_select_p5" => !string.IsNullOrWhiteSpace(diskRomPath)
+                    ? await diskFirmware.SelectDisk2P5FirmwareAsync(diskRomPath).ConfigureAwait(true)
+                    : throw new ArgumentException("Parameter 'filePath' is required for disk2_select_p5."),
+                "disk2_select_p6" => !string.IsNullOrWhiteSpace(diskRomPath)
+                    ? await diskFirmware.SelectDisk2P6FirmwareAsync(diskRomPath).ConfigureAwait(true)
+                    : throw new ArgumentException("Parameter 'filePath' is required for disk2_select_p6."),
+                _ => await diskFirmware.ClearDisk2FirmwareAsync().ConfigureAwait(true)
+            };
+            IEmulatorFirmwareController diskStatus = Require<IEmulatorFirmwareController>(machine);
+            return new { success = diskSuccess, firmware = diskStatus.FirmwareStatus, diskFirmware = diskFirmware.DiskFirmwareStatus };
+        }
+        IEmulatorFirmwareController firmware = Require<IEmulatorFirmwareController>(machine);
+        string? path = GetOptionalString(args, "filePath");
+        string? page = GetOptionalString(args, "pageId");
+        bool success = action.ToLowerInvariant() switch
+        {
+            "status" => true,
+            "diagnostic" => await firmware.UseDiagnosticFirmwareAsync().ConfigureAwait(true),
+            "select_main" => !string.IsNullOrWhiteSpace(path)
+                ? await firmware.SelectMainFirmwareAsync(path).ConfigureAwait(true)
+                : throw new ArgumentException("Parameter 'filePath' is required for select_main."),
+            "select_page" => !string.IsNullOrWhiteSpace(path) && !string.IsNullOrWhiteSpace(page)
+                ? await firmware.SelectFirmwarePageAsync(page, path).ConfigureAwait(true)
+                : throw new ArgumentException("Parameters 'pageId' and 'filePath' are required for select_page."),
+            "select_aid" => !string.IsNullOrWhiteSpace(path)
+                ? await firmware.SelectExtensionFirmwareAsync(path).ConfigureAwait(true)
+                : throw new ArgumentException("Parameter 'filePath' is required for select_aid."),
+            "clear_aid" => await firmware.SelectExtensionFirmwareAsync(null).ConfigureAwait(true),
+            _ => throw new ArgumentException($"Unsupported machine_firmware action '{action}'.")
+        };
+        return new { success, firmware = firmware.FirmwareStatus, cardFirmware = (machine as IEmulatorCardFirmwareController)?.CardFirmwareStatus,
+            diskFirmware = (machine as IEmulatorDiskFirmwareController)?.DiskFirmwareStatus };
+    }
+
     private object HandleEmulatorControl(JsonObject args)
     {
         string action = GetOptionalString(args, "action") ?? "status";
@@ -827,6 +899,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         IEmulatorNesController? nesController = controller as IEmulatorNesController;
         EmulatorNesPpuState? nesPpuState = null;
         byte[]? nesPpuData = null;
+        byte[]? printerRaw = null;
 
         bool ok = action.ToLowerInvariant() switch
         {
@@ -892,6 +965,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             "serial_interface" => SelectSerialInterface(RequireSerial(controller), GetOptionalString(args, "interfaceId")),
             "set_cia_revision" => SelectCiaRevision(controller, GetOptionalString(args, "ciaRevision")),
             "set_expansion" => ApplyExpansion(controller, GetOptionalString(args, "expansionId"), GetOptionalBool(args, "attached")),
+            "printer_raw" => (printerRaw = Require<IEmulatorPrinterController>(controller).RawPrintout()) is not null,
             "set_mouse" => Require<IEmulatorPointerInput>(controller).SetMouse(
                 GetOptionalInt(args, "deltaX") ?? throw new ArgumentException("Parameter 'deltaX' is required for set_mouse."),
                 GetOptionalInt(args, "deltaY") ?? throw new ArgumentException("Parameter 'deltaY' is required for set_mouse."),
@@ -955,6 +1029,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             joystickPorts = (controller as IEmulatorJoystickController)?.JoystickPorts,
             nesPpuState = nesPpuState ?? nesController?.ReadPpuState(),
             nesPpuData,
+            printerRaw = printerRaw is null ? null : Convert.ToBase64String(printerRaw),
             serial = DescribeSerial(controller),
             ciaRevision = (controller as IEmulatorCiaRevision) is { } cia ? new { selected = cia.SelectedCiaRevisionId, available = cia.CiaRevisionIds } : null,
             // Read-only: the user ticks the consent box in the machine's panel; no MCP action sets it.
@@ -1387,7 +1462,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
 
     // Looking at a machine must not change the start page.
     private static bool IsReadOnlyAction(string action) =>
-        action.ToLowerInvariant() is "status" or "screenshot" or "serial_read" or "debug_inspect" or "debug_read_memory"
+        action.ToLowerInvariant() is "status" or "screenshot" or "serial_read" or "printer_raw" or "debug_inspect" or "debug_read_memory"
             or "nes_ppu_state" or "nes_ppu_palette" or "nes_ppu_oam" or "nes_ppu_nametables" or "nes_ppu_patterns";
 
     private IEmulatorRuntimeController ResolveEmulatorController(JsonObject args, bool mayAdd)

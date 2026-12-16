@@ -1859,6 +1859,26 @@
   <data name="Nav_Apple2" xml:space="preserve"><value>Apple II</value></data>
   <data name="Apple2_InputLabel" xml:space="preserve"><value>Wpisz klawisz lub polecenie BASIC dla Apple II</value></data>
   <data name="Apple2_ExpansionHeader" xml:space="preserve"><value>Gniazda rozszerzeń</value></data>
+  <data name="Apple2_PrinterHeader" xml:space="preserve"><value>Drukarka równoległa, slot 1</value></data>
+  <data name="Apple2_PrinterFirmwareMissing" xml:space="preserve"><value>Bezpośredni zapis bajtów działa. PR#1 wymaga lokalnego PROM-u 341-0019 o rozmiarze 256 bajtów.</value></data>
+  <data name="Apple2_SuperSerialFirmware" xml:space="preserve"><value>Opcjonalny ROM karty Super Serial (2 KiB, 341-0065)</value></data>
+  <data name="Apple2_SuperSerialRomLoaded" xml:space="preserve"><value>ROM karty Super Serial został załadowany</value></data>
+  <data name="Apple2_SuperSerialRomDisabled" xml:space="preserve"><value>ROM karty Super Serial jest wyłączony</value></data>
+  <data name="Apple2_SilentypeFirmware" xml:space="preserve"><value>ROM karty Apple Silentype (2 KiB, 341-0039-00)</value></data>
+  <data name="Apple2_SilentypeRomLoaded" xml:space="preserve"><value>ROM karty Silentype został załadowany</value></data>
+  <data name="Apple2_SilentypeRomDisabled" xml:space="preserve"><value>ROM karty Silentype jest wyłączony</value></data>
+  <data name="Apple2_ParallelPrinterFirmware" xml:space="preserve"><value>ROM karty drukarki równoległej (256 B, 341-0005 / 341-0019)</value></data>
+  <data name="Apple2_ParallelPrinterRomLoaded" xml:space="preserve"><value>ROM karty drukarki równoległej został załadowany</value></data>
+  <data name="Apple2_ParallelPrinterRomDisabled" xml:space="preserve"><value>ROM karty drukarki równoległej jest wyłączony</value></data>
+  <data name="Apple2_ParallelPrinterCardName" xml:space="preserve"><value>Karta drukarki równoległej, slot 1</value></data>
+  <data name="Apple2_SilentypeOutputLimit" xml:space="preserve"><value>Firmware jest mapowany pod slotem 1 i C800. Sygnały drukarki i wydruk papierowy nie są emulowane.</value></data>
+  <data name="Apple2_SilentypeRomRequired" xml:space="preserve"><value>Przed włożeniem karty wskaż lokalny ROM Silentype o rozmiarze 2 KiB.</value></data>
+  <data name="Apple2_SilentypeSlotOccupied" xml:space="preserve"><value>Slot 1 jest zajęty przez inną kartę.</value></data>
+  <data name="Apple2_SuperSerialCardName" xml:space="preserve"><value>Karta Super Serial, slot 2</value></data>
+  <data name="Apple2_SilentypeCardName" xml:space="preserve"><value>Interfejs Silentype, slot 1</value></data>
+  <data name="Apple2_CardFirmwareLoaded" xml:space="preserve"><value>Firmware załadowane</value></data>
+  <data name="Apple2_CardFirmwareNotSelected" xml:space="preserve"><value>Nie wybrano lokalnego firmware</value></data>
+  <data name="Apple2_CardFirmwareInvalid" xml:space="preserve"><value>Brakuje firmware albo ma nieprawidłowy rozmiar</value></data>
   <data name="Apple2_LanguageCard" xml:space="preserve"><value>Karta Language Card, 16 KiB RAM</value></data>
   <data name="Apple2_LanguageCardHint" xml:space="preserve"><value>Karta pamięci w slocie 0, bez ROM-u Autostart.</value></data>
   <data name="Apple2_TapeHeader" xml:space="preserve"><value>Magnetofon kasetowy</value></data>
@@ -3483,4 +3503,40 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Media_ColType" xml:space="preserve"><value>Typ</value></data>
   <data name="Media_ColSize" xml:space="preserve"><value>Rozmiar</value></data>
   <data name="Media_ColDetail" xml:space="preserve"><value>Szczegóły</value></data>
+  <data name="Apple2_FirmwareHeader" xml:space="preserve"><value>Firmware</value></data>
+  <data name="Apple2_FirmwareChoose" xml:space="preserve"><value>Wybierz ROM 8 KiB</value></data>
+  <data name="Apple2_FirmwareDiagnostic" xml:space="preserve"><value>Diagnostyczny ROM</value></data>
+  <data name="Apple2_FirmwareAid" xml:space="preserve"><value>ROM Programmer’s Aid</value></data>
+  <data name="Apple2_FirmwareAidClear" xml:space="preserve"><value>Usuń Aid</value></data>
+  <data name="Apple2_Disk2Header" xml:space="preserve"><value>Firmware Disk II, 16 sektorów</value></data>
+  <data name="Apple2_Disk2ChooseP5" xml:space="preserve"><value>Wybierz PROM P5</value></data>
+  <data name="Apple2_Disk2ChooseP6" xml:space="preserve"><value>Wybierz PROM P6</value></data>
+  <data name="Apple2_Disk2Clear" xml:space="preserve"><value>Usuń Disk II</value></data>
+  <data name="Apple2_Disk2PromFilter" xml:space="preserve"><value>PROM Disk II (*.bin)|*.bin|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="Apple2_Disk2PromPairRequired" xml:space="preserve"><value>Wybierz oba pliki PROM Disk II.</value></data>
+  <data name="Apple2_Disk2PromPairError" xml:space="preserve"><value>Pamięci P5/P6 muszą tworzyć zgodną parę Disk II 13- lub 16-sektorową.</value></data>
+  <data name="Apple2_Disk2PromSizeError" xml:space="preserve"><value>Pliki PROM Disk II muszą być rozpoznanymi obrazami 256-bajtowymi.</value></data>
+  <data name="Apple2_Disk2FirmwareDisabled" xml:space="preserve"><value>Karta Disk II nie jest zainstalowana.</value></data>
+  <data name="Apple2_Disk2FirmwareActive" xml:space="preserve"><value>Zainstalowano z plikami {0} i {1}.</value></data>
+  <data name="Apple2_FirmwarePage" xml:space="preserve"><value>Importuj stronę 2 KiB</value></data>
+  <data name="Apple2_RomFilter" xml:space="preserve"><value>ROM Apple II (*.bin;*.rom)|*.bin;*.rom|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="Apple2_FirmwareDiagnosticActive" xml:space="preserve"><value>Firmware diagnostyczne</value></data>
+  <data name="Apple2_FirmwareDiagnosticFallback" xml:space="preserve"><value>Zapasowe firmware diagnostyczne</value></data>
+  <data name="Apple2_FirmwareLocalDefault" xml:space="preserve"><value>Domyślny lokalny ROM</value></data>
+  <data name="Apple2_FirmwarePagesActive" xml:space="preserve"><value>Zaimportowane strony E000–F800</value></data>
+  <data name="Apple2_FirmwareAidDisabled" xml:space="preserve"><value>Programmer’s Aid wyłączony</value></data>
+  <data name="Apple2_FirmwareMainSizeError" xml:space="preserve"><value>Brakuje wybranego głównego ROM-u albo nie ma on 8 KiB.</value></data>
+  <data name="Apple2_FirmwareAidSizeError" xml:space="preserve"><value>Brakuje wybranego ROM-u Programmer’s Aid albo nie ma on 2 KiB.</value></data>
+  <data name="Apple2_FirmwarePageSizeError" xml:space="preserve"><value>Brakuje wybranej strony ROM-u albo nie ma ona 2 KiB.</value></data>
+  <data name="Apple2_DiskDrivesHeader" xml:space="preserve"><value>Napędy Disk II</value></data>
+  <data name="Apple2_Drive1Title" xml:space="preserve"><value>Napęd 1</value></data>
+  <data name="Apple2_Drive2Title" xml:space="preserve"><value>Napęd 2</value></data>
+  <data name="Apple2_DriveLabel" xml:space="preserve"><value>Napęd {0}: {1}</value></data>
+  <data name="Apple2_NoDisk" xml:space="preserve"><value>Brak dyskietki</value></data>
+  <data name="Apple2_Unsaved" xml:space="preserve"><value> • niezapisane</value></data>
+  <data name="Apple2_InsertDisk" xml:space="preserve"><value>Włóż .do/.po…</value></data>
+  <data name="Apple2_EjectDisk" xml:space="preserve"><value>Wysuń</value></data>
+  <data name="Apple2_SaveDisk" xml:space="preserve"><value>Zapisz zmiany</value></data>
+  <data name="Apple2_DiskBrowseTitle" xml:space="preserve"><value>Wybierz dyskietkę dla napędu {0}</value></data>
+  <data name="Apple2_DiskFilter" xml:space="preserve"><value>Dysk Apple II DOS/ProDOS (*.do;*.po)|*.do;*.po|Wszystkie pliki (*.*)|*.*</value></data>
 </root>

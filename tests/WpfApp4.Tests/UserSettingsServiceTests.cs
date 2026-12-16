@@ -81,6 +81,33 @@ public sealed class UserSettingsServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task SaveAsyncAndLoadAsync_PersistsFirmwarePathsPerMachineCopy()
+    {
+        IOptions<AppOptions> options = Options.Create(new AppOptions());
+        using JsonUserSettingsService writer = new(options, NullLogger<JsonUserSettingsService>.Instance, _settingsFilePath);
+        UserSettings expected = new()
+        {
+            MachineFirmwares = new(StringComparer.OrdinalIgnoreCase)
+            {
+                ["apple2"] = new(ExtensionRomPath: @"C:\Users\przem\Downloads\aid.rom",
+                    SuperSerialRomPath: @"C:\Users\przem\Downloads\ssc.rom"),
+                ["apple2-2"] = new(Page0Path: @"C:\Users\przem\Downloads\e000.rom", UseDiagnosticFirmware: false,
+                    SilentypeRomPath: @"C:\Users\przem\Downloads\silentype.rom")
+            }
+        };
+
+        await writer.SaveAsync(expected);
+        using JsonUserSettingsService reader = new(options, NullLogger<JsonUserSettingsService>.Instance, _settingsFilePath);
+        UserSettings loaded = await reader.LoadAsync();
+
+        Assert.Equal(expected, loaded);
+        Assert.Equal(@"C:\Users\przem\Downloads\aid.rom", loaded.MachineFirmwares["apple2"].ExtensionRomPath);
+        Assert.Equal(@"C:\Users\przem\Downloads\e000.rom", loaded.MachineFirmwares["apple2-2"].Page0Path);
+        Assert.Equal(@"C:\Users\przem\Downloads\ssc.rom", loaded.MachineFirmwares["apple2"].SuperSerialRomPath);
+        Assert.Equal(@"C:\Users\przem\Downloads\silentype.rom", loaded.MachineFirmwares["apple2-2"].SilentypeRomPath);
+    }
+
+    [Fact]
     public async Task LoadAsync_WhenJsonIsCorrupted_FallsBackToDefaults()
     {
         Directory.CreateDirectory(_tempDirectory);

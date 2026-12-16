@@ -1,0 +1,54 @@
+using System.IO;
+using WpfApp4.Emu.Machines.Apple2;
+using WpfApp4.Modules.Apple2.Services;
+
+namespace WpfApp4.Modules.Apple2.Tests;
+
+public sealed class Apple2Disk2CodecTests
+{
+    [Fact]
+    public void FiveAndThreeTracksRoundTripThirteenSectorDosOrdering()
+    {
+        byte[] image = new byte[Apple2Disk2Codec13.ImageSize];
+        new Random(0xD132).NextBytes(image);
+
+        byte[][] tracks = Apple2Disk2Codec13.Encode(image);
+        byte[] firstTrackDecoded = new byte[image.Length];
+        Assert.Equal(Apple2Disk2Codec13.SectorCount,
+            Apple2Disk2Codec13.DecodeTrack(tracks[0], 0, firstTrackDecoded));
+        byte[] decoded = Apple2Disk2Codec13.Decode(tracks, new byte[image.Length]);
+
+        Assert.All(tracks, track => Assert.Equal(Apple2Disk2Codec13.TrackByteCount, track.Length));
+        Assert.Equal(image, decoded);
+    }
+
+    [Fact]
+    public void FiveAndThreeCodecRejectsImagesOutsideTheD13Geometry()
+    {
+        Assert.Throws<InvalidDataException>(() => Apple2Disk2Codec13.Encode(new byte[Apple2Disk2Codec13.ImageSize - 1]));
+        Assert.Throws<ArgumentException>(() => Apple2Disk2Codec13.Decode([], new byte[Apple2Disk2Codec13.ImageSize]));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SixAndTwoTracksRoundTripDosAndProDosSectorOrders(bool prodosOrder)
+    {
+        byte[] image = new byte[Apple2Disk2Card.ImageSize];
+        new Random(0xD152).NextBytes(image);
+        Span<byte> encodedSector = stackalloc byte[343];
+        Span<byte> decodedSector = stackalloc byte[Apple2Disk2Card.SectorSize];
+        Apple2Disk2Codec.EncodeSixAndTwo(encodedSector, image.AsSpan(0, Apple2Disk2Card.SectorSize));
+        Assert.True(Apple2Disk2Codec.TryDecodeSixAndTwo(encodedSector, decodedSector));
+        Assert.Equal(image.AsSpan(0, Apple2Disk2Card.SectorSize).ToArray(), decodedSector.ToArray());
+
+        byte[][] tracks = Apple2Disk2Codec.Encode(image, prodosOrder);
+        byte[] firstTrackDecoded = new byte[image.Length];
+        Assert.Equal(Apple2Disk2Card.SectorCount,
+            Apple2Disk2Codec.DecodeTrack(tracks[0], 0, prodosOrder ? 8 : 7, firstTrackDecoded));
+        byte[] decoded = Apple2Disk2Codec.Decode(tracks, prodosOrder, new byte[image.Length]);
+
+        Assert.All(tracks, track => Assert.Equal(Apple2Disk2Codec.TrackByteCount, track.Length));
+        Assert.Equal(image, decoded);
+    }
+}

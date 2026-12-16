@@ -22,6 +22,21 @@ public sealed record MachineDisplaySetting(
     int CrtCurvature = 0,
     int CrtGlow = 0);
 
+/// <summary>Local firmware paths for one machine copy, keyed by its machine key in <see cref="UserSettings.MachineFirmwares"/>.</summary>
+public sealed record MachineFirmwareSetting(
+    string? MainRomPath = null,
+    string? ExtensionRomPath = null,
+    string? Page0Path = null,
+    string? Page1Path = null,
+    string? Page2Path = null,
+    string? Page3Path = null,
+    bool UseDiagnosticFirmware = false,
+    string? Disk2P5Path = null,
+      string? Disk2P6Path = null,
+    string? SuperSerialRomPath = null,
+    string? SilentypeRomPath = null,
+    string? ParallelPrinterRomPath = null);
+
 public sealed record UserSettings
 {
     public const int MinAutoSaveSeconds = 5;
@@ -94,6 +109,10 @@ public sealed record UserSettings
     [SuppressMessage("Usage", "CA2227:Collection properties should be read only", Justification = "JSON-serializable user settings dictionary.")]
     public Dictionary<string, MachineDisplaySetting> MachineDisplays { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Firmware file paths per machine copy; the files remain local and are never copied into the repository.</summary>
+    [SuppressMessage("Usage", "CA2227:Collection properties should be read only", Justification = "JSON-serializable user settings dictionary.")]
+    public Dictionary<string, MachineFirmwareSetting> MachineFirmwares { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
     [SuppressMessage("Design", "CA1002:Do not expose generic lists", Justification = "JSON-serializable user settings collection.")]
     [SuppressMessage("Usage", "CA2227:Collection properties should be read only", Justification = "JSON-serializable user settings collection.")]
     public List<RecentFileEntry> RecentFiles { get; set; } = [];
@@ -158,6 +177,8 @@ public sealed record UserSettings
             && Machines.SequenceEqual(other.Machines)
             && MachineDisplays.Count == other.MachineDisplays.Count
             && MachineDisplays.All(pair => other.MachineDisplays.TryGetValue(pair.Key, out MachineDisplaySetting? value) && pair.Value == value)
+            && MachineFirmwares.Count == other.MachineFirmwares.Count
+            && MachineFirmwares.All(pair => other.MachineFirmwares.TryGetValue(pair.Key, out MachineFirmwareSetting? value) && pair.Value == value)
             && RecentFiles.SequenceEqual(other.RecentFiles)
             && string.Equals(ChipDemoSelected, other.ChipDemoSelected, StringComparison.Ordinal)
             && DictionariesEqual(ChipDemoScenarios, other.ChipDemoScenarios)
@@ -260,6 +281,7 @@ public sealed record UserSettings
         hash.Add(MachineProfiles.Count);
         hash.Add(Machines.Count);
         hash.Add(MachineDisplays.Count);
+        hash.Add(MachineFirmwares.Count);
         hash.Add(ChipDemoSelected, StringComparer.Ordinal);
         hash.Add(ChipDemoScenarios.Count);
         hash.Add(ChipDemoParameters.Count);

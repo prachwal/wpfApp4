@@ -61,6 +61,64 @@ public sealed class Apple2BusTests
     }
 
     [Fact]
+    public void LanguageCardSoftSwitchesSelectRamOrRomCorrectly()
+    {
+        byte[] rom = new byte[Apple2MachineRomLength];
+        rom[0] = 0xAA;
+        Apple2ExpansionBus slots = new();
+        slots.Insert(0, new Apple2LanguageCard());
+        Apple2Bus bus = new(rom, slots);
+
+        // Write 0x55 to LC bank 2 ($C083 x2)
+        bus.Read(0xC083);
+        bus.Read(0xC083);
+        bus.Write(0xE000, 0x55);
+        Assert.Equal(0x55, bus.Peek(0xE000));
+
+        // $C080: Read RAM, Write Protect
+        bus.Read(0xC080);
+        Assert.Equal(0x55, bus.Peek(0xE000));
+        bus.Write(0xE000, 0x77);
+        Assert.Equal(0x55, bus.Peek(0xE000));
+
+        // $C081: Read ROM, Write Enable (on 2nd read)
+        bus.Read(0xC081);
+        Assert.Equal(0xAA, bus.Peek(0xE000));
+        bus.Read(0xC081);
+        bus.Write(0xE000, 0x88);
+
+        // $C082: Read ROM, Write Protect
+        bus.Read(0xC082);
+        Assert.Equal(0xAA, bus.Peek(0xE000));
+        bus.Write(0xE000, 0x99);
+
+        // $C080 confirms 0x88 was written under $C081 and 0x99 was blocked under $C082
+        bus.Read(0xC080);
+        Assert.Equal(0x88, bus.Peek(0xE000));
+    }
+
+    [Fact]
+    public void ProgrammerAidMapsAtD000AndLanguageCardRamTakesPriority()
+    {
+        byte[] aid = new byte[Apple2Bus.ProgrammerAidRomLength];
+        aid[0] = 0xA5;
+        aid[^1] = 0x5A;
+        Apple2ExpansionBus slots = new();
+        Apple2Bus bus = new(new byte[Apple2MachineRomLength], slots, programmerAidRom: aid);
+
+        Assert.Equal(0xA5, bus.Peek(0xD000));
+        Assert.Equal(0x5A, bus.Peek(0xD7FF));
+        Assert.Equal(0xFF, bus.Peek(0xD800));
+
+        slots.Insert(0, new Apple2LanguageCard());
+        bus.Read(0xC083);
+        bus.Read(0xC083);
+        Assert.Equal(0, bus.Peek(0xD000));
+        bus.Write(0xD000, 0x31);
+        Assert.Equal(0x31, bus.Peek(0xD000));
+    }
+
+    [Fact]
     public void ExpansionBusRejectsInvalidAndOccupiedSlots()
     {
         Apple2ExpansionBus bus = new();

@@ -40,6 +40,52 @@ public interface IEmulatorCaptureController
     string? StopWavRecording();
 }
 
+/// <summary>Firmware currently selected on a machine copy and the four local ROM page paths that can compose it.</summary>
+public sealed record EmulatorFirmwareStatus(
+    string MainFirmware,
+    string ExtensionFirmware,
+    IReadOnlyDictionary<string, string?> Pages,
+    string? Error);
+
+/// <summary>Optional local firmware selection for a machine. Implementations retain the paths per machine copy.</summary>
+public interface IEmulatorFirmwareController
+{
+    EmulatorFirmwareStatus FirmwareStatus { get; }
+
+    Task<bool> UseDiagnosticFirmwareAsync();
+
+    Task<bool> SelectMainFirmwareAsync(string filePath);
+
+    Task<bool> SelectFirmwarePageAsync(string pageId, string filePath);
+
+    Task<bool> SelectExtensionFirmwareAsync(string? filePath);
+}
+
+/// <summary>Firmware supplied to optional expansion cards and exposed by machine_firmware.</summary>
+public sealed record EmulatorCardFirmwareStatus(string CardId, string Name, int Slot, string? FilePath,
+    int RequiredBytes, bool Loaded, string Status);
+
+/// <summary>Optional local ROM selection for expansion cards.</summary>
+public interface IEmulatorCardFirmwareController
+{
+    IReadOnlyList<EmulatorCardFirmwareStatus> CardFirmwareStatus { get; }
+    Task<bool> SelectCardFirmwareAsync(string cardId, string? filePath);
+}
+
+/// <summary>Optional local Disk II PROM selection for machines with an Apple II Disk II card.</summary>
+public sealed record EmulatorDiskFirmwareStatus(string? P5Name, string? P6Name, string? Error, bool Installed);
+
+public interface IEmulatorDiskFirmwareController
+{
+    EmulatorDiskFirmwareStatus DiskFirmwareStatus { get; }
+
+    Task<bool> SelectDisk2P5FirmwareAsync(string filePath);
+
+    Task<bool> SelectDisk2P6FirmwareAsync(string filePath);
+
+    Task<bool> ClearDisk2FirmwareAsync();
+}
+
 /// <summary>
 /// Machine-agnostic display post-processing options (CRT scanlines, phosphor filter, temporal frame blending and the
 /// CRT colour adjustments). Defaults leave the picture unchanged: strength 0 (off), bleed 0, saturation 100.
