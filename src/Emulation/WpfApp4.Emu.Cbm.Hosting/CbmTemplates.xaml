@@ -1,53 +1,78 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:controls="clr-namespace:WpfApp4.Controls;assembly=WpfApp4.Abstractions">
 
   <!-- Disk drive and Datasette; bound to a CbmViewModel. -->
   <DataTemplate x:Key="CbmMediaCards">
     <StackPanel>
-      <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12">
+      <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="12" Margin="0,0,0,10">
         <StackPanel>
-          <TextBlock Text="{Binding Loc[Cbm_DiskHeader]}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,4" />
-          <TextBlock Text="{Binding DiskHintText}" FontSize="11" Opacity="0.8" TextWrapping="Wrap" Margin="0,0,0,8" />
-          <TextBlock AutomationProperties.AutomationId="CbmDiskStatusText" Text="{Binding DiskStatusText}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8" />
-          <CheckBox AutomationProperties.AutomationId="CbmAllowDiskWritesCheckBox" Content="{Binding Loc[Cbm_AllowDiskWrites]}" IsChecked="{Binding AllowDiskWrites, Mode=TwoWay}" />
-          <WrapPanel>
-            <Button AutomationProperties.AutomationId="CbmInsertDiskButton" Content="{Binding Loc[Cbm_InsertDiskButton]}" Command="{Binding InsertDiskFileCommand}" IsEnabled="{Binding IsPoweredOn}" Padding="10,4" Margin="0,0,6,6" />
-            <Button AutomationProperties.AutomationId="CbmEjectDiskButton" Content="{Binding Loc[Cbm_EjectButton]}" Command="{Binding EjectDiskFileCommand}" IsEnabled="{Binding IsPoweredOn}" Padding="10,4" Margin="0,0,6,6" />
-          </WrapPanel>
+          <controls:DriveTile Face="Floppy"
+                              Caption="{Binding Loc[Cbm_DiskHeader]}"
+                              MediaText="{Binding DiskStatusText}"
+                              HasMedia="{Binding HasDisk}"
+                              IsWritable="{Binding AllowDiskWrites, Mode=TwoWay}"
+                              CanWrite="True"
+                              WritableText="{Binding Loc[Cbm_AllowDiskWrites]}"
+                              InsertCommand="{Binding InsertDiskFileCommand}"
+                              EjectCommand="{Binding EjectDiskFileCommand}"
+                              InsertButtonText="{Binding Loc[Cbm_InsertDiskButton]}"
+                              EjectButtonText="{Binding Loc[Cbm_EjectButton]}"
+                              IsEnabled="{Binding IsPoweredOn}"
+                              TextAutomationId="CbmDiskStatusText"
+                              WritableAutomationId="CbmAllowDiskWritesCheckBox"
+                              InsertAutomationId="CbmInsertDiskButton"
+                              EjectAutomationId="CbmEjectDiskButton" />
+          <TextBlock Text="{Binding DiskHintText}" FontSize="11" Opacity="0.7" TextWrapping="Wrap" Margin="0,6,0,0" />
         </StackPanel>
       </Border>
 
-      <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12">
+      <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="12" Margin="0,0,0,10">
         <StackPanel>
-          <TextBlock Text="{Binding Loc[Cbm_TapeHeader]}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,4" />
-          <TextBlock Text="{Binding Loc[Cbm_TapeHint]}" FontSize="11" Opacity="0.8" TextWrapping="Wrap" Margin="0,0,0,8" />
-          <TextBlock AutomationProperties.AutomationId="CbmTapeStatusText" Text="{Binding TapeStatusText}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8" />
+          <controls:DriveTile Face="Cassette"
+                              Caption="{Binding Loc[Cbm_TapeHeader]}"
+                              MediaText="{Binding TapeStatusText}"
+                              HasMedia="{Binding HasTape}"
+                              IsMoving="{Binding IsTapeMoving}"
+                              IsReadOnlyMode="True"
+                              InsertCommand="{Binding InsertTapeFileCommand}"
+                              InsertButtonText="{Binding Loc[Cbm_InsertTapeButton]}"
+                              IsEnabled="{Binding IsPoweredOn}"
+                              TextAutomationId="CbmTapeStatusText"
+                              InsertAutomationId="CbmInsertTapeButton" />
+          <Border Style="{DynamicResource SectionDividerStyle}" Margin="0,8,0,8" />
+          <TextBlock Text="{Binding Loc[Cbm_TapeHint]}" FontSize="11" Opacity="0.7" TextWrapping="Wrap" Margin="0,0,0,8" />
           <WrapPanel>
-            <Button AutomationProperties.AutomationId="CbmInsertTapeButton" Content="{Binding Loc[Cbm_InsertTapeButton]}" Command="{Binding InsertTapeFileCommand}" IsEnabled="{Binding IsPoweredOn}" Padding="10,4" Margin="0,0,6,6" />
-            <Button AutomationProperties.AutomationId="CbmNewTapeButton" Content="{Binding Loc[Cbm_NewTapeButton]}" Command="{Binding NewTapeCommand}" IsEnabled="{Binding IsPoweredOn}" Padding="10,4" Margin="0,0,6,6" />
-            <Button AutomationProperties.AutomationId="CbmTapePlayButton" Content="{Binding Loc[Cbm_TapePlayButton]}" Command="{Binding TapeCommand}" CommandParameter="play" IsEnabled="{Binding IsPoweredOn}" Padding="10,4" Margin="0,0,6,6" />
-            <Button AutomationProperties.AutomationId="CbmTapeRecordButton" Content="{Binding Loc[Cbm_TapeRecordButton]}" Command="{Binding TapeCommand}" CommandParameter="record" IsEnabled="{Binding IsPoweredOn}" Padding="10,4" Margin="0,0,6,6" />
-            <Button AutomationProperties.AutomationId="CbmTapeStopButton" Content="{Binding Loc[Cbm_TapeStopButton]}" Command="{Binding TapeCommand}" CommandParameter="stop" IsEnabled="{Binding IsPoweredOn}" Padding="10,4" Margin="0,0,6,6" />
-            <Button AutomationProperties.AutomationId="CbmTapeRewindButton" Content="{Binding Loc[Cbm_TapeRewindButton]}" Command="{Binding TapeCommand}" CommandParameter="rewind" IsEnabled="{Binding IsPoweredOn}" Padding="10,4" Margin="0,0,6,6" />
-            <Button AutomationProperties.AutomationId="CbmTapeEjectButton" Content="{Binding Loc[Cbm_EjectButton]}" Command="{Binding TapeCommand}" CommandParameter="eject" IsEnabled="{Binding IsPoweredOn}" Padding="10,4" Margin="0,0,6,6" />
+            <Button AutomationProperties.AutomationId="CbmNewTapeButton" Content="{Binding Loc[Cbm_NewTapeButton]}" Command="{Binding NewTapeCommand}" IsEnabled="{Binding IsPoweredOn}" Height="26" Padding="10,0" FontSize="11" Margin="0,0,6,4" />
+            <Button AutomationProperties.AutomationId="CbmTapePlayButton" Content="{Binding Loc[Cbm_TapePlayButton]}" Command="{Binding TapeCommand}" CommandParameter="play" IsEnabled="{Binding IsPoweredOn}" Height="26" Padding="10,0" FontSize="11" Margin="0,0,6,4" />
+            <Button AutomationProperties.AutomationId="CbmTapeRecordButton" Content="{Binding Loc[Cbm_TapeRecordButton]}" Command="{Binding TapeCommand}" CommandParameter="record" IsEnabled="{Binding IsPoweredOn}" Height="26" Padding="10,0" FontSize="11" Margin="0,0,6,4" />
+            <Button AutomationProperties.AutomationId="CbmTapeStopButton" Content="{Binding Loc[Cbm_TapeStopButton]}" Command="{Binding TapeCommand}" CommandParameter="stop" IsEnabled="{Binding IsPoweredOn}" Height="26" Padding="10,0" FontSize="11" Margin="0,0,6,4" />
+            <Button AutomationProperties.AutomationId="CbmTapeRewindButton" Content="{Binding Loc[Cbm_TapeRewindButton]}" Command="{Binding TapeCommand}" CommandParameter="rewind" IsEnabled="{Binding IsPoweredOn}" Height="26" Padding="10,0" FontSize="11" Margin="0,0,6,4" />
+            <Button AutomationProperties.AutomationId="CbmTapeEjectButton" Content="{Binding Loc[Cbm_EjectButton]}" Command="{Binding TapeCommand}" CommandParameter="eject" IsEnabled="{Binding IsPoweredOn}" Height="26" Padding="10,0" FontSize="11" Margin="0,0,0,4" />
           </WrapPanel>
         </StackPanel>
       </Border>
-
     </StackPanel>
   </DataTemplate>
 
   <!-- Cartridge slot; bound to a CbmHomeViewModel. -->
   <DataTemplate x:Key="CbmCartridgeCard">
-    <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12">
+    <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="12" Margin="0,0,0,10">
       <StackPanel>
-        <TextBlock Text="{Binding Loc[Cbm_CartridgeHeader]}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,4" />
-        <TextBlock Text="{Binding CartridgeHintText}" FontSize="11" Opacity="0.8" TextWrapping="Wrap" Margin="0,0,0,8" />
-        <TextBlock AutomationProperties.AutomationId="CbmCartridgeStatusText" Text="{Binding CartridgeStatusText}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8" />
-        <WrapPanel>
-          <Button AutomationProperties.AutomationId="CbmInsertCartridgeButton" Content="{Binding Loc[Cbm_InsertCartridgeButton]}" Command="{Binding InsertCartridgeFileCommand}" IsEnabled="{Binding IsPoweredOn}" Padding="10,4" Margin="0,0,6,6" />
-          <Button AutomationProperties.AutomationId="CbmEjectCartridgeButton" Content="{Binding Loc[Cbm_EjectButton]}" Command="{Binding EjectCartridgeFileCommand}" IsEnabled="{Binding IsPoweredOn}" Padding="10,4" Margin="0,0,6,6" />
-        </WrapPanel>
+        <controls:DriveTile Face="Cartridge"
+                            Caption="{Binding Loc[Cbm_CartridgeHeader]}"
+                            MediaText="{Binding CartridgeStatusText}"
+                            HasMedia="{Binding IsCartridgeInserted}"
+                            IsReadOnlyMode="True"
+                            InsertCommand="{Binding InsertCartridgeFileCommand}"
+                            EjectCommand="{Binding EjectCartridgeFileCommand}"
+                            InsertButtonText="{Binding Loc[Cbm_InsertCartridgeButton]}"
+                            EjectButtonText="{Binding Loc[Cbm_EjectButton]}"
+                            IsEnabled="{Binding IsPoweredOn}"
+                            TextAutomationId="CbmCartridgeStatusText"
+                            InsertAutomationId="CbmInsertCartridgeButton"
+                            EjectAutomationId="CbmEjectCartridgeButton" />
+        <TextBlock Text="{Binding CartridgeHintText}" FontSize="11" Opacity="0.7" TextWrapping="Wrap" Margin="0,6,0,0" />
       </StackPanel>
     </Border>
   </DataTemplate>

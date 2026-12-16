@@ -52,6 +52,12 @@ public sealed partial class Apple1ViewModel : RasterMachineViewModel, IEmulatorE
     public partial string TapeStatusText { get; set; } = string.Empty;
 
     [ObservableProperty]
+    public partial bool HasTape { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsTapeMoving { get; set; }
+
+    [ObservableProperty]
     public partial string PasteStatusText { get; set; } = string.Empty;
 
     /// <summary>Which optional ROMs are in use.</summary>
@@ -221,6 +227,10 @@ public sealed partial class Apple1ViewModel : RasterMachineViewModel, IEmulatorE
         // A save state or a profile change can bring another RAM size.
         OnPropertyChanged(nameof(SelectedRamKb));
         Apple1TapeStatus tape = _session.ReadTapeStatus();
+        HasTape = tape.Name is not null;
+        IsTapeMoving = tape.Mode is WpfApp4.Emu.Devices.Cassette.CassetteMode.Playing
+            or WpfApp4.Emu.Devices.Cassette.CassetteMode.Recording
+            or WpfApp4.Emu.Devices.Cassette.CassetteMode.Rewinding;
         TapeStatusText = tape.Name is null ? Loc.GetString("Apple1_NoTape") : DescribeTape(tape);
         int pending = _session.PendingInputCount;
         PasteStatusText = pending == 0 ? string.Empty : Loc.Format("Apple1_PastePendingFormat", pending);

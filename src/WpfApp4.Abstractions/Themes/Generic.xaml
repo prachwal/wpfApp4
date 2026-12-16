@@ -312,6 +312,12 @@
             <Trigger Property="InsertButtonText" Value="">
               <Setter TargetName="InsertButton" Property="Visibility" Value="Collapsed" />
             </Trigger>
+            <Trigger Property="EjectButtonText" Value="{x:Null}">
+              <Setter TargetName="EjectButton" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="EjectButtonText" Value="">
+              <Setter TargetName="EjectButton" Property="Visibility" Value="Collapsed" />
+            </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>

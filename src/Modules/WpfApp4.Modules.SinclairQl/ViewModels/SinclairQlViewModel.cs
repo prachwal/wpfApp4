@@ -117,6 +117,23 @@ public sealed partial class SinclairQlViewModel : RasterMachineViewModel, IEmula
 
     public IReadOnlyList<string> DriveOptions { get; } = ["mdv1_", "mdv2_"];
 
+    public string SelectedDriveCaption => SelectedDrive >= 0 && SelectedDrive < DriveOptions.Count ? DriveOptions[SelectedDrive] : "mdv1_";
+
+    public bool HasSelectedMicrodrive => SelectedDrive >= 0 && SelectedDrive < Microdrives.Count && Microdrives[SelectedDrive].CartridgeName is not null;
+
+    public string SelectedDriveText => SelectedDrive >= 0 && SelectedDrive < Microdrives.Count && Microdrives[SelectedDrive].CartridgeName is { } name
+        ? name
+        : Loc.GetString("Emulator_NoCartridge");
+
+    partial void OnSelectedDriveChanged(int value) => RefreshMicrodriveProperties();
+
+    private void RefreshMicrodriveProperties()
+    {
+        OnPropertyChanged(nameof(SelectedDriveCaption));
+        OnPropertyChanged(nameof(HasSelectedMicrodrive));
+        OnPropertyChanged(nameof(SelectedDriveText));
+    }
+
     [CommunityToolkit.Mvvm.Input.RelayCommand]
     private void InsertCartridge()
     {
@@ -124,6 +141,7 @@ public sealed partial class SinclairQlViewModel : RasterMachineViewModel, IEmula
         if (FileDialogs.Show(dialog) && _session.InsertMicrodriveCartridge(SelectedDrive, dialog.FileName))
         {
             StatusMessage = Loc.Format("SinclairQl_MicrodriveInserted", dialog.FileName);
+            RefreshMicrodriveProperties();
         }
         else if (!string.IsNullOrEmpty(MicrodriveError)) StatusMessage = MicrodriveError;
     }
@@ -131,6 +149,7 @@ public sealed partial class SinclairQlViewModel : RasterMachineViewModel, IEmula
     [CommunityToolkit.Mvvm.Input.RelayCommand]
     private void EjectCartridge()
     {
-        if (!_session.EjectMicrodriveCartridge(SelectedDrive) && !string.IsNullOrEmpty(MicrodriveError)) StatusMessage = MicrodriveError;
+        if (_session.EjectMicrodriveCartridge(SelectedDrive)) RefreshMicrodriveProperties();
+        else if (!string.IsNullOrEmpty(MicrodriveError)) StatusMessage = MicrodriveError;
     }
 }

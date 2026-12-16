@@ -95,7 +95,16 @@ public abstract partial class CbmViewModel :
     public partial string DiskStatusText { get; set; } = string.Empty;
 
     [ObservableProperty]
+    public partial bool HasDisk { get; set; }
+
+    [ObservableProperty]
     public partial string TapeStatusText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool HasTape { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsTapeMoving { get; set; }
 
     [ObservableProperty]
     public partial string NotesText { get; set; } = string.Empty;
@@ -434,10 +443,15 @@ public abstract partial class CbmViewModel :
         Serial?.Refresh();
         IsRecordingWav = _session.IsRecordingWav;
         OnPropertyChanged(nameof(DiskHintText));
+        HasDisk = _session.DiskPath is not null;
         DiskStatusText = _session.DiskName is { } disk
             ? $"{disk} • {(_session.DiskWritable ? "RW" : "RO")}"
             : Loc.GetString("Cbm_NoDisk");
         CbmTapeStatus tape = _session.ReadTapeStatus();
+        HasTape = tape.Name is not null;
+        IsTapeMoving = tape.Mode is WpfApp4.Emu.Devices.Cassette.CassetteMode.Playing
+            or WpfApp4.Emu.Devices.Cassette.CassetteMode.Recording
+            or WpfApp4.Emu.Devices.Cassette.CassetteMode.Rewinding;
         TapeStatusText = tape.Name is null ? Loc.GetString("Cbm_NoTape") : DescribeTape(tape);
         NotesText = string.Join(Environment.NewLine,
             [
