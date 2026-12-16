@@ -119,6 +119,26 @@ public sealed class Apple2BusTests
     }
 
     [Fact]
+    public void ExtendedRomMapsAtD000ToDfffAndLanguageCardRamTakesPriority()
+    {
+        byte[] ext = new byte[Apple2Bus.ExtendedRomLength];
+        ext[0] = 0x4C;
+        ext[^1] = 0x60;
+        Apple2ExpansionBus slots = new();
+        Apple2Bus bus = new(new byte[Apple2MachineRomLength], slots, extendedRom: ext);
+
+        Assert.Equal(0x4C, bus.Peek(0xD000));
+        Assert.Equal(0x60, bus.Peek(0xDFFF));
+
+        slots.Insert(0, new Apple2LanguageCard());
+        bus.Read(0xC083);
+        bus.Read(0xC083);
+        Assert.Equal(0, bus.Peek(0xD000));
+        bus.Write(0xDFFF, 0x99);
+        Assert.Equal(0x99, bus.Peek(0xDFFF));
+    }
+
+    [Fact]
     public void ExpansionBusRejectsInvalidAndOccupiedSlots()
     {
         Apple2ExpansionBus bus = new();

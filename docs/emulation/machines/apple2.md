@@ -1,8 +1,8 @@
 # Apple II
 
 **ID:** `apple2`  
-**Model:** `apple2-48k`  
-**Stan:** częściowa implementacja Apple II 48 KiB.
+**Modele:** `apple2-48k`, `apple2-plus`  
+**Stan:** implementacja Apple II 48 KiB oraz Apple II Plus 48 KiB (z 12 KiB ROM-em `$D000–$FFFF`, gdy dostępny jest `apple2plus.rom`).
 
 ## Wersja sprzętu
 
@@ -58,7 +58,7 @@ Opcjonalna `Apple2LanguageCard` udostępnia 16 KiB RAM z dwoma bankami `$D000–
 | Wbudowane | Interfejs magnetofonu kasetowego | Wczytywanie i zapis programów przez złącza kasety na płycie | Odczyt i nagrywanie WAV przez `$C060/$C068` oraz `$C020–$C02F` |
 | Wbudowane | Głośnik | Generowanie dźwięku przez przełącznik `$C030` | Cykle CPU mapowane na 44,1 kHz mono PCM, wspólny WinMM i nagrywanie WAV maszyny |
 | Wbudowane | Wyjście kompozytowe NTSC | Obraz tekstowy i grafika lo-res/hi-res w kolorze | Tekst, lo-res, hi-res z sześcioma kolorami artefaktowymi i mixed mode; bez cyklowego przebiegu composite |
-| Karta, zwykle slot 6 | Disk II i dwa napędy 5,25 cala | Odczyt i zapis obrazów 16-sektorowych oraz starszych 13-sektorowych; uruchamianie systemu wymaga obrazu DOS | Para PROM 341-0027/0028 obsługuje `.do` DOS order i `.po` ProDOS order, dokładnie 140 KiB, z kodowaniem 6-and-2. Para PROM 341-0009/0010 obsługuje `.d13` DOS 3.2 raw order, dokładnie 116 480 B, z osobnym kodowaniem 5-and-3 i geometrią 35 × 13. Brak obrazu DOS pozostawia boot i guest `SAVE`/`LOAD` niezweryfikowane. Nie deklarujemy `.dsk`, `.nib` ani WOZ |
+| Karta, zwykle slot 6 | Disk II i dwa napędy 5,25 cala | Odczyt i zapis obrazów 16-sektorowych oraz starszych 13-sektorowych; uruchamianie systemu wymaga obrazu DOS | Para PROM 341-0027/0028 obsługuje `.do`/`.dsk` DOS order i `.po` ProDOS order, dokładnie 140 KiB, z kodowaniem 6-and-2. Para PROM 341-0009/0010 obsługuje `.d13` DOS 3.2 raw order, dokładnie 116 480 B, z osobnym kodowaniem 5-and-3 i geometrią 35 × 13. Nie deklarujemy `.nib` ani WOZ |
 | Karta, slot 0 | Language Card 16 KiB | Rozszerzenie pamięci dla programów wymagających dodatkowego RAM | Jest zaimplementowana jako opcjonalna karta |
 | Karta, slot 1 | Apple Parallel Printer card | Centronics oraz ogólne 8-bitowe wyjście równoległe | FX-80 i zapis wydruku są dostępne przez latch `$C090` oraz STROBE `$C092`. PROM 341-0019 nie jest dołączony, więc ROM karty i `PR#1` nie działają bez lokalnego firmware. |
 | Karta, slot 2 | Apple Super Serial Card | Modem i komunikacja z terminalem | Rejestry 6551, IRQ procesora i port serial dostępne po włożeniu karty; ROM 341-0065 można wskazać lokalnie. Brak pliku ROM w workspace oznacza, że firmware `PR#2`/`IN#2` pozostaje niedostępne. |

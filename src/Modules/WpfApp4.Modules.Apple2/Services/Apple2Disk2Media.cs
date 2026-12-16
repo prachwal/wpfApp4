@@ -40,7 +40,7 @@ internal sealed class Apple2Disk2Media
         int sectorsPerTrack = is13Sector ? Apple2Disk2Codec13.SectorCount : Apple2Disk2Card.SectorCount;
         int expectedImageSize = is13Sector ? Apple2Disk2Codec13.ImageSize : Apple2Disk2Card.ImageSize;
         if (state.Contents is not { } contents || contents.Length != expectedImageSize
-            || (!prodosOrder && !is13Sector && !extension.Equals(".do", StringComparison.OrdinalIgnoreCase)))
+            || (!prodosOrder && !is13Sector && !IsDosOrderExtension(extension)))
             throw new InvalidDataException("Invalid Disk II state image.");
         writable = state.Writable && (!File.Exists(state.Path) || !new FileInfo(state.Path).IsReadOnly);
         MediaFileVersion version = MediaFileVersion.Unseen();
@@ -62,8 +62,8 @@ internal sealed class Apple2Disk2Media
         bool is13Sector = extension.Equals(".d13", StringComparison.OrdinalIgnoreCase);
         int sectorsPerTrack = is13Sector ? Apple2Disk2Codec13.SectorCount : Apple2Disk2Card.SectorCount;
         int expectedImageSize = is13Sector ? Apple2Disk2Codec13.ImageSize : Apple2Disk2Card.ImageSize;
-        if (!prodosOrder && !is13Sector && !extension.Equals(".do", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("Disk II accepts .do/.po 16-sector images or .d13 13-sector images.");
+        if (!prodosOrder && !is13Sector && !IsDosOrderExtension(extension))
+            throw new InvalidDataException("Disk II accepts .do/.dsk/.po 16-sector images or .d13 13-sector images.");
         string fullPath = System.IO.Path.GetFullPath(filePath);
         byte[] contents = File.ReadAllBytes(fullPath);
         if (contents.Length != expectedImageSize)
@@ -75,6 +75,10 @@ internal sealed class Apple2Disk2Media
             _version = writable ? MediaFileVersion.Of(fullPath) : null
         };
     }
+
+    private static bool IsDosOrderExtension(string extension) =>
+        extension.Equals(".do", StringComparison.OrdinalIgnoreCase)
+        || extension.Equals(".dsk", StringComparison.OrdinalIgnoreCase);
 
     public void InsertInto(Apple2Disk2Card card, int drive)
     {

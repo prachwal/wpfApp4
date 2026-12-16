@@ -1401,9 +1401,10 @@
       "video": "Text, 16-color lo-res, mixed-mode rendering and six-color phase-aware hi-res artifacts; simplified palette, no cycle-exact composite waveform",
       "audio": "Cycle-timed 44.1 kHz mono PCM speaker, WinMM playback and machine WAV recording",
       "models": [
-        "apple2-48k"
+        "apple2-48k",
+        "apple2-plus"
       ],
-      "mediaFormats": [".do", ".po", ".d13"],
+      "mediaFormats": [".do", ".dsk", ".po", ".d13"],
       "checklist": {
         "powerOnOff": "implemented",
         "startStopPause": "implemented",

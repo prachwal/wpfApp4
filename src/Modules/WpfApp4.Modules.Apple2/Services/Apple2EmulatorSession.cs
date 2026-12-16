@@ -34,6 +34,7 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
     private const long MaxTapeFileBytes = 256L * 1024 * 1024;
     public const string RomFolder = "apple2";
     public const string RomFileName = "apple2.rom";
+    public const string PlusRomFileName = "apple2plus.rom";
     public const string CharacterRomFileName = "character.rom";
     private const uint Foreground = 0xFFE8E3D2;
     private const uint Background = 0xFF17191C;
@@ -69,8 +70,10 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
     private readonly Apple2Disk2Media?[] _disk2Media = new Apple2Disk2Media?[Apple2Disk2Card.DriveCount];
     private readonly short[] _wavSamples = new short[2_048];
     private readonly byte[] _defaultRom = LoadRom();
+    private readonly byte[]? _plusRom = LoadPlusRom();
     private byte[] _rom;
     private byte[]? _programmerAidRom;
+    private string _selectedProfileId = "apple2-48k";
     private Apple2FirmwareImage _firmwareImage;
     private Apple2Disk2FirmwareImage _disk2FirmwareImage = new(null, null, null, null);
     private MachineFirmwareSetting _firmwareSetting = new();
@@ -101,8 +104,12 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
     public int FrameHeight => Rows * _font.GlyphHeight;
     public long TotalCycles { get; private set; }
     public bool BreakpointHit { get; private set; }
-    public string SelectedProfileId => "apple2-48k";
-    public IReadOnlyList<EmulatorProfileInfo> Profiles { get; } = [new("apple2-48k", "Apple II · 48 KiB")];
+    public string SelectedProfileId { get { lock (_sync) return _selectedProfileId; } }
+    public IReadOnlyList<EmulatorProfileInfo> Profiles { get; } =
+    [
+        new("apple2-48k", "Apple II · 48 KiB"),
+        new("apple2-plus", "Apple II Plus · 48 KiB")
+    ];
     int IRasterMachineSession.FrameWidth => FrameWidth;
     int IRasterMachineSession.FrameHeight => FrameHeight;
     int IRasterMachineSession.FramesPerSecond => FramesPerSecond;
@@ -168,7 +175,7 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
             _programmerAidRom = image.ProgrammerAidRom;
             _firmwareImage = image;
             _firmwareSetting = setting;
-            _machine = Apple2Machine.Create(_rom, expansions, _speaker.Toggle, _cassette, _programmerAidRom);
+            _machine = CreateMachineUnsafe(expansions);
             TotalCycles = 0;
             _speaker.Reset();
             _version++;
@@ -394,18 +401,38 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
         get { lock (_sync) return GetDisk2CardUnsafe() is { } card ? _disk2Media[card.ActiveDrive]?.Path : null; }
     }
 
-    public bool SelectProfile(string profileId) => string.Equals(profileId, SelectedProfileId, StringComparison.OrdinalIgnoreCase);
+    public bool SelectProfile(string profileId)
+    {
+        string? normalized = Profiles.FirstOrDefault(p => string.Equals(p.Id, profileId, StringComparison.OrdinalIgnoreCase))?.Id;
+        if (normalized is null) return false;
+        lock (_sync)
+        {
+            if (string.Equals(_selectedProfileId, normalized, StringComparison.OrdinalIgnoreCase)) return true;
+            _selectedProfileId = normalized;
+            _machine = CreateMachineUnsafe(_machine.Bus.Expansions);
+            TotalCycles = 0;
+            _speaker.Reset();
+            _version++;
+            return true;
+        }
+    }
 
     public void PowerCycle()
     {
         lock (_sync)
         {
-            Apple2ExpansionBus expansions = _machine.Bus.Expansions;
-            _machine = Apple2Machine.Create(_rom, expansions, _speaker.Toggle, _cassette, _programmerAidRom);
+            _machine = CreateMachineUnsafe(_machine.Bus.Expansions);
             TotalCycles = 0;
             _speaker.Reset();
             _version++;
         }
+    }
+
+    private Apple2Machine CreateMachineUnsafe(Apple2ExpansionBus expansions)
+    {
+        if (string.Equals(_selectedProfileId, "apple2-plus", StringComparison.OrdinalIgnoreCase) && _plusRom is { Length: 12 * 1024 } plusRom)
+            return Apple2Machine.Create(plusRom[4096..], expansions, _speaker.Toggle, _cassette, extendedRom: plusRom[..4096]);
+        return Apple2Machine.Create(_rom, expansions, _speaker.Toggle, _cassette, _programmerAidRom);
     }
 
     public void Reset() { lock (_sync) { _machine.Reset(); TotalCycles = 0; _speaker.Reset(); _version++; } }
@@ -849,6 +876,7 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
         return extension.Equals(".d13", StringComparison.OrdinalIgnoreCase)
             ? state.Contents is { Length: Apple2Disk2Codec13.ImageSize }
             : (extension.Equals(".do", StringComparison.OrdinalIgnoreCase)
+                || extension.Equals(".dsk", StringComparison.OrdinalIgnoreCase)
                 || extension.Equals(".po", StringComparison.OrdinalIgnoreCase))
                 && state.Contents is { Length: Apple2Disk2Card.ImageSize };
     }
@@ -884,5 +912,11 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
         string path = Path.Combine(AppContext.BaseDirectory, "roms", RomFolder, RomFileName);
         if (File.Exists(path) && new FileInfo(path).Length == Apple2Machine.RomLength) return File.ReadAllBytes(path);
         return Apple2DiagnosticRom.Create();
+    }
+
+    private static byte[]? LoadPlusRom()
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "roms", RomFolder, PlusRomFileName);
+        return File.Exists(path) && new FileInfo(path).Length == 12 * 1024 ? File.ReadAllBytes(path) : null;
     }
 }

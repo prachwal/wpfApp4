@@ -51,4 +51,35 @@ public sealed class Apple2Disk2CodecTests
         Assert.All(tracks, track => Assert.Equal(Apple2Disk2Codec.TrackByteCount, track.Length));
         Assert.Equal(image, decoded);
     }
+
+    [Fact]
+    public void Disk2MediaAcceptsDskExtensionAsDosOrder()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"apple2-dsk-{Guid.NewGuid():N}.dsk");
+        try
+        {
+            byte[] image = new byte[Apple2Disk2Card.ImageSize];
+            image[0] = 0xA5;
+            File.WriteAllBytes(path, image);
+
+            Apple2Disk2Media media = Apple2Disk2Media.Open(path, writable: false);
+            Assert.Equal(Apple2Disk2Card.SectorCount, media.SectorsPerTrack);
+            Assert.False(media.Writable);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void SessionSelectsApple2PlusProfile()
+    {
+        using Apple2EmulatorSession session = new();
+        Assert.Equal("apple2-48k", session.SelectedProfileId);
+        Assert.Contains(session.Profiles, p => p.Id == "apple2-plus");
+        Assert.True(session.SelectProfile("apple2-plus"));
+        Assert.Equal("apple2-plus", session.SelectedProfileId);
+        Assert.False(session.SelectProfile("non-existent-profile"));
+    }
 }

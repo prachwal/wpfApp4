@@ -3538,5 +3538,5 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Apple2_EjectDisk" xml:space="preserve"><value>Eject</value></data>
   <data name="Apple2_SaveDisk" xml:space="preserve"><value>Save changes</value></data>
   <data name="Apple2_DiskBrowseTitle" xml:space="preserve"><value>Select disk for drive {0}</value></data>
-  <data name="Apple2_DiskFilter" xml:space="preserve"><value>Apple II DOS/ProDOS disk (*.do;*.po)|*.do;*.po|All files (*.*)|*.*</value></data>
+  <data name="Apple2_DiskFilter" xml:space="preserve"><value>Apple II DOS/ProDOS disk (*.do;*.dsk;*.po;*.d13)|*.do;*.dsk;*.po;*.d13|All files (*.*)|*.*</value></data>
 </root>

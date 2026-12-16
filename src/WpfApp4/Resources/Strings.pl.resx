@@ -3538,5 +3538,5 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Apple2_EjectDisk" xml:space="preserve"><value>Wysuń</value></data>
   <data name="Apple2_SaveDisk" xml:space="preserve"><value>Zapisz zmiany</value></data>
   <data name="Apple2_DiskBrowseTitle" xml:space="preserve"><value>Wybierz dyskietkę dla napędu {0}</value></data>
-  <data name="Apple2_DiskFilter" xml:space="preserve"><value>Dysk Apple II DOS/ProDOS (*.do;*.po)|*.do;*.po|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="Apple2_DiskFilter" xml:space="preserve"><value>Dysk Apple II DOS/ProDOS (*.do;*.dsk;*.po;*.d13)|*.do;*.dsk;*.po;*.d13|Wszystkie pliki (*.*)|*.*</value></data>
 </root>

@@ -13,12 +13,14 @@ public sealed class Apple2Bus : IBus
 {
     public const int RamLength = 48 * 1024;
     public const int RomLength = 8 * 1024;
+    public const int ExtendedRomLength = 4 * 1024;
     public const int ProgrammerAidRomLength = 2 * 1024;
     private readonly byte[] _ram = new byte[RamLength];
     private readonly byte[] _rom;
     private readonly Action<long>? _speakerClick;
     private readonly Apple2CassetteInterface _cassette;
     private readonly byte[]? _programmerAidRom;
+    private readonly byte[]? _extendedRom;
     private byte _keyboard;
     private bool _keyboardStrobe;
     private bool _textMode = true;
@@ -35,7 +37,7 @@ public sealed class Apple2Bus : IBus
     private Func<long>? _cycleSource;
 
     public Apple2Bus(byte[] rom, Apple2ExpansionBus? expansions = null, Action<long>? speakerClick = null,
-        Apple2CassetteInterface? cassette = null, byte[]? programmerAidRom = null)
+        Apple2CassetteInterface? cassette = null, byte[]? programmerAidRom = null, byte[]? extendedRom = null)
     {
         ArgumentNullException.ThrowIfNull(rom);
         if (rom.Length != RomLength) throw new ArgumentException("Apple II firmware must be 8 KiB.", nameof(rom));
@@ -46,6 +48,9 @@ public sealed class Apple2Bus : IBus
         if (programmerAidRom is not null && programmerAidRom.Length != ProgrammerAidRomLength)
             throw new ArgumentException("Apple Programmer's Aid firmware must be 2 KiB.", nameof(programmerAidRom));
         _programmerAidRom = programmerAidRom?.ToArray();
+        if (extendedRom is not null && extendedRom.Length != ExtendedRomLength)
+            throw new ArgumentException("Apple II Plus extended firmware must be 4 KiB.", nameof(extendedRom));
+        _extendedRom = extendedRom?.ToArray();
     }
 
     public Apple2ExpansionBus Expansions { get; }
@@ -196,6 +201,7 @@ public sealed class Apple2Bus : IBus
     private byte ReadLanguageCard(uint address)
     {
         if (GetLanguageCard() is { ReadsMemory: true } card) return card.ReadMemory(address);
+        if (_extendedRom is not null) return _extendedRom[address - 0xD000];
         return address < 0xD800 && _programmerAidRom is { } rom ? rom[address - 0xD000] : (byte)0xFF;
     }
 
