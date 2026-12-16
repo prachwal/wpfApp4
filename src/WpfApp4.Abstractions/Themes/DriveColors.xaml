@@ -6,4 +6,29 @@
   <SolidColorBrush x:Key="DriveIdleBrush" Color="{StaticResource DriveIdleColor}" />
   <SolidColorBrush x:Key="DriveReadBrush" Color="{StaticResource DriveReadColor}" />
   <SolidColorBrush x:Key="DriveWriteBrush" Color="{StaticResource DriveWriteColor}" />
+
+  <!-- Drive faceplates: fixed hardware colours, the same in light and dark theme. -->
+  <SolidColorBrush x:Key="DriveFaceBeigeBrush" Color="#D9D2BE" />
+  <SolidColorBrush x:Key="DriveFaceBeigeBorderBrush" Color="#8E8873" />
+  <SolidColorBrush x:Key="DriveFaceBeigeTextBrush" Color="#4A463A" />
+  <SolidColorBrush x:Key="DriveFaceDarkBrush" Color="#3B3F45" />
+  <SolidColorBrush x:Key="DriveFaceDarkBorderBrush" Color="#1E2024" />
+  <SolidColorBrush x:Key="DriveFaceDarkTextBrush" Color="#E6E8EB" />
+  <SolidColorBrush x:Key="DriveFaceDarkMutedBrush" Color="#9AA0A8" />
+  <SolidColorBrush x:Key="DriveSlotBrush" Color="#15171A" />
+  <SolidColorBrush x:Key="DriveSlotBeigeBrush" Color="#15130F" />
+  <SolidColorBrush x:Key="DriveDiskFloppyBrush" Color="#3A3A3A" />
+  <SolidColorBrush x:Key="DriveDiskHddBrush" Color="#5B616A" />
+  <SolidColorBrush x:Key="DriveDiscOpticalBrush" Color="#B9C2CC" />
+  <SolidColorBrush x:Key="DriveCassetteWindowBrush" Color="#22252A" />
+  <SolidColorBrush x:Key="DriveCassetteLabelBrush" Color="#EDE6D3" />
+  <SolidColorBrush x:Key="DriveCassetteReelBrush" Color="#C9CDD3" />
+  <SolidColorBrush x:Key="DriveCassetteTapeBrush" Color="#5A3A22" />
+
+  <!-- Activity LEDs (lit / unlit). -->
+  <SolidColorBrush x:Key="DriveLedRedBrush" Color="#FF3B30" />
+  <SolidColorBrush x:Key="DriveLedGreenBrush" Color="#34D058" />
+  <SolidColorBrush x:Key="DriveLedAmberBrush" Color="#FF9F0A" />
+  <SolidColorBrush x:Key="DriveLedRedOffBrush" Color="#4A1A1A" />
+  <SolidColorBrush x:Key="DriveLedGreenOffBrush" Color="#1D3A22" />
 </ResourceDictionary>
