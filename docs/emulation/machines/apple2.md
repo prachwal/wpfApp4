@@ -10,7 +10,7 @@ Profil odpowiada pierwszemu Apple II z 48 KiB RAM, Integer BASIC i starym monito
 
 ## Zakres
 
-Moduł WPF udostępnia profil `apple2-48k`, debugger, zapis stanu oraz tekstowy ekran diagnostyczny, gdy nie ma lokalnego firmware. Rdzeń ma MOS 6502 taktowany 1 022 727 Hz, 48 KiB RAM, lokalny scalony ROM 8 KiB mapowany pod `$E000–$FFFF`, zatrzask klawiatury oraz przełączniki obrazu i głośnika. Game I/O udostępnia cztery wejścia paddle z pomiarem czasowym (około 11 cykli CPU na jednostkę), trzy przyciski aktywne stanem wysokim, lustrzane adresy rejestrów i cztery soft-switch annunciatorów. Profil kontrolera „Paddle” w ustawieniach mapuje osie X/Y na paddle 0/1 i przycisk Fire na PB0. Własny ROM należy umieścić w `roms/apple2/apple2.rom`. Opcjonalny ROM znaków 2 KiB w `roms/apple2/character.rom` służy do renderowania glifów Apple II. Pliki ROM nie są dostarczane w repozytorium.
+Moduł WPF udostępnia profil `apple2-48k`, debugger, zapis stanu oraz tekstowy ekran diagnostyczny, gdy nie ma lokalnego firmware. Rdzeń ma MOS 6502 taktowany 1 022 727 Hz, 48 KiB RAM, lokalny scalony ROM 8 KiB mapowany pod `$E000–$FFFF`, zatrzask klawiatury oraz przełączniki obrazu i głośnika. Game I/O udostępnia cztery wejścia paddle z pomiarem czasowym (około 11 cykli CPU na jednostkę), trzy przyciski aktywne stanem wysokim, lustrzane adresy rejestrów i cztery soft-switch annunciatorów. Profil kontrolera „Paddle” w ustawieniach mapuje osie X/Y na paddle 0/1 i przycisk Fire na PB0. Magnetofon odtwarza istniejące WAV i nagrywa do nowych lub istniejących plików WAV; sygnał wejściowy trafia do `$C060/$C068`, a wyjście `$C020–$C02F` jest próbkowane do WAV 8-bit mono 22 050 Hz. Programy można wczytywać poleceniem `LOAD` i zapisywać `SAVE` z Integer BASIC. Własny ROM należy umieścić w `roms/apple2/apple2.rom`. Opcjonalny ROM znaków 2 KiB w `roms/apple2/character.rom` służy do renderowania glifów Apple II. Pliki ROM nie są dostarczane w repozytorium.
 
 `Apple2ExpansionBus` udostępnia osiem slotów. Sloty 1–7 mają osobne okna ROM `$C100–$C7FF`. Aktywna karta z firmware może przejąć wspólne okno `$C800–$CFFF`, a odczyt lub zapis `$CFFF` zwalnia zaznaczenie. Rejestry slotów są pod `$C080–$C0FF`. Karty implementują `IApple2ExpansionCard` i można je wkładać oraz wysuwać przez `Insert`/`Remove`.
 
@@ -24,6 +24,8 @@ Opcjonalna `Apple2LanguageCard` udostępnia 16 KiB RAM z dwoma bankami `$D000–
 - [x] Zwolnienie wspólnego okna przez `$CFFF`
 - [x] Ochrona zapisu i przełączanie banków Language Card
 - [x] Uruchomienie Integer BASIC przez `Ctrl+B`, `Return` z promptu monitora
+- [x] Odczyt obu polaryzacji WAV przez rejestry `$C060/$C068` po uruchomieniu `LOAD`
+- [x] Nagrywanie wyjścia kasety przez `$C020` do WAV i ponowny odczyt nagranego sygnału
 
 ## Luki
 
@@ -38,7 +40,7 @@ Opcjonalna `Apple2LanguageCard` udostępnia 16 KiB RAM z dwoma bankami `$D000–
 | Priorytet | Urządzenie | Rola historyczna | Stan |
 |---|---|---|---|
 | Wbudowane | Game I/O i dwa kontrolery paddle | Odczyt analogowych osi przez port gry; typowe gry korzystały z paddli, joystick może je zastąpić | Zaimplementowano cztery rejestry paddle, przyciski, annunciatory i dwa kontrolerowe osie; timer odczytuje zegar CPU na granicach instrukcji |
-| Wbudowane | Interfejs magnetofonu kasetowego | Wczytywanie i zapis programów przez złącza kasety na płycie | Brak obsługi taśmy i plików audio |
+| Wbudowane | Interfejs magnetofonu kasetowego | Wczytywanie i zapis programów przez złącza kasety na płycie | Odczyt i nagrywanie WAV przez `$C060/$C068` oraz `$C020–$C02F` |
 | Wbudowane | Głośnik | Generowanie dźwięku przez przełącznik `$C030` | Jest przełącznik, brak wyjścia audio |
 | Wbudowane | Wyjście kompozytowe NTSC | Obraz tekstowy i grafika lo-res/hi-res w kolorze | Jest tekst; grafika i sygnał NTSC do dodania |
 | Karta, zwykle slot 6 | Disk II i napęd 5,25 cala | Uruchamianie DOS i programów z dyskietek; popularny późniejszy zestaw z epoki | Brak kontrolera i napędu. Do wiernego startu z DOS potrzebny jest ROM kontrolera Disk II 256 B, którego nie ma w przekazanym zestawie |

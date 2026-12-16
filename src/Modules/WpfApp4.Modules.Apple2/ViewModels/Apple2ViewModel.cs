@@ -1,3 +1,8 @@
+using System.Globalization;
+using System.IO;
+using Microsoft.Win32;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Modules.Apple2;
 using WpfApp4.Modules.Apple2.Services;
@@ -14,6 +19,7 @@ public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorC
     private readonly IUserSettingsService _settings;
     private readonly IGamepadInputService? _gamepad;
     private JoystickButtons _remoteJoystick;
+    private string? _tapePath;
 
     public Apple2ViewModel(Apple2EmulatorSession session, IUserSettingsService settings,
         ILocalizationService localization, IWindowFullscreenService? fullscreenService = null,
@@ -31,6 +37,15 @@ public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorC
     protected override IMachineDebugSession? DebugSession => _session;
     public override string StateFileExtension => ".apple2state";
     public override string InputLabel => Loc.GetString("Apple2_InputLabel");
+
+    [ObservableProperty]
+    public partial string TapeStatusText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool HasTape { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsTapeMoving { get; set; }
     public IReadOnlyList<EmulatorExpansion> Expansions => _expansions.Expansions;
     public IReadOnlyList<string> CopyExpansionIds => _expansions.CopyExpansionIds;
     public bool HasLanguageCard
@@ -50,6 +65,75 @@ public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorC
         return changed;
     }
 
+    public override EmulatorRuntimeStatus GetStatus()
+    {
+        Apple2TapeStatus tape = _session.ReadTapeStatus();
+        return base.GetStatus() with
+        {
+            MountedTapePath = tape.Path,
+            TapeState = tape.Name is null ? null : DescribeTape(tape),
+        };
+    }
+
+    public override bool LoadTape(string filePath)
+    {
+        try
+        {
+            _session.InsertTape(filePath);
+            _tapePath = filePath;
+            StatusMessage = Loc.Format("Apple2_TapeInsertedFormat", Path.GetFileName(filePath));
+            OnMachineTick();
+            return true;
+        }
+        catch (MediaInUseException)
+        {
+            StatusMessage = Loc.Format("Media_ErrorInUse", Path.GetFileName(filePath));
+            return false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            ReportFileError(filePath);
+            return false;
+        }
+    }
+
+    private bool CreateTape(string filePath)
+    {
+        try
+        {
+            _session.InsertTape(filePath, writable: true);
+            _tapePath = filePath;
+            StatusMessage = Loc.Format("Apple2_TapeInsertedFormat", Path.GetFileName(filePath));
+            OnMachineTick();
+            return true;
+        }
+        catch (MediaInUseException)
+        {
+            StatusMessage = Loc.Format("Media_ErrorInUse", Path.GetFileName(filePath));
+            return false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            ReportFileError(filePath);
+            return false;
+        }
+    }
+
+    public override bool TapeControl(string action)
+    {
+        try
+        {
+            bool success = _session.ControlTape(action);
+            OnMachineTick();
+            return success;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            ReportFileError(_tapePath ?? string.Empty);
+            return false;
+        }
+    }
+
     public bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire)
     {
         if (port != 1) return false;
@@ -66,6 +150,13 @@ public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorC
 
     protected override void OnMachineTick()
     {
+        Apple2TapeStatus tape = _session.ReadTapeStatus();
+        HasTape = tape.Name is not null;
+        IsTapeMoving = tape.Mode is WpfApp4.Emu.Devices.Cassette.CassetteMode.Playing
+            or WpfApp4.Emu.Devices.Cassette.CassetteMode.Rewinding
+            or WpfApp4.Emu.Devices.Cassette.CassetteMode.Recording;
+        TapeStatusText = tape.Name is null ? Loc.GetString("Apple2_NoTape") : DescribeTape(tape);
+
         UserSettings settings = _settings.Current;
         GamepadState state = _gamepad?.GetState(settings.ControllerSlotIndex,
             Math.Clamp(settings.ControllerDeadzonePercent, 0, 50) / 100.0) ?? default;
@@ -119,4 +210,29 @@ public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorC
     };
 
     private static bool Has(JoystickButtons state, JoystickButtons button) => (state & button) != 0;
+
+    [RelayCommand]
+    private void InsertTape()
+    {
+        OpenFileDialog dialog = new() { Filter = Loc.GetString("Apple2_TapeFilter") };
+        if (FileDialogs.Show(dialog)) _ = LoadTape(dialog.FileName);
+    }
+
+    [RelayCommand]
+    private void NewTape()
+    {
+        SaveFileDialog dialog = new()
+        {
+            Filter = Loc.GetString("Apple2_TapeSaveFilter"),
+            DefaultExt = ".wav",
+            AddExtension = true,
+        };
+        if (FileDialogs.Show(dialog)) _ = CreateTape(dialog.FileName);
+    }
+
+    [RelayCommand]
+    private void Tape(string action) => _ = TapeControl(action);
+
+    private static string DescribeTape(Apple2TapeStatus tape) => string.Create(CultureInfo.InvariantCulture,
+        $"{tape.Name} • {tape.Mode} • {tape.Position:mm\\:ss} / {tape.Length:mm\\:ss} • {(tape.Writable ? "RW" : "RO")}");
 }

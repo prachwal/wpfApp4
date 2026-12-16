@@ -16,6 +16,7 @@ public sealed class Apple2Bus : IBus
     private readonly byte[] _ram = new byte[RamLength];
     private readonly byte[] _rom;
     private readonly Action? _speakerClick;
+    private readonly Apple2CassetteInterface _cassette;
     private byte _keyboard;
     private bool _keyboardStrobe;
     private bool _textMode = true;
@@ -31,13 +32,15 @@ public sealed class Apple2Bus : IBus
     private long _elapsedCycles;
     private Func<long>? _cycleSource;
 
-    public Apple2Bus(byte[] rom, Apple2ExpansionBus? expansions = null, Action? speakerClick = null)
+    public Apple2Bus(byte[] rom, Apple2ExpansionBus? expansions = null, Action? speakerClick = null,
+        Apple2CassetteInterface? cassette = null)
     {
         ArgumentNullException.ThrowIfNull(rom);
         if (rom.Length != RomLength) throw new ArgumentException("Apple II firmware must be 8 KiB.", nameof(rom));
         _rom = rom.ToArray();
         Expansions = expansions ?? new Apple2ExpansionBus();
         _speakerClick = speakerClick;
+        _cassette = cassette ?? new Apple2CassetteInterface();
     }
 
     public Apple2ExpansionBus Expansions { get; }
@@ -131,6 +134,7 @@ public sealed class Apple2Bus : IBus
             _keyboardStrobe = false;
             return _keyboard;
         }
+        if (address is >= 0xC020 and <= 0xC02F) { _cassette.ToggleOutput(); return 0xFF; }
         if (address is >= 0xC030 and <= 0xC03F) { _speakerClick?.Invoke(); return 0xFF; }
         if (address is >= 0xC050 and <= 0xC07F) return ReadGameIo(address);
         if (address >= 0xD000 && address < 0xE000) return ReadLanguageCard(address);
@@ -154,6 +158,7 @@ public sealed class Apple2Bus : IBus
         address &= 0xFFFF;
         if (address < RamLength) { _ram[address] = value; return; }
         if (address is >= 0xC080 and <= 0xC0FF || address is >= 0xC100 and <= 0xCFFF) { Expansions.Write(address, value); return; }
+        if (address is >= 0xC020 and <= 0xC02F) { _cassette.ToggleOutput(); return; }
         if (address is >= 0xC030 and <= 0xC03F) { _speakerClick?.Invoke(); return; }
         if (address is >= 0xC050 and <= 0xC07F) { WriteGameIo(address); return; }
         if (address >= 0xD000 && GetLanguageCard() is { } card) card.WriteMemory(address, value);
@@ -212,6 +217,7 @@ public sealed class Apple2Bus : IBus
             else SetAnnunciator((int)(address & 7));
             return 0xFF;
         }
+        if (address is 0xC060 or 0xC068) return _cassette.ReadInput();
         uint mirrored = address is >= 0xC069 and <= 0xC06F ? address - 8 : address;
         if (mirrored is >= 0xC061 and <= 0xC063) return (byte)(_buttons[(int)(mirrored - 0xC061)] ? 0x80 : 0);
         if (mirrored is >= 0xC064 and <= 0xC067) return PaddleRead((int)(mirrored - 0xC064));
@@ -221,6 +227,7 @@ public sealed class Apple2Bus : IBus
 
     private byte PeekGameIo(uint address)
     {
+        if (address is 0xC060 or 0xC068) return _cassette.ReadInput();
         uint mirrored = address is >= 0xC069 and <= 0xC06F ? address - 8 : address;
         return mirrored is >= 0xC061 and <= 0xC063 ? (byte)(_buttons[(int)(mirrored - 0xC061)] ? 0x80 : 0)
             : mirrored is >= 0xC064 and <= 0xC067 ? PaddleRead((int)(mirrored - 0xC064)) : (byte)0xFF;

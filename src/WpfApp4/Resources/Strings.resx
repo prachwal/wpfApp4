@@ -1861,6 +1861,19 @@
   <data name="Apple2_ExpansionHeader" xml:space="preserve"><value>Expansion slots</value></data>
   <data name="Apple2_LanguageCard" xml:space="preserve"><value>16 KiB Language Card (RAM)</value></data>
   <data name="Apple2_LanguageCardHint" xml:space="preserve"><value>Slot 0 memory card with no Autostart ROM.</value></data>
+  <data name="Apple2_TapeHeader" xml:space="preserve"><value>Cassette recorder</value></data>
+  <data name="Apple2_TapeHint" xml:space="preserve"><value>Load a WAV, then use LOAD. To save a program, create a tape, type SAVE in BASIC and press Record.</value></data>
+  <data name="Apple2_InsertTapeButton" xml:space="preserve"><value>Insert WAV…</value></data>
+  <data name="Apple2_NewTapeButton" xml:space="preserve"><value>New WAV tape…</value></data>
+  <data name="Apple2_TapePlayButton" xml:space="preserve"><value>Play</value></data>
+  <data name="Apple2_TapeStopButton" xml:space="preserve"><value>Stop</value></data>
+  <data name="Apple2_TapeRecordButton" xml:space="preserve"><value>Record</value></data>
+  <data name="Apple2_TapeRewindButton" xml:space="preserve"><value>Rewind</value></data>
+  <data name="Apple2_TapeEjectButton" xml:space="preserve"><value>Eject</value></data>
+  <data name="Apple2_TapeFilter" xml:space="preserve"><value>Apple II cassette WAV (*.wav)|*.wav</value></data>
+  <data name="Apple2_TapeSaveFilter" xml:space="preserve"><value>Apple II cassette WAV (*.wav)|*.wav</value></data>
+  <data name="Apple2_TapeInsertedFormat" xml:space="preserve"><value>Inserted cassette: {0}</value></data>
+  <data name="Apple2_NoTape" xml:space="preserve"><value>No tape inserted</value></data>
   <data name="Apple1_InputLabel" xml:space="preserve">
     <value>Keyboard:</value>
   </data>

@@ -7,19 +7,23 @@ public sealed class Apple2Machine
 {
     public const int ClockHz = 1_022_727;
     public const int RomLength = Apple2Bus.RomLength;
-    private Apple2Machine(Machine machine, Apple2Bus bus) { Machine = machine; Bus = bus; }
+    private Apple2Machine(Machine machine, Apple2Bus bus, Apple2CassetteInterface cassette)
+    { Machine = machine; Bus = bus; Cassette = cassette; }
     public Machine Machine { get; }
     public Apple2Bus Bus { get; }
+    public Apple2CassetteInterface Cassette { get; }
     public void Reset() { Bus.Reset(); Machine.Reset(); }
 
-    public static Apple2Machine Create(byte[] rom, Apple2ExpansionBus? expansions = null, Action? speakerClick = null)
+    public static Apple2Machine Create(byte[] rom, Apple2ExpansionBus? expansions = null, Action? speakerClick = null,
+        Apple2CassetteInterface? cassette = null)
     {
-        Apple2Bus bus = new(rom, expansions, speakerClick);
-        List<WpfApp4.Emu.Abstractions.IDevice> devices = [bus.Expansions];
+        cassette ??= new Apple2CassetteInterface();
+        Apple2Bus bus = new(rom, expansions, speakerClick, cassette);
+        List<WpfApp4.Emu.Abstractions.IDevice> devices = [bus.Expansions, cassette];
         Cpu6502 cpu = new(bus);
         bus.SetCycleSource(() => cpu.TotalCycles);
         Machine machine = new(cpu, bus, devices, new MachineTiming(ClockHz));
-        Apple2Machine apple2 = new(machine, bus);
+        Apple2Machine apple2 = new(machine, bus, cassette);
         apple2.Reset();
         return apple2;
     }

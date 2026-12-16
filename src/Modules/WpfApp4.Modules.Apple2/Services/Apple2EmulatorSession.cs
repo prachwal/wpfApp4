@@ -3,6 +3,7 @@ using System.Text.Json;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Cpu.Mos6502;
+using WpfApp4.Emu.Devices.Cassette;
 using WpfApp4.Emu.Machines.Apple2;
 using WpfApp4.RasterDisplay.Glyphs;
 using WpfApp4.Services;
@@ -10,8 +11,9 @@ using WpfApp4.Services;
 namespace WpfApp4.Modules.Apple2.Services;
 
 internal sealed record Apple2SaveState(int Version, long TotalCycles, CpuSnapshot Cpu, Apple2BusState Bus);
+public sealed record Apple2TapeStatus(string? Path, string? Name, CassetteMode Mode, TimeSpan Position, TimeSpan Length, bool Writable);
 
-public sealed class Apple2EmulatorSession : IRasterMachineSession
+public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder, IDisposable
 {
     public const int Columns = 40;
     public const int Rows = 24;
@@ -19,6 +21,7 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession
     private const int SaveStateVersion = 1;
     private const int InputSliceCycles = 256;
     private const int MaxPendingInput = 4096;
+    private const long MaxTapeFileBytes = 256L * 1024 * 1024;
     public const string RomFolder = "apple2";
     public const string RomFileName = "apple2.rom";
     public const string CharacterRomFileName = "character.rom";
@@ -27,12 +30,17 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession
     private readonly Lock _sync = new();
     private readonly Queue<byte> _pendingInput = new();
     private readonly HashSet<ushort> _breakpoints = [];
+    private readonly Apple2CassetteInterface _cassette = new();
     private readonly byte[] _rom = LoadRom();
     private readonly RasterGlyphFont _font = LoadCharacterFont();
     private Apple2Machine _machine;
     private long _version;
 
-    public Apple2EmulatorSession() => _machine = Apple2Machine.Create(_rom);
+    public Apple2EmulatorSession()
+    {
+        MediaLocks.Register(this);
+        _machine = Apple2Machine.Create(_rom, cassette: _cassette);
+    }
 
     public int ClockHz => Apple2Machine.ClockHz;
     public int FrameWidth => Columns * _font.GlyphWidth;
@@ -70,7 +78,7 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession
         lock (_sync)
         {
             Apple2ExpansionBus expansions = _machine.Bus.Expansions;
-            _machine = Apple2Machine.Create(_rom, expansions);
+            _machine = Apple2Machine.Create(_rom, expansions, cassette: _cassette);
             TotalCycles = 0;
             _version++;
         }
@@ -195,6 +203,63 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession
     public void ClearBreakpoints() { lock (_sync) { _breakpoints.Clear(); BreakpointHit = false; } }
     public IReadOnlyList<uint> GetBreakpoints() { lock (_sync) return [.. _breakpoints.Order().Select(static item => (uint)item)]; }
     public CpuMonitorDefinition? MonitorDefinition => Mos6502Monitor.Instance;
+
+    public void InsertTape(string path, bool writable = false)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        if (!string.Equals(Path.GetExtension(path), ".wav", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Apple II cassette images must be WAV files.");
+        if (File.Exists(path) && new FileInfo(path).Length > MaxTapeFileBytes) throw new InvalidDataException("The cassette image is too large.");
+        if (!File.Exists(path) && !writable) throw new FileNotFoundException("Apple II cassette image was not found.", path);
+
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            MediaLocks.Claim(this, "tape", path, writable);
+            _cassette.Insert(path, writable);
+            _version++;
+        }
+    }
+
+    public bool ControlTape(string action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        lock (_sync)
+        {
+            if (!_cassette.Deck.HasTape) return false;
+            switch (action.ToUpperInvariant())
+            {
+                case "PLAY": _cassette.Play(); break;
+                case "RECORD": _cassette.Record(); break;
+                case "STOP": _cassette.Stop(); break;
+                case "REWIND": _cassette.Rewind(); break;
+                case "EJECT": _cassette.Eject(); break;
+                default: return false;
+            }
+            _version++;
+            return true;
+        }
+    }
+
+    public Apple2TapeStatus ReadTapeStatus()
+    {
+        lock (_sync)
+        {
+            CassetteDeck deck = _cassette.Deck;
+            return new(deck.ImagePath, deck.ImageName, deck.Mode, deck.Position, deck.Length, deck.IsWritable);
+        }
+    }
+
+    IReadOnlyList<MediaUse> IMediaHolder.MediaInUse
+    {
+        get
+        {
+            lock (_sync) return _cassette.Deck.ImagePath is { } path ? [new("tape", path, _cassette.Deck.IsWritable)] : [];
+        }
+    }
+
+    public void Dispose() => MediaLocks.Unregister(this);
+
     public bool CanWriteMemory => true;
     public void WriteMemory(uint address, byte[] data)
     {

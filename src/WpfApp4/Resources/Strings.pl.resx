@@ -1861,6 +1861,19 @@
   <data name="Apple2_ExpansionHeader" xml:space="preserve"><value>Gniazda rozszerzeń</value></data>
   <data name="Apple2_LanguageCard" xml:space="preserve"><value>Karta Language Card, 16 KiB RAM</value></data>
   <data name="Apple2_LanguageCardHint" xml:space="preserve"><value>Karta pamięci w slocie 0, bez ROM-u Autostart.</value></data>
+  <data name="Apple2_TapeHeader" xml:space="preserve"><value>Magnetofon kasetowy</value></data>
+  <data name="Apple2_TapeHint" xml:space="preserve"><value>Wczytaj WAV i użyj LOAD. Aby zapisać program, utwórz taśmę, wpisz SAVE w BASIC i naciśnij Record.</value></data>
+  <data name="Apple2_InsertTapeButton" xml:space="preserve"><value>Włóż WAV…</value></data>
+  <data name="Apple2_NewTapeButton" xml:space="preserve"><value>Nowa taśma WAV…</value></data>
+  <data name="Apple2_TapePlayButton" xml:space="preserve"><value>Odtwórz</value></data>
+  <data name="Apple2_TapeStopButton" xml:space="preserve"><value>Stop</value></data>
+  <data name="Apple2_TapeRecordButton" xml:space="preserve"><value>Nagrywaj</value></data>
+  <data name="Apple2_TapeRewindButton" xml:space="preserve"><value>Przewiń</value></data>
+  <data name="Apple2_TapeEjectButton" xml:space="preserve"><value>Wysuń</value></data>
+  <data name="Apple2_TapeFilter" xml:space="preserve"><value>Taśma Apple II WAV (*.wav)|*.wav</value></data>
+  <data name="Apple2_TapeSaveFilter" xml:space="preserve"><value>Taśma Apple II WAV (*.wav)|*.wav</value></data>
+  <data name="Apple2_TapeInsertedFormat" xml:space="preserve"><value>Włożono taśmę: {0}</value></data>
+  <data name="Apple2_NoTape" xml:space="preserve"><value>Brak włożonej taśmy</value></data>
   <data name="Apple1_InputLabel" xml:space="preserve">
     <value>Klawiatura:</value>
   </data>
