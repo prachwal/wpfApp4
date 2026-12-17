@@ -38,7 +38,9 @@ public sealed record MachineFirmwareSetting(
     string? ParallelPrinterRomPath = null,
     string? MemoryExpansionRomPath = null,
     string? ClockRomPath = null,
-    string? EightyColumnRomPath = null);
+    string? EightyColumnRomPath = null,
+    string? GrapplerPlusRomPath = null,
+    string? MouseRomPath = null);
 
 public sealed record UserSettings
 {

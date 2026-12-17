@@ -69,6 +69,12 @@ public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorC
         byte[]? eightyColRom = ResolveCardRomPath(firmware.EightyColumnRomPath, Apple2EmulatorSession.DefaultEightyColumnRomFileName) is { } eightyPath
             && Apple2FirmwareLoader.TryReadEightyColumnRom(eightyPath, out byte[] loadedEightyRom) ? loadedEightyRom : null;
         _ = session.ConfigureEightyColumnRom(eightyColRom);
+        byte[]? grapplerRom = ResolveCardRomPath(firmware.GrapplerPlusRomPath, Apple2EmulatorSession.DefaultGrapplerPlusRomFileName) is { } grapplerPath
+            && Apple2FirmwareLoader.TryReadGrapplerPlusRom(grapplerPath, out byte[] loadedGrapplerRom) ? loadedGrapplerRom : null;
+        _ = session.ConfigureGrapplerPlusRom(grapplerRom);
+        byte[]? mouseRom = firmware.MouseRomPath is { Length: > 0 } mousePath
+            && Apple2FirmwareLoader.TryReadMouseRom(mousePath, out byte[] loadedMouseRom) ? loadedMouseRom : null;
+        _ = session.ConfigureMouseRom(mouseRom);
         SerialLink serialLink = new(serialDevices ?? []);
         session.SerialSocket.Link = serialLink;
         Serial = new SerialPortViewModel(serialLink, localization, () => _session.HasSuperSerialCard);
@@ -119,6 +125,8 @@ public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorC
             string? memPath = ResolveCardRomPath(firmware.MemoryExpansionRomPath, Apple2EmulatorSession.DefaultMemoryExpansionRomFileName);
             string? clockPath = ResolveCardRomPath(firmware.ClockRomPath, Apple2EmulatorSession.DefaultClockRomFileName);
             string? eightyPath = ResolveCardRomPath(firmware.EightyColumnRomPath, Apple2EmulatorSession.DefaultEightyColumnRomFileName);
+            string? grapplerPath = ResolveCardRomPath(firmware.GrapplerPlusRomPath, Apple2EmulatorSession.DefaultGrapplerPlusRomFileName);
+            string? mousePath = firmware.MouseRomPath is { Length: > 0 } mp ? mp : null;
             return
             [
                 DescribeCardFirmware("super-serial", Loc.GetString("Apple2_SuperSerialCardName"), Apple2SuperSerialCard.Slot,
@@ -139,6 +147,12 @@ public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorC
                 DescribeCardFirmware("eighty-column", Loc.GetString("Apple2_EightyColumnCardName"), Apple2EightyColumnCard.Slot,
                     eightyPath, Apple2EightyColumnCard.RomLength,
                     eightyPath is not null && Apple2FirmwareLoader.TryReadEightyColumnRom(eightyPath, out _)),
+                DescribeCardFirmware("grappler-plus", Loc.GetString("Apple2_GrapplerPlusCardName"), Apple2GrapplerPlusCard.Slot,
+                    grapplerPath, Apple2GrapplerPlusCard.RomLength4K,
+                    grapplerPath is not null && Apple2FirmwareLoader.TryReadGrapplerPlusRom(grapplerPath, out _)),
+                DescribeCardFirmware("mouse", Loc.GetString("Apple2_MouseCardName"), Apple2MouseCard.Slot,
+                    mousePath, Apple2MouseCard.RomLength,
+                    mousePath is not null && Apple2FirmwareLoader.TryReadMouseRom(mousePath, out _)),
             ];
         }
     }
@@ -534,8 +548,86 @@ public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorC
         "memory-slinky" => SelectMemoryExpansionFirmwareAsync(filePath),
         "thunderclock" => SelectClockFirmwareAsync(filePath),
         "eighty-column" => SelectEightyColumnFirmwareAsync(filePath),
+        "grappler-plus" => SelectGrapplerPlusFirmwareAsync(filePath),
+        "mouse" => SelectMouseFirmwareAsync(filePath),
         _ => Task.FromResult(false),
     };
+
+    public bool IsNetworkConsentGranted
+    {
+        get => _session.IsNetworkConsentGranted;
+        set
+        {
+            if (_session.IsNetworkConsentGranted == value) return;
+            _session.IsNetworkConsentGranted = value;
+            OnPropertyChanged();
+        }
+    }
+
+    private Task<UserSettings> SaveCardFirmwareSettingAsync(Func<MachineFirmwareSetting, MachineFirmwareSetting> update)
+    {
+        MachineFirmwareSetting next = update(FirmwareSetting);
+        return _settings.UpdateAsync(current =>
+        {
+            Dictionary<string, MachineFirmwareSetting> firmwares = new(current.MachineFirmwares, StringComparer.OrdinalIgnoreCase)
+            {
+                [_copyKey] = next
+            };
+            return current with { MachineFirmwares = firmwares };
+        });
+    }
+
+    public async Task<bool> SelectGrapplerPlusFirmwareAsync(string? filePath)
+    {
+        byte[]? rom = null;
+        if (!string.IsNullOrWhiteSpace(filePath) && !Apple2FirmwareLoader.TryReadGrapplerPlusRom(filePath, out rom))
+        {
+            OnPropertyChanged(nameof(CardFirmwareStatus));
+            return false;
+        }
+        bool configured = _session.ConfigureGrapplerPlusRom(rom);
+        if (!configured) return false;
+        await SaveCardFirmwareSettingAsync(current => current with { GrapplerPlusRomPath = string.IsNullOrWhiteSpace(filePath) ? string.Empty : filePath });
+        OnPropertyChanged(nameof(CardFirmwareStatus));
+        RefreshSlotCards();
+        return true;
+    }
+
+    [RelayCommand]
+    private async Task BrowseGrapplerPlusFirmwareAsync()
+    {
+        OpenFileDialog dialog = new() { Filter = Loc.GetString("Apple2_RomFilter") };
+        if (FileDialogs.Show(dialog)) _ = await SelectGrapplerPlusFirmwareAsync(dialog.FileName);
+    }
+
+    [RelayCommand]
+    private async Task ClearGrapplerPlusFirmwareAsync() => _ = await SelectGrapplerPlusFirmwareAsync(null);
+
+    public async Task<bool> SelectMouseFirmwareAsync(string? filePath)
+    {
+        byte[]? rom = null;
+        if (!string.IsNullOrWhiteSpace(filePath) && !Apple2FirmwareLoader.TryReadMouseRom(filePath, out rom))
+        {
+            OnPropertyChanged(nameof(CardFirmwareStatus));
+            return false;
+        }
+        bool configured = _session.ConfigureMouseRom(rom);
+        if (!configured) return false;
+        await SaveCardFirmwareSettingAsync(current => current with { MouseRomPath = string.IsNullOrWhiteSpace(filePath) ? string.Empty : filePath });
+        OnPropertyChanged(nameof(CardFirmwareStatus));
+        RefreshSlotCards();
+        return true;
+    }
+
+    [RelayCommand]
+    private async Task BrowseMouseFirmwareAsync()
+    {
+        OpenFileDialog dialog = new() { Filter = Loc.GetString("Apple2_RomFilter") };
+        if (FileDialogs.Show(dialog)) _ = await SelectMouseFirmwareAsync(dialog.FileName);
+    }
+
+    [RelayCommand]
+    private async Task ClearMouseFirmwareAsync() => _ = await SelectMouseFirmwareAsync(null);
 
     private EmulatorCardFirmwareStatus DescribeCardFirmware(string cardId, string name, int slot, string? path,
         int requiredBytes, bool loaded) => new(cardId, name, slot, path, requiredBytes, loaded,
@@ -1004,8 +1096,62 @@ public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorC
             attached => _ = SetExpansionAttached(Apple2Expansions.LanguageCardId, attached),
             () => Loc.GetString("Apple2_LanguageCard"),
             () => HasLanguageCard ? Loc.GetString("Apple2_CardAttached") : Loc.GetString("Apple2_CardDetached"),
-            () => true,
+            () => !_session.HasSaturn128kCard || HasLanguageCard,
+            () => _session.HasSaturn128kCard && !HasLanguageCard ? Loc.GetString("Apple2_Slot0Occupied") : null,
+            () => string.Empty,
             () => null,
+            () => false),
+        new(this, Apple2Expansions.Saturn128kId, Apple2Saturn128kCard.Slot, Apple2CardDetailsKind.Saturn128k,
+            () => _session.HasSaturn128kCard,
+            attached => _ = SetExpansionAttached(Apple2Expansions.Saturn128kId, attached),
+            () => Loc.GetString("Apple2_Saturn128kCardName"),
+            () => _session.HasSaturn128kCard ? Loc.GetString("Apple2_CardAttached") : Loc.GetString("Apple2_CardDetached"),
+            () => _session.Saturn128kUnavailableReasonKey is null,
+            () => _session.Saturn128kUnavailableReasonKey is { } key ? Loc.GetString(key) : null,
+            () => string.Empty,
+            () => null,
+            () => false),
+        new(this, Apple2Expansions.GrapplerPlusId, Apple2GrapplerPlusCard.Slot, Apple2CardDetailsKind.GrapplerPlus,
+            () => _session.HasGrapplerPlusCard,
+            attached => _ = SetExpansionAttached(Apple2Expansions.GrapplerPlusId, attached),
+            () => Loc.GetString("Apple2_GrapplerPlusCardName"),
+            () => BuildCardSummary(_session.HasGrapplerPlusCard, CardFirmwareStatus[6]),
+            () => _session.GrapplerPlusUnavailableReasonKey is null,
+            () => _session.GrapplerPlusUnavailableReasonKey is { } key ? Loc.GetString(key) : null,
+            () => CardFirmwareStatus[6].Status,
+            () => CardFirmwareStatus[6].FilePath,
+            () => CardFirmwareStatus[6].Loaded,
+            BrowseGrapplerPlusFirmwareCommand,
+            ClearGrapplerPlusFirmwareCommand),
+        new(this, Apple2Expansions.MouseId, Apple2MouseCard.Slot, Apple2CardDetailsKind.Mouse,
+            () => _session.HasMouseCard,
+            attached => _ = SetExpansionAttached(Apple2Expansions.MouseId, attached),
+            () => Loc.GetString("Apple2_MouseCardName"),
+            () => BuildCardSummary(_session.HasMouseCard, CardFirmwareStatus[7]),
+            () => _session.MouseUnavailableReasonKey is null,
+            () => _session.MouseUnavailableReasonKey is { } key ? Loc.GetString(key) : null,
+            () => CardFirmwareStatus[7].Status,
+            () => CardFirmwareStatus[7].FilePath,
+            () => CardFirmwareStatus[7].Loaded,
+            BrowseMouseFirmwareCommand,
+            ClearMouseFirmwareCommand),
+        new(this, Apple2Expansions.Uthernet2Id, Apple2Uthernet2Card.Slot, Apple2CardDetailsKind.Uthernet2,
+            () => _session.HasUthernet2Card,
+            attached => _ = SetExpansionAttached(Apple2Expansions.Uthernet2Id, attached),
+            () => Loc.GetString("Apple2_Uthernet2CardName"),
+            () => _session.HasUthernet2Card ? Loc.GetString("Apple2_CardAttached") : Loc.GetString("Apple2_CardDetached"),
+            () => _session.Uthernet2UnavailableReasonKey is null,
+            () => _session.Uthernet2UnavailableReasonKey is { } key ? Loc.GetString(key) : null,
+            () => string.Empty,
+            () => null,
+            () => false),
+        new(this, Apple2Expansions.MockingboardId, Apple2MockingboardCard.Slot, Apple2CardDetailsKind.Mockingboard,
+            () => _session.HasMockingboardCard,
+            attached => _ = SetExpansionAttached(Apple2Expansions.MockingboardId, attached),
+            () => Loc.GetString("Apple2_MockingboardCardName"),
+            () => _session.HasMockingboardCard ? Loc.GetString("Apple2_CardAttached") : Loc.GetString("Apple2_CardDetached"),
+            () => _session.MockingboardUnavailableReasonKey is null,
+            () => _session.MockingboardUnavailableReasonKey is { } key ? Loc.GetString(key) : null,
             () => string.Empty,
             () => null,
             () => false),

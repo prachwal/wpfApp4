@@ -6,6 +6,7 @@ using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Cpu.Mos6502;
 using WpfApp4.Emu.Devices.Cassette;
 using WpfApp4.Emu.Devices.Printers;
+using WpfApp4.Emu.Devices.Network;
 using WpfApp4.Emu.Machines.Apple2;
 using WpfApp4.Emu.Machines.Serial;
 using WpfApp4.RasterDisplay.Glyphs;
@@ -41,6 +42,7 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
     public const string DefaultMemoryExpansionRomFileName = "slinky_341-0344A.bin";
     public const string DefaultClockRomFileName = "timemaster_rev5.bin";
     public const string DefaultEightyColumnRomFileName = "viewmaster80.bin";
+    public const string DefaultGrapplerPlusRomFileName = "grappler_plus_3.2.bin";
     public const string DefaultDisk2P5RomFileName = "disk2_16_p5_341-0027.bin";
     public const string DefaultDisk2P6RomFileName = "disk2_16_p6_341-0028.bin";
     private const uint Foreground = 0xFFE8E3D2;
@@ -75,6 +77,15 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
     private byte[]? _clockRom;
     private Apple2EightyColumnCard? _eightyColumnCard;
     private byte[]? _eightyColumnRom;
+    private Apple2Saturn128kCard? _saturn128kCard;
+    private Apple2GrapplerPlusCard? _grapplerPlusCard;
+    private byte[]? _grapplerPlusRom;
+    private Apple2MouseCard? _mouseCard;
+    private byte[]? _mouseRom;
+    private Apple2Uthernet2Card? _uthernet2Card;
+    private Apple2MockingboardCard? _mockingboardCard;
+    private readonly NetworkConsent _networkConsent = new();
+    private readonly HostNetworkGate _networkGate;
     private Apple2Z80Card? _z80Card;
     private Apple2ProDosHardDiskCard? _hardDiskCard;
     private string? _hardDiskPath;
@@ -102,6 +113,8 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
     public Apple2EmulatorSession()
     {
         MediaLocks.Register(this);
+        _networkGate = new HostNetworkGate(new NetworkOptions(), _networkConsent);
+        _speaker.SetExtraAudioSource(() => _mockingboardCard?.MixedSample ?? 0);
         _printerHost = new PrinterHost(PrinterTransport.Centronics, AttachPrinterFromHost);
         _printerHost.Changed += OnPrinterHostChanged;
         _firmwareImage = Apple2FirmwareLoader.Load(new(), _defaultRom);
@@ -141,6 +154,16 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
     public bool HasMemoryExpansionCard { get { lock (_sync) return _memoryExpansionCard is not null; } }
     public bool HasClockCard { get { lock (_sync) return _clockCard is not null; } }
     public bool HasEightyColumnCard { get { lock (_sync) return _eightyColumnCard is not null; } }
+    public bool HasSaturn128kCard { get { lock (_sync) return _saturn128kCard is not null; } }
+    public bool HasGrapplerPlusCard { get { lock (_sync) return _grapplerPlusCard is not null; } }
+    public bool HasMouseCard { get { lock (_sync) return _mouseCard is not null; } }
+    public bool HasUthernet2Card { get { lock (_sync) return _uthernet2Card is not null; } }
+    public bool HasMockingboardCard { get { lock (_sync) return _mockingboardCard is not null; } }
+    public bool IsNetworkConsentGranted
+    {
+        get => _networkConsent.Granted;
+        set => _networkConsent.Set(value);
+    }
     public bool HasZ80Card { get { lock (_sync) return _z80Card is not null; } }
     public bool HasProDosHardDiskCard { get { lock (_sync) return _hardDiskCard is not null; } }
     public string? HardDiskPath { get { lock (_sync) return _hardDiskPath; } }
@@ -179,6 +202,66 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
                 if (_silentypeRom is null) return "Apple2_SilentypeRomRequired";
                 return _machine.Bus.Expansions.GetCard(Apple2SilentypeCard.Slot) is not null && _silentypeCard is null
                     ? "Apple2_SilentypeSlotOccupied"
+                    : null;
+            }
+        }
+    }
+    public string? Saturn128kUnavailableReasonKey
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _machine.Bus.Expansions.GetCard(Apple2Saturn128kCard.Slot) is not null && _saturn128kCard is null
+                    ? "Apple2_Slot0Occupied"
+                    : null;
+            }
+        }
+    }
+    public string? GrapplerPlusUnavailableReasonKey
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _machine.Bus.Expansions.GetCard(Apple2GrapplerPlusCard.Slot) is not null && _grapplerPlusCard is null
+                    ? "Apple2_SilentypeSlotOccupied"
+                    : null;
+            }
+        }
+    }
+    public string? MouseUnavailableReasonKey
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _machine.Bus.Expansions.GetCard(Apple2MouseCard.Slot) is not null && _mouseCard is null
+                    ? "Apple2_Slot2Occupied"
+                    : null;
+            }
+        }
+    }
+    public string? Uthernet2UnavailableReasonKey
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _machine.Bus.Expansions.GetCard(Apple2Uthernet2Card.Slot) is not null && _uthernet2Card is null
+                    ? "Apple2_Slot3Occupied"
+                    : null;
+            }
+        }
+    }
+    public string? MockingboardUnavailableReasonKey
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _machine.Bus.Expansions.GetCard(Apple2MockingboardCard.Slot) is not null && _mockingboardCard is null
+                    ? "Apple2_Slot4Occupied"
                     : null;
             }
         }
@@ -551,6 +634,11 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
         {
             if (string.Equals(_selectedProfileId, normalized, StringComparison.OrdinalIgnoreCase)) return true;
             _selectedProfileId = normalized;
+            _ = SetSaturn128kCardUnsafe(false);
+            _ = SetGrapplerPlusCardUnsafe(false);
+            _ = SetMouseCardUnsafe(false);
+            _ = SetUthernet2CardUnsafe(false);
+            _ = SetMockingboardCardUnsafe(false);
             if (normalized == "apple2-48k")
             {
                 _ = SetLanguageCardUnsafe(false);
@@ -623,7 +711,11 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
     {
         bool current = _machine.Bus.Expansions.GetCard(0) is Apple2LanguageCard;
         if (current == attached) return false;
-        if (attached) _machine.Bus.Expansions.Insert(0, new Apple2LanguageCard());
+        if (attached)
+        {
+            if (_machine.Bus.Expansions.GetCard(0) is not null) return false;
+            _machine.Bus.Expansions.Insert(0, new Apple2LanguageCard());
+        }
         else _ = _machine.Bus.Expansions.Remove(0);
         return true;
     }
@@ -750,6 +842,204 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
         lock (_sync)
         {
             if (!SetZ80CardUnsafe(attached)) return false;
+            _machine.Reset();
+            TotalCycles = 0;
+            _speaker.Reset();
+            _version++;
+            return true;
+        }
+    }
+
+    private bool SetSaturn128kCardUnsafe(bool attached)
+    {
+        if ((_saturn128kCard is not null) == attached) return false;
+        if (attached)
+        {
+            if (_machine.Bus.Expansions.GetCard(Apple2Saturn128kCard.Slot) is not null) return false;
+            _saturn128kCard = new Apple2Saturn128kCard();
+            _machine.Bus.Expansions.Insert(Apple2Saturn128kCard.Slot, _saturn128kCard);
+        }
+        else
+        {
+            _ = _machine.Bus.Expansions.Remove(Apple2Saturn128kCard.Slot);
+            _saturn128kCard = null;
+        }
+        return true;
+    }
+
+    public bool SetSaturn128kCard(bool attached)
+    {
+        lock (_sync)
+        {
+            if (!SetSaturn128kCardUnsafe(attached)) return false;
+            _machine.Reset();
+            TotalCycles = 0;
+            _speaker.Reset();
+            _version++;
+            return true;
+        }
+    }
+
+    private bool SetGrapplerPlusCardUnsafe(bool attached)
+    {
+        if ((_grapplerPlusCard is not null) == attached) return false;
+        if (attached)
+        {
+            if (_machine.Bus.Expansions.GetCard(Apple2GrapplerPlusCard.Slot) is not null) return false;
+            _grapplerPlusCard = new Apple2GrapplerPlusCard(value => _ = _printerCapture?.Add(value), _grapplerPlusRom);
+            _machine.Bus.Expansions.Insert(Apple2GrapplerPlusCard.Slot, _grapplerPlusCard);
+        }
+        else
+        {
+            _ = _machine.Bus.Expansions.Remove(Apple2GrapplerPlusCard.Slot);
+            _grapplerPlusCard = null;
+        }
+        return true;
+    }
+
+    public bool SetGrapplerPlusCard(bool attached, byte[]? rom = null)
+    {
+        lock (_sync)
+        {
+            if (rom is not null) _grapplerPlusRom = rom.ToArray();
+            if (!SetGrapplerPlusCardUnsafe(attached)) return false;
+            _machine.Reset();
+            TotalCycles = 0;
+            _speaker.Reset();
+            _version++;
+            return true;
+        }
+    }
+
+    public bool ConfigureGrapplerPlusRom(byte[]? rom)
+    {
+        if (rom is not null && rom.Length != Apple2GrapplerPlusCard.RomLength2K && rom.Length != Apple2GrapplerPlusCard.RomLength4K)
+            return false;
+        lock (_sync)
+        {
+            _grapplerPlusRom = rom?.ToArray();
+            if (_grapplerPlusCard is not null)
+            {
+                _ = _machine.Bus.Expansions.Remove(Apple2GrapplerPlusCard.Slot);
+                _grapplerPlusCard = new Apple2GrapplerPlusCard(value => _ = _printerCapture?.Add(value), _grapplerPlusRom);
+                _machine.Bus.Expansions.Insert(Apple2GrapplerPlusCard.Slot, _grapplerPlusCard);
+                _machine.Reset();
+                TotalCycles = 0;
+                _speaker.Reset();
+            }
+            _version++;
+            return true;
+        }
+    }
+
+    private bool SetMouseCardUnsafe(bool attached)
+    {
+        if ((_mouseCard is not null) == attached) return false;
+        if (attached)
+        {
+            if (_machine.Bus.Expansions.GetCard(Apple2MouseCard.Slot) is not null) return false;
+            _mouseCard = new Apple2MouseCard(_mouseRom);
+            _machine.Bus.Expansions.Insert(Apple2MouseCard.Slot, _mouseCard);
+        }
+        else
+        {
+            _ = _machine.Bus.Expansions.Remove(Apple2MouseCard.Slot);
+            _mouseCard = null;
+        }
+        return true;
+    }
+
+    public bool SetMouseCard(bool attached, byte[]? rom = null)
+    {
+        lock (_sync)
+        {
+            if (rom is not null) _mouseRom = rom.ToArray();
+            if (!SetMouseCardUnsafe(attached)) return false;
+            _machine.Reset();
+            TotalCycles = 0;
+            _speaker.Reset();
+            _version++;
+            return true;
+        }
+    }
+
+    public bool ConfigureMouseRom(byte[]? rom)
+    {
+        if (rom is { Length: not Apple2MouseCard.RomLength }) return false;
+        lock (_sync)
+        {
+            _mouseRom = rom?.ToArray();
+            if (_mouseCard is not null)
+            {
+                _ = _machine.Bus.Expansions.Remove(Apple2MouseCard.Slot);
+                _mouseCard = new Apple2MouseCard(_mouseRom);
+                _machine.Bus.Expansions.Insert(Apple2MouseCard.Slot, _mouseCard);
+                _machine.Reset();
+                TotalCycles = 0;
+                _speaker.Reset();
+            }
+            _version++;
+            return true;
+        }
+    }
+
+    public void SetMousePosition(int x, int y, bool buttonDown)
+    {
+        lock (_sync) _mouseCard?.SetPosition(x, y, buttonDown);
+    }
+
+    private bool SetUthernet2CardUnsafe(bool attached)
+    {
+        if ((_uthernet2Card is not null) == attached) return false;
+        if (attached)
+        {
+            if (_machine.Bus.Expansions.GetCard(Apple2Uthernet2Card.Slot) is not null) return false;
+            _uthernet2Card = new Apple2Uthernet2Card(_networkGate);
+            _machine.Bus.Expansions.Insert(Apple2Uthernet2Card.Slot, _uthernet2Card);
+        }
+        else
+        {
+            _ = _machine.Bus.Expansions.Remove(Apple2Uthernet2Card.Slot);
+            _uthernet2Card = null;
+        }
+        return true;
+    }
+
+    public bool SetUthernet2Card(bool attached)
+    {
+        lock (_sync)
+        {
+            if (!SetUthernet2CardUnsafe(attached)) return false;
+            _machine.Reset();
+            TotalCycles = 0;
+            _speaker.Reset();
+            _version++;
+            return true;
+        }
+    }
+
+    private bool SetMockingboardCardUnsafe(bool attached)
+    {
+        if ((_mockingboardCard is not null) == attached) return false;
+        if (attached)
+        {
+            if (_machine.Bus.Expansions.GetCard(Apple2MockingboardCard.Slot) is not null) return false;
+            _mockingboardCard = new Apple2MockingboardCard(Apple2Machine.ClockHz);
+            _machine.Bus.Expansions.Insert(Apple2MockingboardCard.Slot, _mockingboardCard);
+        }
+        else
+        {
+            _ = _machine.Bus.Expansions.Remove(Apple2MockingboardCard.Slot);
+            _mockingboardCard = null;
+        }
+        return true;
+    }
+
+    public bool SetMockingboardCard(bool attached)
+    {
+        lock (_sync)
+        {
+            if (!SetMockingboardCardUnsafe(attached)) return false;
             _machine.Reset();
             TotalCycles = 0;
             _speaker.Reset();

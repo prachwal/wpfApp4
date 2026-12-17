@@ -1889,6 +1889,23 @@
   <data name="Apple2_Z80CardName" xml:space="preserve"><value>Karta Microsoft Z-80 SoftCard, slot 5</value></data>
   <data name="Apple2_Z80Hint" xml:space="preserve"><value>Koprocesor Z80 w slocie 5 dla CP/M; przełącza CPU zapisem pod $C0D0.</value></data>
   <data name="Apple2_Slot5Occupied" xml:space="preserve"><value>Najpierw wyjmij drugą kartę ze slotu 5.</value></data>
+  <data name="Apple2_Slot0Occupied" xml:space="preserve"><value>Najpierw wyjmij drugą kartę ze slotu 0.</value></data>
+  <data name="Apple2_Slot2Occupied" xml:space="preserve"><value>Najpierw wyjmij drugą kartę ze slotu 2.</value></data>
+  <data name="Apple2_Slot3Occupied" xml:space="preserve"><value>Najpierw wyjmij drugą kartę ze slotu 3.</value></data>
+  <data name="Apple2_Slot4Occupied" xml:space="preserve"><value>Najpierw wyjmij drugą kartę ze slotu 4.</value></data>
+  <data name="Apple2_Saturn128kCardName" xml:space="preserve"><value>Karta pamięci Saturn 128K, slot 0</value></data>
+  <data name="Apple2_Saturn128kHint" xml:space="preserve"><value>128 KiB bankowanej pamięci RAM (8 banków po 16 KiB) w slocie 0 ($C080-$C08F).</value></data>
+  <data name="Apple2_GrapplerPlusCardName" xml:space="preserve"><value>Orange Micro Grappler+, slot 1</value></data>
+  <data name="Apple2_GrapplerPlusHint" xml:space="preserve"><value>Karta drukarkowa z komendami zrzutu grafiki w slocie 1 ($C090-$C09F, opcjonalny ROM 2/4 KiB).</value></data>
+  <data name="Apple2_BrowseGrapplerPlusTitle" xml:space="preserve"><value>Wybierz ROM Grappler+ (2 KiB lub 4 KiB)</value></data>
+  <data name="Apple2_MouseCardName" xml:space="preserve"><value>AppleMouse II, slot 2</value></data>
+  <data name="Apple2_MouseHint" xml:space="preserve"><value>Interfejs myszy w slocie 2 ($C0A0-$C0AF, opcjonalny ROM 2 KiB).</value></data>
+  <data name="Apple2_BrowseMouseTitle" xml:space="preserve"><value>Wybierz ROM AppleMouse II (2 KiB)</value></data>
+  <data name="Apple2_Uthernet2CardName" xml:space="preserve"><value>Uthernet II (W5100), slot 3</value></data>
+  <data name="Apple2_Uthernet2Hint" xml:space="preserve"><value>Kontroler Ethernet WIZnet W5100 w slocie 3 ($C0B4-$C0B7). Komendy gniazd wymagają zgody użytkownika.</value></data>
+  <data name="Apple2_NetworkConsent" xml:space="preserve"><value>Zezwól na połączenia sieciowe</value></data>
+  <data name="Apple2_MockingboardCardName" xml:space="preserve"><value>Karta dźwiękowa Mockingboard C, slot 4</value></data>
+  <data name="Apple2_MockingboardHint" xml:space="preserve"><value>Karta muzyczna stereo (2x 6522 VIA + 2x AY-3-8910) pod $C400-$C4FF.</value></data>
   <data name="Apple2_ProDosHddCardName" xml:space="preserve"><value>Dysk twardy ProDOS, slot 7</value></data>
   <data name="Apple2_ProDosHddTitle" xml:space="preserve"><value>Dysk twardy ProDOS (.hdv / .po)</value></data>
   <data name="Apple2_ProDosHddFilter" xml:space="preserve"><value>Dysk twardy ProDOS (*.hdv;*.po)|*.hdv;*.po|Wszystkie pliki (*.*)|*.*</value></data>

@@ -28,6 +28,12 @@ internal static class Apple2FirmwareLoader
     public static bool TryReadEightyColumnRom(string path, out byte[] rom) =>
         TryRead(path, Apple2EightyColumnCard.RomLength, out rom);
 
+    public static bool TryReadGrapplerPlusRom(string path, out byte[] rom) =>
+        TryRead(path, Apple2GrapplerPlusCard.RomLength4K, out rom) || TryRead(path, Apple2GrapplerPlusCard.RomLength2K, out rom);
+
+    public static bool TryReadMouseRom(string path, out byte[] rom) =>
+        TryRead(path, Apple2MouseCard.RomLength, out rom);
+
     public static bool TryReadPage(string path, out byte[] page) => TryRead(path, 2 * 1024, out page);
 
     public static Apple2FirmwareImage Load(MachineFirmwareSetting settings, byte[] defaultRom)

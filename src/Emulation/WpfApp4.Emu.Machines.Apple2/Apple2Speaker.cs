@@ -23,10 +23,17 @@ public sealed class Apple2Speaker
     private int _previousInput;
     private int _filtered;
 
+    private Func<int>? _extraAudioSample;
+
     public Apple2Speaker(int clockHz = Apple2Machine.ClockHz)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(clockHz);
         _clockHz = clockHz;
+    }
+
+    public void SetExtraAudioSource(Func<int>? extraAudioSample)
+    {
+        lock (_sync) _extraAudioSample = extraAudioSample;
     }
 
     public void Toggle(long cpuCycle)
@@ -55,7 +62,8 @@ public sealed class Apple2Speaker
             int input = _speakerLevel;
             _filtered = input - _previousInput + (int)(((long)_filtered * FilterCoefficient) >> 15);
             _previousInput = input;
-            WriteSample((short)Math.Clamp(_filtered, short.MinValue, short.MaxValue));
+            int mixed = _filtered + (_extraAudioSample?.Invoke() ?? 0);
+            WriteSample((short)Math.Clamp(mixed, short.MinValue, short.MaxValue));
         }
     }
 

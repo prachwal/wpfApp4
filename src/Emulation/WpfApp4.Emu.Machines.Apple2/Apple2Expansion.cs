@@ -14,6 +14,28 @@ public interface IApple2ExpansionCard : IDevice
     bool HasExpansionRom { get; }
 }
 
+/// <summary>Optional interface for slot cards that assert the Apple II IRQ line.</summary>
+public interface IApple2InterruptCard : IApple2ExpansionCard
+{
+    bool InterruptPending { get; }
+}
+
+/// <summary>Optional interface for slot cards that map I/O into their $Cn00-$CnFF slot space.</summary>
+public interface IApple2SlotSpaceCard : IApple2ExpansionCard
+{
+    bool HasSlotSpaceIo { get; }
+    byte ReadSlotSpace(uint offset);
+    void WriteSlotSpace(uint offset, byte value);
+}
+
+/// <summary>Optional interface for slot 0 banked RAM cards ($D000-$FFFF).</summary>
+public interface IApple2BankedRamCard : IApple2ExpansionCard
+{
+    bool ReadsMemory { get; }
+    byte ReadMemory(uint address);
+    void WriteMemory(uint address, byte value);
+}
+
 /// <summary>Apple II slot bus and the card currently selected for the shared $C800 window.</summary>
 public sealed class Apple2ExpansionBus : IDevice
 {
@@ -33,6 +55,7 @@ public sealed class Apple2ExpansionBus : IDevice
         {
             for (int i = 0; i < _cards.Length; i++)
             {
+                if (_cards[i] is IApple2InterruptCard { InterruptPending: true }) return true;
                 if (_cards[i] is Apple2SuperSerialCard { Acia.Irq: true }) return true;
             }
             return false;
@@ -84,6 +107,12 @@ public sealed class Apple2ExpansionBus : IDevice
             int slot = (int)((address >> 8) & 7);
             if (slot == 0) return 0xFF;
             IApple2ExpansionCard? card = _cards[slot];
+            if (card is IApple2SlotSpaceCard { HasSlotSpaceIo: true } slotSpace)
+            {
+                byte value = slotSpace.ReadSlotSpace(address & 0xFF);
+                SynchronizeIrq();
+                return value;
+            }
             if (card is not { HasSlotRom: true }) return 0xFF;
             _selectedSlot = slot;
             return card.ReadRom(address & 0xFF);
@@ -117,7 +146,16 @@ public sealed class Apple2ExpansionBus : IDevice
         else if (address is >= 0xC100 and <= 0xC7FF)
         {
             int slot = (int)((address >> 8) & 7);
-            if (slot != 0 && _cards[slot] is { HasExpansionRom: true }) _selectedSlot = slot;
+            if (slot != 0)
+            {
+                IApple2ExpansionCard? card = _cards[slot];
+                if (card is IApple2SlotSpaceCard { HasSlotSpaceIo: true } slotSpace)
+                {
+                    slotSpace.WriteSlotSpace(address & 0xFF, value);
+                    SynchronizeIrq();
+                }
+                if (card is { HasExpansionRom: true }) _selectedSlot = slot;
+            }
         }
         else if (address is >= 0xC800 and <= 0xCFFF)
         {

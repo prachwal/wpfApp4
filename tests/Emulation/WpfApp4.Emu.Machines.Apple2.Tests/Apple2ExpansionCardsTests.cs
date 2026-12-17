@@ -161,4 +161,135 @@ public sealed class Apple2ExpansionCardsTests
         Assert.True(hdd.HasUnsavedChanges);
         Assert.Equal(0xC3, hdd.CopyImage()![2 * Apple2ProDosHardDiskCard.BlockSize + 5]);
     }
+
+    [Fact]
+    public void Saturn128kCardSwitchesEightIndependentBanks()
+    {
+        Apple2ExpansionBus slots = new();
+        Apple2Saturn128kCard saturn = new();
+        slots.Insert(Apple2Saturn128kCard.Slot, saturn);
+        Apple2Bus bus = new(new byte[Apple2Bus.RomLength], slots);
+
+        // Enable write + read on bank 0 (two reads of $C083)
+        _ = bus.Read(0xC083);
+        _ = bus.Read(0xC083);
+        bus.Write(0xD000, 0x11);
+
+        // Switch to bank 5 ($C08D: A3=1, A2=1, A1=0, A0=1 -> bank 5)
+        _ = bus.Read(0xC08D);
+        Assert.Equal(5, saturn.SelectedBank);
+        bus.Write(0xD000, 0x55);
+
+        // Switch back to bank 0 ($C084)
+        _ = bus.Read(0xC084);
+        Assert.Equal(0, saturn.SelectedBank);
+        Assert.Equal(0x11, bus.Read(0xD000));
+
+        // Back to bank 5 ($C08D)
+        _ = bus.Read(0xC08D);
+        Assert.Equal(0x55, bus.Read(0xD000));
+    }
+
+    [Fact]
+    public void MockingboardCardProgramsPsgVia6522AndProducesAudioAndIrq()
+    {
+        Apple2ExpansionBus slots = new();
+        Apple2MockingboardCard mockingboard = new();
+        slots.Insert(Apple2MockingboardCard.Slot, mockingboard);
+
+        // Configure VIA1 Port A & Port B as outputs
+        slots.Write(0xC403, 0xFF); // DDRA
+        slots.Write(0xC402, 0x07); // DDRB (bits 0..2)
+
+        // Reset AY1 (PB2=0) then release reset (PB2=1)
+        slots.Write(0xC400, 0x00);
+        slots.Write(0xC400, 0x04);
+
+        // Latch register 8 (Channel A volume)
+        slots.Write(0xC401, 0x08);
+        slots.Write(0xC400, 0x07); // BDIR=1, BC1=1, /RST=1
+        slots.Write(0xC400, 0x04); // inactive
+
+        // Write value 15 to register 8
+        slots.Write(0xC401, 0x0F);
+        slots.Write(0xC400, 0x06); // BDIR=1, BC1=0, /RST=1
+        slots.Write(0xC400, 0x04); // inactive
+
+        Assert.Equal(0x0F, mockingboard.Ay1.ReadRegister(8));
+
+        // Enable Timer 1 IRQ on VIA1
+        slots.Write(0xC40E, 0xC0); // IER: Set T1
+        slots.Write(0xC404, 0x04); // T1L-L
+        slots.Write(0xC405, 0x00); // T1C-H -> starts timer
+        slots.Advance(20);
+        Assert.True(mockingboard.InterruptPending);
+        Assert.True(slots.InterruptPending);
+    }
+
+    [Fact]
+    public void GrapplerPlusCardMapsSlotAndExpansionRomAndPrintsBytes()
+    {
+        byte[] rom = new byte[Apple2GrapplerPlusCard.RomLength4K];
+        rom[0x0005] = 0x38;
+        rom[0x0810] = 0xAB;
+        List<byte> printed = [];
+        Apple2ExpansionBus slots = new();
+        slots.Insert(Apple2GrapplerPlusCard.Slot, new Apple2GrapplerPlusCard(printed.Add, rom));
+
+        Assert.Equal(0x38, slots.Read(0xC105));
+        Assert.Equal(0xAB, slots.Read(0xC810));
+        slots.Write(0xC090, (byte)'G');
+        Assert.Single(printed);
+        Assert.Equal((byte)'G', printed[0]);
+    }
+
+    [Fact]
+    public void MouseCardTracksClampedPositionButtonAndVblIrq()
+    {
+        Apple2ExpansionBus slots = new();
+        Apple2MouseCard mouse = new();
+        slots.Insert(Apple2MouseCard.Slot, mouse);
+
+        mouse.SetClamp(0, 320, 0, 200);
+        mouse.SetPosition(500, 120, buttonDown: true);
+        Assert.Equal(320, mouse.X);
+        Assert.Equal(120, mouse.Y);
+        Assert.True(mouse.ButtonDown);
+
+        // Enable mouse + VBL IRQ (mode 0x09)
+        slots.Write(0xC0A5, 0x09);
+        slots.Advance(Apple2Machine.ClockHz / 30);
+        Assert.True(mouse.InterruptPending);
+        Assert.True(slots.InterruptPending);
+
+        // Serve/acknowledge IRQ via offset 6
+        _ = slots.Read(0xC0A6);
+        Assert.False(mouse.InterruptPending);
+    }
+
+    [Fact]
+    public void Uthernet2CardEnforcesNetworkConsentGateAndIndirectRegisters()
+    {
+        WpfApp4.Emu.Devices.Network.NetworkConsent consent = new();
+        WpfApp4.Emu.Devices.Network.HostNetworkGate gate = new(new(), consent);
+        Apple2ExpansionBus slots = new();
+        slots.Insert(Apple2Uthernet2Card.Slot, new Apple2Uthernet2Card(gate));
+
+        // Write IP/mode via indirect addressing ($C0B5=AR0, $C0B6=AR1, $C0B7=DR)
+        slots.Write(0xC0B5, 0x04);
+        slots.Write(0xC0B6, 0x01); // S0_CR = 0x0401
+        slots.Write(0xC0B7, 0x01); // OPEN command — blocked while consent is off
+        slots.Write(0xC0B5, 0x04);
+        slots.Write(0xC0B6, 0x01);
+        Assert.Equal(0x00, slots.Read(0xC0B7));
+
+        // Grant consent -> S0_CR write succeeds
+        consent.Set(true);
+        slots.Write(0xC0B5, 0x04);
+        slots.Write(0xC0B6, 0x01);
+        slots.Write(0xC0B7, 0x01);
+        slots.Write(0xC0B5, 0x04);
+        slots.Write(0xC0B6, 0x01);
+        Assert.Equal(0x01, slots.Read(0xC0B7));
+    }
 }

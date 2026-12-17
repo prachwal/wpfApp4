@@ -4,7 +4,7 @@ public sealed record Apple2LanguageCardState(byte[] Bank0, byte[] Bank1, byte[] 
     bool WriteEnabled, bool Prewrite, bool ReadsMemory);
 
 /// <summary>16 KiB Language Card RAM without the optional Apple Autostart ROM.</summary>
-public sealed class Apple2LanguageCard : IApple2ExpansionCard
+public sealed class Apple2LanguageCard : IApple2BankedRamCard
 {
     private readonly byte[] _bank0 = new byte[0x1000];
     private readonly byte[] _bank1 = new byte[0x1000];

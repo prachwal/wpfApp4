@@ -14,6 +14,11 @@ internal static class Apple2Expansions
     public const string EightyColumnId = "eighty-column";
     public const string Z80Id = "z80-softcard";
     public const string ProDosHddId = "prodos-hdd";
+    public const string Saturn128kId = "saturn-128k";
+    public const string GrapplerPlusId = "grappler-plus";
+    public const string MouseId = "mouse";
+    public const string Uthernet2Id = "uthernet2";
+    public const string MockingboardId = "mockingboard";
     public const string MachineId = "apple2";
 
     public static readonly IReadOnlyList<ExpansionDefinition<Apple2ViewModel>> All =
@@ -57,5 +62,30 @@ internal static class Apple2Expansions
                 ExpansionScope.Copy, ResetsMachine: true, McpNote: "ProDOS block device hard disk controller in slot 7 (.hdv/.po)."),
             vm => vm.Session.HasProDosHardDiskCard,
             (vm, attached) => vm.Session.SetProDosHardDiskCard(attached)),
+        new(new ExpansionInfo(MachineId, Saturn128kId, "Saturn 128K RAM Card (slot 0)", ExpansionBus.ExpansionPort,
+                ExpansionScope.Copy, ResetsMachine: true, McpNote: "128 KiB banked RAM card (8x 16 KiB) in slot 0."),
+            vm => vm.Session.HasSaturn128kCard,
+            (vm, attached) => vm.Session.SetSaturn128kCard(attached),
+            vm => vm.Session.Saturn128kUnavailableReasonKey),
+        new(new ExpansionInfo(MachineId, GrapplerPlusId, "Orange Micro Grappler+ (slot 1)", ExpansionBus.Centronics,
+                ExpansionScope.Copy, ResetsMachine: true, McpNote: "Parallel printer interface with graphics dump firmware in slot 1; 2 KiB or 4 KiB ROM is optional."),
+            vm => vm.Session.HasGrapplerPlusCard,
+            (vm, attached) => vm.Session.SetGrapplerPlusCard(attached),
+            vm => vm.Session.GrapplerPlusUnavailableReasonKey),
+        new(new ExpansionInfo(MachineId, MouseId, "AppleMouse II (slot 2)", ExpansionBus.Internal,
+                ExpansionScope.Copy, ResetsMachine: true, McpNote: "AppleMouse II pointing device interface in slot 2; 2 KiB ROM is optional."),
+            vm => vm.Session.HasMouseCard,
+            (vm, attached) => vm.Session.SetMouseCard(attached),
+            vm => vm.Session.MouseUnavailableReasonKey),
+        new(new ExpansionInfo(MachineId, Uthernet2Id, "Uthernet II W5100 Ethernet (slot 3)", ExpansionBus.Internal,
+                ExpansionScope.Copy, ResetsMachine: true, McpNote: "WIZnet W5100 Ethernet card in slot 3, gated by user network consent."),
+            vm => vm.Session.HasUthernet2Card,
+            (vm, attached) => vm.Session.SetUthernet2Card(attached),
+            vm => vm.Session.Uthernet2UnavailableReasonKey),
+        new(new ExpansionInfo(MachineId, MockingboardId, "Mockingboard C Sound Card (slot 4)", ExpansionBus.Internal,
+                ExpansionScope.Copy, ResetsMachine: true, McpNote: "Stereo sound card (2x 6522 VIA + 2x AY-3-8910 PSG) in slot 4."),
+            vm => vm.Session.HasMockingboardCard,
+            (vm, attached) => vm.Session.SetMockingboardCard(attached),
+            vm => vm.Session.MockingboardUnavailableReasonKey),
     ];
 }

@@ -15,6 +15,11 @@ public enum Apple2CardDetailsKind
     Z80SoftCard,
     Disk2,
     ProDosHardDisk,
+    Saturn128k,
+    GrapplerPlus,
+    Mouse,
+    Uthernet2,
+    Mockingboard,
 }
 
 public sealed partial class Apple2SlotCardViewModel : ObservableObject

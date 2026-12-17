@@ -10,6 +10,8 @@
     <PackageReference Include="xunit.runner.visualstudio" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Emulation\WpfApp4.Emu.Devices.Ay\WpfApp4.Emu.Devices.Ay.csproj" />
+    <ProjectReference Include="..\..\..\src\Emulation\WpfApp4.Emu.Devices.Network\WpfApp4.Emu.Devices.Network.csproj" />
     <ProjectReference Include="..\..\..\src\Emulation\WpfApp4.Emu.Machines.Apple2\WpfApp4.Emu.Machines.Apple2.csproj" />
   </ItemGroup>
 </Project>

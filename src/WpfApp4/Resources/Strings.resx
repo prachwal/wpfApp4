@@ -1889,6 +1889,23 @@
   <data name="Apple2_Z80CardName" xml:space="preserve"><value>Microsoft Z-80 SoftCard, slot 5</value></data>
   <data name="Apple2_Z80Hint" xml:space="preserve"><value>Z80 coprocessor in slot 5 for CP/M; switches CPU on $C0D0 write.</value></data>
   <data name="Apple2_Slot5Occupied" xml:space="preserve"><value>Remove the other card from slot 5 first.</value></data>
+  <data name="Apple2_Slot0Occupied" xml:space="preserve"><value>Remove the other card from slot 0 first.</value></data>
+  <data name="Apple2_Slot2Occupied" xml:space="preserve"><value>Remove the other card from slot 2 first.</value></data>
+  <data name="Apple2_Slot3Occupied" xml:space="preserve"><value>Remove the other card from slot 3 first.</value></data>
+  <data name="Apple2_Slot4Occupied" xml:space="preserve"><value>Remove the other card from slot 4 first.</value></data>
+  <data name="Apple2_Saturn128kCardName" xml:space="preserve"><value>Saturn 128K RAM Card, slot 0</value></data>
+  <data name="Apple2_Saturn128kHint" xml:space="preserve"><value>128 KiB banked RAM card (8 x 16 KiB banks) in slot 0 ($C080-$C08F).</value></data>
+  <data name="Apple2_GrapplerPlusCardName" xml:space="preserve"><value>Orange Micro Grappler+, slot 1</value></data>
+  <data name="Apple2_GrapplerPlusHint" xml:space="preserve"><value>Parallel printer card with graphics dump commands in slot 1 ($C090-$C09F, optional 2/4 KiB ROM).</value></data>
+  <data name="Apple2_BrowseGrapplerPlusTitle" xml:space="preserve"><value>Choose Grappler+ ROM (2 KiB or 4 KiB)</value></data>
+  <data name="Apple2_MouseCardName" xml:space="preserve"><value>AppleMouse II, slot 2</value></data>
+  <data name="Apple2_MouseHint" xml:space="preserve"><value>Pointing device card in slot 2 ($C0A0-$C0AF, optional 2 KiB ROM).</value></data>
+  <data name="Apple2_BrowseMouseTitle" xml:space="preserve"><value>Choose AppleMouse II ROM (2 KiB)</value></data>
+  <data name="Apple2_Uthernet2CardName" xml:space="preserve"><value>Uthernet II (W5100), slot 3</value></data>
+  <data name="Apple2_Uthernet2Hint" xml:space="preserve"><value>WIZnet W5100 Ethernet controller in slot 3 ($C0B4-$C0B7). Socket commands require user network consent.</value></data>
+  <data name="Apple2_NetworkConsent" xml:space="preserve"><value>Allow network connections</value></data>
+  <data name="Apple2_MockingboardCardName" xml:space="preserve"><value>Mockingboard C Sound Card, slot 4</value></data>
+  <data name="Apple2_MockingboardHint" xml:space="preserve"><value>Stereo PSG sound card (2x 6522 VIA + 2x AY-3-8910) at $C400-$C4FF.</value></data>
   <data name="Apple2_ProDosHddCardName" xml:space="preserve"><value>ProDOS Hard Disk, slot 7</value></data>
   <data name="Apple2_ProDosHddTitle" xml:space="preserve"><value>ProDOS Hard Disk (.hdv / .po)</value></data>
   <data name="Apple2_ProDosHddFilter" xml:space="preserve"><value>ProDOS hard disk (*.hdv;*.po)|*.hdv;*.po|All files (*.*)|*.*</value></data>

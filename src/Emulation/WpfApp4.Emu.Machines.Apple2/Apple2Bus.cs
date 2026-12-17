@@ -181,7 +181,7 @@ public sealed class Apple2Bus : IBus
         if (address is >= 0xC020 and <= 0xC02F) { _cassette.ToggleOutput(); return; }
         if (address is >= 0xC030 and <= 0xC03F) { _speakerClick?.Invoke(CurrentCycles); return; }
         if (address is >= 0xC050 and <= 0xC07F) { WriteGameIo(address); return; }
-        if (address >= 0xD000 && GetLanguageCard() is { } card) card.WriteMemory(address, value);
+        if (address >= 0xD000 && GetBankedRamCard() is { } card) card.WriteMemory(address, value);
     }
 
     public void Reset()
@@ -200,16 +200,18 @@ public sealed class Apple2Bus : IBus
 
     private byte ReadLanguageCard(uint address)
     {
-        if (GetLanguageCard() is { ReadsMemory: true } card) return card.ReadMemory(address);
+        if (GetBankedRamCard() is { ReadsMemory: true } card) return card.ReadMemory(address);
         if (_extendedRom is not null) return _extendedRom[address - 0xD000];
         return address < 0xD800 && _programmerAidRom is { } rom ? rom[address - 0xD000] : (byte)0xFF;
     }
 
     private byte ReadRom(uint address)
     {
-        Apple2LanguageCard? card = GetLanguageCard();
+        IApple2BankedRamCard? card = GetBankedRamCard();
         return card is { ReadsMemory: true } ? card.ReadMemory(address) : _rom[address - 0xE000];
     }
+
+    private IApple2BankedRamCard? GetBankedRamCard() => Expansions.GetCard(0) as IApple2BankedRamCard;
 
     private Apple2LanguageCard? GetLanguageCard() => Expansions.GetCard(0) as Apple2LanguageCard;
 
