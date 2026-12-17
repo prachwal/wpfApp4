@@ -12,7 +12,7 @@
 | Wideo | ANTIC + GTIA (4:3 CRT) |
 | Audio | POKEY (WinMM 44.1 kHz) |
 | Modele / profile | atari800xl-ntsc, atari800xl-pal, atari65xe-pal, atari800-altirra, atari800-osb, atari800-osa-pal |
-| Formaty nośników | .atr, .car, .rom, .bin |
+| Formaty nośników | .atr, .xfd, .cas, .car, .rom, .bin |
 
 Obecność elementu nie oznacza pełnej zgodności z oryginalnym sprzętem. Szczegóły znanych różnic podano niżej.
 
@@ -26,7 +26,7 @@ Brak zgłoszonej ogólnej usterki startu. Nie jest to potwierdzenie pełnej zgod
 - [x] Wideo: ANTIC + GTIA (4:3 CRT)
 - [x] Audio: POKEY (WinMM 44.1 kHz)
 - [x] Modele/profile wymienione w inwentarzu: atari800xl-ntsc, atari800xl-pal, atari65xe-pal, atari800-altirra, atari800-osb, atari800-osa-pal
-- [x] Nośniki wymienione w inwentarzu: .atr, .car, .rom, .bin
+- [x] Nośniki wymienione w inwentarzu: .atr, .xfd, .cas, .car, .rom, .bin
 
 Zaznaczenie potwierdza, że element został ujęty w modelu projektu. Nie potwierdza pełnej zgodności czasowej ani zachowania każdego urządzenia.
 
@@ -35,7 +35,6 @@ Zaznaczenie potwierdza, że element został ujęty w modelu projektu. Nie potwie
 Poniższe wpisy pochodzą z inwentarza platformy. Obejmują braki, wyjątki oraz opis już działających funkcji z ich ograniczeniami.
 
 - Obrazy dyskietek .xfd.
-- Kaseta .cas (LoadTape zwraca false).
 - FujiNet (NetSIO): przez systemowe SIO i bajt po bajcie przez POKEY (bajty do SERIN w całości, nie bitami; szybkie SIO niesprawdzone); lokalna D1: działa tylko przez systemowe SIO; z prawdziwym FujiNet-PC sprawdzone tylko CONFIG, dysk z SD do odczytu i HTTP GET przez N: (bez zapisu i TNFS); port UDP (domyślnie 9997) nie zapisuje się z kafelkiem i nie da się go ustawić przez MCP.
 - Drukarka tekstowa FX-80 przez SIO $40 (`printer-fx80`) działa w pułapce SIOV; lokalna drukarka ma pierwszeństwo przed FujiNet dla P:. Testy protokołu przechodzą; wydruk z BASIC-u i eksport w działającej aplikacji pozostają do sprawdzenia. Grafika i programy omijające SIOV nie są obsługiwane.
 

@@ -19,9 +19,9 @@ public static class Atari800Machine
     }
 
     public static BuiltMachine CreateXl(byte[] osRom, byte[] basicRom, bool pal = false,
-        Atari810FirmwareRevision driveFirmware = Atari810FirmwareRevision.C)
+        Atari810FirmwareRevision driveFirmware = Atari810FirmwareRevision.C, int ramKb = 64)
     {
-        var bus = new Atari800Bus(osRom, basicRom, pal);
+        var bus = new Atari800Bus(osRom, basicRom, pal, ramKb);
         return Create(bus, XlProfileName, "Atari 800XL", driveFirmware);
     }
 
@@ -30,7 +30,7 @@ public static class Atari800Machine
     {
         ArgumentNullException.ThrowIfNull(profile);
         return profile.IsXl
-            ? CreateXl(osRom, basicRom ?? throw new ArgumentNullException(nameof(basicRom)), profile.IsPal, driveFirmware)
+            ? CreateXl(osRom, basicRom ?? throw new ArgumentNullException(nameof(basicRom)), profile.IsPal, driveFirmware, profile.RamKb)
             : Create(osRom, profile.RamKb, profile.IsPal, driveFirmware);
     }
 
@@ -38,9 +38,10 @@ public static class Atari800Machine
         Atari810FirmwareRevision driveFirmware)
     {
         var drive = new AtariSioDiskDrive(bus.ClockHz, driveFirmware) { SerialBus = bus };
+        var cassette = new AtariCasTapeDeck(bus);
         var cpu = new Cpu6502(new Atari800CpuBus(bus));
         var core = new Atari800CpuCore(cpu, bus, profileName, modelName);
-        var machine = new Machine(core, bus, [bus, drive], new MachineTiming(bus.ClockHz));
+        var machine = new Machine(core, bus, [bus, drive, cassette], new MachineTiming(bus.ClockHz));
         machine.Traps.Add(0xE459, drive.HandleSio);
         machine.Reset();
         var devices = new Dictionary<string, IDevice>(StringComparer.Ordinal)
@@ -52,6 +53,7 @@ public static class Atari800Machine
             ["pia"] = bus.Pia,
             ["keyboard"] = bus.Keyboard,
             ["d1"] = drive,
+            ["cassette"] = cassette,
         };
         return new BuiltMachine(machine, devices);
     }

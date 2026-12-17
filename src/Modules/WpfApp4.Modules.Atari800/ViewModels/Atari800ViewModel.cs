@@ -435,7 +435,7 @@ public sealed partial class Atari800ViewModel :
         {
             Title = _localizationService.GetString("Atari800_DiskBrowseTitle"),
             InitialDirectory = SampleDirectoryLocator.Resolve("atari800") ?? string.Empty,
-            Filter = "Atari ATR Disk Images (*.atr)|*.atr|All files (*.*)|*.*"
+            Filter = "Atari Disk Images (*.atr;*.xfd)|*.atr;*.xfd|All files (*.*)|*.*"
         };
 
         if (FileDialogs.Show(dialog))
@@ -637,8 +637,8 @@ public sealed partial class Atari800ViewModel :
         SelectedProfile.DisplayName,
         IsRunning,
         _session.MountedDiskPath,
-        null,
-        null,
+        _session.MountedTapePath,
+        _session.TapeState,
         Atari800EmulatorSession.ReadScreenText(),
         IsPoweredOn);
 
@@ -704,9 +704,28 @@ public sealed partial class Atari800ViewModel :
         return ok;
     }
 
-    public bool LoadTape(string filePath) => false;
+    public bool LoadTape(string filePath)
+    {
+        bool ok = _session.LoadTape(filePath);
+        RefreshPeripheralState();
+        if (ok)
+        {
+            StatusMessage = Path.GetFileName(filePath);
+        }
+        else if (!string.IsNullOrWhiteSpace(_session.LastError))
+        {
+            StatusMessage = MediaInUseException.Describe(_session.LastError, filePath, _localizationService);
+        }
 
-    public bool TapeControl(string action) => false;
+        return ok;
+    }
+
+    public bool TapeControl(string action)
+    {
+        bool ok = _session.TapeControl(action);
+        RefreshPeripheralState();
+        return ok;
+    }
 
     public bool SendText(string text)
     {

@@ -19,6 +19,7 @@ public sealed class Pia6820 : IMemoryMapped
     public event Action<bool>? Cb2OutputChanged;
     public bool Ca2 => _ca2;
     public bool Cb2 => _cb2;
+    public bool Ca2OutputEnabled => (_cra & 0x20) != 0;
     public bool Cb2OutputEnabled => (_crb & 0x20) != 0;
     public bool IrqA => (_ca1Flag && (_cra & 0x01) != 0) || (_ca2Flag && (_cra & 0x28) == 0x08);
     public bool IrqB => (_cb1Flag && (_crb & 0x01) != 0) || (_cb2Flag && (_crb & 0x28) == 0x08);

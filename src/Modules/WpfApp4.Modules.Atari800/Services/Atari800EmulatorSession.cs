@@ -61,7 +61,28 @@ public sealed partial class Atari800EmulatorSession : IMediaHolder, IDisposable,
 
     public string? MountedDiskPath { get; private set; }
 
+    public string? MountedTapePath { get; private set; }
+
     public string? MountedCartridgePath { get; private set; }
+
+    public string? TapeState
+    {
+        get
+        {
+            lock (_sync)
+            {
+                if (_built is null
+                    || !_built.Devices.TryGetValue("cassette", out IDevice? dev)
+                    || dev is not AtariCasTapeDeck deck
+                    || !deck.HasTape)
+                {
+                    return null;
+                }
+
+                return deck.IsPlaying ? "Playing" : "Stopped";
+            }
+        }
+    }
 
     public string? LastError { get; private set; }
 
@@ -585,6 +606,90 @@ public sealed partial class Atari800EmulatorSession : IMediaHolder, IDisposable,
         }
     }
 
+    public bool LoadTape(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+        {
+            return false;
+        }
+
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            LastError = null;
+            if (!EnsureInitializedUnsafe())
+            {
+                return false;
+            }
+
+            if (!_built!.Devices.TryGetValue("cassette", out IDevice? dev) || dev is not AtariCasTapeDeck deck)
+            {
+                return false;
+            }
+
+            try
+            {
+                MediaLocks.Claim(this, "tape", filePath, writable: false);
+                byte[] data = File.ReadAllBytes(filePath);
+                deck.Load(Path.GetFileName(filePath), data);
+                MountedTapePath = filePath;
+                return true;
+            }
+            catch (MediaInUseException)
+            {
+                LastError = MediaInUseException.MessageKey;
+                return false;
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
+            {
+                LastError = ex.Message;
+                return false;
+            }
+        }
+    }
+
+    public bool TapeControl(string action)
+    {
+        if (string.IsNullOrWhiteSpace(action))
+        {
+            return false;
+        }
+
+        lock (_sync)
+        {
+            LastError = null;
+            if (!EnsureInitializedUnsafe())
+            {
+                return false;
+            }
+
+            if (!_built!.Devices.TryGetValue("cassette", out IDevice? dev) || dev is not AtariCasTapeDeck deck)
+            {
+                return false;
+            }
+
+            switch (action.Trim().ToUpperInvariant())
+            {
+                case "PLAY":
+                    return deck.Play();
+                case "STOP":
+                    return deck.Stop();
+                case "REWIND":
+                    return deck.Rewind();
+                case "EJECT":
+                    bool ejected = deck.Eject();
+                    if (ejected)
+                    {
+                        MountedTapePath = null;
+                    }
+
+                    return ejected;
+                default:
+                    return false;
+            }
+        }
+    }
+
     public bool InsertCartridge(string filePath, AtariCartridgeSlot slot = AtariCartridgeSlot.Left)
     {
         if (string.IsNullOrWhiteSpace(filePath))
@@ -781,6 +886,7 @@ public sealed partial class Atari800EmulatorSession : IMediaHolder, IDisposable,
         LastError = null;
         _built = null;
         MountedDiskPath = null;
+        MountedTapePath = null;
         MountedCartridgePath = null;
         TotalCycles = 0;
         BreakpointHit = false;
@@ -832,6 +938,7 @@ public sealed partial class Atari800EmulatorSession : IMediaHolder, IDisposable,
         SelectedProfile = targetProfile;
         _built = null;
         MountedDiskPath = null;
+        MountedTapePath = null;
         MountedCartridgePath = null;
         TotalCycles = 0;
         UpdateRomProbeStatus();
@@ -984,6 +1091,11 @@ public sealed partial class Atari800EmulatorSession : IMediaHolder, IDisposable,
                     && d1 is AtariSioDiskDrive { ImagePath: { } disk } drive)
                 {
                     media.Add(new MediaUse("disk-0", disk, drive.IsWritable));
+                }
+
+                if (MountedTapePath is { } tape)
+                {
+                    media.Add(new MediaUse("tape", tape, Writable: false));
                 }
 
                 return media;

@@ -32,8 +32,8 @@ public sealed class Atari800Bus : IBus, IDevice, IMachineFrameDisplay<Atari800Fr
     {
     }
 
-    public Atari800Bus(byte[] osRom, byte[] basicRom, bool pal)
-        : this(osRom, basicRom, 64, pal)
+    public Atari800Bus(byte[] osRom, byte[] basicRom, bool pal, int ramKb = 64)
+        : this(osRom, basicRom, ramKb, pal)
     {
     }
 
@@ -44,16 +44,28 @@ public sealed class Atari800Bus : IBus, IDevice, IMachineFrameDisplay<Atari800Fr
         var expectedOsSize = _xl ? 16_384 : 10_240;
         if (osRom.Length != expectedOsSize) throw new ArgumentException($"OS Atari {(_xl ? "800XL" : "400/800")} musi mieć {expectedOsSize} B.", nameof(osRom));
         if (_xl && basicRom!.Length != 8_192) throw new ArgumentException("BASIC Atari 800XL musi mieć 8 KiB.", nameof(basicRom));
-        if (_xl ? ramKb != 64 : ramKb is < 8 or > 48 || ramKb % 8 != 0) throw new ArgumentOutOfRangeException(nameof(ramKb));
+        if (_xl ? ramKb is not (64 or 128) : ramKb is < 8 or > 48 || ramKb % 8 != 0) throw new ArgumentOutOfRangeException(nameof(ramKb));
         _osRom = (byte[])osRom.Clone();
         _basicRom = basicRom is null ? null : (byte[])basicRom.Clone();
-        _ram = new byte[(_xl ? 64 : ramKb) * 1024];
+        _ram = new byte[(_xl ? ramKb : ramKb) * 1024];
         Pal = pal;
         Gtia = new AtariGtia(pal);
         Pokey = new AtariPokey(pal ? AtariPokey.PalClockHz : AtariPokey.NtscClockHz);
         Pia = new Pia6820();
         Pia.PortBOutput += OnPortBOutputChanged;
-        Antic = new AtariAntic(address => Read(address), Gtia, pal, () => _mainFloatingBus);
+        Antic = new AtariAntic(address => {
+            var val = Read(address);
+            if (_xl && _ram.Length == 131_072 && address is >= 0x4000 and <= 0x7FFF)
+            {
+                // For ANTIC fetches in $4000-$7FFF, check CPU vs ANTIC banking bit
+                lock (_gate)
+                {
+                    var ramIdx = ResolveRamIndex((ushort)address, isCpu: false);
+                    if (ramIdx < _ram.Length) return _ram[ramIdx];
+                }
+            }
+            return val;
+        }, Gtia, pal, () => _mainFloatingBus);
         Keyboard = new Atari800Keyboard(Pokey);
         Reset();
     }
@@ -76,6 +88,7 @@ public sealed class Atari800Bus : IBus, IDevice, IMachineFrameDisplay<Atari800Fr
     public bool SioClockIn { get { lock (_gate) return Pokey.SerialClockInputLine; } }
     public bool SioDataIn { get { lock (_gate) return Pokey.SerialInputLine; } }
     public bool SioMotorOut { get { lock (_gate) return Pia.Ca2; } }
+    public bool SioMotorActive { get { lock (_gate) return Pia.Ca2OutputEnabled && !Pia.Ca2; } }
     public bool SioCommandOut { get { lock (_gate) return Pia.Cb2; } }
     public int SampleRate => Pokey.SampleRate;
     public bool HasAudioStream => Pokey.HasAudioStream;
@@ -367,7 +380,8 @@ public sealed class Atari800Bus : IBus, IDevice, IMachineFrameDisplay<Atari800Fr
         if (!_xl && address >= OsStart) return _osRom[address - OsStart];
         if (!_xl && IsIoBusAddress(address)) return _ioFloatingBus;
         if (address >= IoStart && address < OsStart) return 0xFF;
-        return address < _ram.Length ? _ram[address] : _xl ? (byte)0xFF : _mainFloatingBus;
+        var ramIdx = ResolveRamIndex(address, isCpu: true);
+        return ramIdx >= _ram.Length ? (_xl ? (byte)0xFF : _mainFloatingBus) : _ram[ramIdx];
     }
 
     private void WriteLocked(ushort address, byte value)
@@ -402,7 +416,8 @@ public sealed class Atari800Bus : IBus, IDevice, IMachineFrameDisplay<Atari800Fr
                 IsXlSelfTestMapped(address) || IsXlOsMapped(address)) return;
         }
         else if (address >= IoStart) return;
-        if (address < _ram.Length) _ram[address] = value;
+        var ramIdx = ResolveRamIndex(address, isCpu: true);
+        if (ramIdx < _ram.Length) _ram[ramIdx] = value;
     }
 
     private void UpdateJoystickInputs()
@@ -448,6 +463,19 @@ public sealed class Atari800Bus : IBus, IDevice, IMachineFrameDisplay<Atari800Fr
     private bool IsXlBasicMapped(ushort address) =>
         address is >= 0xA000 and <= 0xBFFF && (Pia.PortBPins & 0x02) == 0;
 
+    private int ResolveRamIndex(ushort address, bool isCpu)
+    {
+        if (_xl && _ram.Length == 131_072 && address is >= 0x4000 and <= 0x7FFF)
+        {
+            var bankedOut = isCpu ? (Pia.PortBPins & 0x10) == 0 : (Pia.PortBPins & 0x20) == 0;
+            if (bankedOut)
+            {
+                var bank = (Pia.PortBPins >> 2) & 0x03;
+                return 0x10000 + (bank * 0x4000) + (address - 0x4000);
+            }
+        }
+        return address;
+    }
     private bool IsXlSelfTestMapped(ushort address) =>
         address is >= 0x5000 and <= 0x57FF && (Pia.PortBPins & 0x81) == 0x01;
 
@@ -508,7 +536,8 @@ public sealed class Atari800Bus : IBus, IDevice, IMachineFrameDisplay<Atari800Fr
 
             if (!_xl && address >= OsStart) return _osRom[address - OsStart];
             if (address >= IoStart && address < OsStart) return 0xFF;
-            return address < _ram.Length ? _ram[address] : (byte)0xFF;
+            var ramIdx = ResolveRamIndex(address, isCpu: true);
+            return ramIdx < _ram.Length ? _ram[ramIdx] : (byte)0xFF;
         }
     }
 

@@ -36,6 +36,12 @@ public sealed record Atari800Profile(
     public static Atari800Profile Atari800XlPal { get; } = new(
         "atari800xl-pal", "Atari 800XL (PAL)", IsXl: true, IsPal: true, RamKb: 64, XlOsRoms, BasicRoms);
 
+    public static Atari800Profile Atari130XeNtsc { get; } = new(
+        "atari130xe-ntsc", "Atari 130XE (NTSC)", IsXl: true, IsPal: false, RamKb: 128, XlOsRoms, BasicRoms);
+
+    public static Atari800Profile Atari130XePal { get; } = new(
+        "atari130xe-pal", "Atari 130XE (PAL)", IsXl: true, IsPal: true, RamKb: 128, XlOsRoms, BasicRoms);
+
     public static Atari800Profile Atari65XePal { get; } = new(
         "atari65xe-pal", "Atari 65XE (PAL)", IsXl: true, IsPal: true, RamKb: 64, XlOsRoms, BasicRoms);
 
@@ -56,6 +62,8 @@ public sealed record Atari800Profile(
     [
         Atari800XlNtsc,
         Atari800XlPal,
+        Atari130XeNtsc,
+        Atari130XePal,
         Atari65XePal,
         Atari800Altirra,
         Atari800OsB,

@@ -355,7 +355,7 @@ public sealed class Atari800ViewModelTests
         IEmulatorProfileSelector profileSelector = Assert.IsAssignableFrom<IEmulatorProfileSelector>(vm);
         Assert.Equal("atari800xl-ntsc", profileSelector.SelectedProfileId);
         Assert.Equal(
-            ["atari800xl-ntsc", "atari800xl-pal", "atari65xe-pal", "atari800-altirra", "atari800-osb", "atari800-osa-pal"],
+            ["atari800xl-ntsc", "atari800xl-pal", "atari130xe-ntsc", "atari130xe-pal", "atari65xe-pal", "atari800-altirra", "atari800-osb", "atari800-osa-pal"],
             profileSelector.AvailableProfileIds);
         Assert.False(profileSelector.SelectProfile("invalid-profile"));
         Assert.True(profileSelector.SelectProfile("atari800xl-pal"));
@@ -548,6 +548,59 @@ public sealed class Atari800ViewModelTests
 
             Assert.True(vm.EjectCartridge());
             Assert.False(vm.HasCartridgeMounted);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Atari800ViewModel_CasTape_LoadPlayStopRewindAndEjectCleanly()
+    {
+        using Atari800EmulatorSession session = new();
+        StubUserSettingsService settings = new();
+        StubLocalizationService loc = new();
+        using Atari800ViewModel vm = new(session, settings, loc);
+
+        if (!session.HasValidRoms)
+        {
+            (byte[] os, byte[]? basic) = CreateSyntheticRoms(Atari800Profile.Atari800XlNtsc);
+            session.ReconfigureWithRoms(Atari800Profile.Atari800XlNtsc, os, basic);
+        }
+
+        string tempDir = Path.Combine(Path.GetTempPath(), $"wpfapp4-atari-cas-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string casPath = Path.Combine(tempDir, "sample.cas");
+            byte[] cas =
+            [
+                (byte)'F', (byte)'U', (byte)'J', (byte)'I', 0, 0, 0, 0,
+                (byte)'b', (byte)'a', (byte)'u', (byte)'d', 0, 0, 0x58, 0x02,
+                (byte)'d', (byte)'a', (byte)'t', (byte)'a', 2, 0, 10, 0, 0x55, 0xAA
+            ];
+            File.WriteAllBytes(casPath, cas);
+
+            Assert.True(vm.LoadTape(casPath));
+            Assert.Equal(casPath, vm.GetStatus().MountedTapePath);
+            Assert.Equal("Stopped", vm.GetStatus().TapeState);
+
+            Assert.True(vm.TapeControl("play"));
+            Assert.Equal("Playing", vm.GetStatus().TapeState);
+
+            Assert.True(vm.TapeControl("stop"));
+            Assert.Equal("Stopped", vm.GetStatus().TapeState);
+
+            Assert.True(vm.TapeControl("rewind"));
+            Assert.Equal("Stopped", vm.GetStatus().TapeState);
+
+            Assert.False(vm.TapeControl("unknown"));
+
+            Assert.True(vm.TapeControl("eject"));
+            Assert.Null(vm.GetStatus().MountedTapePath);
+            Assert.Null(vm.GetStatus().TapeState);
+            Assert.False(vm.TapeControl("play"));
         }
         finally
         {
