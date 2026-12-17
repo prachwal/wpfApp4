@@ -26,6 +26,7 @@
     <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Runtime\WpfApp4.Emu.Runtime.csproj" />
     <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Cpu.Mos6502\WpfApp4.Emu.Cpu.Mos6502.csproj" />
     <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Devices.Commodore\WpfApp4.Emu.Devices.Commodore.csproj" />
+    <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Devices.MosTechnology\WpfApp4.Emu.Devices.MosTechnology.csproj" />
     <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Machines.C64\WpfApp4.Emu.Machines.C64.csproj" />
     <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Devices.Printers\WpfApp4.Emu.Devices.Printers.csproj" />
   </ItemGroup>

@@ -1,8 +1,8 @@
+using WpfApp4.Emu.Devices.TexasInstruments;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Cpu.Z80;
 using WpfApp4.Emu.Devices.Tms9918;
-using WpfApp4.Emu.Machines.MegaDrive;
 using WpfApp4.Emu.Runtime;
 
 namespace WpfApp4.Emu.Machines.Sg1000;

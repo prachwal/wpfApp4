@@ -13,10 +13,9 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\WpfApp4.Emu.Devices.TexasInstruments\WpfApp4.Emu.Devices.TexasInstruments.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Abstractions\WpfApp4.Emu.Abstractions.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Runtime\WpfApp4.Emu.Runtime.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Cpu.Z80\WpfApp4.Emu.Cpu.Z80.csproj" />
-    <ProjectReference Include="..\WpfApp4.Emu.Machines.Msx\WpfApp4.Emu.Machines.Msx.csproj" />
-    <ProjectReference Include="..\WpfApp4.Emu.Machines.MegaDrive\WpfApp4.Emu.Machines.MegaDrive.csproj" />
   </ItemGroup>
 </Project>

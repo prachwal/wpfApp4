@@ -2,7 +2,8 @@ using WpfApp4.Emu.Machines.C64;
 using WpfApp4.Emu.Machines.C64.Cartridges;
 using WpfApp4.Emu.Machines.C64.Cycle;
 using WpfApp4.Emu.Machines.Commodore;
-using WpfApp4.Emu.Machines.Serial;
+using WpfApp4.Emu.Abstractions.Serial;
+using WpfApp4.Emu.Devices.MosTechnology;
 using Xunit;
 
 namespace WpfApp4.Emu.Machines.C64.Tests.Serial;

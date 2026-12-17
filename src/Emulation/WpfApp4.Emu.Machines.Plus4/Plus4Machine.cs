@@ -1,6 +1,7 @@
 using WpfApp4.Emu.Machines.Options;
 using WpfApp4.Emu.Machines.Commodore;
-using WpfApp4.Emu.Machines.Serial;
+using WpfApp4.Emu.Abstractions.Serial;
+using WpfApp4.Emu.Devices.MosTechnology;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Cpu.Mos6502;
 using WpfApp4.Emu.Runtime;
@@ -34,7 +35,7 @@ public static class Plus4Machine
         var bus = new Plus4Bus(roms, keyboard, pal, ramKb);
         var clockHz = pal ? PalClockHz : NtscClockHz;
         var userPort = new Plus4UserPort6529();
-        var rs232Endpoint = new Serial.SerialHostEndpoint();
+        var rs232Endpoint = new SerialHostEndpoint();
         var acia = new Mos6551(rs232Endpoint, clockHz);
         bus.UserPort = userPort;
         bus.Acia = acia;

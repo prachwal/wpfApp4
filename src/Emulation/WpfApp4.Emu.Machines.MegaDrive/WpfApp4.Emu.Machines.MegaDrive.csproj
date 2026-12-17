@@ -5,6 +5,7 @@
     <AssemblyName>WpfApp4.Emu.Machines.MegaDrive</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\WpfApp4.Emu.Devices.TexasInstruments\WpfApp4.Emu.Devices.TexasInstruments.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Abstractions\WpfApp4.Emu.Abstractions.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Runtime\WpfApp4.Emu.Runtime.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Cpu.M68000\WpfApp4.Emu.Cpu.M68000.csproj" />

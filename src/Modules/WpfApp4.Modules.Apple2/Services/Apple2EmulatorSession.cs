@@ -8,7 +8,7 @@ using WpfApp4.Emu.Devices.Cassette;
 using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Devices.Network;
 using WpfApp4.Emu.Machines.Apple2;
-using WpfApp4.Emu.Machines.Serial;
+using WpfApp4.Emu.Abstractions.Serial;
 using WpfApp4.RasterDisplay.Glyphs;
 using WpfApp4.Services;
 

@@ -1,6 +1,6 @@
 using WpfApp4.Emu.Abstractions;
 
-namespace WpfApp4.Emu.Machines.MegaDrive;
+namespace WpfApp4.Emu.Devices.TexasInstruments;
 
 public sealed record Sn76489Snapshot(byte[] Registers, int[] TonePeriods, int LatchedRegister, int[] Counters, bool[] Levels, ushort NoiseLfsr,
     int NoiseCounter, bool NoiseLevel, long ClockRemainder, long SamplePhase, short Output, short[] Ring, int RingRead, int RingCount);

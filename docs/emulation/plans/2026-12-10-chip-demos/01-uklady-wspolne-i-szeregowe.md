@@ -27,7 +27,7 @@ plan. Aktualizacja: 2026-12-10.
   - `RunChecks`: pętla zwrotna 8-bitowa, ramka 9-bitowa (zarówno bit 8 = 0 jak i 1), wykrywanie `OVRUN` i czyszczenie przez potwierdzenie `RBF`, czas znaku zgodny z `SERPER`, stan `TransmitLineLow` przy `UARTBRK`.
 - [x] **C1.4 Dodać testy `AmigaPaulaSerialDemoTests.cs` i wpisać do `ChipDemoCatalog`.**
 
-### 3. ACIA 6551 ([Mos6551.cs](../../../../src/Emulation/WpfApp4.Emu.Machines.C64/Serial/Mos6551.cs)) i SerialLineUart ([SerialLineUart.cs](../../../../src/Emulation/WpfApp4.Emu.Abstractions/Serial/SerialLineUart.cs))
+### 3. ACIA 6551 ([Mos6551.cs](../../../../src/Emulation/WpfApp4.Emu.Devices.MosTechnology/Mos6551.cs)) i SerialLineUart ([SerialLineUart.cs](../../../../src/Emulation/WpfApp4.Emu.Abstractions/Serial/SerialLineUart.cs))
 
 - [x] **C1.5 Utworzyć `Acia6551Demo.cs` (`Id = "mos6551"`, `Chip = "ACIA 6551"`, `Group = "Commodore"`):**
   - `DemoCapabilities.Registers | Events | Text` z parametrami: prędkość z `CONTROL`, parzystość z `COMMAND`, tryb echo/loopback.

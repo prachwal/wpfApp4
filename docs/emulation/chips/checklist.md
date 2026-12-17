@@ -31,7 +31,7 @@ Ta lista porównuje klasy w bieżącym drzewie kodu z testami i dokumentacją. S
 | 🟠 | POKEY | [AtariPokey.cs](../../../src/Emulation/WpfApp4.Emu.Devices.Pokey/AtariPokey.cs) | [test/demonstracja](../../../tests/Emulation/WpfApp4.Emu.ChipDemos.Tests/AtariPokeyTimersDemoTests.cs) | Atari 800, odtwarzacz SAP |
 | 🟠 | OPL2 | [AdLibOpl2.cs](../../../src/Emulation/WpfApp4.Emu.Music.AdLib/AdLibOpl2.cs) | [AdLibOpl2DemoTests.cs](../../../tests/Emulation/WpfApp4.Emu.ChipDemos.Tests/AdLibOpl2DemoTests.cs) | PC AdLib/Sound Blaster, odtwarzacz |
 | 🟠 | CIA 6526/8520 | [Cia6526.cs](../../../src/Emulation/WpfApp4.Emu.Devices.MosTechnology/Cia/Cia6526.cs) | [test/demonstracja](../../../tests/Emulation/WpfApp4.Emu.Machines.C64.Tests/Devices/Cia6526PipelineTests.cs) | C64, Amiga (Is8520), SID player, Chip demos |
-| 🟠 | ACIA 6551 | [Mos6551.cs](../../../src/Emulation/WpfApp4.Emu.Machines.C64/Serial/Mos6551.cs) | [Acia6551DemoTests.cs](../../../tests/Emulation/WpfApp4.Emu.ChipDemos.Tests/Acia6551DemoTests.cs) | SwiftLink C64, Plus/4, SuperPET |
+| 🟠 | ACIA 6551 | [Mos6551.cs](../../../src/Emulation/WpfApp4.Emu.Devices.MosTechnology/Mos6551.cs) | [Acia6551DemoTests.cs](../../../tests/Emulation/WpfApp4.Emu.ChipDemos.Tests/Acia6551DemoTests.cs) | SwiftLink C64, Plus/4, SuperPET |
 | 🟠 | UART kabla szeregowego | [SerialLineUart.cs](../../../src/Emulation/WpfApp4.Emu.Abstractions/Serial/SerialLineUart.cs) | [SerialLineUartDemoTests.cs](../../../tests/Emulation/WpfApp4.Emu.ChipDemos.Tests/SerialLineUartDemoTests.cs) | Druga strona kabla dla C64 i VIC-20 |
 
 ### Układy jednej maszyny
@@ -56,12 +56,12 @@ Ta lista porównuje klasy w bieżącym drzewie kodu z testami i dokumentacją. S
 | 🟠 | W5100 | [ZxW5100.cs](../../../src/Emulation/WpfApp4.Emu.Machines.ZxSpectrum/ZxW5100.cs) | brak wskazanego testu układu | Rozszerzenie sieciowe ZX Spectrum |
 | 🟠 | ZX8301 | [Zx8301Video.cs](../../../src/Emulation/WpfApp4.Emu.Machines.SinclairQl/Zx8301Video.cs) | [test/demonstracja](../../../tests/Emulation/WpfApp4.Emu.ChipDemos.Tests/Zx8301VideoDemoTests.cs) | Sinclair QL; luka: Raster i timing ograniczone |
 | 🟠 | ZX8302 | [Zx8302Peripheral.cs](../../../src/Emulation/WpfApp4.Emu.Machines.SinclairQl/Zx8302Peripheral.cs) | [test/demonstracja](../../../tests/Emulation/WpfApp4.Emu.ChipDemos.Tests/Zx8302DemoTests.cs) | Sinclair QL; luka: IPC zawiera HLE |
-| 🟠 | TMS9918A | [Tms9918a.cs](../../../src/Emulation/WpfApp4.Emu.Machines.Msx/Tms9918/Tms9918a.cs) | [test/demonstracja](../../../tests/Emulation/WpfApp4.Emu.ChipDemos.Tests/Tms9918DemoTests.cs) | MSX |
+| 🟠 | TMS9918A | [Tms9918a.cs](../../../src/Emulation/WpfApp4.Emu.Devices.TexasInstruments/Tms9918a.cs) | [test/demonstracja](../../../tests/Emulation/WpfApp4.Emu.ChipDemos.Tests/Tms9918DemoTests.cs) | MSX |
 | 🟠 | Mega Drive VDP | [MegaDriveVdp.cs](../../../src/Emulation/WpfApp4.Emu.Machines.MegaDrive/MegaDriveVdp.cs) | [test/demonstracja](../../../tests/Emulation/WpfApp4.Emu.Machines.MegaDrive.Tests/MegaDriveMachineTests.cs) | Sega Mega Drive / Genesis; luka: Line rendering; timing DMA przybliżony |
 | 🟠 | YM2612 | [Ym2612.cs](../../../src/Emulation/WpfApp4.Emu.Machines.MegaDrive/Ym2612.cs) | brak wskazanego testu układu | Sega Mega Drive / Genesis; luka: Model syntezy FM uproszczony |
-| 🟠 | SN76489 PSG | [Sn76489Psg.cs](../../../src/Emulation/WpfApp4.Emu.Machines.MegaDrive/Sn76489Psg.cs) | brak wskazanego testu układu | Sega Mega Drive / Genesis |
-| 🟠 | Z80 PIO | [Z80Pio.cs](../../../src/Emulation/WpfApp4.Emu.Machines.Kaypro/Devices/Z80Pio.cs) | brak wskazanego testu układu | Kaypro |
-| 🟠 | Z80 SIO | [Z80Sio.cs](../../../src/Emulation/WpfApp4.Emu.Machines.Kaypro/Devices/Z80Sio.cs) | brak wskazanego testu układu | Kaypro |
+| 🟠 | SN76489 PSG | [Sn76489Psg.cs](../../../src/Emulation/WpfApp4.Emu.Devices.TexasInstruments/Sn76489Psg.cs) | brak wskazanego testu układu | Sega Mega Drive / Genesis |
+| 🟠 | Z80 PIO | [Z80Pio.cs](../../../src/Emulation/WpfApp4.Emu.Devices.Zilog/Z80Pio.cs) | brak wskazanego testu układu | Kaypro |
+| 🟠 | Z80 SIO | [Z80Sio.cs](../../../src/Emulation/WpfApp4.Emu.Devices.Zilog/Z80Sio.cs) | brak wskazanego testu układu | Kaypro |
 | 🟠 | Apple Lisa MMU | [LisaMmu.cs](../../../src/Emulation/WpfApp4.Emu.Machines.AppleLisa/LisaMmu.cs) | [test/demonstracja](../../../tests/Emulation/WpfApp4.Emu.ChipDemos.Tests/LisaMmuDemoTests.cs) | Apple Lisa; luka: System Lisa nie bootuje; kontrolery wejścia/nośników niekompletne |
 | 🟠 | Apple Lisa video | [LisaVideo.cs](../../../src/Emulation/WpfApp4.Emu.Machines.AppleLisa/LisaVideo.cs) | testy w `WpfApp4.Emu.Machines.AppleLisa.Tests` | Apple Lisa; raster i synchronizacja ograniczone |
 | 🟠 | X68000 video / TVRAM | [X68000TextVideo.cs](../../../src/Emulation/WpfApp4.Emu.Machines.X68000/X68000TextVideo.cs) | [X68000VideoTests.cs](../../../tests/Emulation/WpfApp4.Emu.Machines.X68000.Tests/X68000VideoTests.cs) | Sharp X68000; bitmapowy renderer, brak pełnego CRTC/GVRAM |

@@ -1,5 +1,5 @@
 using WpfApp4.Emu.Abstractions.Serial;
-using WpfApp4.Emu.Machines.Serial;
+using WpfApp4.Emu.Devices.MosTechnology;
 
 namespace WpfApp4.Emu.Machines.C64.Cartridges;
 

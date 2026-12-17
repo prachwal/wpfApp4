@@ -82,6 +82,8 @@
     <Project Path="src/Emulation/WpfApp4.Emu.Devices.MosTechnology/WpfApp4.Emu.Devices.MosTechnology.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Devices.Motorola/WpfApp4.Emu.Devices.Motorola.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Devices.Nec/WpfApp4.Emu.Devices.Nec.csproj" />
+    <Project Path="src/Emulation/WpfApp4.Emu.Devices.TexasInstruments/WpfApp4.Emu.Devices.TexasInstruments.csproj" />
+    <Project Path="src/Emulation/WpfApp4.Emu.Devices.Zilog/WpfApp4.Emu.Devices.Zilog.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Devices.WesternDigital/WpfApp4.Emu.Devices.WesternDigital.csproj" />
   </Folder>
   <Folder Name="/src/Emulation/Shared device infrastructure/">

@@ -10,7 +10,7 @@ Karta techniczna komponentu emulowanego w WpfApp4. Maszyny podano jako miejsca i
 
 ## Implementacja
 
-- Kod: [Tms9918a.cs](../../../../../../src/Emulation/WpfApp4.Emu.Machines.Msx/Tms9918/Tms9918a.cs).
+- Kod: [Tms9918a.cs](../../../../../../src/Emulation/WpfApp4.Emu.Devices.TexasInstruments/Tms9918a.cs).
 - Użycie: MSX.
 
 

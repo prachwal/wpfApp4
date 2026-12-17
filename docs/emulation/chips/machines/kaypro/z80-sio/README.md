@@ -10,7 +10,7 @@ Karta techniczna komponentu emulowanego w WpfApp4. Maszyny podano jako miejsca i
 
 ## Implementacja
 
-- Kod: [Z80Sio.cs](../../../../../../src/Emulation/WpfApp4.Emu.Machines.Kaypro/Devices/Z80Sio.cs).
+- Kod: [Z80Sio.cs](../../../../../../src/Emulation/WpfApp4.Emu.Devices.Zilog/Z80Sio.cs).
 - Użycie: Kaypro.
 
 

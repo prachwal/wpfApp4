@@ -18,7 +18,8 @@ using WpfApp4.Emu.Chips.C64.Contracts;
 using WpfApp4.Emu.Chips.C64.VicII;
 using WpfApp4.Emu.Machines.C64;
 using WpfApp4.Emu.Machines.C64.Cartridges;
-using WpfApp4.Emu.Machines.Serial;
+using WpfApp4.Emu.Abstractions.Serial;
+using WpfApp4.Emu.Devices.MosTechnology;
 
 namespace WpfApp4.Emu.Machines.C64.Cycle;
 

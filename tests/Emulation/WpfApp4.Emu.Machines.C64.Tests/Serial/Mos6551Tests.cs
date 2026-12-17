@@ -1,5 +1,5 @@
 using WpfApp4.Emu.Abstractions.Serial;
-using WpfApp4.Emu.Machines.Serial;
+using WpfApp4.Emu.Devices.MosTechnology;
 using Xunit;
 
 namespace WpfApp4.Emu.Machines.C64.Tests.Serial;

@@ -10,7 +10,7 @@ Karta techniczna komponentu emulowanego w WpfApp4. Maszyny podano jako miejsca i
 
 ## Implementacja
 
-- Kod: [Sn76489Psg.cs](../../../../../../src/Emulation/WpfApp4.Emu.Machines.MegaDrive/Sn76489Psg.cs).
+- Kod: [Sn76489Psg.cs](../../../../../../src/Emulation/WpfApp4.Emu.Devices.TexasInstruments/Sn76489Psg.cs).
 - Użycie: Sega Mega Drive / Genesis.
 
 

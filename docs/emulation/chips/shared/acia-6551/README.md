@@ -10,7 +10,7 @@ Karta techniczna komponentu emulowanego w WpfApp4. Maszyny podano jako miejsca i
 
 ## Implementacja
 
-- Kod: [Mos6551.cs](../../../../../src/Emulation/WpfApp4.Emu.Machines.C64/Serial/Mos6551.cs).
+- Kod: [Mos6551.cs](../../../../../src/Emulation/WpfApp4.Emu.Devices.MosTechnology/Mos6551.cs).
 - Użycie: SwiftLink C64, Plus/4, SuperPET.
 
 

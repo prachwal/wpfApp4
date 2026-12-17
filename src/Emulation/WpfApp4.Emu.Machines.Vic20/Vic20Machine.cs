@@ -1,6 +1,6 @@
 using WpfApp4.Emu.Machines.Options;
 using WpfApp4.Emu.Machines.Commodore;
-using WpfApp4.Emu.Machines.Serial;
+using WpfApp4.Emu.Abstractions.Serial;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Cpu.Mos6502;
 using WpfApp4.Emu.Devices.Vic6560;
@@ -33,7 +33,7 @@ public static class Vic20Machine
         var bus = new Vic20Bus(roms, keyboard, standard, ramKb, ramBlocks);
         var userPort = new Vic20UserPortAdapter(bus.Via1);
         bus.UserPort = userPort;
-        var rs232Endpoint = new Serial.SerialHostEndpoint();
+        var rs232Endpoint = new SerialHostEndpoint();
         var rs232Binding = new Vic20Rs232Binding(bus, userPort, rs232Endpoint, clockHz);
         var cpu = new Cpu6502(bus);
         var disk = new Commodore.C64DiskDrive(loadEntry: 0xF549, directoryStart: 0x1001, saveEntry: 0xF675, allowG64: diskMode == DiskEmulationMode.Exact1541); // KERNAL VIC-20: LOAD $F549, SAVE $F675

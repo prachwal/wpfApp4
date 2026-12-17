@@ -1,3 +1,4 @@
+using WpfApp4.Emu.Devices.TexasInstruments;
 using WpfApp4.Emu.Abstractions.Chips;
 using WpfApp4.Emu.Machines.MegaDrive;
 

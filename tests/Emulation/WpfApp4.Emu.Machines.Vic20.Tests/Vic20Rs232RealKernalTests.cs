@@ -1,4 +1,4 @@
-using WpfApp4.Emu.Machines.Serial;
+using WpfApp4.Emu.Abstractions.Serial;
 using System.Text;
 using System.Globalization;
 using WpfApp4.Emu.Machines.C64.Cycle;

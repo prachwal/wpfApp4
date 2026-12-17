@@ -1,5 +1,5 @@
 using WpfApp4.Emu.Machines.Apple2;
-using WpfApp4.Emu.Machines.Serial;
+using WpfApp4.Emu.Abstractions.Serial;
 using WpfApp4.Emu.Cpu.Mos6502;
 
 namespace WpfApp4.Emu.Machines.Apple2.Tests;

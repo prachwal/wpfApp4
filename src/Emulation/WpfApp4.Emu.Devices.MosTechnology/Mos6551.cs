@@ -1,7 +1,7 @@
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Serial;
 
-namespace WpfApp4.Emu.Machines.Serial;
+namespace WpfApp4.Emu.Devices.MosTechnology;
 
 /// <summary>
 /// MOS 6551 ACIA after its data sheet; used by the Plus/4, the SuperPET and the SwiftLink cartridge. Characters from the

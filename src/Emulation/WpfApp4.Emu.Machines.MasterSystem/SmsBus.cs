@@ -1,5 +1,5 @@
+using WpfApp4.Emu.Devices.TexasInstruments;
 using WpfApp4.Emu.Abstractions;
-using WpfApp4.Emu.Machines.MegaDrive;
 
 namespace WpfApp4.Emu.Machines.MasterSystem;
 

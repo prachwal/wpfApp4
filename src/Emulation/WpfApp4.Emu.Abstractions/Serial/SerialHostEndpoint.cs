@@ -2,9 +2,9 @@ using System.Threading.Channels;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Devices.Console;
 
-namespace WpfApp4.Emu.Machines.Serial;
+namespace WpfApp4.Emu.Abstractions.Serial;
 
-/// <summary>Host endpoint dla kanału RS-232 C64; input trafia do modemu emulowanego, output do hosta.</summary>
+/// <summary>Host endpoint kanału RS-232; input trafia do emulowanego urządzenia, output do hosta.</summary>
 public sealed class SerialHostEndpoint : IDevice, IConsoleEndpoint
 {
     private const int InputCapacity = 256;

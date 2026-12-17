@@ -1,6 +1,7 @@
 using WpfApp4.Emu.Machines.Commodore;
 using WpfApp4.Emu.Abstractions;
-using WpfApp4.Emu.Machines.Serial;
+using WpfApp4.Emu.Abstractions.Serial;
+using WpfApp4.Emu.Devices.MosTechnology;
 using WpfApp4.Emu.Devices.Serial;
 
 namespace WpfApp4.Emu.Machines.Plus4;
