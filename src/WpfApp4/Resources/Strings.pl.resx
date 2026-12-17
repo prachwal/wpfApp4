@@ -1195,6 +1195,9 @@
   <data name="Nav_Msx" xml:space="preserve">
     <value>MSX</value>
   </data>
+  <data name="Nav_Msx2" xml:space="preserve"><value>MSX2</value></data>
+  <data name="Cmd_GoMsx2" xml:space="preserve"><value>Przejdź do emulatora MSX2</value></data>
+  <data name="Msx2_Title" xml:space="preserve"><value>Emulator MSX2</value></data>
   <data name="Cmd_GoMsx" xml:space="preserve">
     <value>Przejdź do emulatora MSX</value>
   </data>
@@ -3545,7 +3548,7 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="X68000_CgRomReady" xml:space="preserve"><value>CGROM wczytany (renderer bitmapy go nie używa).</value></data>
   <data name="X68000_CgRomMissing" xml:space="preserve"><value>Nie znaleziono poprawnego CGROM 768 KiB w roms/x68000/cgrom.dat. Grafika znaków jest niedostępna.</value></data>
   <data name="X68000_CgRomInvalid" xml:space="preserve"><value>CGROM istnieje, ale nie ma dokładnie 768 KiB. Grafika znaków jest niedostępna.</value></data>
-  <data name="X68000_Limitations" xml:space="preserve"><value>Częściowy model CZ-600C: wyłącznie planarna bitmapa TVRAM. Brak trybów CRTC, trybów GVRAM, sprajtów, MFP, klawiatury, kontrolera dysków, DMA, audio i obsługi startu Human68k. Debugger adresuje tylko 16 bitów.</value></data>
+  <data name="X68000_Limitations" xml:space="preserve"><value>Częściowy model CZ-600C. Dostępne są obraz tekstowy, MFP, klawiatura, DMA dyskietek i dźwięk. Grafika i sprajty są niepełne. Start Human68k nie został zweryfikowany. Debugger adresuje tylko 16 bitów.</value></data>
   <data name="X68000_Profile_CZ600C" xml:space="preserve"><value>CZ-600C (10 MHz, 1 MiB RAM)</value></data>
   <data name="Zx_DiskBrowseTitle" xml:space="preserve"><value>Wstaw obraz dysku</value></data>
   <data name="Zx_TapeFileFilter" xml:space="preserve"><value>Taśmy ZX Spectrum (*.tap;*.tzx)|*.tap;*.tzx|Wszystkie pliki (*.*)|*.*</value></data>
@@ -3643,4 +3646,20 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Sg1000_CartridgeFilter" xml:space="preserve"><value>ROM SG-1000 / SC-3000 (*.sg;*.sc;*.rom;*.bin)|*.sg;*.sc;*.rom;*.bin|Wszystkie pliki (*.*)|*.*</value></data>
   <data name="Apple2_TapeEmpty" xml:space="preserve"><value>Brak włożonej taśmy</value></data>
   <data name="Network_AllowConnections" xml:space="preserve"><value>Zezwalaj na połączenia sieciowe</value></data>
+  <data name="X68000_MediaHeader" xml:space="preserve"><value>Stacje dyskietek</value></data>
+  <data name="X68000_DiskBrowseTitle" xml:space="preserve"><value>Włóż obraz dyskietki X68000</value></data>
+  <data name="X68000_DiskFilter" xml:space="preserve"><value>Surowe obrazy X68000 (*.xdf;*.img;*.dsk)|*.xdf;*.img;*.dsk|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="Nav_C128" xml:space="preserve"><value>Commodore 128</value></data>
+  <data name="C128_Info" xml:space="preserve"><value>Commodore 128</value></data>
+  <data name="C128_RomReady" xml:space="preserve"><value>ROM-y dostępne</value></data>
+  <data name="C128_RomMissing" xml:space="preserve"><value>Wymagane są lokalne ROM-y C128 i C64.</value></data>
+  <data name="C128_Input" xml:space="preserve"><value>Wpisz tekst na klawiaturze Commodore.</value></data>
+  <data name="C128_Video" xml:space="preserve"><value>Wyjście obrazu</value></data>
+  <data name="C128_Disk" xml:space="preserve"><value>Stacja dysków 8</value></data>
+  <data name="C128_NoDisk" xml:space="preserve"><value>Brak dysku</value></data>
+  <data name="C128_Insert" xml:space="preserve"><value>Włóż dysk</value></data>
+  <data name="C128_Eject" xml:space="preserve"><value>Wysuń dysk</value></data>
+  <data name="C128_GamepadPort" xml:space="preserve"><value>Port gamepada</value></data>
+  <data name="C128_Video40" xml:space="preserve"><value>40 kolumn (VIC-IIe)</value></data>
+  <data name="C128_Video80" xml:space="preserve"><value>80 kolumn (VDC)</value></data>
 </root>

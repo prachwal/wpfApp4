@@ -66,6 +66,7 @@
       <_EmulatorDeps Include="..\Modules\WpfApp4.Modules.Emulator\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_AmstradDeps Include="..\Modules\WpfApp4.Modules.Amstrad\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_MsxDeps Include="..\Modules\WpfApp4.Modules.Msx\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
+      <_Msx2Deps Include="..\Modules\WpfApp4.Modules.Msx2\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_KayproDeps Include="..\Modules\WpfApp4.Modules.Kaypro\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_Atari800Deps Include="..\Modules\WpfApp4.Modules.Atari800\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_Console6502Deps Include="..\Modules\WpfApp4.Modules.Console6502\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
@@ -93,6 +94,7 @@
       <_Trs80Deps Include="..\Modules\WpfApp4.Modules.Trs80\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_PcDeps Include="..\Modules\WpfApp4.Modules.Pc\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_PcDeps Include="..\Modules\WpfApp4.Modules.Pc\bin\$(Configuration)\$(TargetFramework)\Iced.dll" />
+      <_C128Deps Include="..\Modules\WpfApp4.Modules.C128\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_Vic20Deps Include="..\Modules\WpfApp4.Modules.Vic20\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_Plus4Deps Include="..\Modules\WpfApp4.Modules.Plus4\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_PetDeps Include="..\Modules\WpfApp4.Modules.Pet\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
@@ -112,6 +114,9 @@
           SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_MsxDeps)"
           DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Msx\"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_Msx2Deps)"
+          DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Msx2\"
           SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_KayproDeps)"
           DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Kaypro\"
@@ -191,6 +196,7 @@
     <Copy SourceFiles="@(_PcDeps)"
           DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Pc\"
           SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_C128Deps)" DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.C128\" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_Vic20Deps)"
           DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Vic20\"
           SkipUnchangedFiles="true" />
@@ -235,6 +241,10 @@
           Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
     <Copy SourceFiles="@(_MsxDeps)"
           DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.Msx\"
+          SkipUnchangedFiles="true"
+          Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
+    <Copy SourceFiles="@(_Msx2Deps)"
+          DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.Msx2\"
           SkipUnchangedFiles="true"
           Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
     <Copy SourceFiles="@(_KayproDeps)"
@@ -340,6 +350,8 @@
     <Copy SourceFiles="@(_PcDeps)"
           DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.Pc\"
           SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_C128Deps)" DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.C128\" SkipUnchangedFiles="true"
+          Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
     <Copy SourceFiles="@(_Vic20Deps)"
           DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.Vic20\"
           SkipUnchangedFiles="true"

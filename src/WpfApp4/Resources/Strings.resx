@@ -1195,6 +1195,9 @@
   <data name="Nav_Msx" xml:space="preserve">
     <value>MSX</value>
   </data>
+  <data name="Nav_Msx2" xml:space="preserve"><value>MSX2</value></data>
+  <data name="Cmd_GoMsx2" xml:space="preserve"><value>Go to MSX2 Emulator</value></data>
+  <data name="Msx2_Title" xml:space="preserve"><value>MSX2 Emulator</value></data>
   <data name="Cmd_GoMsx" xml:space="preserve">
     <value>Go to MSX Emulator</value>
   </data>
@@ -3545,7 +3548,7 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="X68000_CgRomReady" xml:space="preserve"><value>CGROM loaded (not used by the bitmap renderer).</value></data>
   <data name="X68000_CgRomMissing" xml:space="preserve"><value>Valid 768 KiB CGROM not found in roms/x68000/cgrom.dat. Character graphics are unavailable.</value></data>
   <data name="X68000_CgRomInvalid" xml:space="preserve"><value>CGROM was found but is not exactly 768 KiB. Character graphics are unavailable.</value></data>
-  <data name="X68000_Limitations" xml:space="preserve"><value>Partial CZ-600C model: planar TVRAM bitmap only. No CRTC modes, GVRAM color modes, sprites, MFP, keyboard, disk controller, DMA, audio, or Human68k boot support. Debugger memory addresses are limited to 16 bits.</value></data>
+  <data name="X68000_Limitations" xml:space="preserve"><value>Partial CZ-600C model. Text video, MFP, keyboard, floppy DMA and audio are implemented. Graphics and sprites remain incomplete. Human68k boot has not been verified. Debugger memory addresses are limited to 16 bits.</value></data>
   <data name="X68000_Profile_CZ600C" xml:space="preserve"><value>CZ-600C (10 MHz, 1 MiB RAM)</value></data>
   <data name="Zx_DiskBrowseTitle" xml:space="preserve"><value>Insert Disk Image</value></data>
   <data name="Zx_TapeFileFilter" xml:space="preserve"><value>ZX Spectrum Tape Images (*.tap;*.tzx)|*.tap;*.tzx|All files (*.*)|*.*</value></data>
@@ -3643,4 +3646,20 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Sg1000_CartridgeFilter" xml:space="preserve"><value>SG-1000 / SC-3000 ROM (*.sg;*.sc;*.rom;*.bin)|*.sg;*.sc;*.rom;*.bin|All files (*.*)|*.*</value></data>
   <data name="Apple2_TapeEmpty" xml:space="preserve"><value>No tape inserted</value></data>
   <data name="Network_AllowConnections" xml:space="preserve"><value>Allow network connections</value></data>
+  <data name="X68000_MediaHeader" xml:space="preserve"><value>Floppy drives</value></data>
+  <data name="X68000_DiskBrowseTitle" xml:space="preserve"><value>Insert X68000 floppy image</value></data>
+  <data name="X68000_DiskFilter" xml:space="preserve"><value>X68000 raw disks (*.xdf;*.img;*.dsk)|*.xdf;*.img;*.dsk|All files (*.*)|*.*</value></data>
+  <data name="Nav_C128" xml:space="preserve"><value>Commodore 128</value></data>
+  <data name="C128_Info" xml:space="preserve"><value>Commodore 128</value></data>
+  <data name="C128_RomReady" xml:space="preserve"><value>ROMs available</value></data>
+  <data name="C128_RomMissing" xml:space="preserve"><value>Local C128 and C64 ROMs are required.</value></data>
+  <data name="C128_Input" xml:space="preserve"><value>Type into the Commodore keyboard.</value></data>
+  <data name="C128_Video" xml:space="preserve"><value>Video output</value></data>
+  <data name="C128_Disk" xml:space="preserve"><value>Disk drive 8</value></data>
+  <data name="C128_NoDisk" xml:space="preserve"><value>No disk inserted</value></data>
+  <data name="C128_Insert" xml:space="preserve"><value>Insert disk</value></data>
+  <data name="C128_Eject" xml:space="preserve"><value>Eject disk</value></data>
+  <data name="C128_GamepadPort" xml:space="preserve"><value>Gamepad port</value></data>
+  <data name="C128_Video40" xml:space="preserve"><value>40 columns (VIC-IIe)</value></data>
+  <data name="C128_Video80" xml:space="preserve"><value>80 columns (VDC)</value></data>
 </root>
