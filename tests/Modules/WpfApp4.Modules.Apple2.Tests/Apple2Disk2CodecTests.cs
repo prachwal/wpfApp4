@@ -80,6 +80,18 @@ public sealed class Apple2Disk2CodecTests
         Assert.Contains(session.Profiles, p => p.Id == "apple2-plus");
         Assert.True(session.SelectProfile("apple2-plus"));
         Assert.Equal("apple2-plus", session.SelectedProfileId);
+        Assert.True(session.HasLanguageCard);
+        Assert.Equal("fx80", session.PrinterStatus?.ProfileId);
+        Assert.True(session.SelectProfile("apple2-plus-gaming"));
+        Assert.True(session.HasLanguageCard);
+        Assert.Null(session.PrinterStatus);
+        Assert.True(session.SelectProfile("apple2-plus-office"));
+        Assert.True(session.HasSuperSerialCard);
+        Assert.Equal("fx80", session.PrinterStatus?.ProfileId);
+        Assert.True(session.SelectProfile("apple2-plus-prodos"));
+        Assert.Equal("apple2-plus-prodos", session.SelectedProfileId);
+        Assert.True(session.HasMemoryExpansionCard);
+        Assert.True(session.HasClockCard);
         Assert.False(session.SelectProfile("non-existent-profile"));
     }
 }

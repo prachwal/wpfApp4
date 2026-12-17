@@ -9,6 +9,8 @@ internal static class Apple2Expansions
     public const string PrinterId = "printer-fx80";
     public const string SuperSerialId = "super-serial";
     public const string SilentypeId = "silentype";
+    public const string MemoryExpansionId = "memory-slinky";
+    public const string ClockId = "thunderclock";
     public const string MachineId = "apple2";
 
     public static readonly IReadOnlyList<ExpansionDefinition<Apple2ViewModel>> All =
@@ -18,7 +20,7 @@ internal static class Apple2Expansions
             vm => vm.Session.HasLanguageCard,
             (vm, attached) => vm.Session.SetLanguageCard(attached)),
         new(new ExpansionInfo(MachineId, PrinterId, "Epson FX-80", ExpansionBus.Centronics,
-                ExpansionScope.Copy, McpNote: "Apple II Parallel Printer card in slot 1; direct byte output works, PR#1 firmware requires local 341-0019 PROM."),
+                ExpansionScope.Copy, McpNote: "Apple II Parallel Printer card in slot 1; direct byte output works, PR#1 firmware requires local 256 B PROM."),
             vm => vm.Session.PrinterStatus?.ProfileId == "fx80",
             (vm, attached) => ((IPrinterExpansionHost)vm).SetPrinter("fx80", attached)),
         new(new ExpansionInfo(MachineId, SuperSerialId, "Apple Super Serial Card (slot 2)", ExpansionBus.Internal,
@@ -30,5 +32,13 @@ internal static class Apple2Expansions
             vm => vm.Session.HasSilentypeCard,
             (vm, attached) => vm.Session.SetSilentypeCard(attached),
             vm => vm.Session.SilentypeUnavailableReasonKey),
+        new(new ExpansionInfo(MachineId, MemoryExpansionId, "Apple II Memory Expansion 1 MiB (slot 4)", ExpansionBus.Internal,
+                ExpansionScope.Copy, ResetsMachine: true, McpNote: "1 MiB Slinky RAM card in slot 4; 341-0344A ROM is optional."),
+            vm => vm.Session.HasMemoryExpansionCard,
+            (vm, attached) => vm.Session.SetMemoryExpansionCard(attached)),
+        new(new ExpansionInfo(MachineId, ClockId, "Thunderclock Plus / TimeMaster RTC (slot 5)", ExpansionBus.Internal,
+                ExpansionScope.Copy, ResetsMachine: true, McpNote: "ProDOS-compatible real-time clock card in slot 5."),
+            vm => vm.Session.HasClockCard,
+            (vm, attached) => vm.Session.SetClockCard(attached)),
     ];
 }

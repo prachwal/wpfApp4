@@ -1874,6 +1874,14 @@
   <data name="Apple2_Disk2CardName" xml:space="preserve"><value>Disk II controller, slot 6</value></data>
   <data name="Apple2_CardAttached" xml:space="preserve"><value>Installed</value></data>
   <data name="Apple2_CardDetached" xml:space="preserve"><value>Removed</value></data>
+  <data name="Apple2_MemoryExpansionCardName" xml:space="preserve"><value>Memory Expansion 1 MiB, slot 4</value></data>
+  <data name="Apple2_MemoryExpansionHint" xml:space="preserve"><value>1 MiB Slinky RAM card at $C0C0-$C0C3; optional 341-0344A ROM (4 KiB) enables ProDOS RAM disk.</value></data>
+  <data name="Apple2_MemoryExpansionRomLoaded" xml:space="preserve"><value>Memory Expansion ROM loaded</value></data>
+  <data name="Apple2_MemoryExpansionRomDisabled" xml:space="preserve"><value>Memory Expansion ROM disabled</value></data>
+  <data name="Apple2_ClockCardName" xml:space="preserve"><value>Thunderclock / TimeMaster RTC, slot 5</value></data>
+  <data name="Apple2_ClockCardHint" xml:space="preserve"><value>ProDOS-compatible real-time clock at $C0D0; optional 4 KiB ROM.</value></data>
+  <data name="Apple2_ClockRomLoaded" xml:space="preserve"><value>Clock card ROM loaded</value></data>
+  <data name="Apple2_ClockRomDisabled" xml:space="preserve"><value>Clock card ROM disabled</value></data>
   <data name="Apple2_SilentypeOutputLimit" xml:space="preserve"><value>The interface firmware maps to slot 1 and C800. Printer signals and paper output are not emulated.</value></data>
   <data name="Apple2_SilentypeRomRequired" xml:space="preserve"><value>Choose the local 2 KiB Silentype ROM before installing this card.</value></data>
   <data name="Apple2_SilentypeSlotOccupied" xml:space="preserve"><value>Slot 1 is occupied by another card.</value></data>

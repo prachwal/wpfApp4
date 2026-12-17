@@ -19,6 +19,12 @@ internal static class Apple2FirmwareLoader
 
     public static bool TryReadParallelPrinterRom(string path, out byte[] rom) => TryRead(path, Apple2ParallelPrinterCard.RomLength, out rom);
 
+    public static bool TryReadMemoryExpansionRom(string path, out byte[] rom) =>
+        TryRead(path, Apple2MemoryExpansionCard.RomLength, out rom) || TryRead(path, 2 * 1024, out rom);
+
+    public static bool TryReadClockRom(string path, out byte[] rom) =>
+        TryRead(path, Apple2ClockCard.RomLength, out rom) || TryRead(path, 2 * 1024, out rom);
+
     public static bool TryReadPage(string path, out byte[] page) => TryRead(path, 2 * 1024, out page);
 
     public static Apple2FirmwareImage Load(MachineFirmwareSetting settings, byte[] defaultRom)

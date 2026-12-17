@@ -9,6 +9,8 @@ public enum Apple2CardDetailsKind
     ParallelPrinter,
     Silentype,
     SuperSerial,
+    MemoryExpansion,
+    Clock,
     Disk2,
 }
 

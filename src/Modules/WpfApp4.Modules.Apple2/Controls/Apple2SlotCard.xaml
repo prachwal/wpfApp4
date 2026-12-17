@@ -123,6 +123,24 @@
                     </Setter.Value>
                   </Setter>
                 </DataTrigger>
+                <DataTrigger Binding="{Binding DetailsKind}" Value="{x:Static vm:Apple2CardDetailsKind.MemoryExpansion}">
+                  <Setter Property="ContentTemplate">
+                    <Setter.Value>
+                      <DataTemplate>
+                        <TextBlock Text="{Binding Host.Loc[Apple2_MemoryExpansionHint]}" FontSize="11" Opacity="0.8" TextWrapping="Wrap" />
+                      </DataTemplate>
+                    </Setter.Value>
+                  </Setter>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding DetailsKind}" Value="{x:Static vm:Apple2CardDetailsKind.Clock}">
+                  <Setter Property="ContentTemplate">
+                    <Setter.Value>
+                      <DataTemplate>
+                        <TextBlock Text="{Binding Host.Loc[Apple2_ClockCardHint]}" FontSize="11" Opacity="0.8" TextWrapping="Wrap" />
+                      </DataTemplate>
+                    </Setter.Value>
+                  </Setter>
+                </DataTrigger>
                 <DataTrigger Binding="{Binding DetailsKind}" Value="{x:Static vm:Apple2CardDetailsKind.Disk2}">
                   <Setter Property="ContentTemplate">
                     <Setter.Value>

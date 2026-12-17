@@ -321,7 +321,9 @@ public sealed class McpServerTests
         Assert.Collection(cardIds,
             id => Assert.Equal("super-serial", id),
             id => Assert.Equal("silentype", id),
-            id => Assert.Equal("parallel-printer", id));
+            id => Assert.Equal("parallel-printer", id),
+            id => Assert.Equal("memory-slinky", id),
+            id => Assert.Equal("thunderclock", id));
     }
 
     [Fact]

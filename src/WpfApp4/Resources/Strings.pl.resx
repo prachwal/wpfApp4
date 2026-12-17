@@ -1874,6 +1874,14 @@
   <data name="Apple2_Disk2CardName" xml:space="preserve"><value>Kontroler Disk II, slot 6</value></data>
   <data name="Apple2_CardAttached" xml:space="preserve"><value>Włożona</value></data>
   <data name="Apple2_CardDetached" xml:space="preserve"><value>Wyjęta</value></data>
+  <data name="Apple2_MemoryExpansionCardName" xml:space="preserve"><value>Rozszerzenie pamięci 1 MiB, slot 4</value></data>
+  <data name="Apple2_MemoryExpansionHint" xml:space="preserve"><value>Karta 1 MiB RAM (Slinky) pod $C0C0-$C0C3; opcjonalny ROM 341-0344A (4 KiB) włącza RAM-dysk ProDOS.</value></data>
+  <data name="Apple2_MemoryExpansionRomLoaded" xml:space="preserve"><value>ROM karty pamięci został załadowany</value></data>
+  <data name="Apple2_MemoryExpansionRomDisabled" xml:space="preserve"><value>ROM karty pamięci jest wyłączony</value></data>
+  <data name="Apple2_ClockCardName" xml:space="preserve"><value>Zegar RTC Thunderclock / TimeMaster, slot 5</value></data>
+  <data name="Apple2_ClockCardHint" xml:space="preserve"><value>Zegar czasu rzeczywistego dla ProDOS pod $C0D0; opcjonalny ROM 4 KiB.</value></data>
+  <data name="Apple2_ClockRomLoaded" xml:space="preserve"><value>ROM karty zegara został załadowany</value></data>
+  <data name="Apple2_ClockRomDisabled" xml:space="preserve"><value>ROM karty zegara jest wyłączony</value></data>
   <data name="Apple2_SilentypeOutputLimit" xml:space="preserve"><value>Firmware jest mapowany pod slotem 1 i C800. Sygnały drukarki i wydruk papierowy nie są emulowane.</value></data>
   <data name="Apple2_SilentypeRomRequired" xml:space="preserve"><value>Przed włożeniem karty wskaż lokalny ROM Silentype o rozmiarze 2 KiB.</value></data>
   <data name="Apple2_SilentypeSlotOccupied" xml:space="preserve"><value>Slot 1 jest zajęty przez inną kartę.</value></data>

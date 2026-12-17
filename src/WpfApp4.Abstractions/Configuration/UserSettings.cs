@@ -35,7 +35,9 @@ public sealed record MachineFirmwareSetting(
       string? Disk2P6Path = null,
     string? SuperSerialRomPath = null,
     string? SilentypeRomPath = null,
-    string? ParallelPrinterRomPath = null);
+    string? ParallelPrinterRomPath = null,
+    string? MemoryExpansionRomPath = null,
+    string? ClockRomPath = null);
 
 public sealed record UserSettings
 {

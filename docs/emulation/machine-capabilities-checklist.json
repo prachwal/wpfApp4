@@ -1402,7 +1402,10 @@
       "audio": "Cycle-timed 44.1 kHz mono PCM speaker, WinMM playback and machine WAV recording",
       "models": [
         "apple2-48k",
-        "apple2-plus"
+        "apple2-plus",
+        "apple2-plus-gaming",
+        "apple2-plus-office",
+        "apple2-plus-prodos"
       ],
       "mediaFormats": [".do", ".dsk", ".po", ".d13"],
       "checklist": {

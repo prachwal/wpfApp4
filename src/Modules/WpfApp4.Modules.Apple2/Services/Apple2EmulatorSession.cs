@@ -62,6 +62,10 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
     private Apple2SilentypeCard? _silentypeCard;
     private byte[]? _silentypeRom;
     private byte[]? _parallelPrinterRom;
+    private Apple2MemoryExpansionCard? _memoryExpansionCard;
+    private byte[]? _memoryExpansionRom;
+    private Apple2ClockCard? _clockCard;
+    private byte[]? _clockRom;
     private PrintCapture? _printerCapture;
     private readonly Apple2Speaker _speaker = new();
     private readonly WavStreamRecorder _wavRecorder = new();
@@ -107,8 +111,11 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
     public string SelectedProfileId { get { lock (_sync) return _selectedProfileId; } }
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; } =
     [
-        new("apple2-48k", "Apple II · 48 KiB"),
-        new("apple2-plus", "Apple II Plus · 48 KiB")
+        new("apple2-48k", "Apple II · 48 KiB (1977)"),
+        new("apple2-plus", "Apple II Plus · 64 KiB Standard"),
+        new("apple2-plus-gaming", "Apple II Plus · Gaming (64 KiB)"),
+        new("apple2-plus-office", "Apple II Plus · Office (Printer + RS-232)"),
+        new("apple2-plus-prodos", "Apple II Plus · ProDOS (1 MiB + RTC)")
     ];
     int IRasterMachineSession.FrameWidth => FrameWidth;
     int IRasterMachineSession.FrameHeight => FrameHeight;
@@ -116,6 +123,8 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
     public bool HasLanguageCard { get { lock (_sync) return _machine.Bus.Expansions.GetCard(0) is Apple2LanguageCard; } }
     public bool HasSuperSerialCard { get { lock (_sync) return _superSerialCard is not null; } }
     public bool HasSilentypeCard { get { lock (_sync) return _silentypeCard is not null; } }
+    public bool HasMemoryExpansionCard { get { lock (_sync) return _memoryExpansionCard is not null; } }
+    public bool HasClockCard { get { lock (_sync) return _clockCard is not null; } }
     public string? SilentypeUnavailableReasonKey
     {
         get
@@ -346,6 +355,94 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
         }
     }
 
+    public bool SetMemoryExpansionCard(bool attached, byte[]? rom = null)
+    {
+        lock (_sync)
+        {
+            if ((_memoryExpansionCard is not null) == attached) return false;
+            if (attached)
+            {
+                Apple2MemoryExpansionCard card = new(rom ?? _memoryExpansionRom);
+                _machine.Bus.Expansions.Insert(Apple2MemoryExpansionCard.Slot, card);
+                _memoryExpansionCard = card;
+            }
+            else
+            {
+                _ = _machine.Bus.Expansions.Remove(Apple2MemoryExpansionCard.Slot);
+                _memoryExpansionCard = null;
+            }
+            _machine.Reset();
+            TotalCycles = 0;
+            _speaker.Reset();
+            _version++;
+            return true;
+        }
+    }
+
+    public bool ConfigureMemoryExpansionRom(byte[]? rom)
+    {
+        if (rom is not null && rom.Length is not (Apple2MemoryExpansionCard.RomLength or 2 * 1024)) return false;
+        lock (_sync)
+        {
+            _memoryExpansionRom = rom?.ToArray();
+            if (_memoryExpansionCard is not null)
+            {
+                _ = _machine.Bus.Expansions.Remove(Apple2MemoryExpansionCard.Slot);
+                _memoryExpansionCard = new Apple2MemoryExpansionCard(_memoryExpansionRom);
+                _machine.Bus.Expansions.Insert(Apple2MemoryExpansionCard.Slot, _memoryExpansionCard);
+                _machine.Reset();
+                TotalCycles = 0;
+                _speaker.Reset();
+            }
+            _version++;
+            return true;
+        }
+    }
+
+    public bool SetClockCard(bool attached, byte[]? rom = null)
+    {
+        lock (_sync)
+        {
+            if ((_clockCard is not null) == attached) return false;
+            if (attached)
+            {
+                Apple2ClockCard card = new(rom ?? _clockRom);
+                _machine.Bus.Expansions.Insert(Apple2ClockCard.Slot, card);
+                _clockCard = card;
+            }
+            else
+            {
+                _ = _machine.Bus.Expansions.Remove(Apple2ClockCard.Slot);
+                _clockCard = null;
+            }
+            _machine.Reset();
+            TotalCycles = 0;
+            _speaker.Reset();
+            _version++;
+            return true;
+        }
+    }
+
+    public bool ConfigureClockRom(byte[]? rom)
+    {
+        if (rom is not null && rom.Length is not (Apple2ClockCard.RomLength or 2 * 1024)) return false;
+        lock (_sync)
+        {
+            _clockRom = rom?.ToArray();
+            if (_clockCard is not null)
+            {
+                _ = _machine.Bus.Expansions.Remove(Apple2ClockCard.Slot);
+                _clockCard = new Apple2ClockCard(_clockRom);
+                _machine.Bus.Expansions.Insert(Apple2ClockCard.Slot, _clockCard);
+                _machine.Reset();
+                TotalCycles = 0;
+                _speaker.Reset();
+            }
+            _version++;
+            return true;
+        }
+    }
+
     public void InsertDisk(string filePath, int driveIndex = 0, bool writable = true)
     {
         ValidateDrive(driveIndex);
@@ -409,12 +506,110 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
         {
             if (string.Equals(_selectedProfileId, normalized, StringComparison.OrdinalIgnoreCase)) return true;
             _selectedProfileId = normalized;
+            if (normalized == "apple2-48k")
+            {
+                _ = SetLanguageCardUnsafe(false);
+                _ = _printerHost.SetPrinter(null);
+                _ = SetSuperSerialCardUnsafe(false);
+                _ = SetMemoryExpansionCardUnsafe(false);
+                _ = SetClockCardUnsafe(false);
+            }
+            else if (normalized == "apple2-plus")
+            {
+                _ = SetLanguageCardUnsafe(true);
+                _ = _printerHost.SetPrinter("fx80");
+                _ = SetSuperSerialCardUnsafe(false);
+                _ = SetMemoryExpansionCardUnsafe(false);
+                _ = SetClockCardUnsafe(false);
+            }
+            else if (normalized == "apple2-plus-gaming")
+            {
+                _ = SetLanguageCardUnsafe(true);
+                _ = _printerHost.SetPrinter(null);
+                _ = SetSuperSerialCardUnsafe(false);
+                _ = SetMemoryExpansionCardUnsafe(false);
+                _ = SetClockCardUnsafe(false);
+            }
+            else if (normalized == "apple2-plus-office")
+            {
+                _ = SetLanguageCardUnsafe(true);
+                _ = _printerHost.SetPrinter("fx80");
+                _ = SetSuperSerialCardUnsafe(true);
+                _ = SetMemoryExpansionCardUnsafe(false);
+                _ = SetClockCardUnsafe(false);
+            }
+            else if (normalized == "apple2-plus-prodos")
+            {
+                _ = SetLanguageCardUnsafe(true);
+                _ = _printerHost.SetPrinter("fx80");
+                _ = SetSuperSerialCardUnsafe(false);
+                _ = SetMemoryExpansionCardUnsafe(true);
+                _ = SetClockCardUnsafe(true);
+            }
             _machine = CreateMachineUnsafe(_machine.Bus.Expansions);
             TotalCycles = 0;
             _speaker.Reset();
             _version++;
             return true;
         }
+    }
+
+    private bool SetLanguageCardUnsafe(bool attached)
+    {
+        bool current = _machine.Bus.Expansions.GetCard(0) is Apple2LanguageCard;
+        if (current == attached) return false;
+        if (attached) _machine.Bus.Expansions.Insert(0, new Apple2LanguageCard());
+        else _ = _machine.Bus.Expansions.Remove(0);
+        return true;
+    }
+
+    private bool SetMemoryExpansionCardUnsafe(bool attached)
+    {
+        if ((_memoryExpansionCard is not null) == attached) return false;
+        if (attached)
+        {
+            _memoryExpansionCard = new Apple2MemoryExpansionCard(_memoryExpansionRom);
+            _machine.Bus.Expansions.Insert(Apple2MemoryExpansionCard.Slot, _memoryExpansionCard);
+        }
+        else
+        {
+            _ = _machine.Bus.Expansions.Remove(Apple2MemoryExpansionCard.Slot);
+            _memoryExpansionCard = null;
+        }
+        return true;
+    }
+
+    private bool SetSuperSerialCardUnsafe(bool attached)
+    {
+        if ((_superSerialCard is not null) == attached) return false;
+        if (attached)
+        {
+            _superSerialCard = new Apple2SuperSerialCard(_serialEndpoint, _superSerialRom);
+            _machine.Bus.Expansions.Insert(Apple2SuperSerialCard.Slot, _superSerialCard);
+        }
+        else
+        {
+            _ = _machine.Bus.Expansions.Remove(Apple2SuperSerialCard.Slot);
+            _superSerialCard = null;
+            SerialSocket.Serve((WpfApp4.Emu.Abstractions.Serial.ISerialMachinePort?)null);
+        }
+        return true;
+    }
+
+    private bool SetClockCardUnsafe(bool attached)
+    {
+        if ((_clockCard is not null) == attached) return false;
+        if (attached)
+        {
+            _clockCard = new Apple2ClockCard(_clockRom);
+            _machine.Bus.Expansions.Insert(Apple2ClockCard.Slot, _clockCard);
+        }
+        else
+        {
+            _ = _machine.Bus.Expansions.Remove(Apple2ClockCard.Slot);
+            _clockCard = null;
+        }
+        return true;
     }
 
     public void PowerCycle()
@@ -430,7 +625,8 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
 
     private Apple2Machine CreateMachineUnsafe(Apple2ExpansionBus expansions)
     {
-        if (string.Equals(_selectedProfileId, "apple2-plus", StringComparison.OrdinalIgnoreCase) && _plusRom is { Length: 12 * 1024 } plusRom)
+        if (_selectedProfileId is "apple2-plus" or "apple2-plus-gaming" or "apple2-plus-office" or "apple2-plus-prodos"
+            && _plusRom is { Length: 12 * 1024 } plusRom)
             return Apple2Machine.Create(plusRom[4096..], expansions, _speaker.Toggle, _cassette, extendedRom: plusRom[..4096]);
         return Apple2Machine.Create(_rom, expansions, _speaker.Toggle, _cassette, _programmerAidRom);
     }

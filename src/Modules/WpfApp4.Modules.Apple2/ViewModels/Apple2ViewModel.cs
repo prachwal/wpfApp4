@@ -59,6 +59,12 @@ public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorC
         byte[]? parallelPrinterRom = firmware.ParallelPrinterRomPath is { } parallelPath
             && Apple2FirmwareLoader.TryReadParallelPrinterRom(parallelPath, out byte[] loadedParallelRom) ? loadedParallelRom : null;
         _ = session.ConfigureParallelPrinterRom(parallelPrinterRom);
+        byte[]? memoryExpansionRom = firmware.MemoryExpansionRomPath is { } memPath
+            && Apple2FirmwareLoader.TryReadMemoryExpansionRom(memPath, out byte[] loadedMemRom) ? loadedMemRom : null;
+        _ = session.ConfigureMemoryExpansionRom(memoryExpansionRom);
+        byte[]? clockRom = firmware.ClockRomPath is { } clockPath
+            && Apple2FirmwareLoader.TryReadClockRom(clockPath, out byte[] loadedClockRom) ? loadedClockRom : null;
+        _ = session.ConfigureClockRom(clockRom);
         SerialLink serialLink = new(serialDevices ?? []);
         session.SerialSocket.Link = serialLink;
         Serial = new SerialPortViewModel(serialLink, localization, () => _session.HasSuperSerialCard);
@@ -114,6 +120,12 @@ public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorC
                 DescribeCardFirmware("parallel-printer", Loc.GetString("Apple2_ParallelPrinterCardName"), 1,
                     firmware.ParallelPrinterRomPath, Apple2ParallelPrinterCard.RomLength,
                     firmware.ParallelPrinterRomPath is { } parallelPath && Apple2FirmwareLoader.TryReadParallelPrinterRom(parallelPath, out _)),
+                DescribeCardFirmware("memory-slinky", Loc.GetString("Apple2_MemoryExpansionCardName"), Apple2MemoryExpansionCard.Slot,
+                    firmware.MemoryExpansionRomPath, Apple2MemoryExpansionCard.RomLength,
+                    firmware.MemoryExpansionRomPath is { } memPath && Apple2FirmwareLoader.TryReadMemoryExpansionRom(memPath, out _)),
+                DescribeCardFirmware("thunderclock", Loc.GetString("Apple2_ClockCardName"), Apple2ClockCard.Slot,
+                    firmware.ClockRomPath, Apple2ClockCard.RomLength,
+                    firmware.ClockRomPath is { } clockPath && Apple2FirmwareLoader.TryReadClockRom(clockPath, out _)),
             ];
         }
     }
@@ -315,11 +327,81 @@ public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorC
     [RelayCommand]
     private async Task ClearParallelPrinterFirmwareAsync() => _ = await SelectParallelPrinterFirmwareAsync(null);
 
+    public async Task<bool> SelectMemoryExpansionFirmwareAsync(string? filePath)
+    {
+        byte[]? rom = null;
+        if (filePath is not null)
+        {
+            if (!Apple2FirmwareLoader.TryReadMemoryExpansionRom(filePath, out byte[] loadedRom)) return false;
+            rom = loadedRom;
+        }
+        if (!_session.ConfigureMemoryExpansionRom(rom)) return false;
+        MachineFirmwareSetting next = FirmwareSetting with { MemoryExpansionRomPath = filePath };
+        await _settings.UpdateAsync(current =>
+        {
+            Dictionary<string, MachineFirmwareSetting> firmwares = new(current.MachineFirmwares, StringComparer.OrdinalIgnoreCase)
+            {
+                [_copyKey] = next
+            };
+            return current with { MachineFirmwares = firmwares };
+        }).ConfigureAwait(true);
+        StatusMessage = filePath is null ? Loc.GetString("Apple2_MemoryExpansionRomDisabled") : Loc.GetString("Apple2_MemoryExpansionRomLoaded");
+        OnPropertyChanged(nameof(CardFirmwareStatus));
+        OnMachineTick();
+        return true;
+    }
+
+    [RelayCommand]
+    private async Task BrowseMemoryExpansionFirmwareAsync()
+    {
+        OpenFileDialog dialog = new() { Filter = Loc.GetString("Apple2_RomFilter") };
+        if (FileDialogs.Show(dialog)) _ = await SelectMemoryExpansionFirmwareAsync(dialog.FileName);
+    }
+
+    [RelayCommand]
+    private async Task ClearMemoryExpansionFirmwareAsync() => _ = await SelectMemoryExpansionFirmwareAsync(null);
+
+    public async Task<bool> SelectClockFirmwareAsync(string? filePath)
+    {
+        byte[]? rom = null;
+        if (filePath is not null)
+        {
+            if (!Apple2FirmwareLoader.TryReadClockRom(filePath, out byte[] loadedRom)) return false;
+            rom = loadedRom;
+        }
+        if (!_session.ConfigureClockRom(rom)) return false;
+        MachineFirmwareSetting next = FirmwareSetting with { ClockRomPath = filePath };
+        await _settings.UpdateAsync(current =>
+        {
+            Dictionary<string, MachineFirmwareSetting> firmwares = new(current.MachineFirmwares, StringComparer.OrdinalIgnoreCase)
+            {
+                [_copyKey] = next
+            };
+            return current with { MachineFirmwares = firmwares };
+        }).ConfigureAwait(true);
+        StatusMessage = filePath is null ? Loc.GetString("Apple2_ClockRomDisabled") : Loc.GetString("Apple2_ClockRomLoaded");
+        OnPropertyChanged(nameof(CardFirmwareStatus));
+        OnMachineTick();
+        return true;
+    }
+
+    [RelayCommand]
+    private async Task BrowseClockFirmwareAsync()
+    {
+        OpenFileDialog dialog = new() { Filter = Loc.GetString("Apple2_RomFilter") };
+        if (FileDialogs.Show(dialog)) _ = await SelectClockFirmwareAsync(dialog.FileName);
+    }
+
+    [RelayCommand]
+    private async Task ClearClockFirmwareAsync() => _ = await SelectClockFirmwareAsync(null);
+
     public Task<bool> SelectCardFirmwareAsync(string cardId, string? filePath) => cardId.ToLowerInvariant() switch
     {
         "super-serial" => SelectSuperSerialFirmwareAsync(filePath),
         "silentype" => SelectSilentypeFirmwareAsync(filePath),
         "parallel-printer" => SelectParallelPrinterFirmwareAsync(filePath),
+        "memory-slinky" => SelectMemoryExpansionFirmwareAsync(filePath),
+        "thunderclock" => SelectClockFirmwareAsync(filePath),
         _ => Task.FromResult(false),
     };
 
@@ -810,6 +892,30 @@ public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorC
             () => CardFirmwareStatus[0].Loaded,
             BrowseSuperSerialFirmwareCommand,
             ClearSuperSerialFirmwareCommand),
+        new(this, Apple2Expansions.MemoryExpansionId, Apple2MemoryExpansionCard.Slot, Apple2CardDetailsKind.MemoryExpansion,
+            () => _session.HasMemoryExpansionCard,
+            attached => _ = SetExpansionAttached(Apple2Expansions.MemoryExpansionId, attached),
+            () => Loc.GetString("Apple2_MemoryExpansionCardName"),
+            () => BuildCardSummary(_session.HasMemoryExpansionCard, CardFirmwareStatus[3]),
+            () => true,
+            () => null,
+            () => CardFirmwareStatus[3].Status,
+            () => CardFirmwareStatus[3].FilePath,
+            () => CardFirmwareStatus[3].Loaded,
+            BrowseMemoryExpansionFirmwareCommand,
+            ClearMemoryExpansionFirmwareCommand),
+        new(this, Apple2Expansions.ClockId, Apple2ClockCard.Slot, Apple2CardDetailsKind.Clock,
+            () => _session.HasClockCard,
+            attached => _ = SetExpansionAttached(Apple2Expansions.ClockId, attached),
+            () => Loc.GetString("Apple2_ClockCardName"),
+            () => BuildCardSummary(_session.HasClockCard, CardFirmwareStatus[4]),
+            () => true,
+            () => null,
+            () => CardFirmwareStatus[4].Status,
+            () => CardFirmwareStatus[4].FilePath,
+            () => CardFirmwareStatus[4].Loaded,
+            BrowseClockFirmwareCommand,
+            ClearClockFirmwareCommand),
         new(this, "disk2", 6, Apple2CardDetailsKind.Disk2,
             () => DiskDrivesEnabled,
             null,
