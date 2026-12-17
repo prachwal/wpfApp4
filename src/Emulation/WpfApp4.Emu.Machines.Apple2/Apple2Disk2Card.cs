@@ -213,10 +213,11 @@ public sealed class Apple2Disk2Card : IApple2ExpansionCard
         long steps = cycles * StepsPerCpuCycle;
         for (long step = 0; step < steps; step++)
         {
+            bool startOfBitCell = _bitCellCountdown == StepsPerBitCell;
+            AdvanceSequencer(startOfBitCell);
             if (--_bitCellCountdown == 0)
             {
                 _bitCellCountdown = StepsPerBitCell;
-                AdvanceSequencer();
             }
         }
     }
@@ -258,12 +259,12 @@ public sealed class Apple2Disk2Card : IApple2ExpansionCard
         _headPhases[_activeDrive] = current;
     }
 
-    private void AdvanceSequencer()
+    private void AdvanceSequencer(bool startOfBitCell)
     {
         int track = HeadTrack;
         byte[] nibbles = _tracks[_activeDrive][track];
         bool pulse = false;
-        if (nibbles.Length > 0)
+        if (startOfBitCell && nibbles.Length > 0)
         {
             int byteIndex = _rotationPositions[_activeDrive] / 8;
             int bitIndex = _rotationPositions[_activeDrive] & 7;

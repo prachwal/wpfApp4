@@ -4,7 +4,7 @@ using WpfApp4.Emu.Cpu.Z80;
 namespace WpfApp4.Emu.Machines.Apple2;
 
 /// <summary>Microsoft Z-80 SoftCard for slot 5 with Apple II memory address translation.</summary>
-public sealed class Apple2Z80Card : IApple2ExpansionCard
+public sealed class Apple2Z80Card : IApple2SlotSpaceCard
 {
     public const int Slot = 5;
     private readonly CpuZ80 _cpu;
@@ -19,12 +19,17 @@ public sealed class Apple2Z80Card : IApple2ExpansionCard
     public string Name => "Microsoft Z-80 SoftCard (slot 5)";
     public bool HasSlotRom => false;
     public bool HasExpansionRom => false;
+    public bool HasSlotSpaceIo => true;
     public bool IsZ80Active => _z80Active;
     public CpuZ80 Cpu => _cpu;
 
     public byte ReadIo(uint offset) => 0xFF;
 
     public void WriteIo(uint offset, byte value) => _z80Active = !_z80Active;
+
+    public byte ReadSlotSpace(uint offset) => 0xFF;
+
+    public void WriteSlotSpace(uint offset, byte value) => _z80Active = !_z80Active;
 
     public byte ReadRom(uint offset) => 0xFF;
     public byte ReadExpansionRom(uint offset) => 0xFF;

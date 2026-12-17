@@ -84,10 +84,7 @@ public sealed class Apple2Disk2CardTests
         card.SetTrack(0, 0, [0x00]);
         card.WriteIo(0x00, 0xA5);
         card.ReadIo(0x09);
-        card.Advance(4);
-        Assert.Equal(0xA5, card.DataLatch);
-
-        card.Advance(4);
+        card.Advance(1);
         Assert.Equal(0x00, card.DataLatch);
     }
 

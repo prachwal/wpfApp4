@@ -139,6 +139,7 @@ public sealed class Apple2ExpansionBus : IDevice
         if (address is >= 0xC800 and <= 0xCFFE && _selectedSlot >= 0)
         {
             IApple2ExpansionCard? card = _cards[_selectedSlot];
+            if (card is not { HasExpansionRom: true }) card = FindCard<Apple2EightyColumnCard>();
             return card is { HasExpansionRom: true } ? card.ReadExpansionRom(address - 0xC800) : (byte)0xFF;
         }
 
@@ -177,7 +178,9 @@ public sealed class Apple2ExpansionBus : IDevice
         }
         else if (address is >= 0xC800 and <= 0xCFFF)
         {
-            if (_selectedSlot >= 0) _cards[_selectedSlot]?.WriteExpansion(address - 0xC800, value);
+            IApple2ExpansionCard? card = _selectedSlot >= 0 ? _cards[_selectedSlot] : null;
+            if (card is not { HasExpansionRom: true }) card = FindCard<Apple2EightyColumnCard>();
+            card?.WriteExpansion(address - 0xC800, value);
             if (address == 0xCFFF) _selectedSlot = -1;
         }
     }

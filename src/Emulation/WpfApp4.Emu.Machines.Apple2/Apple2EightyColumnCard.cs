@@ -20,6 +20,7 @@ public sealed class Apple2EightyColumnCard : IApple2ExpansionCard
         if (rom is not null && rom.Length != RomLength)
             throw new ArgumentException("80-column card firmware must be 2 KiB.", nameof(rom));
         _rom = rom?.ToArray();
+        Array.Fill(_vram, (byte)0xA0);
     }
 
     public string Name => "Videx 80-Column Card (slot 3)";
@@ -84,6 +85,7 @@ public sealed class Apple2EightyColumnCard : IApple2ExpansionCard
         _bank = 0;
         _displayActive = false;
         Array.Clear(_crtc);
+        Array.Fill(_vram, (byte)0xA0);
     }
 
     public void Advance(long cycles) { }

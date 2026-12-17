@@ -135,8 +135,10 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
         ? new PrinterStatus(status.ProfileId, status.Name, null, status.BytesReceived, status.Overflowed)
         : null;
     public bool IsRecordingWav => _wavRecorder.IsRecording;
-    public int FrameWidth => Columns * _font.GlyphWidth;
-    public int FrameHeight => Rows * _font.GlyphHeight;
+    public int FrameWidth { get { lock (_sync) return IsEightyColumnTextActiveUnsafe() ? Apple2EightyColumnCard.Columns * _font.GlyphWidth : Columns * _font.GlyphWidth; } }
+    public int FrameHeight { get { lock (_sync) return IsEightyColumnTextActiveUnsafe() ? Rows * _font.GlyphHeight * 2 : Rows * _font.GlyphHeight; } }
+
+    private bool IsEightyColumnTextActiveUnsafe() => _eightyColumnCard is { IsDisplayActive: true } && _machine.Bus.TextMode;
     public long TotalCycles { get; private set; }
     public bool BreakpointHit { get; private set; }
     public string SelectedProfileId { get { lock (_sync) return _selectedProfileId; } }
@@ -1463,7 +1465,7 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
                 }
                 else
                 {
-                    cycles = _breakpoints.Count == 0
+                    cycles = _breakpoints.Count == 0 && _z80Card is null
                         ? _machine.Machine.Run(Math.Min(InputSliceCycles, budget - executed), CancellationToken.None).CyclesExecuted
                         : _machine.Machine.RunInstruction();
                 }
@@ -1563,7 +1565,6 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
     // perf-reviewed 2026-12-16: artifact color, Release best of five per 2,000 frames. Text 104.42 -> 106.00–107.31 ms, lo-res 48.96 -> 41.43–49.93 ms, HGR 118.21 -> 132.21–135.97 ms, 40 B in each mode.
     public bool TryRender(ref long lastVersion, Span<uint> bgra)
     {
-        if (bgra.Length != FrameWidth * FrameHeight) throw new ArgumentException("The buffer must hold one frame.", nameof(bgra));
         Span<byte> cells = stackalloc byte[Columns * Rows];
         bool loRes;
         bool hiRes;
@@ -1576,12 +1577,16 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
         lock (_sync)
         {
             if (lastVersion == _version) return false;
-            lastVersion = _version;
             Apple2Bus bus = _machine.Bus;
             textMode = bus.TextMode;
-            if (textMode && _eightyColumnCard is { IsDisplayActive: true } card80)
+            eightyColumns = textMode && _eightyColumnCard is { IsDisplayActive: true };
+            int expectedLength = eightyColumns
+                ? Apple2EightyColumnCard.Columns * _font.GlyphWidth * Rows * _font.GlyphHeight * 2
+                : RasterWidth * RasterHeight;
+            if (bgra.Length != expectedLength) return false;
+            lastVersion = _version;
+            if (eightyColumns && _eightyColumnCard is { } card80)
             {
-                eightyColumns = true;
                 int start = card80.StartAddress;
                 for (int i = 0; i < cells80.Length; i++) cells80[i] = card80.ReadVram(start + i);
             }
@@ -1624,22 +1629,27 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
 
     private static void Render80Columns(RasterGlyphFont font, ReadOnlySpan<byte> cells, Span<uint> bgra)
     {
+        const int width80 = Apple2EightyColumnCard.Columns * 7; // 560 px
+        int glyphWidth = font.GlyphWidth;
         for (int row = 0; row < Rows; row++)
         {
             for (int col = 0; col < Apple2EightyColumnCard.Columns; col++)
             {
-                byte code = cells[row * Apple2EightyColumnCard.Columns + col];
+                byte raw = cells[row * Apple2EightyColumnCard.Columns + col];
+                // Videx 80-column VRAM stores 7-bit ASCII (0x20..0x7F) or high-bit Apple II ASCII (0xA0..0xFF); map both to normal white-on-black glyphs.
+                byte code = (raw & 0x80) != 0 ? raw : (byte)(raw < 0x20 ? raw | 0xC0 : raw | 0x80);
                 ReadOnlySpan<byte> glyphRows = font.GetGlyphRows(code);
-                int xBase = (col >> 1) * 7 + ((col & 1) * 3);
-                int width = (col & 1) == 0 ? 3 : 4;
+                int xBase = col * glyphWidth;
                 for (int gy = 0; gy < 8; gy++)
                 {
                     byte bits = glyphRows[gy];
-                    int dst = (row * 8 + gy) * RasterWidth + xBase;
-                    for (int gx = 0; gx < width; gx++)
+                    int dst0 = (row * 16 + gy * 2) * width80 + xBase;
+                    int dst1 = dst0 + width80;
+                    for (int gx = 0; gx < glyphWidth; gx++)
                     {
-                        int srcBit = gx * 7 / width;
-                        bgra[dst + gx] = (bits & (0x80 >> srcBit)) != 0 ? Foreground : Background;
+                        uint pixel = (bits & (0x80 >> gx)) != 0 ? Foreground : Background;
+                        bgra[dst0 + gx] = pixel;
+                        bgra[dst1 + gx] = pixel;
                     }
                 }
             }
