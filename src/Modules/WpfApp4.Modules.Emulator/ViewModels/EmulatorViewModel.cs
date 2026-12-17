@@ -290,6 +290,7 @@ public sealed partial class EmulatorViewModel :
     /// <summary>A second SID, REU or pointer device changed: the cartridge panel and the expansion list follow.</summary>
     private void OnC64ExpansionsChanged()
     {
+        ResetHostPointerOnDeviceChange();
         CartridgeSlot.RefreshState();
         OnPropertyChanged(nameof(Expansions));
         OnPropertyChanged(nameof(CanAttachRrNet));

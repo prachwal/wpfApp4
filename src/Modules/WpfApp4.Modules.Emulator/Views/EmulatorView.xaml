@@ -299,6 +299,7 @@
               <Grid>
                 <Image AutomationProperties.AutomationId="EmulatorScreenImage"
                        Source="{Binding ScreenImage}"
+                       b:HostMouseBehavior.Sink="{Binding}"
                        Stretch="Fill"
                        SnapsToDevicePixels="True" />
 

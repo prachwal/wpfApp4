@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.IO;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Devices;
 using WpfApp4.Emu.Devices.Sid;
@@ -43,6 +45,33 @@ public sealed class EmulatorViewModelTests
         public GamepadState GetState(int slotIndex, double deadzone = 0.12) => State with { SlotIndex = slotIndex };
         public IReadOnlyList<int> GetConnectedSlots() => State.IsConnected ? [State.SlotIndex] : [];
         public bool SetVibration(int slotIndex, double leftMotor, double rightMotor) => true;
+    }
+
+    [Fact]
+    public void HostPointer_FollowsTheAttachedC64Device()
+    {
+        using C64EmulatorSession session = new();
+        using EmulatorViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService());
+
+        Assert.False(vm.HostMouseActive);
+        Assert.True(vm.SetExpansionAttached("mouse-1351", true));
+        Assert.True(vm.HostMouseActive);
+        Assert.False(vm.HostMouseUsesAbsolute);
+        vm.HostMouseSync(0, 0);
+        vm.HostMouseMove(0.5, 0);
+        vm.HostMouseMove(0.5, 0);
+        vm.HostMouseButtons(true, false);
+        vm.HostMouseButtons(false, false);
+
+        Assert.True(vm.SetExpansionAttached("mouse-1351", false));
+        Assert.True(vm.SetExpansionAttached("light-pen", true));
+        Assert.True(vm.HostMouseActive);
+        Assert.True(vm.HostMouseUsesAbsolute);
+        vm.ScreenImage = new WriteableBitmap(384, 272, 96, 96, PixelFormats.Bgra32, null);
+        vm.HostMouseAbsolute(ushort.MaxValue, 0, true, false, false);
+        vm.HostMouseButtons(false, false);
+        Assert.Equal(0, EmulatorViewModel.ToPicturePixel(0, 384));
+        Assert.Equal(383, EmulatorViewModel.ToPicturePixel(ushort.MaxValue, 384));
     }
 
     [Fact]
