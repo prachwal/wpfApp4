@@ -37,7 +37,7 @@
 
       <StackPanel Grid.Column="0">
         <TextBlock FontSize="22" FontWeight="SemiBold">
-          <Run Text="{Binding Loc[Msx_Title], Mode=OneWay}" /><Run Text="{Binding CopySuffix, Mode=OneWay}" />
+          <Run Text="{Binding Title, Mode=OneWay}" /><Run Text="{Binding CopySuffix, Mode=OneWay}" />
         </TextBlock>
         <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
           <Border Padding="8,2" CornerRadius="4" Margin="0,0,8,0"

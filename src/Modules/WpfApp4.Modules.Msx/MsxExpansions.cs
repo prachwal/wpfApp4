@@ -6,5 +6,5 @@ namespace WpfApp4.Modules.Msx;
 internal static class MsxExpansions
 {
     public static readonly IReadOnlyList<ExpansionDefinition<MsxViewModel>> All =
-        PrinterExpansionViewModel.Definitions<MsxViewModel>("msx", ExpansionBus.Centronics, MsxViewModel.PrinterExpansionChoices);
+        PrinterExpansionViewModel.Definitions<MsxViewModel>(MsxModule.ModuleId, ExpansionBus.Centronics, MsxViewModel.PrinterExpansionChoices);
 }

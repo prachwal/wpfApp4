@@ -1,6 +1,6 @@
 namespace WpfApp4.Emu.Machines.Msx;
 
-public sealed record MsxMemoryStateSnapshot(byte[] Ram, byte PrimarySlots, byte SecondarySlots);
+public sealed record MsxMemoryStateSnapshot(byte[] Ram, byte PrimarySlots, byte SecondarySlots, byte[]? Mapper = null);
 
 /// <summary>
 /// Sloty MSX1: BIOS w slocie 0, kartridż w slocie 1, slot 2 pusty, slot 3 = RAM
@@ -15,18 +15,27 @@ public sealed class MsxMemory : IMsxCartridgePort
 
     private readonly byte[] _bios;
     private readonly byte[]? _diskRom;
+    private readonly byte[]? _subRom;
+    private readonly bool _msx2;
+    private readonly byte[] _mapper = new byte[4];
     private byte _secondary;
 
-    public MsxMemory(byte[] bios, byte[]? diskRom = null)
+    public MsxMemory(byte[] bios, byte[]? diskRom = null, bool msx2 = false, byte[]? subRom = null)
     {
         if (bios.Length is not (BiosSize or CombinedBiosSize))
             throw new ArgumentException("MSX BIOS must be 32 KiB, or 48 KiB with the C-BIOS logo appended.", nameof(bios));
         if (diskRom is not null && diskRom.Length != PageSize)
             throw new ArgumentException("MSX disk ROM must be exactly 16 KiB.", nameof(diskRom));
+        if (msx2 && (subRom is null || subRom.Length != PageSize || diskRom is not null))
+            throw new ArgumentException("MSX2 requires a 16 KiB sub-ROM and no disk ROM.", nameof(subRom));
 
         // Indeksowane adresem CPU: logo 48 KB leży pod 0x8000, reszta 0xC000+ to 0xFF.
         _bios = [.. bios];
         _diskRom = diskRom is null ? null : [.. diskRom];
+        _subRom = subRom is null ? null : [.. subRom];
+        _msx2 = msx2;
+        Ram = new byte[msx2 ? 512 * 1024 : 0x10000];
+        ResetMapper();
     }
 
     /// <summary>Rejestr slotów podstawowych (port 0xA8): 2 bity na stronę 16 KB.</summary>
@@ -35,11 +44,23 @@ public sealed class MsxMemory : IMsxCartridgePort
     /// <summary>Rejestr slotów wtórnych (pod 0xFFFF, tylko gdy slot 3 rozszerzony). Odczyt zwraca ~wartość.</summary>
     public byte SecondarySlots => _secondary;
 
-    public bool Expanded => _diskRom is not null;
+    public bool Expanded => _diskRom is not null || _msx2;
 
     public IMsxCartridge? Cartridge { get; set; }
 
-    public byte[] Ram { get; } = new byte[0x10000];
+    public byte[] Ram { get; }
+    public bool IsMsx2 => _msx2;
+
+    public byte ReadMapper(int page) => _msx2 ? (byte)(_mapper[page & 3] | 0xE0) : (byte)0xFF;
+    public void WriteMapper(int page, byte value)
+    {
+        if (_msx2) _mapper[page & 3] = (byte)(value & 31);
+    }
+
+    private void ResetMapper()
+    {
+        _mapper[0] = 3; _mapper[1] = 2; _mapper[2] = 1; _mapper[3] = 0;
+    }
 
     /// <summary>Okno FDC w 3-1 (offset 0..7). Podpina krok 8.</summary>
     public Func<ushort, byte>? DiskRead { get; set; }
@@ -80,13 +101,14 @@ public sealed class MsxMemory : IMsxCartridgePort
         Array.Clear(Ram);
         PrimarySlots = 0;
         _secondary = 0;
+        ResetMapper();
         Cartridge?.Reset();
     }
 
     public MsxMemoryStateSnapshot CaptureState() => new(
         (byte[])Ram.Clone(),
         PrimarySlots,
-        _secondary);
+        _secondary, _msx2 ? (byte[])_mapper.Clone() : null);
 
     public void RestoreState(MsxMemoryStateSnapshot snapshot)
     {
@@ -97,6 +119,12 @@ public sealed class MsxMemory : IMsxCartridgePort
         snapshot.Ram.CopyTo(Ram, 0);
         PrimarySlots = snapshot.PrimarySlots;
         _secondary = snapshot.SecondarySlots;
+        if (_msx2)
+        {
+            if (snapshot.Mapper is not { Length: 4 } || snapshot.Mapper.Any(value => value > 31))
+                throw new ArgumentException("MSX2 snapshot must contain four mapper registers.", nameof(snapshot));
+            snapshot.Mapper.CopyTo(_mapper, 0);
+        }
     }
 
     private byte SlotOf(ushort address) => (byte)((PrimarySlots >> ((address >> 14) * 2)) & 3);
@@ -118,6 +146,12 @@ public sealed class MsxMemory : IMsxCartridgePort
                 return (byte)~_secondary;
 
             var sub = SubslotOf(address);
+            if (_msx2)
+            {
+                if (sub == 0) return address < PageSize ? _subRom![address] : (byte)0xFF;
+                if (sub == 2) return Ram[(_mapper[address >> 14] << 14) | (address & 0x3FFF)];
+                return 0xFF;
+            }
             if (sub == 1)
             {
                 if (IsFdcWindow(address))
@@ -143,6 +177,11 @@ public sealed class MsxMemory : IMsxCartridgePort
             }
 
             var sub = SubslotOf(address);
+            if (_msx2)
+            {
+                if (sub == 2) Ram[(_mapper[address >> 14] << 14) | (address & 0x3FFF)] = value;
+                return;
+            }
             if (sub == 1)
             {
                 if (IsFdcWindow(address))

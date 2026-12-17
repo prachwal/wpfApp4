@@ -2,6 +2,7 @@ using System.Text.Json;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Devices.Ay;
 using WpfApp4.Emu.Devices.Tms9918;
+using WpfApp4.Emu.Devices.V9938;
 
 namespace WpfApp4.Emu.Machines.Msx;
 
@@ -16,7 +17,8 @@ public sealed record MsxSaveState(
     MsxMemoryStateSnapshot Memory,
     Tms9918aStateSnapshot Vdp,
     Ay38910StateSnapshot Ay,
-    MsxBusStateSnapshot Bus)
+    MsxBusStateSnapshot Bus,
+    V9938State? Vdp2 = null)
 {
     public const int CurrentVersion = 1;
 

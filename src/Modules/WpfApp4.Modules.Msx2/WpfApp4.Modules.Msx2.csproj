@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>WpfApp4.Modules.Msx</RootNamespace>
+    <AssemblyName>WpfApp4.Modules.Msx2</AssemblyName>
+    <DefineConstants>$(DefineConstants);MSX2</DefineConstants>
+    <NoWarn>$(NoWarn);WPF0001</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../WpfApp4.Modules.Msx/**/*.cs" Exclude="../WpfApp4.Modules.Msx/bin/**;../WpfApp4.Modules.Msx/obj/**" Link="%(RecursiveDir)%(Filename)%(Extension)" />
+    <Page Include="../WpfApp4.Modules.Msx/Views/*.xaml" Link="Views/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <ProjectReference Include="../../WpfApp4.Abstractions/WpfApp4.Abstractions.csproj">
+      <Private>false</Private>
+    </ProjectReference>
+    <ProjectReference Include="../../Emulation/WpfApp4.Emu.Abstractions/WpfApp4.Emu.Abstractions.csproj" />
+    <ProjectReference Include="../../Emulation/WpfApp4.Emu.Runtime/WpfApp4.Emu.Runtime.csproj" />
+    <ProjectReference Include="../../Emulation/WpfApp4.Emu.Devices.Commodore/WpfApp4.Emu.Devices.Commodore.csproj" />
+    <ProjectReference Include="../../Emulation/WpfApp4.Emu.Devices.Ay/WpfApp4.Emu.Devices.Ay.csproj" />
+    <ProjectReference Include="../../Emulation/WpfApp4.Emu.Devices.TexasInstruments/WpfApp4.Emu.Devices.TexasInstruments.csproj" />
+    <ProjectReference Include="../../Emulation/WpfApp4.Emu.Devices.Printers/WpfApp4.Emu.Devices.Printers.csproj" />
+    <ProjectReference Include="../../Emulation/WpfApp4.Emu.Machines.Msx/WpfApp4.Emu.Machines.Msx.csproj" />
+  </ItemGroup>
+</Project>

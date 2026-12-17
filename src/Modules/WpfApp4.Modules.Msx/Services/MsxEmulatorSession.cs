@@ -35,11 +35,15 @@ public sealed partial class MsxEmulatorSession : IMediaHolder, IDisposable, IWav
 
     public static IReadOnlyList<MsxBiosProfile> AvailableBiosProfiles { get; } =
     [
+#if MSX2
+        new("cbios-msx2", "C-BIOS MSX2 (Logo + Cartridges)", "cbios_main_msx2.rom", null),
+#else
         new("cbios", "C-BIOS 0.29 (Logo + Cartridges)", "cbios_msx1_br.rom", null),
         new("vg8020-disk", "Philips VG-8020 (BASIC + Disk)", "vg8020_basic-bios1.rom", "cf-3300_disk.rom"),
         new("vg8020", "Philips VG-8020 (BASIC)", "vg8020_basic-bios1.rom", null),
         new("cf3300-disk", "National CF-3300 + Disk", "cf-3300_basic-bios1.rom", "cf-3300_disk.rom"),
         new("vg8010", "Philips VG-8010", "vg8010_basic-bios1.rom", null)
+#endif
     ];
 
     private readonly object _sync = new();
@@ -362,7 +366,7 @@ public sealed partial class MsxEmulatorSession : IMediaHolder, IDisposable, IWav
                 bus.Memory.CaptureState(),
                 bus.Vdp.CaptureState(),
                 bus.Ay.CaptureState(),
-                bus.CaptureState());
+                bus.CaptureState(), bus.Vdp2?.CaptureState());
         }
     }
 
@@ -392,8 +396,11 @@ public sealed partial class MsxEmulatorSession : IMediaHolder, IDisposable, IWav
             MsxBus bus = (_built!.Devices["bus"] as MsxBus)
                 ?? throw new InvalidOperationException("MSX bus is unavailable.");
 
+            if ((bus.Vdp2 is null) != (state.Vdp2 is null))
+                throw new InvalidDataException("Save state belongs to another MSX model.");
             bus.Memory.RestoreState(state.Memory);
             bus.Vdp.RestoreState(state.Vdp);
+            if (state.Vdp2 is not null) bus.Vdp2!.RestoreState(state.Vdp2);
             bus.Ay.RestoreState(state.Ay);
             bus.RestoreState(state.Bus);
             _built.Machine.Cpu.Restore(state.Cpu);
@@ -789,7 +796,14 @@ public sealed partial class MsxEmulatorSession : IMediaHolder, IDisposable, IWav
             return false;
         }
 
+#if MSX2
+        byte[]? logo = TryReadDiskRom(FindRomFile("msx", "cbios_logo_msx2.rom"));
+        byte[]? sub = TryReadDiskRom(FindRomFile("msx", "cbios_sub.rom"));
+        if (logo is null || sub is null) return false;
+        _built = MsxMachine.Create([.. bios, .. logo], printer: _printer, msx2SubRom: sub);
+#else
         _built = MsxMachine.Create(bios, diskRom, printer: _printer);
+#endif
         HasValidRoms = true;
         HasFloppyController = diskRom is not null;
         RomSourceDescription = diskRom is not null && diskRomFileName is not null
@@ -808,6 +822,10 @@ public sealed partial class MsxEmulatorSession : IMediaHolder, IDisposable, IWav
             {
                 continue;
             }
+#if MSX2
+            if (!IsValidDiskRomFile(FindRomFile("msx", "cbios_logo_msx2.rom"))
+                || !IsValidDiskRomFile(FindRomFile("msx", "cbios_sub.rom"))) continue;
+#endif
 
             bool hasDiskRom = !string.IsNullOrEmpty(candidate.DiskRomFileName)
                 && IsValidDiskRomFile(FindRomFile("msx", candidate.DiskRomFileName));

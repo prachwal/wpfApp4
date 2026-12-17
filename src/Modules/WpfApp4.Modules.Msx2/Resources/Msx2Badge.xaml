@@ -1,0 +1,6 @@
+<Viewbox xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+  <Border Width="32" Height="32" CornerRadius="6" Background="#14479E">
+    <TextBlock Text="MSX2" FontFamily="Bahnschrift, Segoe UI" FontWeight="Bold"
+               FontSize="11" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+  </Border>
+</Viewbox>

@@ -3,6 +3,7 @@ using WpfApp4.Emu.Abstractions.Chips;
 using WpfApp4.Emu.Devices.Audio;
 using WpfApp4.Emu.Devices.Ay;
 using WpfApp4.Emu.Devices.Tms9918;
+using WpfApp4.Emu.Devices.V9938;
 using WpfApp4.Emu.Devices.Printers;
 
 namespace WpfApp4.Emu.Machines.Msx;
@@ -26,7 +27,8 @@ public sealed class MsxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<MsxFr
     private readonly PcmRing _pcm = new(Ay38910.SampleRateHz);
     private readonly Ppi8255 _ppi = new();
     private readonly byte[] _indices = new byte[Tms9918a.FrameSize];
-    private readonly uint[] _frame = new uint[Tms9918a.FrameSize];
+    private readonly uint[] _frame;
+    private readonly uint[] _renderFrame;
     private readonly Lock _frameLock = new();
     private readonly JoystickButtons[] _joysticks = new JoystickButtons[2];
     private IInterruptible? _cpu;
@@ -52,6 +54,9 @@ public sealed class MsxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<MsxFr
             memory.DiskWrite = disk.Write;
         }
         Vdp = new Tms9918a();
+        Vdp2 = memory.IsMsx2 ? new V9938() : null;
+        _frame = new uint[Vdp2 is null ? Tms9918a.FrameSize : V9938.FrameSize];
+        _renderFrame = Vdp2 is null ? [] : new uint[V9938.FrameSize];
         Ay = new Ay38910(1_789_773);
         Ay.AttachOutput(_pcm);
         Ay.PortBOutput += value => { _r15 = value; UpdateJoystickPort(); };
@@ -59,10 +64,11 @@ public sealed class MsxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<MsxFr
         UpdateJoystickPort();
     }
 
-    public string Name => "MSX1 bus";
+    public string Name => Vdp2 is null ? "MSX1 bus" : "MSX2 bus";
     public MsxMemory Memory { get; }
     public MsxKeyboard Keyboard { get; }
     public Tms9918a Vdp { get; }
+    public V9938? Vdp2 { get; }
     public Ay38910 Ay { get; }
     /// <summary>CF-3300 (okno FDC w slocie 3-1); null bez dysku.</summary>
     public MsxDiskInterface? Disk { get; }
@@ -79,7 +85,9 @@ public sealed class MsxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<MsxFr
 
     public byte In(ushort port) => (byte)port switch
     {
+        >= 0x98 and <= 0x9B when Vdp2 is not null => Vdp2.Read(port),
         0x98 or 0x99 => Vdp.Read(port),
+        >= 0xFC => Memory.ReadMapper(port & 3),
         0xA2 => Ay.ReadRegister(Ay.SelectedRegister),
         0xA8 => Memory.PrimarySlots,
         0xA9 => ReadPpiPortB(),
@@ -98,7 +106,9 @@ public sealed class MsxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<MsxFr
     {
         switch ((byte)port)
         {
+            case >= 0x98 and <= 0x9B when Vdp2 is not null: Vdp2.Write(port, value); break;
             case 0x98 or 0x99: Vdp.Write(port, value); break;
+            case >= 0xFC: Memory.WriteMapper(port & 3, value); break;
             case 0xA0: Ay.Out(0, value); break;
             case 0xA1: Ay.Out(1, value); break;
             case 0x90: Printer.WriteStrobe(value); break;
@@ -120,6 +130,7 @@ public sealed class MsxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<MsxFr
     {
         Memory.Reset();
         Vdp.Reset();
+        Vdp2?.Reset();
         Ay.Reset();
         Keyboard.Reset();
         Disk?.Reset();
@@ -146,7 +157,7 @@ public sealed class MsxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<MsxFr
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentOutOfRangeException.ThrowIfNegative(snapshot.FrameCycle);
         ArgumentOutOfRangeException.ThrowIfNegative(snapshot.NextLine);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(snapshot.NextLine, 192);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(snapshot.NextLine, Vdp2 is null ? 192 : MsxModel.LinesPerFrame);
         ArgumentOutOfRangeException.ThrowIfNegative(snapshot.AyRemainder);
 
         _ppi.Reset();
@@ -160,9 +171,19 @@ public sealed class MsxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<MsxFr
         Printer.Reset();
         Volatile.Write(ref _resetRequested, 0);
         UpdateJoystickPort();
-        Vdp.RenderFramePreserveStatus(_indices);
-        PublishFrame();
-        _cpu?.SetIrq(Vdp.IntPending);
+        if (Vdp2 is null)
+        {
+            Vdp.RenderFramePreserveStatus(_indices);
+            PublishFrame();
+        }
+        else
+        {
+            var state = Vdp2.CaptureState();
+            for (int line = 0; line < Vdp2.ScreenHeight; line++) Vdp2.RenderLine(_renderFrame, line, false);
+            Vdp2.RestoreState(state);
+            lock (_frameLock) { _renderFrame.CopyTo(_frame, 0); _frameVersion++; }
+        }
+        _cpu?.SetIrq(Vdp2?.IntPending ?? Vdp.IntPending);
     }
 
     /// <summary>T-stany Z80: klawiatura, FDC, AY (co 2 T), licznik ramki (render linia po linii, F po linii 191, zawinięcie co 59 736 T), na końcu linia IRQ.</summary>
@@ -175,6 +196,26 @@ public sealed class MsxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<MsxFr
         _ayRemainder += cycles;
         Ay.Advance(_ayRemainder >> 1);
         _ayRemainder &= 1;
+
+        if (Vdp2 is not null)
+        {
+            Vdp2.Advance(cycles);
+            _frameCycle += cycles;
+            while (_frameCycle >= (_nextLine + 1) * MsxModel.CyclesPerLine)
+            {
+                if (_nextLine < Vdp2.ScreenHeight) Vdp2.RenderLine(_renderFrame, _nextLine);
+                Vdp2.Scanline(_nextLine);
+                _nextLine++;
+                if (_nextLine == MsxModel.LinesPerFrame)
+                {
+                    _frameCycle -= MsxModel.CyclesPerFrame;
+                    _nextLine = 0;
+                    lock (_frameLock) { _renderFrame.CopyTo(_frame, 0); _frameVersion++; }
+                }
+            }
+            _cpu?.SetIrq(Vdp2.IntPending);
+            return;
+        }
 
         _frameCycle += cycles;
         while (true)
@@ -207,7 +248,8 @@ public sealed class MsxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<MsxFr
     }
 
     // --- obraz ---
-    public (int Width, int Height) FrameSize => (Tms9918a.FrameWidth, Tms9918a.FrameHeight);
+    public (int Width, int Height) FrameSize => Vdp2 is null
+        ? (Tms9918a.FrameWidth, Tms9918a.FrameHeight) : (V9938.FrameWidth, V9938.FrameHeight);
 
     public long CopyFrameTo(Span<uint> argb)
     {
@@ -219,8 +261,8 @@ public sealed class MsxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<MsxFr
     }
 
     public long FrameVersion { get { lock (_frameLock) return _frameVersion; } }
-    public int Columns => Vdp.TextMode ? 40 : 32;
-    public int Rows => TextRows;
+    public int Columns => Vdp2 is not null ? Vdp2.Mode == 9 ? 80 : Vdp2.Mode == 1 ? 40 : 32 : Vdp.TextMode ? 40 : 32;
+    public int Rows => Vdp2?.ScreenHeight == 212 ? 26 : TextRows;
 
     /// <summary>Tablica nazw z VRAM (BIOS w trybach tekstowych trzyma tam ASCII).</summary>
     public ReadOnlySpan<byte> TextCells
@@ -229,6 +271,13 @@ public sealed class MsxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<MsxFr
         {
             var text = new byte[Columns * TextRows];
             // Graphics II i Multicolor: tablica nazw to indeksy kafli, nie znaki – zwracamy spacje zamiast śmieci.
+            if (Vdp2 is not null)
+            {
+                if (Vdp2.Mode is not (1 or 9 or 0)) { Array.Fill(text, (byte)' '); return text; }
+                int address = (Vdp2.Registers[2] & 127) << 10;
+                for (int i = 0; i < text.Length; i++) text[i] = Vdp2.ReadDisplayByte(address + i);
+                return text;
+            }
             if ((Vdp.Registers[0] & 0x02) != 0 || (Vdp.Registers[1] & 0x08) != 0) { Array.Fill(text, (byte)' '); return text; }
             var start = Vdp.NameTableAddress;
             for (var i = 0; i < text.Length; i++) text[i] = Vdp.Vram[(start + i) & 0x3FFF];

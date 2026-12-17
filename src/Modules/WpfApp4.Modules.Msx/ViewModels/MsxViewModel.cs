@@ -131,7 +131,7 @@ public sealed partial class MsxViewModel :
 
     public ILocalizationService Loc => _localizationService;
 
-    public override string Title => _localizationService.GetString("Msx_Title");
+    public override string Title => _localizationService.GetString(MachineId == "msx2" ? "Msx2_Title" : "Msx_Title");
 
     public IReadOnlyList<string> AvailableSpeedModes { get; }
 
@@ -466,7 +466,7 @@ public sealed partial class MsxViewModel :
 
     public void SendTextInput(string text) => _ = _session.TypeAscii(text);
 
-    public string MachineId => "msx";
+    public string MachineId => MsxModule.ModuleId;
 
     public bool IsUnlimitedSpeed
     {
@@ -843,7 +843,7 @@ public sealed partial class MsxViewModel :
         RefreshPeripheralState();
     }
 
-    private string DebuggerTitle() => _localizationService.Format("Debugger_Z80TitleFormat", "MSX1");
+    private string DebuggerTitle() => _localizationService.Format("Debugger_Z80TitleFormat", MachineId == "msx2" ? "MSX2" : "MSX1");
 
     private bool SetPrinter(string profileId, bool attached)
     {
