@@ -82,12 +82,12 @@ public sealed class Zx81CpuPump : ICpuCore
         byte rowBefore = _cpu.RegB;
         byte r7Before = (byte)(_cpu.RegR & 0x7F);
 
-        // The cassette motor follows the ROM's SAVE/LOAD routine (the source machine's per-step rule,
-        // sampled before the step; the deck itself ticks from the runner's device list).
+        // Playback follows the ROM's LOAD routine. REC+PLAY keeps the motor running through
+        // SAVE's calls outside that range; the deck ticks from the runner's device list.
         if (_tape is not null)
         {
             uint pc = _cpu.ProgramCounter;
-            _tape.SetMotor(pc >= CassetteRoutineStart && pc < CassetteRoutineEnd);
+            _tape.SetMotor(_tape.IsRecording || (pc >= CassetteRoutineStart && pc < CassetteRoutineEnd));
         }
 
         CpuStepResult result = _cpu.Step();

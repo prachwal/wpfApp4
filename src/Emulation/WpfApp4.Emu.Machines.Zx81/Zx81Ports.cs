@@ -51,6 +51,12 @@ public sealed class Zx81Ports : IPortBus
 
     public byte In(ushort port)
     {
+        if ((port & 1) == 0)
+        {
+            // The SAVE pulse loop at 0x0329 calls the IN A,($FE) at 0x0F48 between pulses.
+            _micOutput?.Invoke(false);
+        }
+
         // 0x60 base bits (5, 6 read high) + the 5 keyboard column bits, active low; the EAR input
         // line replaces bit 7 — idle low exactly like the source machine's no-tape default.
         byte value = (byte)(0x60 | _keyboard.ReadColumns((byte)(port >> 8)));

@@ -55,6 +55,7 @@ public sealed class Zx80EmulatorSession : IRasterMachineSession, IMediaHolder, I
     private ZxCassetteTape? _tapeCarry;
     private MediaFileVersion? _tapeVersion;
     private bool _tapeDirty;
+    private bool TapeDirtyUnsafe => _tapeCarry is not null && (_tapeDirty || _bus?.Tape.HasUnsavedRecording == true);
 
     public Zx80EmulatorSession(ILocalizationService localization)
     {
@@ -82,7 +83,7 @@ public sealed class Zx80EmulatorSession : IRasterMachineSession, IMediaHolder, I
     /// <summary>True when a ROM SAVE recorded something that is not written back yet.</summary>
     public bool HasUnsavedTape
     {
-        get { lock (_sync) return _tapeDirty; }
+        get { lock (_sync) return TapeDirtyUnsafe; }
     }
 
     public int FrameWidth => Zx80Display.Width;
@@ -700,6 +701,7 @@ public sealed class Zx80EmulatorSession : IRasterMachineSession, IMediaHolder, I
             try
             {
                 FlushTapeUnsafe();
+                _bus?.Tape.Eject();
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -722,7 +724,7 @@ public sealed class Zx80EmulatorSession : IRasterMachineSession, IMediaHolder, I
 
             ZxCassetteTape deck = _bus?.Tape ?? _tapeCarry;
             double percent = deck.LengthTicks > 0 ? Math.Clamp(deck.PositionTicks * 100.0 / deck.LengthTicks, 0.0, 100.0) : 0.0;
-            return new ZxCassetteState(deck.HasTape, deck.MotorRunning, deck.IsRecording, deck.TapeName, percent, _tapeDirty);
+            return new ZxCassetteState(deck.HasTape, deck.MotorRunning, deck.IsRecording, deck.TapeName, percent, TapeDirtyUnsafe);
         }
     }
 
@@ -762,7 +764,7 @@ public sealed class Zx80EmulatorSession : IRasterMachineSession, IMediaHolder, I
     {
         ZxCassetteTape? deck = _bus?.Tape ?? _tapeCarry;
         string? tapePath = _mountedTapePath;
-        if (deck is null || !_tapeDirty || tapePath is null || !Path.IsPathFullyQualified(tapePath))
+        if (deck is null || !TapeDirtyUnsafe || tapePath is null || !Path.IsPathFullyQualified(tapePath))
         {
             _tapeCarry = null;
             _mountedTapePath = null;
@@ -796,8 +798,9 @@ public sealed class Zx80EmulatorSession : IRasterMachineSession, IMediaHolder, I
     /// recording in it) survives the machine swap.</summary>
     private void TakeTapeBackUnsafe()
     {
-        if (_bus?.Tape is { } live)
+        if (_tapeCarry is not null && _bus?.Tape is { } live)
         {
+            _tapeDirty = TapeDirtyUnsafe;
             live.Stop();
             ZxCassetteTape carried = new();
             carried.LoadFrom(live);

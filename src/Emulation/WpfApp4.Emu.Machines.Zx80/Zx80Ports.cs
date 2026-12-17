@@ -51,6 +51,8 @@ public sealed class Zx80Ports : IPortBus
         if ((port & 1) == 0)
         {
             SyncActive = true;
+            // The SAVE loop alternates OUT ($FF),A at 0x01D6 and IN A,($FE) at 0x01DE.
+            _micOutput?.Invoke(false);
         }
 
         // Bit 5 high, the 5 keyboard column bits active low; the EAR line replaces bit 7 — idle high
