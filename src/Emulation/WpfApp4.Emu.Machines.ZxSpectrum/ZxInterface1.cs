@@ -2,6 +2,9 @@ using WpfApp4.Emu.Cpu.Z80;
 
 namespace WpfApp4.Emu.Machines.ZxSpectrum;
 
+public sealed record ZxInterface1State(bool RomPaged, bool CommsClock, bool NetSelected, bool NetDriving,
+    bool WaitingForNet, ZxMicrodriveState[] Drives);
+
 /// <summary>
 /// ZX Interface 1: 8 KB shadow ROM, the Microdrive chain and its ports. Follows Fuse 1.6.0
 /// (peripherals/if1.c, z80/z80_ops.c); see docs/emulation/zx-interface1-microdrive.md.
@@ -43,6 +46,23 @@ public sealed class ZxInterface1 : IZ80OpcodeFetchObserver
     }
 
     public bool IsRomPaged { get; private set; }
+
+    public ZxInterface1State CaptureState() => new(IsRomPaged, _commsClock, _netSelected, _netDriving,
+        IsWaitingForNet, [.. _drives.Select(drive => drive.CaptureState())]);
+
+    public void RestoreState(ZxInterface1State state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.Drives.Length != DriveCount) throw new InvalidDataException("Invalid Interface 1 drive count.");
+        // Validate every drive before replacing any live cartridge.
+        ZxMicrodrive[] restored = [.. state.Drives.Select(s => { ZxMicrodrive drive = new(); drive.RestoreState(s); return drive; })];
+        restored.CopyTo(_drives, 0);
+        _commsClock = state.CommsClock;
+        _netSelected = state.NetSelected;
+        IsWaitingForNet = state.WaitingForNet;
+        DriveNet(state.NetDriving);
+        Page(state.RomPaged);
+    }
 
     /// <summary>Drive numbers (1–8) whose motors are running.</summary>
     public IEnumerable<int> RunningDrives => Enumerable.Range(1, DriveCount).Where(n => _drives[n - 1].MotorOn);

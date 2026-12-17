@@ -118,12 +118,16 @@ public sealed partial class ZxSpectrumEmulatorSession : IMediaHolder, IDisposabl
     {
         ArgumentNullException.ThrowIfNull(model);
 
+        lock (MediaLocks.Sync)
         lock (_sync)
         {
+            FlushTrdBeforeResetUnsafe();
             SelectedModel = model;
             LastError = null;
             _built = null;
             Array.Clear(_floppyPaths);
+            Array.Clear(_trdImages);
+            Array.Clear(_trdVersions);
             MountedDiskPath = null;
             MountedTapePath = null;
             TotalCycles = 0;
@@ -440,6 +444,8 @@ public sealed partial class ZxSpectrumEmulatorSession : IMediaHolder, IDisposabl
     private bool _interface1RomProbed;
     private bool _isInterface1Attached;
     private readonly string?[] _floppyPaths = new string?[2];
+    private readonly ZxTrdImage?[] _trdImages = new ZxTrdImage?[2];
+    private readonly MediaFileVersion?[] _trdVersions = new MediaFileVersion?[2];
     private readonly string?[] _microdrivePaths = new string?[MicrodriveCount];
     private readonly MediaFileVersion?[] _microdriveVersions = new MediaFileVersion?[MicrodriveCount];
 
@@ -594,7 +600,7 @@ public sealed partial class ZxSpectrumEmulatorSession : IMediaHolder, IDisposabl
                 {
                     if (_floppyPaths[i] is { } disk)
                     {
-                        media.Add(new MediaUse($"disk-{i}", disk, Writable: false));
+                        media.Add(new MediaUse($"disk-{i}", disk, Writable: _trdImages[i]?.IsWritable == true));
                     }
                 }
 
@@ -921,18 +927,17 @@ public sealed partial class ZxSpectrumEmulatorSession : IMediaHolder, IDisposabl
         }
     }
 
-    // A snapshot has no Interface 1 state yet, so it cannot resume inside the shadow ROM.
-    private static void ThrowIfInterfaceRomPaged(ZxBus bus)
+    // Legacy snapshots cannot represent the Interface 1 shadow ROM.
+    private static void ThrowIfInterfaceRomPaged(ZxBus bus, bool legacy = false)
     {
         if (bus.BetaDisk is { IsPaged: true })
         {
             throw new ZxException(new ZxError("Zx_ErrorStateTrdosPaged"));
         }
 
-        if (bus.Interface1 is { IsRomPaged: true })
-        {
+        if (legacy && bus.Interface1 is { IsRomPaged: true })
             throw new ZxException(new ZxError("Zx_ErrorStateIf1Paged"));
-        }
+
     }
 
     private bool _isMelodikAttached;
@@ -1047,11 +1052,16 @@ public sealed partial class ZxSpectrumEmulatorSession : IMediaHolder, IDisposabl
 
             try
             {
-                MediaLocks.Claim(this, $"disk-{driveIndex}", filePath, writable: false);
+                bool scl = string.Equals(Path.GetExtension(filePath), ".scl", StringComparison.OrdinalIgnoreCase);
+                bool writable = bus.BetaDisk is not null && !scl && !new FileInfo(filePath).IsReadOnly;
+                MediaLocks.Claim(this, $"disk-{driveIndex}", filePath, writable);
+                if (!TryFlushTrdUnsafe(driveIndex)) return false;
                 byte[] bytes = File.ReadAllBytes(filePath);
+                ZxTrdImage? trd = bus.BetaDisk is not null ? scl ? ZxSclImage.Load(bytes) : ZxTrdImage.Load(bytes, writable) : null;
+                MediaFileVersion? version = writable ? MediaFileVersion.Of(filePath) : null;
                 if (bus.BetaDisk is { } beta)
                 {
-                    beta.Insert(driveIndex, ZxTrdImage.Load(bytes));
+                    beta.Insert(driveIndex, trd);
                 }
                 else
                 {
@@ -1059,6 +1069,8 @@ public sealed partial class ZxSpectrumEmulatorSession : IMediaHolder, IDisposabl
                 }
 
                 _floppyPaths[driveIndex] = filePath;
+                _trdImages[driveIndex] = trd;
+                _trdVersions[driveIndex] = version;
                 if (driveIndex == 0)
                 {
                     MountedDiskPath = filePath;
@@ -1086,6 +1098,7 @@ public sealed partial class ZxSpectrumEmulatorSession : IMediaHolder, IDisposabl
             return false;
         }
 
+        lock (MediaLocks.Sync)
         lock (_sync)
         {
             LastError = null;
@@ -1099,15 +1112,68 @@ public sealed partial class ZxSpectrumEmulatorSession : IMediaHolder, IDisposabl
                 return false;
             }
 
+            if (!TryFlushTrdUnsafe(driveIndex)) return false;
             bus.Fdc?.QueueDisk(driveIndex, null);
             bus.BetaDisk?.Insert(driveIndex, null);
             _floppyPaths[driveIndex] = null;
+            _trdImages[driveIndex] = null;
+            _trdVersions[driveIndex] = null;
             if (driveIndex == 0)
             {
                 MountedDiskPath = null;
             }
 
             return true;
+        }
+    }
+
+    private bool TryFlushTrdUnsafe(int drive)
+    {
+        if (_trdImages[drive] is not { IsModified: true } image || _floppyPaths[drive] is not { } path) return true;
+        try
+        {
+            MediaFileVersion version = _trdVersions[drive]!;
+            string target = version.PathToWrite(path);
+            WriteImageAtomically(target, image.ToImage(), overwrite: true);
+            version.Wrote(path, target);
+            _floppyPaths[drive] = target;
+            if (drive == 0) MountedDiskPath = target;
+            image.MarkSaved();
+            return true;
+        }
+        catch (Exception ex) when (IsFileError(ex))
+        {
+            LastError = ZxError.From(ex, path, "Zx_ErrorFileIo");
+            return false;
+        }
+    }
+
+    private void FlushTrdBeforeResetUnsafe()
+    {
+        for (int i = 0; i < _trdImages.Length; i++)
+            if (!TryFlushTrdUnsafe(i)) throw new ZxException(LastError!);
+    }
+
+    private void SaveTrdBeforeExit()
+    {
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            for (int i = 0; i < _trdImages.Length; i++)
+            {
+                if (TryFlushTrdUnsafe(i) || _trdImages[i] is not { } image) continue;
+                try
+                {
+                    string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WpfApp4", "recovery");
+                    _ = Directory.CreateDirectory(folder);
+                    WriteImageAtomically(FreeRecoveryPath(folder, Path.GetFileName(_floppyPaths[i])!, DateTime.Now), image.ToImage(), overwrite: false);
+                    image.MarkSaved();
+                }
+                catch (Exception ex) when (IsFileError(ex))
+                {
+                    LastError = ZxError.From(ex, _floppyPaths[i], "Zx_ErrorFileIo");
+                }
+            }
         }
     }
 
@@ -1122,7 +1188,10 @@ public sealed partial class ZxSpectrumEmulatorSession : IMediaHolder, IDisposabl
 
             RefuseStateWithSpectranetUnsafe();
             ThrowIfInterfaceRomPaged(bus!);
-            return ZxSaveState.Capture(bus!, cpu!, TotalCycles);
+            return ZxSaveState.Capture(bus!, cpu!, TotalCycles) with
+            {
+                MicrodrivePaths = bus!.Interface1 is null ? null : (string?[])_microdrivePaths.Clone()
+            };
         }
     }
 
@@ -1130,6 +1199,7 @@ public sealed partial class ZxSpectrumEmulatorSession : IMediaHolder, IDisposabl
     {
         ArgumentNullException.ThrowIfNull(state);
 
+        lock (MediaLocks.Sync)
         lock (_sync)
         {
             RefuseStateWithSpectranetUnsafe();
@@ -1143,8 +1213,32 @@ public sealed partial class ZxSpectrumEmulatorSession : IMediaHolder, IDisposabl
                 throw new ZxException(new ZxError("Zx_ErrorMissingRom", SelectedModel.RomFileName));
             }
 
-            state.Restore(bus!, cpu!);
             bus!.ResetPeripheralPaging();
+            if (state.Interface1 is { } interfaceState)
+            {
+                if (!ModelSupportsInterface1 || ProbeInterface1RomUnsafe() is null)
+                    throw new ZxException(new ZxError("Zx_ErrorMissingRom", "if1-2.rom"));
+                string?[] paths = state.MicrodrivePaths ?? new string?[MicrodriveCount];
+                if (paths.Length != MicrodriveCount || interfaceState.Drives.Length != ZxInterface1.DriveCount)
+                    throw new InvalidDataException("Invalid Microdrive paths.");
+                for (int i = 0; i < paths.Length; i++)
+                    if (paths[i] is { } path && interfaceState.Drives[i].Cartridge is not null)
+                        MediaLocks.Claim(this, MicrodriveSlot(i), path, writable: true);
+                if (!TryFlushAllUnsafe(out ZxError? error)) throw new ZxException(error!);
+                _isInterface1Attached = true;
+                ApplySpectranetUnsafe();
+                ApplyInterface1Unsafe();
+                state.Restore(bus!, cpu!);
+                for (int i = 0; i < paths.Length; i++)
+                {
+                    _microdrivePaths[i] = interfaceState.Drives[i].Cartridge is null ? null : paths[i];
+                    _microdriveVersions[i] = _microdrivePaths[i] is { } path && File.Exists(path)
+                        && File.ReadAllBytes(path).AsSpan().SequenceEqual(_interface1!.GetCartridge(i)!.ToImage())
+                        ? MediaFileVersion.Of(path) : MediaFileVersion.Unseen();
+                    if (_microdrivePaths[i] is not null) _interface1!.GetCartridge(i)!.MarkModified();
+                }
+            }
+            else state.Restore(bus!, cpu!);
             TotalCycles = state.TotalCycles;
             BreakpointHit = false;
             PublishFrameUnsafe();
@@ -1164,13 +1258,13 @@ public sealed partial class ZxSpectrumEmulatorSession : IMediaHolder, IDisposabl
             }
 
             RefuseStateWithSpectranetUnsafe();
-            ThrowIfInterfaceRomPaged(bus!);
             if (string.Equals(ext, ".sna", StringComparison.OrdinalIgnoreCase))
             {
+                ThrowIfInterfaceRomPaged(bus!, legacy: true);
                 return ZxSaveState.SaveSna(bus!, cpu!);
             }
 
-            return ZxSaveState.Capture(bus!, cpu!, TotalCycles).Serialize();
+            return CaptureSaveState().Serialize();
         }
     }
 
@@ -1187,6 +1281,7 @@ public sealed partial class ZxSpectrumEmulatorSession : IMediaHolder, IDisposabl
             return;
         }
 
+        lock (MediaLocks.Sync)
         lock (_sync)
         {
             RefuseStateWithSpectranetUnsafe();
@@ -1454,9 +1549,12 @@ public sealed partial class ZxSpectrumEmulatorSession : IMediaHolder, IDisposabl
             return;
         }
 
+        FlushTrdBeforeResetUnsafe();
         SelectedModel = targetModel;
         _built = null;
         Array.Clear(_floppyPaths);
+        Array.Clear(_trdImages);
+        Array.Clear(_trdVersions);
         MountedDiskPath = null;
         MountedTapePath = null;
         TotalCycles = 0;
@@ -1594,6 +1692,7 @@ public sealed partial class ZxSpectrumEmulatorSession : IMediaHolder, IDisposabl
     public void Dispose()
     {
         _ = SetNetCableAttached(false);
+        SaveTrdBeforeExit();
         SaveMicrodrivesBeforeExit();
         MediaLocks.Unregister(this);
         _spectranet?.Dispose();

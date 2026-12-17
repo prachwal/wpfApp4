@@ -3546,7 +3546,7 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="X68000_Profile_CZ600C" xml:space="preserve"><value>CZ-600C (10 MHz, 1 MiB RAM)</value></data>
   <data name="Zx_DiskBrowseTitle" xml:space="preserve"><value>Insert Disk Image</value></data>
   <data name="Zx_TapeFileFilter" xml:space="preserve"><value>ZX Spectrum Tape Images (*.tap;*.tzx)|*.tap;*.tzx|All files (*.*)|*.*</value></data>
-  <data name="Zx_TrDosDiskFileFilter" xml:space="preserve"><value>TR-DOS Disk Images (*.trd)|*.trd|All files (*.*)|*.*</value></data>
+  <data name="Zx_TrDosDiskFileFilter" xml:space="preserve"><value>TR-DOS Disk Images (*.trd;*.scl)|*.trd;*.scl|All files (*.*)|*.*</value></data>
   <data name="Zx_Plus3DiskFileFilter" xml:space="preserve"><value>ZX Spectrum +3 Disk Images (*.dsk)|*.dsk|All files (*.*)|*.*</value></data>
   <data name="Zx_SaveStateFileFilter" xml:space="preserve"><value>ZX Spectrum Save State (*.zxstate)|*.zxstate|ZX Spectrum Snapshot (*.sna)|*.sna|All files (*.*)|*.*</value></data>
   <data name="Zx_LoadStateFileFilter" xml:space="preserve"><value>ZX Spectrum States &amp; Snapshots (*.zxstate;*.sna;*.z80)|*.zxstate;*.sna;*.z80|All files (*.*)|*.*</value></data>

@@ -6,7 +6,6 @@ namespace WpfApp4.Emu.Machines.ZxSpectrum;
 /// A TR-DOS .trd image: 256-byte sectors, 16 per track, stored track by track with both sides together.
 /// Images are often cut after the last used sector; the rest reads as zeros.
 /// </summary>
-// ponytail: read-only like the +3 .dsk; writing needs the same save/eject safety rules as the Microdrive.
 public sealed class ZxTrdImage : IDiskImage
 {
     private const int Sectors = 16;
@@ -16,11 +15,12 @@ public sealed class ZxTrdImage : IDiskImage
 
     private readonly byte[] _contents;
 
-    private ZxTrdImage(int tracks, int sides, byte[] contents)
+    private ZxTrdImage(int tracks, int sides, byte[] contents, bool writable)
     {
         Tracks = tracks;
         Sides = sides;
         _contents = contents;
+        IsWritable = writable;
     }
 
     public int Tracks { get; }
@@ -31,9 +31,12 @@ public sealed class ZxTrdImage : IDiskImage
 
     public int SectorSize => BytesPerSector;
 
-    public bool IsWritable => false;
+    public bool IsWritable { get; }
+    public bool IsModified { get; private set; }
+    public byte[] ToImage() => (byte[])_contents.Clone();
+    public void MarkSaved() => IsModified = false;
 
-    public static ZxTrdImage Load(ReadOnlySpan<byte> image)
+    public static ZxTrdImage Load(ReadOnlySpan<byte> image, bool writable = false)
     {
         if (image.Length < InfoSectorEnd || image.Length % BytesPerSector != 0)
         {
@@ -56,7 +59,7 @@ public sealed class ZxTrdImage : IDiskImage
         }
 
         image.CopyTo(contents);
-        return new ZxTrdImage(tracks, sides, contents);
+        return new ZxTrdImage(tracks, sides, contents, writable);
     }
 
     public ReadOnlyMemory<byte> ReadSector(int track, int side, int sector)
@@ -68,6 +71,13 @@ public sealed class ZxTrdImage : IDiskImage
         return _contents.AsMemory(((((track * Sides) + side) * Sectors) + sector - 1) * BytesPerSector, BytesPerSector);
     }
 
-    public void WriteSector(int track, int side, int sector, ReadOnlySpan<byte> data) =>
-        throw new InvalidOperationException("TR-DOS images are mounted read-only.");
+    public void WriteSector(int track, int side, int sector, ReadOnlySpan<byte> data)
+    {
+        if (!IsWritable) throw new InvalidOperationException("TR-DOS image is read-only.");
+        if (data.Length != BytesPerSector) throw new ArgumentException("A sector must contain 256 bytes.", nameof(data));
+        _ = ReadSector(track, side, sector); // validate the sector address
+        int offset = ((((track * Sides) + side) * Sectors) + sector - 1) * BytesPerSector;
+        data.CopyTo(_contents.AsSpan(offset, BytesPerSector));
+        IsModified = true;
+    }
 }

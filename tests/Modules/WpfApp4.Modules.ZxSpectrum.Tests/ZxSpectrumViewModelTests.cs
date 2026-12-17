@@ -629,7 +629,7 @@ public sealed class ZxSpectrumViewModelTests
     }
 
     [ZxModelFact]
-    public void SaveState_WhileTheInterfaceRomIsPaged_IsRefusedWithoutCrashing_AndLoadingPagesItOut()
+    public void SaveState_RestoresPagedInterfaceRom_LegacySnapshotRefusesIt()
     {
         using ZxSpectrumEmulatorSession session = SessionWithInterfaceRom();
         using ZxSpectrumViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService());
@@ -641,12 +641,13 @@ public sealed class ZxSpectrumViewModelTests
         Assert.True(states.QuickSave());
         session.Interface1!.BeforeOpcodeFetch(0x0008);
 
-        Assert.False(states.QuickSave());
-        Assert.Equal("Zx_ErrorStateIf1Paged", vm.StatusMessage);
-        Assert.Equal("Zx_ErrorStateIf1Paged", Assert.Throws<ZxException>(() => session.CaptureSaveState()).Error.Key);
+        Assert.True(states.QuickSave());
+        Assert.Equal("Zx_ErrorStateIf1Paged", Assert.Throws<ZxException>(() => session.SaveStateToBytes("legacy.sna")).Error.Key);
+        session.Interface1!.AfterOpcodeFetch(0x0700);
+        Assert.False(session.Interface1!.IsRomPaged);
 
         Assert.True(states.QuickLoad());
-        Assert.False(session.Interface1.IsRomPaged);
+        Assert.True(session.Interface1!.IsRomPaged);
     }
 
     /// <summary>What the emulated machine does when it writes: change the tape of the inserted cartridge.</summary>
@@ -690,6 +691,24 @@ public sealed class ZxSpectrumViewModelTests
             Directory.Delete(directory, recursive: true);
         }
     }
+
+    [Fact]
+    public void Microdrive_NativeStateRestoresCartridgeWithoutOverwritingNewerFile() => WithDrive((session, vm, directory) =>
+    {
+        string path = WriteCartridge(directory);
+        Assert.True(vm.InsertMicrodriveCartridge(0, path));
+        SimulateWrite(session, 0x42);
+        byte[] snapshot = session.CaptureSaveState().Serialize();
+        SimulateWrite(session, 0x99);
+        Assert.True(vm.SaveMicrodriveCartridge(0));
+        Assert.Equal(0x99, File.ReadAllBytes(path)[0]);
+
+        session.RestoreSaveState(ZxSaveState.Deserialize(snapshot));
+        Assert.True(vm.SaveMicrodriveCartridge(0));
+        Assert.Equal(0x99, File.ReadAllBytes(path)[0]);
+        string recovery = Assert.Single(Directory.GetFiles(directory, "*.conflict-*.mdr"));
+        Assert.Equal(0x42, File.ReadAllBytes(recovery)[0]);
+    });
 
     [Fact]
     public void Microdrive_New_CreatesABlankFile_AndNeverOverwritesOne() => WithDrive((_, vm, directory) =>

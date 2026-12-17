@@ -3546,7 +3546,7 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="X68000_Profile_CZ600C" xml:space="preserve"><value>CZ-600C (10 MHz, 1 MiB RAM)</value></data>
   <data name="Zx_DiskBrowseTitle" xml:space="preserve"><value>Wstaw obraz dysku</value></data>
   <data name="Zx_TapeFileFilter" xml:space="preserve"><value>Taśmy ZX Spectrum (*.tap;*.tzx)|*.tap;*.tzx|Wszystkie pliki (*.*)|*.*</value></data>
-  <data name="Zx_TrDosDiskFileFilter" xml:space="preserve"><value>Obrazy dysków TR-DOS (*.trd)|*.trd|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="Zx_TrDosDiskFileFilter" xml:space="preserve"><value>Obrazy dysków TR-DOS (*.trd;*.scl)|*.trd;*.scl|Wszystkie pliki (*.*)|*.*</value></data>
   <data name="Zx_Plus3DiskFileFilter" xml:space="preserve"><value>Obrazy dysków ZX Spectrum +3 (*.dsk)|*.dsk|Wszystkie pliki (*.*)|*.*</value></data>
   <data name="Zx_SaveStateFileFilter" xml:space="preserve"><value>Stan ZX Spectrum (*.zxstate)|*.zxstate|Migawka ZX Spectrum (*.sna)|*.sna|Wszystkie pliki (*.*)|*.*</value></data>
   <data name="Zx_LoadStateFileFilter" xml:space="preserve"><value>Stany i migawki ZX Spectrum (*.zxstate;*.sna;*.z80)|*.zxstate;*.sna;*.z80|Wszystkie pliki (*.*)|*.*</value></data>

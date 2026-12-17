@@ -17,7 +17,9 @@ public sealed record ZxSaveState(
     CpuSnapshot Cpu,
     ZxMemoryStateSnapshot Memory,
     ZxUlaStateSnapshot Ula,
-    Ay38910StateSnapshot? Ay)
+    Ay38910StateSnapshot? Ay,
+    ZxInterface1State? Interface1 = null,
+    string?[]? MicrodrivePaths = null)
 {
     public const int CurrentVersion = 1;
     public const int SnaHeaderSize = 27;
@@ -63,7 +65,8 @@ public sealed record ZxSaveState(
             cpu.Capture(),
             bus.Memory.CaptureState(),
             bus.Ula.CaptureState(),
-            bus.Ay?.CaptureState());
+            bus.Ay?.CaptureState(),
+            bus.Interface1?.CaptureState());
     }
 
     public void Restore(ZxBus bus, CpuZ80 cpu)
@@ -77,6 +80,12 @@ public sealed record ZxSaveState(
         }
 
         bus.Memory.RestoreState(Memory);
+        if (Interface1 is not null)
+        {
+            if (bus.Interface1 is null) throw new InvalidDataException("The save state requires Interface 1.");
+            bus.Interface1.RestoreState(Interface1);
+        }
+        else bus.Interface1?.Reset();
         bus.Ula.RestoreState(Ula);
         bus.Keyboard.Reset();
         if (bus.Ay is not null && Ay is not null)

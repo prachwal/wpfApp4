@@ -1,5 +1,7 @@
 namespace WpfApp4.Emu.Machines.ZxSpectrum;
 
+public sealed record ZxMdrState(byte[] Data, byte[] HeaderPreambles, byte[] RecordPreambles, bool WriteProtected, bool Modified);
+
 /// <summary>
 /// A Microdrive cartridge image (.mdr): 10–254 sectors of 543 bytes, optionally followed by one
 /// write-protect byte. The bytes are the tape loop; the Interface 1 ROM interprets them.
@@ -75,6 +77,24 @@ public sealed class ZxMdrCartridge
     }
 
     public void MarkSaved() => IsModified = false;
+    public void MarkModified() => IsModified = true;
+
+    public ZxMdrState CaptureState() => new((byte[])Data.Clone(), (byte[])HeaderPreambles.Clone(),
+        (byte[])RecordPreambles.Clone(), IsWriteProtected, IsModified);
+
+    public static ZxMdrCartridge RestoreState(ZxMdrState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ZxMdrCartridge cartridge = Parse(state.Data);
+        if (state.Data.Length != cartridge.Data.Length || state.HeaderPreambles.Length != cartridge.SectorCount
+            || state.RecordPreambles.Length != cartridge.SectorCount)
+            throw new InvalidDataException("Invalid Microdrive cartridge state.");
+        state.HeaderPreambles.CopyTo(cartridge.HeaderPreambles, 0);
+        state.RecordPreambles.CopyTo(cartridge.RecordPreambles, 0);
+        cartridge._isWriteProtected = state.WriteProtected;
+        cartridge.IsModified = state.Modified;
+        return cartridge;
+    }
 
     public static ZxMdrCartridge Parse(ReadOnlySpan<byte> image)
     {

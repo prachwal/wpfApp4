@@ -1,5 +1,8 @@
 namespace WpfApp4.Emu.Machines.ZxSpectrum;
 
+public sealed record ZxMicrodriveState(ZxMdrState? Cartridge, bool MotorOn, int Head, int Transferred,
+    int MaxBytes, int Gap, int Sync, byte Last);
+
 /// <summary>
 /// One Microdrive. Behaviour follows Fuse (peripherals/if1.c): the tape advances with CPU accesses,
 /// not with time. ponytail: no real-time loop (about 8–10 s on hardware), media errors or stretching.
@@ -24,6 +27,21 @@ internal sealed class ZxMicrodrive
     public ZxMdrCartridge? Cartridge { get; private set; }
 
     public bool MotorOn { get; set; }
+
+    public ZxMicrodriveState CaptureState() => new(Cartridge?.CaptureState(), MotorOn, _head, _transferred, _maxBytes, _gap, _sync, _last);
+
+    public void RestoreState(ZxMicrodriveState state)
+    {
+        ZxMdrCartridge? cartridge = state.Cartridge is null ? null : ZxMdrCartridge.RestoreState(state.Cartridge);
+        if (state.Head < 0 || state.Head >= (cartridge?.Data.Length ?? 1) || state.Transferred < 0
+            || state.MaxBytes is not (HeaderLength or RecordLength) || state.Gap is < 0 or > PollsPerPhase
+            || state.Sync is < 0 or > PollsPerPhase)
+            throw new InvalidDataException("Invalid Microdrive head state.");
+        Cartridge = cartridge;
+        MotorOn = state.MotorOn;
+        (_head, _transferred, _maxBytes, _gap, _sync, _last) =
+            (state.Head, state.Transferred, state.MaxBytes, state.Gap, state.Sync, state.Last);
+    }
 
     public void Insert(ZxMdrCartridge? cartridge)
     {

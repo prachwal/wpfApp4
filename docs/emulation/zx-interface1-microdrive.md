@@ -1,6 +1,6 @@
 # ZX Interface 1 + ZX Microdrive — projekt
 
-Status: **etapy 0–2 zrobione**. Interface 1 z jednym napędem czyta i zapisuje na 16K, 48K, Spectrum+ i 128K (`FORMAT`, `SAVE`, `ERASE`). 8 napędów, zapis stanu interfejsu i +2 to etap 3. Wzorzec zachowania: emulator Fuse 1.6.0 (`if1.c`, `z80_ops.c`).
+Status: **etapy 0–2 zrobione, zapis stanu natywnego dostępny**. Interface 1 z jednym napędem czyta i zapisuje na 16K, 48K, Spectrum+ i 128K (`FORMAT`, `SAVE`, `ERASE`). UI i MCP obsługują jeden napęd. Pozostałe napędy i +2 to etap 3. Wzorzec zachowania: emulator Fuse 1.6.0 (`if1.c`, `z80_ops.c`).
 Fuse jest na licencji GPL: odtwarzamy zachowanie własnym kodem, nie kopiujemy źródeł.
 
 Legenda pewności: **[F]** kod Fuse / libspectrum, **[W]** Sinclair Wiki lub World of Spectrum, **[D]** decyzja projektowa,
@@ -222,9 +222,9 @@ wydane). Powód niedostępności: model bez obsługi albo brak ROM-u.
 
 ### 3.7. Zapis stanu
 
-Stan zawiera: czy IF1 był podłączony, czy jego ROM był włączony, rejestr silników, liczniki i pozycje napędów, tablice
-preambuł. Zawartości kartridży nie zawiera. Stan z **włączonym ROM-em IF1** jest odrzucany, jeśli interfejs nie jest
-podłączony, **zanim** cokolwiek w maszynie się zmieni (inaczej procesor wykonywałby zły ROM).
+Natywny `.zxstate` zawiera stan podłączonego IF1, mapowanie ROM-u, silniki, pozycje głowic, liczniki, preambuły i kopie
+kartridży. Wczytanie wymaga ROM-u IF1 na obsługiwanym modelu. Po zmianie pliku kartridża na hoście zapis przywróconej
+kopii trafia do pliku `.conflict-*`. Starsze formaty `.sna` i `.z80` nie przechowują stanu IF1.
 
 ## 4. Testy
 
@@ -232,8 +232,8 @@ podłączony, **zanim** cokolwiek w maszynie się zmieni (inaczej procesor wykon
 `LIST`; 128K z v2 — `cat 1` w 128 BASIC. Kartridż testowy buduje sam test (180 sektorów, suma kontrolna = suma modulo 255,
 rekord pliku z `RECFLG = $06` i 9-bajtowym nagłówkiem); ROM go przyjmuje.
 
-Do czasu etapu 3 zapis stanu nie obejmuje interfejsu: jest odrzucany, gdy ROM IF1 jest włączony, a wczytanie dowolnego
-stanu lub snapshotu resetuje interfejs.
+Testy `ZxTrDosMediaTests` i `Microdrive_NativeStateRestoresCartridgeWithoutOverwritingNewerFile` obejmują stan głowicy,
+mapowanie ROM-u i ochronę nowszego pliku przy odtwarzaniu.
 
 **Stan po etapie 2.** `ZxMicrodriveWriteTests` na 128K z ROM-em v1 i v2: `FORMAT` nowego kartridża, `CAT`, `SAVE`,
 `LOAD` na drugiej maszynie z obrazu `.mdr`, `LIST`, `ERASE`; `SAVE` na chroniony kartridż daje
@@ -275,7 +275,7 @@ najpierw sprawdzić, czy `send_text` potrafi je wprowadzić (`CAT`, `FORMAT` i `
 | 0 ✅ | `IEmulatorExpansionController` dla Kempstona i Melodika; haczyk Z80 | testy zielone, wydajność bez mierzalnej zmiany |
 | 1 ✅ | IF1: ROM i porty, 1 napęd, tylko odczyt | `CAT 1` i `LOAD *"m";1;` działają z prawdziwym ROM-em |
 | 2 ✅ | zapis, `FORMAT`, nowy kartridż, trwałość | scenariusz z p. 4 przechodzi |
-| 3 | 8 napędów w UI i MCP, zapis stanu, +2 po weryfikacji | kopiowanie między napędami |
+| 3 | 8 napędów w UI i MCP, +2 po weryfikacji | kopiowanie między napędami |
 
 Poza zakresem: RS-232. ZX Net opisuje [zx-net.md](zx-net.md): bez kabla odczyt `$F7` pokazuje linię w spoczynku (`$FE`). Wcześniejsze założenie **[D]**: odczyt `$F7` zwraca `$FF`, zapis jest ignorowany; zachowania portu
 bez urządzeń nie potwierdzono **[?]**.
