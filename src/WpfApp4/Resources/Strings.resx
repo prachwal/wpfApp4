@@ -3629,4 +3629,15 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Apple2_SaveDisk" xml:space="preserve"><value>Save changes</value></data>
   <data name="Apple2_DiskBrowseTitle" xml:space="preserve"><value>Select disk for drive {0}</value></data>
   <data name="Apple2_DiskFilter" xml:space="preserve"><value>Apple II DOS/ProDOS disk (*.do;*.dsk;*.po;*.d13)|*.do;*.dsk;*.po;*.d13|All files (*.*)|*.*</value></data>
+  <data name="Sg1000_ProfileSg1000" xml:space="preserve"><value>Sega SG-1000</value></data>
+  <data name="Sg1000_ProfileSc3000" xml:space="preserve"><value>Sega SC-3000</value></data>
+  <data name="Sg1000_InputLabel" xml:space="preserve"><value>Controller input</value></data>
+  <data name="Sg1000_CartridgeHeader" xml:space="preserve"><value>Cartridge</value></data>
+  <data name="Sg1000_NoCartridge" xml:space="preserve"><value>No cartridge inserted</value></data>
+  <data name="Sg1000_InsertCartridge" xml:space="preserve"><value>Insert cartridge…</value></data>
+  <data name="Sg1000_EjectCartridge" xml:space="preserve"><value>Eject</value></data>
+  <data name="Sg1000_CartridgeBrowseTitle" xml:space="preserve"><value>Insert Sega SG-1000 / SC-3000 ROM</value></data>
+  <data name="Sg1000_CartridgeFilter" xml:space="preserve"><value>SG-1000 / SC-3000 ROM (*.sg;*.sc;*.rom;*.bin)|*.sg;*.sc;*.rom;*.bin|All files (*.*)|*.*</value></data>
+  <data name="Apple2_TapeEmpty" xml:space="preserve"><value>No tape inserted</value></data>
+  <data name="Network_AllowConnections" xml:space="preserve"><value>Allow network connections</value></data>
 </root>

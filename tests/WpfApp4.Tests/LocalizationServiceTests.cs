@@ -9,6 +9,28 @@ namespace WpfApp4.Tests;
 public sealed class LocalizationServiceTests
 {
     [Fact]
+    public void Sg1000Resources_ExistInBothLanguages()
+    {
+        ResourceManager manager = new("WpfApp4.Resources.Strings", typeof(LocalizationService).Assembly);
+        ResourceSet? neutral = manager.GetResourceSet(CultureInfo.InvariantCulture, true, false);
+        ResourceSet? polish = manager.GetResourceSet(CultureInfo.GetCultureInfo("pl"), true, false);
+        Assert.NotNull(neutral);
+        Assert.NotNull(polish);
+
+        string[] keys =
+        [
+            "Sg1000_ProfileSg1000", "Sg1000_ProfileSc3000", "Sg1000_InputLabel",
+            "Sg1000_CartridgeHeader", "Sg1000_NoCartridge", "Sg1000_InsertCartridge",
+            "Sg1000_EjectCartridge", "Sg1000_CartridgeBrowseTitle", "Sg1000_CartridgeFilter"
+        ];
+        foreach (string key in keys)
+        {
+            Assert.False(string.IsNullOrWhiteSpace(neutral.GetString(key)), key);
+            Assert.False(string.IsNullOrWhiteSpace(polish.GetString(key)), key);
+        }
+    }
+
+    [Fact]
     public void DefaultCulture_IsPolish_AndReturnsPolishStringsAndThemeNames()
     {
         LocalizationService service = new();
