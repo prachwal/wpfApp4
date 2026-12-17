@@ -1403,7 +1403,9 @@
       "models": [
         "apple2-48k"
       ],
-      "mediaFormats": [],
+      "mediaFormats": [
+        ".wav"
+      ],
       "checklist": {
         "powerOnOff": "implemented",
         "startStopPause": "implemented",
