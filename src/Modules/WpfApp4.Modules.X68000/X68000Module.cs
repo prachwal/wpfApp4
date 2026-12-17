@@ -19,7 +19,7 @@ public sealed class X68000Module : MachineModuleBase
                 BadgeCaptionSize: 12,
                 BadgeOverride: "pack://application:,,,/WpfApp4.Modules.X68000;component/Resources/X68000Badge.xaml"),
             typeof(X68000EmulatorSession), typeof(X68000ViewModel),
-            typeof(IEmulatorRuntimeController), typeof(IEmulatorJoystickController))
+            typeof(IEmulatorRuntimeController), typeof(IEmulatorJoystickController), typeof(IEmulatorDiskDrives))
     {
     }
 

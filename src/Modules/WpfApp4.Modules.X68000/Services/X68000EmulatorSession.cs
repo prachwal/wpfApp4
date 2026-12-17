@@ -12,7 +12,7 @@ namespace WpfApp4.Modules.X68000.Services;
 public sealed record X68000SaveState(int Version, string ProfileId, string IplRomSha256, string CgRomSha256, long TotalCycles, X68000MachineSnapshot Machine);
 
 /// <summary>Scoped partial X68000 session. The CPU cannot advance without a valid local IPL image.</summary>
-public sealed class X68000EmulatorSession : IRasterMachineSession, IEmulatorJoystickController, IWavRecordingSession, IDisposable
+public sealed partial class X68000EmulatorSession : IRasterMachineSession, IEmulatorJoystickController, IWavRecordingSession, IMediaHolder, IEmulatorDiskDrives, IDisposable
 {
     private const int MaxStateBytes = 16 * 1024 * 1024;
     private readonly Lock _sync = new();
@@ -38,6 +38,7 @@ public sealed class X68000EmulatorSession : IRasterMachineSession, IEmulatorJoys
     {
         ArgumentNullException.ThrowIfNull(localization); _findRom = findRom ?? throw new ArgumentNullException(nameof(findRom));
         _machine = CreateMachine(out _hasIplRom, out _hasCgRom, out _invalidIplRom, out _invalidCgRom);
+        MediaLocks.Register(this);
         Profiles = [.. X68000Profile.All.Select(profile => new EmulatorProfileInfo(profile.Id, localization.GetString(profile.DisplayNameKey)))];
     }
     public int FrameWidth => X68000Profile.Width;
@@ -117,7 +118,7 @@ public sealed class X68000EmulatorSession : IRasterMachineSession, IEmulatorJoys
     public int ReadAudioSamples(Span<short> destination)
     {
         int read;
-        lock (_sync) read = _machine.Bus.Opm.ReadSamples(destination);
+        lock (_sync) read = _machine.Bus.ReadAudioSamples(destination);
         if (read > 0 && _wavRecorder.IsRecording) _wavRecorder.WriteSamples(destination[..read]);
         return read;
     }
@@ -161,7 +162,7 @@ public sealed class X68000EmulatorSession : IRasterMachineSession, IEmulatorJoys
     public IReadOnlyList<uint> GetBreakpoints() { lock (_sync) return [.. _breakpoints.Order()]; }
 
     internal X68000Machine Machine { get { lock (_sync) return _machine; } }
-    public void Dispose() { ResetSerialTransportUnsafe(); _serialPort.Dispose(); _wavRecorder.Dispose(); }
+    public void Dispose() { MediaLocks.Unregister(this); ResetSerialTransportUnsafe(); _serialPort.Dispose(); _wavRecorder.Dispose(); }
 
     private void Rebuild() { _machine = CreateMachine(out _hasIplRom, out _hasCgRom, out _invalidIplRom, out _invalidCgRom); _totalCycles = 0; BreakpointHit = false; _frameVersion++; }
     private void ServeSerialUnsafe()
@@ -191,7 +192,10 @@ public sealed class X68000EmulatorSession : IRasterMachineSession, IEmulatorJoys
         byte[] cg = ReadRom("cgrom.dat", X68000Profile.CgRomBytes, _cgRomPath, out hasCg, out invalidCg, out _cgRomPath) ?? new byte[X68000Profile.CgRomBytes];
         _iplRomSha256 = hasIpl ? Convert.ToHexString(SHA256.HashData(ipl)) : string.Empty;
         _cgRomSha256 = hasCg ? Convert.ToHexString(SHA256.HashData(cg)) : string.Empty;
-        return X68000Machine.Create(_profile, ipl, cg);
+        X68000Machine machine = X68000Machine.Create(_profile, ipl, cg);
+        for (int i = 0; i < _disks.Length; i++)
+            if (_disks[i] is { } disk) machine.Bus.Storage.InsertDisk(i, disk);
+        return machine;
     }
     private byte[]? ReadRom(string file, int expectedBytes, string? selectedPath, out bool found, out bool invalid, out string? pathUsed)
     {

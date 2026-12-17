@@ -13,6 +13,29 @@
         <Button Content="{Binding Loc[X68000_SelectCgRom]}" Command="{Binding BrowseCgRomCommand}" HorizontalAlignment="Left" Margin="0,0,0,4" />
         <TextBlock Text="{Binding CgRomName}" TextTrimming="CharacterEllipsis" Margin="0,0,0,8" />
         <TextBlock Text="{Binding RomSelectionError}" TextWrapping="Wrap" Margin="0,0,0,8" />
+        <TextBlock Text="{Binding Loc[X68000_MediaHeader]}" FontWeight="SemiBold" Margin="0,8,0,4" />
+        <ItemsControl ItemsSource="{Binding DiskDrives}">
+          <ItemsControl.Template>
+            <ControlTemplate TargetType="ItemsControl">
+              <ItemsPresenter />
+            </ControlTemplate>
+          </ItemsControl.Template>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <StackPanel Margin="0,0,0,6">
+                <TextBlock Text="{Binding DriveIndex}" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Path}" TextTrimming="CharacterEllipsis" />
+                <StackPanel Orientation="Horizontal">
+                  <Button Content="{Binding DataContext.Loc[Amstrad_InsertDiskButton], RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                          Command="{Binding DataContext.InsertDriveCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding DriveIndex}" />
+                  <Button Content="{Binding DataContext.Loc[Emulator_EjectButton], RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                          Command="{Binding DataContext.EjectDriveCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding DriveIndex}" Margin="4,0,0,0" />
+                </StackPanel>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Text="{Binding MediaError}" TextWrapping="Wrap" />
         <TextBlock Text="{Binding Loc[X68000_Limitations]}" TextWrapping="Wrap" />
       </StackPanel>
     </Border>

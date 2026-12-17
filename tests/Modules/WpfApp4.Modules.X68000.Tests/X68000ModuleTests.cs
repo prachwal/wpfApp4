@@ -16,6 +16,23 @@ namespace WpfApp4.Modules.X68000.Tests;
 public sealed class X68000ModuleTests
 {
     [Fact]
+    public void RawFloppyMountsThroughControllerAndSurvivesRebuild()
+    {
+        string path = WriteFixture(new byte[77 * 2 * 8 * 1024]);
+        try
+        {
+            using X68000EmulatorSession session = new(new StubLocalization(), _ => null);
+            Assert.True(session.InsertDisk(path, 1));
+            Assert.Equal(path, session.DiskDrives[1].Path);
+            session.PowerCycle();
+            Assert.Equal(path, session.DiskDrives[1].Path);
+            Assert.True(session.SaveDisk(1));
+            Assert.True(session.EjectDisk(1));
+            Assert.Null(session.DiskDrives[1].Path);
+        }
+        finally { File.Delete(path); }
+    }
+    [Fact]
     public void MissingIplDisablesCpuAndScopedControllerSharesViewModel()
     {
         ServiceCollection services = new();
@@ -211,6 +228,11 @@ public sealed class X68000ModuleTests
         bus.WriteByte(0xE90003, 0x49, M68kFunctionCode.SupervisorData);
         bus.WriteByte(0xE90001, 0x20, M68kFunctionCode.SupervisorData);
         bus.WriteByte(0xE90003, 0xC7, M68kFunctionCode.SupervisorData);
+        for (byte op = 0; op < 4; op++)
+        {
+            bus.WriteByte(0xE90001, (byte)(0x80 + op * 8), M68kFunctionCode.SupervisorData);
+            bus.WriteByte(0xE90003, 0x1F, M68kFunctionCode.SupervisorData);
+        }
         bus.WriteByte(0xE90001, 0x08, M68kFunctionCode.SupervisorData);
         bus.WriteByte(0xE90003, 0x78, M68kFunctionCode.SupervisorData);
         bus.Advance(10_000_000);
@@ -231,7 +253,7 @@ public sealed class X68000ModuleTests
             Assert.Equal(samples.Length * sizeof(short), BitConverter.ToInt32(wave, 40));
             Assert.Equal(samples[0], BitConverter.ToInt16(wave, 44));
         }
-        finally { File.Delete(path); }
+        finally { capture.StopWavRecording(); File.Delete(path); }
     }
 
     [Fact]

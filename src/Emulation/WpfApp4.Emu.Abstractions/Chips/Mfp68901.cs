@@ -9,6 +9,8 @@ public sealed class Mfp68901 : IDevice
     private static readonly int[] Prescalers = [0, 4, 10, 16, 50, 64, 100, 200];
     private readonly byte[] _registers = new byte[24];
     private readonly int _cpuClockHz;
+    private readonly int _clockHz;
+    private readonly bool _serialClockFromTimerB;
     private readonly int[] _timerCount = new int[4];
     private readonly long[] _timerDivider = new long[4];
     private readonly long[] _timerPhase = new long[4];
@@ -27,6 +29,7 @@ public sealed class Mfp68901 : IDevice
     private bool _transmitParity;
     private int _transmitStopBits;
     private bool _timerDOutput;
+    private bool _timerBOutput;
     private int _usartClockDivider;
     private bool _underrunReadPending;
     private bool _usartClockNeeded;
@@ -34,9 +37,11 @@ public sealed class Mfp68901 : IDevice
 
     private const int LegacySnapshotLength = 24 + 4 * (sizeof(int) + sizeof(long) * 2) + sizeof(long) + 2;
 
-    public Mfp68901(int cpuClockHz = 8_021_247)
+    public Mfp68901(int cpuClockHz = 8_021_247, int clockHz = ClockHz, bool serialClockFromTimerB = false)
     {
         _cpuClockHz = cpuClockHz > 0 ? cpuClockHz : throw new ArgumentOutOfRangeException(nameof(cpuClockHz));
+        _clockHz = clockHz > 0 ? clockHz : throw new ArgumentOutOfRangeException(nameof(clockHz));
+        _serialClockFromTimerB = serialClockFromTimerB;
         Reset();
     }
 
@@ -56,15 +61,24 @@ public sealed class Mfp68901 : IDevice
     {
         get
         {
-            int mode = _registers[0x0E] & 7;
-            int prescaler = Prescalers[mode];
+            int timer = _serialClockFromTimerB ? 1 : 3;
+            int prescaler = (int)_timerDivider[timer];
             if (prescaler == 0) return 0;
-            int count = _registers[0x12] == 0 ? 256 : _registers[0x12];
+            int count = _registers[0x0F + timer] == 0 ? 256 : _registers[0x0F + timer];
             int divider = (_registers[0x14] & 0x80) != 0 ? 32 : 2;
-            return ClockHz / (prescaler * count * divider);
+            return _clockHz / (prescaler * count * divider);
         }
     }
     public byte GpipInput { get => _input; set { _input = value; DetectEdges(); } }
+    /// <summary>Clocks Timer A in event-count mode on its selected input edge.</summary>
+    public void ClockTimerAEvent(bool rising, long count = 1)
+    {
+        if ((_registers[0x0C] & 15) != 8 || rising != ((_registers[1] & 0x10) != 0)) return;
+        if (count < _timerCount[0]) { _timerCount[0] -= (int)count; return; }
+        int reload = _registers[0x0F] == 0 ? 256 : _registers[0x0F];
+        _timerCount[0] = reload - (int)((count - _timerCount[0]) % reload);
+        SetPending(13);
+    }
     public bool InterruptPending => FindPendingSource() >= 0;
     public int InterruptLevel => InterruptPending ? 6 : 0;
     public bool ReceiveBufferFull => (_receiveStatus & 0x80) != 0;
@@ -82,7 +96,7 @@ public sealed class Mfp68901 : IDevice
         writer.Write(_transmitBuffer); writer.Write(_transmitBufferFull); writer.Write(_transmitShift);
         writer.Write(_transmitBit); writer.Write(_transmitBitCount); writer.Write(_transmitDataBits);
         writer.Write(_transmitParity); writer.Write(_transmitStopBits); writer.Write(_timerDOutput);
-        writer.Write(_usartClockDivider); writer.Write(SerialOutput); writer.Write(_underrunReadPending);
+        writer.Write(_usartClockDivider); writer.Write(SerialOutput); writer.Write(_underrunReadPending); writer.Write(_timerBOutput);
         return stream.ToArray();
     }
 
@@ -99,13 +113,14 @@ public sealed class Mfp68901 : IDevice
         _clockRemainder = reader.ReadInt64(); _input = reader.ReadByte(); _previousInput = reader.ReadByte();
         _receiveData = 0; _receiveStatus = 0; _transmitStatus = 0x80; _transmitBuffer = 0;
         _transmitBufferFull = false; _transmitShift = 0; _transmitBit = _transmitBitCount = _transmitDataBits = 0;
-        _transmitParity = false; _transmitStopBits = 0; _timerDOutput = false; _usartClockDivider = 0; SerialOutput = true; _underrunReadPending = false;
+        _transmitParity = false; _transmitStopBits = 0; _timerDOutput = _timerBOutput = false; _usartClockDivider = 0; SerialOutput = true; _underrunReadPending = false;
         if (stream.Position == stream.Length) { UpdateUsartClockNeeded(); return; } // Pre-USART snapshots contain only the original MFP state.
         _receiveData = reader.ReadByte(); _receiveStatus = reader.ReadByte(); _transmitStatus = reader.ReadByte();
         _transmitBuffer = reader.ReadByte(); _transmitBufferFull = reader.ReadBoolean(); _transmitShift = reader.ReadByte();
         _transmitBit = reader.ReadInt32(); _transmitBitCount = reader.ReadInt32(); _transmitDataBits = reader.ReadInt32();
         _transmitParity = reader.ReadBoolean(); _transmitStopBits = reader.ReadInt32(); _timerDOutput = reader.ReadBoolean();
         _usartClockDivider = reader.ReadInt32(); SerialOutput = reader.ReadBoolean(); _underrunReadPending = reader.ReadBoolean();
+        _timerBOutput = stream.Position < stream.Length && reader.ReadBoolean();
         UpdateUsartClockNeeded();
     }
 
@@ -199,14 +214,14 @@ public sealed class Mfp68901 : IDevice
         _registers[0x0B] = 0x40;
         _receiveData = _receiveStatus = 0; _transmitStatus = 0x80; _transmitBuffer = 0;
         _transmitBufferFull = false; _transmitShift = 0; _transmitBit = _transmitBitCount = _transmitDataBits = 0;
-        _transmitParity = false; _transmitStopBits = 0; _timerDOutput = false; _usartClockDivider = 0; SerialOutput = true; _underrunReadPending = false;
+        _transmitParity = false; _transmitStopBits = 0; _timerDOutput = _timerBOutput = false; _usartClockDivider = 0; SerialOutput = true; _underrunReadPending = false;
         UpdateUsartClockNeeded();
     }
 
     // perf-reviewed 2026-12-09: USART-off uses the legacy Timer A-D loop; paired Release A/B, same process, best of five per round, 500k Advance(128): legacy 24.655–24.878 ms, current 25.132–25.586 ms, 0 B (1.6–3.8%, about 1 ns/call).
     public void Advance(long cycles)
     {
-        var scaled = cycles * ClockHz + _clockRemainder;
+        var scaled = cycles * _clockHz + _clockRemainder;
         var mfpCycles = scaled / _cpuClockHz;
         _clockRemainder = scaled % _cpuClockHz;
         if (!_usartClockNeeded)
@@ -230,8 +245,9 @@ public sealed class Mfp68901 : IDevice
             return;
         }
 
-        int timerDCountBefore = _timerCount[3];
-        long timerDPhaseBefore = _timerPhase[3];
+        int serialTimer = _serialClockFromTimerB ? 1 : 3;
+        int serialCountBefore = _timerCount[serialTimer];
+        long serialPhaseBefore = _timerPhase[serialTimer];
         for (var timer = 0; timer < 4; timer++)
         {
             var divider = _timerDivider[timer];
@@ -248,7 +264,7 @@ public sealed class Mfp68901 : IDevice
                 }
             }
         }
-        ClockTimerDUsart(mfpCycles, timerDCountBefore, timerDPhaseBefore);
+        ClockTimerUsart(serialTimer, mfpCycles, serialCountBefore, serialPhaseBefore);
     }
 
     private void ConfigureTimers()
@@ -378,16 +394,17 @@ public sealed class Mfp68901 : IDevice
         UpdateUsartClockNeeded();
     }
 
-    private void ClockTimerDUsart(long mfpCycles, int countBefore, long phaseBefore)
+    private void ClockTimerUsart(int timer, long mfpCycles, int countBefore, long phaseBefore)
     {
-        int divider = (int)_timerDivider[3];
+        int divider = (int)_timerDivider[timer];
         if (divider == 0) return;
         long ticks = (phaseBefore + mfpCycles) / divider;
-        int reload = _registers[0x12] == 0 ? 256 : _registers[0x12];
+        int reload = _registers[0x0F + timer] == 0 ? 256 : _registers[0x0F + timer];
         long underflows = ticks < countBefore ? 0 : (ticks - countBefore) / reload + 1;
         if (underflows == 0) return;
-        long baudClocks = (_timerDOutput ? underflows : underflows + 1) / 2;
-        if ((underflows & 1) != 0) _timerDOutput = !_timerDOutput;
+        ref bool output = ref (timer == 1 ? ref _timerBOutput : ref _timerDOutput);
+        long baudClocks = (output ? underflows : underflows + 1) / 2;
+        if ((underflows & 1) != 0) output = !output;
         while (baudClocks-- > 0) ClockUsart();
     }
 

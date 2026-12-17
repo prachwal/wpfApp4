@@ -11,7 +11,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.X68000;
 
-public sealed partial class X68000ViewModel : RasterMachineViewModel, IEmulatorSerialHost, IEmulatorJoystickController
+public sealed partial class X68000ViewModel : RasterMachineViewModel, IEmulatorSerialHost, IEmulatorJoystickController, IEmulatorDiskDrives
 {
     private readonly X68000EmulatorSession _session;
     private readonly IUserSettingsService _settings;
@@ -45,6 +45,28 @@ public sealed partial class X68000ViewModel : RasterMachineViewModel, IEmulatorS
     public partial string RomSelectionError { get; set; } = string.Empty;
     public IReadOnlyList<int> JoystickPorts => _session.JoystickPorts;
     public string? JoystickUnavailableReason => null;
+    public IReadOnlyList<EmulatorDiskDriveStatus> DiskDrives => _session.DiskDrives;
+    public string? MediaError => _session.LastMediaError;
+    public override EmulatorRuntimeStatus GetStatus() => base.GetStatus() with { MountedDiskPath = _session.MountedDiskPath };
+    public override bool InsertDisk(string filePath, int driveIndex = 0)
+    {
+        bool result = _session.InsertDisk(filePath, driveIndex); NotifyMedia(); return result;
+    }
+    public override bool EjectDisk(int driveIndex = 0)
+    {
+        bool result = _session.EjectDisk(driveIndex); NotifyMedia(); return result;
+    }
+    public bool SaveDisk(int driveIndex = 0) => _session.SaveDisk(driveIndex);
+    private void NotifyMedia() { OnPropertyChanged(nameof(DiskDrives)); OnPropertyChanged(nameof(MediaError)); }
+    [RelayCommand]
+    private void InsertDrive(int driveIndex)
+    {
+        OpenFileDialog dialog = new() { Title = Loc.GetString("X68000_DiskBrowseTitle"),
+            Filter = Loc.GetString("X68000_DiskFilter"), CheckFileExists = true };
+        if (FileDialogs.Show(dialog)) InsertDisk(dialog.FileName, driveIndex);
+    }
+    [RelayCommand]
+    private void EjectDrive(int driveIndex) => EjectDisk(driveIndex);
     protected override IWavRecordingSession? WavSession => _session;
     protected override void StartAudio() => _audioPlayer.Start();
     protected override void StopAudio() => _audioPlayer.Stop();

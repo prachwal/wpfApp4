@@ -103,6 +103,11 @@ public sealed class X68000BusTests
         bus.WriteByte(0xE90003, 0x49, M68kFunctionCode.SupervisorData); // A4
         bus.WriteByte(0xE90001, 0x20, M68kFunctionCode.SupervisorData); // Channel 0 stereo and algorithm
         bus.WriteByte(0xE90003, 0xC7, M68kFunctionCode.SupervisorData);
+        for (byte op = 0; op < 4; op++)
+        {
+            bus.WriteByte(0xE90001, (byte)(0x80 + op * 8), M68kFunctionCode.SupervisorData);
+            bus.WriteByte(0xE90003, 0x1F, M68kFunctionCode.SupervisorData);
+        }
         bus.WriteByte(0xE90001, 0x08, M68kFunctionCode.SupervisorData);
         bus.WriteByte(0xE90003, 0x78, M68kFunctionCode.SupervisorData); // Key on channel 0
         bus.Advance(10_000_000);
