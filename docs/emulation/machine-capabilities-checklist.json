@@ -1408,7 +1408,7 @@
         "apple2-plus-prodos",
         "apple2-plus-cpm"
       ],
-      "mediaFormats": [".do", ".dsk", ".po", ".d13", ".hdv"],
+      "mediaFormats": [".do", ".dsk", ".po", ".d13", ".hdv", ".wav"],
       "checklist": {
         "powerOnOff": "implemented",
         "startStopPause": "implemented",
