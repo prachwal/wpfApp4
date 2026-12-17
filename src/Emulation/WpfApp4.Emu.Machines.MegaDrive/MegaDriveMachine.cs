@@ -1,3 +1,4 @@
+using WpfApp4.Emu.Abstractions.Chips;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Cpu.M68000;
 using WpfApp4.Emu.Cpu.Z80;

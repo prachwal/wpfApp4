@@ -61,7 +61,7 @@
 
 ## Verification
 - When adding a runtime dependency to a dynamically loaded module, verify it is copied into the module directory and that the module loads in the running app. A successful build alone did not catch the missing Iced assembly in the PC module.
-- Build only the project(s) that own the changed files: `dotnet build <path-to-project.csproj> --nologo -v minimal` (if multi-proc `dotnet build`/`dotnet test` fails silently with 0 errors in the sandbox, pass `-m:1 -nr:false`). MSBuild builds their project references automatically.
+- Build only the project(s) that own the changed files: `dotnet build <path-to-project.csproj> --nologo -v minimal` (if multi-proc `dotnet build`/`dotnet test` fails silently with 0 errors in the sandbox, pass `-m:1 -nr:false`; if NuGet restore fails on `AppData\Roaming\NuGet\NuGet.Config` access in the sandbox, pass `--no-restore`). MSBuild builds their project references automatically.
 - If a shared public contract changes, also build the affected consuming projects; project references do not build reverse dependents.
 - Build the full solution only for solution-wide changes (for example `Directory.Build.props`, `Directory.Packages.props`, or `WpfApp4.slnx`) or when the change crosses enough projects that targeted builds would miss integration issues.
 - Every production component has a matching `*.Tests.csproj` under `tests/Emulation/`, `tests/Modules/`, `tests/Terminal/`, or the root `tests/` test projects. A single production project may host distinct components (for example the 80386 and 80486 CPU models) and therefore have a separate test project for each; each directly references the implementation project. Cross-component integration tests may reference additional projects.

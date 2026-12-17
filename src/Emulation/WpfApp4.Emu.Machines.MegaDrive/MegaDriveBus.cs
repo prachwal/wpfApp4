@@ -1,3 +1,4 @@
+using WpfApp4.Emu.Abstractions.Chips;
 using WpfApp4.Emu.Abstractions;
 
 namespace WpfApp4.Emu.Machines.MegaDrive;
