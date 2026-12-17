@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace WpfApp4.Emu.Machines.C64.Cartridges;
 
 /// <summary>Urządzenie w porcie rozszerzeń, które wymaga dostępu DMA do RAM komputera (np. REU). Magistrala woła to przy włożeniu.</summary>
@@ -48,6 +50,8 @@ public sealed class ReuCartridge : IC64Cartridge, IC64RamClient
     }
 
     public static IReadOnlyList<int> SizesKb => SupportedSizesKb;
+
+    public static bool IsSupportedSize(int sizeKb) => Array.IndexOf(SupportedSizesKb, sizeKb) >= 0;
 
     public string Name => $"REU {SizeKb} KB";
     public int HardwareType => ReuHardwareType;
@@ -138,6 +142,65 @@ public sealed class ReuCartridge : IC64Cartridge, IC64RamClient
         _waitingForFf00 = false;
         _dmaCycles = 0;
     }
+
+    public ReuCartridgeState CaptureState() => new(
+        ReuCartridgeState.CurrentVersion,
+        SizeKb,
+        (byte[])_memory.Clone(),
+        _status,
+        _command,
+        _c64Address,
+        _reuAddress,
+        _bank,
+        _length,
+        _mask,
+        _control,
+        _waitingForFf00,
+        _dmaCycles);
+
+    public byte[] SerializeState() => JsonSerializer.SerializeToUtf8Bytes(CaptureState());
+
+    public static void ValidateStateSnapshot(ReuCartridgeState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.Version != ReuCartridgeState.CurrentVersion
+            || !IsSupportedSize(state.SizeKb)
+            || state.Memory is null
+            || state.Memory.Length != state.SizeKb * 1024
+            || state.DmaCycles < 0)
+        {
+            throw new ArgumentException("Nieprawidlowy stan kartridza REU.", nameof(state));
+        }
+    }
+
+    public void ValidateState(ReuCartridgeState state)
+    {
+        ValidateStateSnapshot(state);
+        if (state.SizeKb != SizeKb || state.Memory.Length != _memory.Length)
+        {
+            throw new ArgumentException("Nieprawidlowy rozmiar stanu kartridza REU.", nameof(state));
+        }
+    }
+
+    public void RestoreState(ReuCartridgeState state)
+    {
+        ValidateState(state);
+        state.Memory.CopyTo(_memory, 0);
+        _status = state.Status;
+        _command = state.Command;
+        _c64Address = state.C64Address;
+        _reuAddress = state.ReuAddress;
+        _bank = state.Bank;
+        _length = state.Length;
+        _mask = state.Mask;
+        _control = state.Control;
+        _waitingForFf00 = state.WaitingForFf00;
+        _dmaCycles = state.DmaCycles;
+    }
+
+    public void RestoreSerializedState(ReadOnlySpan<byte> state) =>
+        RestoreState(JsonSerializer.Deserialize<ReuCartridgeState>(state)
+            ?? throw new ArgumentException("Nieprawidlowy stan kartridza REU.", nameof(state)));
 
     private void Execute()
     {

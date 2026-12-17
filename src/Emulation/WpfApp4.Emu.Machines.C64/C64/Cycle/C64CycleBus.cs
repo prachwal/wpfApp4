@@ -356,7 +356,7 @@ public sealed class C64CycleBus : IBus, IDevice, IC64MachineDisplay, IJoystickIn
     {
         lock (_gate)
         {
-            if (_cart is not null) throw new NotSupportedException("Migawki C64 cycle nie obejmuja jeszcze stanu wlozonego kartridza.");
+            if (_cart is not null and not ReuCartridge) throw new NotSupportedException("Migawki C64 cycle nie obejmuja jeszcze stanu wlozonego kartridza.");
             return new C64CycleBusState(C64CycleBusState.CurrentVersion, (byte[])_ram.Clone(), (byte[])_colorRam.Clone(),
                 _portDirection, _portData, _borderColor, _backgroundColor, _joystickState, _paddlePort1, _paddlePort2,
                 _lightPenButton, Volatile.Read(ref _resetRequested) != 0);
@@ -369,7 +369,7 @@ public sealed class C64CycleBus : IBus, IDevice, IC64MachineDisplay, IJoystickIn
         if (state.Version != C64CycleBusState.CurrentVersion || state.Ram.Length != _ram.Length || state.ColorRam.Length != _colorRam.Length
             || (state.BorderColor & 0xF0) != 0 || (state.BackgroundColor & 0xF0) != 0 || state.LightPenButton is < 0 or > 1)
             throw new ArgumentException("Nieprawidlowy stan magistrali C64 cycle.", nameof(state));
-        lock (_gate) if (_cart is not null) throw new ArgumentException("Migawka C64 cycle nie obsluguje kartridza.", nameof(state));
+        lock (_gate) if (_cart is not null and not ReuCartridge) throw new ArgumentException("Migawka C64 cycle nie obsluguje kartridza.", nameof(state));
     }
 
     public void RestoreState(C64CycleBusState state)
@@ -377,7 +377,7 @@ public sealed class C64CycleBus : IBus, IDevice, IC64MachineDisplay, IJoystickIn
         ValidateState(state);
         lock (_gate)
         {
-            if (_cart is not null) throw new InvalidOperationException("Najpierw wyjmij kartridz przed odtworzeniem migawki C64 cycle.");
+            if (_cart is not null and not ReuCartridge) throw new InvalidOperationException("Najpierw wyjmij kartridz przed odtworzeniem migawki C64 cycle.");
             state.Ram.CopyTo(_ram, 0);
             state.ColorRam.CopyTo(_colorRam, 0);
             _portDirection = state.PortDirection; _portData = state.PortData;

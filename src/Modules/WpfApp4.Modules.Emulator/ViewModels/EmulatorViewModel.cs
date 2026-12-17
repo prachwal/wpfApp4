@@ -714,10 +714,9 @@ public sealed partial class EmulatorViewModel :
         ? _localizationService.GetString("Emulator_StateWiC64Unavailable")
         : _session.InstalledCartridge switch
     {
-        null => null,
+        null or ReuCartridge => null,
         SwiftLinkCartridge => _localizationService.GetString("Emulator_StateSerialInterfaceUnavailable"),
         RrNetCartridge => _localizationService.GetString("Emulator_StateRrNetUnavailable"),
-        ReuCartridge => _localizationService.GetString("Emulator_StateReuUnavailable"),
         _ => _localizationService.GetString("Emulator_StateCartridgeUnavailable"),
     };
 
@@ -773,6 +772,18 @@ public sealed partial class EmulatorViewModel :
 
     protected override void AfterStateRestored()
     {
+        _isSyncing = true;
+        try
+        {
+            SelectedRegion = _session.Region;
+            SelectedSidModel = _session.SidModel;
+            SelectedCiaRevision = _session.CiaRevision;
+        }
+        finally
+        {
+            _isSyncing = false;
+        }
+        OnC64ExpansionsChanged();
         ResetFrameHistory();
         PresentFrame();
         if (ShowDebugger)

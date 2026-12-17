@@ -79,6 +79,7 @@ public sealed class EmulationOptions
     public string C64DriveRomPath { get; set; } = "commodore-1541/1541-dos-901229-03.rom";
     /// <summary>ROM-y Amstrad CPC; względne ścieżki są liczone od Emulation:RomDirectory.</summary>
     public string Cpc464RomPath { get; set; } = "amstrad-cpc/cpc464.rom";
+    public string Cpc664RomPath { get; set; } = "amstrad-cpc/cpc664.rom";
     public string Cpc6128RomPath { get; set; } = "amstrad-cpc/cpc6128.rom";
     public string CpcAmsdosRomPath { get; set; } = "amstrad-cpc/amsdos.rom";
     /// <summary>Stacja DDI-1 w CPC 464 (parametr profilu <c>ddi1</c> ją nadpisuje).</summary>

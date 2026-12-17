@@ -386,4 +386,50 @@ public sealed class C64ReuTests
 
         Assert.Equal(0x40, bus.Read(0xDF00) & 0x50); // 1700: koniec bloku bez bitu rozmiaru 256 KB+
     }
+
+    [Fact]
+    public void CaptureAndRestoreState_ShouldRoundTripRegistersAndRamBuffer()
+    {
+        var ram = new FakeRam();
+        var source = ram.Attach(new ReuCartridge(256));
+        ram.Bytes[0x3000] = 0xAB;
+        ram.Bytes[0x3001] = 0xCD;
+        Program(source, 0x3000, 0x0400, bank: 2, length: 2, control: 0x80);
+        source.WriteIo2(0x09, 0xC0);
+        source.WriteIo2(0x01, Stash);
+
+        Program(source, 0x4567, 0x0890, bank: 1, length: 0x0024, control: 0x40);
+        source.WriteIo2(0x01, 0x81); // pending $FF00 trigger
+
+        ReuCartridgeState captured = source.CaptureState();
+        var target = new FakeRam().Attach(new ReuCartridge(256));
+        target.RestoreState(captured);
+
+        ReuCartridgeState restored = target.CaptureState();
+        Assert.Equal(captured.SizeKb, restored.SizeKb);
+        Assert.Equal(captured.Status, restored.Status);
+        Assert.Equal(captured.Command, restored.Command);
+        Assert.Equal(captured.C64Address, restored.C64Address);
+        Assert.Equal(captured.ReuAddress, restored.ReuAddress);
+        Assert.Equal(captured.Bank, restored.Bank);
+        Assert.Equal(captured.Length, restored.Length);
+        Assert.Equal(captured.Mask, restored.Mask);
+        Assert.Equal(captured.Control, restored.Control);
+        Assert.Equal(captured.WaitingForFf00, restored.WaitingForFf00);
+        Assert.Equal(captured.DmaCycles, restored.DmaCycles);
+        Assert.Equal((byte)0xAB, target.Memory[(2 << 16) + 0x0400]);
+        Assert.True(target.WaitingForFf00);
+    }
+
+    [Fact]
+    public void ValidateState_ShouldRejectWrongSizeOrNegativeDmaCycles()
+    {
+        var reu128 = new ReuCartridge(128);
+        var reu256 = new ReuCartridge(256);
+        ReuCartridgeState state256 = reu256.CaptureState();
+
+        Assert.Throws<ArgumentException>(() => reu128.RestoreState(state256));
+        Assert.Throws<ArgumentException>(() => reu256.RestoreState(state256 with { DmaCycles = -1 }));
+        Assert.Throws<ArgumentException>(() => reu256.RestoreState(state256 with { Version = 99 }));
+    }
 }

@@ -321,6 +321,7 @@ public static class C64CycleMachine
                 ["core"] = JsonSerializer.SerializeToUtf8Bytes(new CycleCoreState(hostCpu.DmaStalling))
             };
             if (secondSid is not null) sections["sid2"] = secondSid.SerializeState();
+            if (bus.Cartridge is ReuCartridge reu) sections["reu"] = reu.SerializeState();
             return sections;
         }
 
@@ -338,8 +339,10 @@ public static class C64CycleMachine
             var sidState = Read<Mos6581SidState>(sections, "sid");
             var sid2State = secondSid is null ? null : Read<Mos6581SidState>(sections, "sid2");
             if ((secondSid is null) != !sections.ContainsKey("sid2")) throw new ArgumentException("Migawka nie pasuje do konfiguracji SID.", nameof(sections));
+            var reuState = sections.ContainsKey("reu") ? Read<ReuCartridgeState>(sections, "reu") : null;
 
             bus.ValidateState(busState);
+            if (reuState is not null) ReuCartridge.ValidateStateSnapshot(reuState);
             cia1.ValidateState(cia1State); cia2.ValidateState(cia2State);
             raster.ValidateState(vicState); host.ValidateState(hostState);
             sid.ValidateState(sidState);
@@ -348,6 +351,20 @@ public static class C64CycleMachine
 
             // The serial port is not in the snapshot: a frame or queued byte from before the load must not survive it.
             serial?.Reset();
+            if (reuState is null)
+            {
+                if (bus.Cartridge is ReuCartridge) bus.Eject();
+            }
+            else if (bus.Cartridge is ReuCartridge existingReu && existingReu.SizeKb == reuState.SizeKb)
+            {
+                existingReu.RestoreState(reuState);
+            }
+            else
+            {
+                var reu = new ReuCartridge(reuState.SizeKb);
+                reu.RestoreState(reuState);
+                bus.Insert(reu);
+            }
             bus.RestoreState(busState);
             cia1.RestoreState(cia1State); cia2.RestoreState(cia2State);
             sid.RestoreState(sidState);

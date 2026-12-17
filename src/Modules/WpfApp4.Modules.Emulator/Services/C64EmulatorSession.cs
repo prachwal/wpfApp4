@@ -303,13 +303,17 @@ public sealed partial class C64EmulatorSession : IDisposable, IMediaHolder, IWav
             EnsureInitializedUnsafe();
             if (WiC64Attached) throw new InvalidOperationException("Nie można zapisać stanu z podłączonym WiC64.");
             if (RrNetAttached) throw new InvalidOperationException("Nie można zapisać stanu z podłączonym RR-Net.");
-            if (SecondSidAddress is not null) throw new InvalidOperationException("Nie można zapisać stanu z podłączonym drugim SID-em.");
-            if (ReuSizeKb is not null) throw new InvalidOperationException("Nie można zapisać stanu z podłączonym REU.");
             CpuSnapshot cpu = _built!.Machine.Cpu.Capture();
             C64CycleBus bus = (_built.Devices["bus"] as C64CycleBus)
                 ?? throw new InvalidOperationException("C64 bus does not support save states.");
             Mos6581SidState? sidState = _built.Devices.TryGetValue("sid", out IDevice? sidDev) && sidDev is Mos6581Sid sid
                 ? sid.CaptureState()
+                : null;
+            Mos6581SidState? secondSidState = _built.Devices.TryGetValue("sid2", out IDevice? sid2Dev) && sid2Dev is Mos6581Sid sid2
+                ? sid2.CaptureState()
+                : null;
+            ReuCartridgeState? reuState = bus.Cartridge is ReuCartridge reu
+                ? reu.CaptureState()
                 : null;
 
             return new C64SaveState(
@@ -320,7 +324,10 @@ public sealed partial class C64EmulatorSession : IDisposable, IMediaHolder, IWav
                 cpu,
                 bus.CaptureState(),
                 sidState,
-                CiaRevision);
+                CiaRevision,
+                SecondSidAddress,
+                secondSidState,
+                reuState);
         }
     }
 
@@ -331,13 +338,26 @@ public sealed partial class C64EmulatorSession : IDisposable, IMediaHolder, IWav
         {
             if (WiC64Attached) throw new InvalidOperationException("Nie można wczytać stanu z podłączonym WiC64.");
             if (RrNetAttached) throw new InvalidOperationException("Nie można wczytać stanu z podłączonym RR-Net.");
-            if (SecondSidAddress is not null) throw new InvalidOperationException("Nie można wczytać stanu z podłączonym drugim SID-em.");
-            if (ReuSizeKb is not null) throw new InvalidOperationException("Nie można wczytać stanu z podłączonym REU.");
-            if (_built is null || Region != state.Region || SidModel != state.SidModel || CiaRevision != state.CiaRevision)
+            if (UsesExpansionPort(SerialInterface)) throw new InvalidOperationException("Nie można wczytać stanu z podłączonym interfejsem szeregowym.");
+            if ((state.SecondSidAddress is null) != (state.SecondSid is null))
+                throw new ArgumentException("Nieprawidłowy stan drugiego układu SID.", nameof(state));
+            if (state.SecondSidAddress is { } secondAddress && secondAddress is not (0xD420 or 0xD500 or 0xDE00))
+                throw new ArgumentOutOfRangeException(nameof(state), "Nieobsługiwany adres drugiego układu SID.");
+            if (state.Reu is not null)
+                ReuCartridge.ValidateStateSnapshot(state.Reu);
+            if (_built is not null && _built.Devices.TryGetValue("bus", out IDevice? existingBusDev)
+                && existingBusDev is C64CycleBus existingBus && existingBus.Cartridge is not null and not ReuCartridge)
+                throw new InvalidOperationException("Najpierw wyjmij kartridż przed odtworzeniem migawki C64 cycle.");
+
+            int? stateReuSizeKb = state.Reu?.SizeKb;
+            if (_built is null || Region != state.Region || SidModel != state.SidModel || CiaRevision != state.CiaRevision
+                || SecondSidAddress != state.SecondSidAddress || ReuSizeKb != stateReuSizeKb)
             {
                 Region = state.Region;
                 SidModel = state.SidModel;
                 CiaRevision = state.CiaRevision;
+                SecondSidAddress = state.SecondSidAddress;
+                ReuSizeKb = stateReuSizeKb;
                 _built = CreateMachine(Region, SidModel, DiskMode, SelectedRomSet, SerialInterface, WiC64Attached, SecondSidAddress, ReuSizeKb, CiaRevision, out bool usingRealRoms, out string romSource);
                 AttachPrinterUnsafe();
                 ApplyPointerStateUnsafe();
@@ -348,12 +368,30 @@ public sealed partial class C64EmulatorSession : IDisposable, IMediaHolder, IWav
 
             if (_built.Devices["bus"] is C64CycleBus bus)
             {
+                if (state.Reu is not null)
+                {
+                    if (bus.Cartridge is ReuCartridge reu && reu.SizeKb == state.Reu.SizeKb)
+                    {
+                        reu.RestoreState(state.Reu);
+                    }
+                    else
+                    {
+                        var reuCopy = new ReuCartridge(state.Reu.SizeKb);
+                        reuCopy.RestoreState(state.Reu);
+                        bus.Insert(reuCopy);
+                    }
+                }
                 bus.RestoreState(state.Bus);
             }
 
             if (state.Sid is not null && _built.Devices.TryGetValue("sid", out IDevice? sidDev) && sidDev is Mos6581Sid sid)
             {
                 sid.RestoreState(state.Sid);
+            }
+
+            if (state.SecondSid is not null && _built.Devices.TryGetValue("sid2", out IDevice? sid2Dev) && sid2Dev is Mos6581Sid sid2)
+            {
+                sid2.RestoreState(state.SecondSid);
             }
 
             _built.Machine.Cpu.Restore(state.Cpu);
