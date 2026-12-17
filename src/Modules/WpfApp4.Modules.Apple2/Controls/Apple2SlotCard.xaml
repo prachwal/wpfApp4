@@ -110,7 +110,7 @@
                     <Setter.Value>
                       <DataTemplate>
                         <StackPanel>
-                          <views:PrinterCard DataContext="{Binding Host.PrinterPanel}" />
+                          <views:PrinterCard DataContext="{Binding Host.SlotPrinterPanel}" />
                           <TextBlock Text="{Binding Host.Loc[Apple2_PrinterFirmwareMissing]}" FontSize="11" Opacity="0.8" TextWrapping="Wrap" Margin="0,6,0,0" />
                           <StackPanel Visibility="{Binding Host.Printout.IsAvailable, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0">
                             <views:PrintoutTabStrip DataContext="{Binding Host.Printout}" />

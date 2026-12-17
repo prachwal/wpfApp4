@@ -80,7 +80,7 @@ public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorC
         Serial = new SerialPortViewModel(serialLink, localization, () => _session.HasSuperSerialCard);
         _audioPlayer = new WinMmPcmPlayer(session.ReadSamples, session.SampleRate, "Apple2-Audio");
         _printout = new PrintoutPreviewViewModel(this, localization);
-        PrinterPanel = new PrinterPanelViewModel(this, localization, PrinterExpansionChoices,
+        SlotPrinterPanel = new PrinterPanelViewModel(this, localization, PrinterExpansionChoices,
             SetPrinterPanelSelection, "Apple2Printer", "Apple2", titleKey: "Emulator_PrinterCentronicsTitle");
         _session.PrinterChanged += OnSessionPrinterChanged;
         settings.SettingsChanged += OnSettingsChanged;
@@ -97,7 +97,8 @@ public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorC
     public override string StateFileExtension => ".apple2state";
     public override string InputLabel => Loc.GetString("Apple2_InputLabel");
     public override PrintoutPreviewViewModel Printout => _printout;
-    public override PrinterPanelViewModel PrinterPanel { get; }
+    public override PrinterPanelViewModel? PrinterPanel => null;
+    public PrinterPanelViewModel SlotPrinterPanel { get; }
     public PrinterStatus? PrinterStatus => _session.PrinterStatus;
     public byte[] RawPrintout() => _session.RawPrintout();
     public IReadOnlyList<PrintoutPage> RenderPrintout() => _session.RenderPrintout();
@@ -241,7 +242,7 @@ public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorC
     {
         OnPropertyChanged(nameof(PrinterStatus));
         OnPropertyChanged(nameof(Expansions));
-        PrinterPanel?.Refresh();
+        SlotPrinterPanel.Refresh();
         RefreshSlotCards();
     }
 
@@ -1082,7 +1083,7 @@ public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorC
     protected override void OnDisposing()
     {
         _session.PrinterChanged -= OnSessionPrinterChanged;
-        PrinterPanel.Dispose();
+        SlotPrinterPanel.Dispose();
         Serial.Dispose();
         _settings.SettingsChanged -= OnSettingsChanged;
         _audioPlayer.Dispose();
