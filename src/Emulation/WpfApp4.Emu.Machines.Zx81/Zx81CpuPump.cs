@@ -29,8 +29,9 @@ namespace WpfApp4.Emu.Machines.Zx81;
 /// </summary>
 // perf-reviewed 2026-12-13: per step costs two property reads before the step and two after (B, R,
 // IFF1, EI shadow — direct core accessors, no register-snapshot rebuild); the NMI branch is one
-// integer compare when the generator is off. Measured via Zx81PerformanceTests (Release): hot path
-// best-of-five allocates 0 bytes.
+// integer compare when the generator is off. Zx81PerformanceTests (Release): hot path allocates 0 B.
+// perf-reviewed 2026-12-18: Release 2M steps, baseline -> tape motor check: JP 86.1 -> 76.0 ms,
+// IN 97.1 -> 98.4 ms, 0 B. Repeat JP 125.1 -> 134.7 ms, IN 178.9 -> 159.6 ms.
 public sealed class Zx81CpuPump : ICpuCore
 {
     /// <summary>T-states per TV line (~3.25 MHz / 15,625 lines-per-second PAL rate).</summary>
