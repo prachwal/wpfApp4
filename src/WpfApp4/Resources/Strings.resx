@@ -1882,6 +1882,17 @@
   <data name="Apple2_ClockCardHint" xml:space="preserve"><value>ProDOS-compatible real-time clock at $C0D0; optional 4 KiB ROM.</value></data>
   <data name="Apple2_ClockRomLoaded" xml:space="preserve"><value>Clock card ROM loaded</value></data>
   <data name="Apple2_ClockRomDisabled" xml:space="preserve"><value>Clock card ROM disabled</value></data>
+  <data name="Apple2_EightyColumnCardName" xml:space="preserve"><value>Videx 80-Column Card, slot 3</value></data>
+  <data name="Apple2_EightyColumnHint" xml:space="preserve"><value>80x24 text display card at $C0B0-$C0BF and $C300; optional 2 KiB ROM.</value></data>
+  <data name="Apple2_EightyColumnRomLoaded" xml:space="preserve"><value>80-Column ROM loaded</value></data>
+  <data name="Apple2_EightyColumnRomDisabled" xml:space="preserve"><value>80-Column ROM disabled</value></data>
+  <data name="Apple2_Z80CardName" xml:space="preserve"><value>Microsoft Z-80 SoftCard, slot 5</value></data>
+  <data name="Apple2_Z80Hint" xml:space="preserve"><value>Z80 coprocessor in slot 5 for CP/M; switches CPU on $C0D0 write.</value></data>
+  <data name="Apple2_Slot5Occupied" xml:space="preserve"><value>Remove the other card from slot 5 first.</value></data>
+  <data name="Apple2_ProDosHddCardName" xml:space="preserve"><value>ProDOS Hard Disk, slot 7</value></data>
+  <data name="Apple2_ProDosHddTitle" xml:space="preserve"><value>ProDOS Hard Disk (.hdv / .po)</value></data>
+  <data name="Apple2_ProDosHddFilter" xml:space="preserve"><value>ProDOS hard disk (*.hdv;*.po)|*.hdv;*.po|All files (*.*)|*.*</value></data>
+  <data name="Apple2_NoHardDisk" xml:space="preserve"><value>No hard disk image</value></data>
   <data name="Apple2_SilentypeOutputLimit" xml:space="preserve"><value>The interface firmware maps to slot 1 and C800. Printer signals and paper output are not emulated.</value></data>
   <data name="Apple2_SilentypeRomRequired" xml:space="preserve"><value>Choose the local 2 KiB Silentype ROM before installing this card.</value></data>
   <data name="Apple2_SilentypeSlotOccupied" xml:space="preserve"><value>Slot 1 is occupied by another card.</value></data>

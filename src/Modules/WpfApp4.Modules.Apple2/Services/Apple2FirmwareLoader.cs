@@ -25,6 +25,9 @@ internal static class Apple2FirmwareLoader
     public static bool TryReadClockRom(string path, out byte[] rom) =>
         TryRead(path, Apple2ClockCard.RomLength, out rom) || TryRead(path, 2 * 1024, out rom);
 
+    public static bool TryReadEightyColumnRom(string path, out byte[] rom) =>
+        TryRead(path, Apple2EightyColumnCard.RomLength, out rom);
+
     public static bool TryReadPage(string path, out byte[] page) => TryRead(path, 2 * 1024, out page);
 
     public static Apple2FirmwareImage Load(MachineFirmwareSetting settings, byte[] defaultRom)

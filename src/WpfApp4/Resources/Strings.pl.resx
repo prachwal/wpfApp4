@@ -1882,6 +1882,17 @@
   <data name="Apple2_ClockCardHint" xml:space="preserve"><value>Zegar czasu rzeczywistego dla ProDOS pod $C0D0; opcjonalny ROM 4 KiB.</value></data>
   <data name="Apple2_ClockRomLoaded" xml:space="preserve"><value>ROM karty zegara został załadowany</value></data>
   <data name="Apple2_ClockRomDisabled" xml:space="preserve"><value>ROM karty zegara jest wyłączony</value></data>
+  <data name="Apple2_EightyColumnCardName" xml:space="preserve"><value>Karta 80 kolumn Videx, slot 3</value></data>
+  <data name="Apple2_EightyColumnHint" xml:space="preserve"><value>Tryb tekstowy 80x24 pod $C0B0-$C0BF i $C300; opcjonalny ROM 2 KiB.</value></data>
+  <data name="Apple2_EightyColumnRomLoaded" xml:space="preserve"><value>ROM karty 80 kolumn został załadowany</value></data>
+  <data name="Apple2_EightyColumnRomDisabled" xml:space="preserve"><value>ROM karty 80 kolumn jest wyłączony</value></data>
+  <data name="Apple2_Z80CardName" xml:space="preserve"><value>Karta Microsoft Z-80 SoftCard, slot 5</value></data>
+  <data name="Apple2_Z80Hint" xml:space="preserve"><value>Koprocesor Z80 w slocie 5 dla CP/M; przełącza CPU zapisem pod $C0D0.</value></data>
+  <data name="Apple2_Slot5Occupied" xml:space="preserve"><value>Najpierw wyjmij drugą kartę ze slotu 5.</value></data>
+  <data name="Apple2_ProDosHddCardName" xml:space="preserve"><value>Dysk twardy ProDOS, slot 7</value></data>
+  <data name="Apple2_ProDosHddTitle" xml:space="preserve"><value>Dysk twardy ProDOS (.hdv / .po)</value></data>
+  <data name="Apple2_ProDosHddFilter" xml:space="preserve"><value>Dysk twardy ProDOS (*.hdv;*.po)|*.hdv;*.po|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="Apple2_NoHardDisk" xml:space="preserve"><value>Brak obrazu dysku twardego</value></data>
   <data name="Apple2_SilentypeOutputLimit" xml:space="preserve"><value>Firmware jest mapowany pod slotem 1 i C800. Sygnały drukarki i wydruk papierowy nie są emulowane.</value></data>
   <data name="Apple2_SilentypeRomRequired" xml:space="preserve"><value>Przed włożeniem karty wskaż lokalny ROM Silentype o rozmiarze 2 KiB.</value></data>
   <data name="Apple2_SilentypeSlotOccupied" xml:space="preserve"><value>Slot 1 jest zajęty przez inną kartę.</value></data>

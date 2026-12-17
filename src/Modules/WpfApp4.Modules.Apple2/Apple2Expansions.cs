@@ -11,6 +11,9 @@ internal static class Apple2Expansions
     public const string SilentypeId = "silentype";
     public const string MemoryExpansionId = "memory-slinky";
     public const string ClockId = "thunderclock";
+    public const string EightyColumnId = "eighty-column";
+    public const string Z80Id = "z80-softcard";
+    public const string ProDosHddId = "prodos-hdd";
     public const string MachineId = "apple2";
 
     public static readonly IReadOnlyList<ExpansionDefinition<Apple2ViewModel>> All =
@@ -32,6 +35,10 @@ internal static class Apple2Expansions
             vm => vm.Session.HasSilentypeCard,
             (vm, attached) => vm.Session.SetSilentypeCard(attached),
             vm => vm.Session.SilentypeUnavailableReasonKey),
+        new(new ExpansionInfo(MachineId, EightyColumnId, "Videx 80-Column Card (slot 3)", ExpansionBus.Internal,
+                ExpansionScope.Copy, ResetsMachine: true, McpNote: "80x24 text card in slot 3; 2 KiB ROM is optional."),
+            vm => vm.Session.HasEightyColumnCard,
+            (vm, attached) => vm.Session.SetEightyColumnCard(attached)),
         new(new ExpansionInfo(MachineId, MemoryExpansionId, "Apple II Memory Expansion 1 MiB (slot 4)", ExpansionBus.Internal,
                 ExpansionScope.Copy, ResetsMachine: true, McpNote: "1 MiB Slinky RAM card in slot 4; 341-0344A ROM is optional."),
             vm => vm.Session.HasMemoryExpansionCard,
@@ -39,6 +46,16 @@ internal static class Apple2Expansions
         new(new ExpansionInfo(MachineId, ClockId, "Thunderclock Plus / TimeMaster RTC (slot 5)", ExpansionBus.Internal,
                 ExpansionScope.Copy, ResetsMachine: true, McpNote: "ProDOS-compatible real-time clock card in slot 5."),
             vm => vm.Session.HasClockCard,
-            (vm, attached) => vm.Session.SetClockCard(attached)),
+            (vm, attached) => vm.Session.SetClockCard(attached),
+            vm => vm.Session.ClockUnavailableReasonKey),
+        new(new ExpansionInfo(MachineId, Z80Id, "Microsoft Z-80 SoftCard (slot 5)", ExpansionBus.Internal,
+                ExpansionScope.Copy, ResetsMachine: true, McpNote: "Z80 coprocessor card in slot 5 for CP/M."),
+            vm => vm.Session.HasZ80Card,
+            (vm, attached) => vm.Session.SetZ80Card(attached),
+            vm => vm.Session.Z80UnavailableReasonKey),
+        new(new ExpansionInfo(MachineId, ProDosHddId, "ProDOS Hard Disk (slot 7)", ExpansionBus.Internal,
+                ExpansionScope.Copy, ResetsMachine: true, McpNote: "ProDOS block device hard disk controller in slot 7 (.hdv/.po)."),
+            vm => vm.Session.HasProDosHardDiskCard,
+            (vm, attached) => vm.Session.SetProDosHardDiskCard(attached)),
     ];
 }

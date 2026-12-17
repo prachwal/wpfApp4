@@ -470,7 +470,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                     ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Apple II machine or copy id, such as apple2 or apple2-2. Defaults to the active machine." },
                     ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "diagnostic", "select_main", "select_page", "select_aid", "clear_aid", "disk2_select_p5", "disk2_select_p6", "disk2_clear", "card_select_rom", "card_clear_rom") },
                     ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "Absolute local ROM file path for select_main (8 KiB), select_page/select_aid/card_select_rom (2 KiB), or disk2_select_p5/disk2_select_p6 (256 bytes)." },
-                    ["cardId"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("super-serial", "silentype", "parallel-printer", "memory-slinky", "thunderclock"), ["description"] = "card_select_rom/card_clear_rom: expansion card whose local firmware path to set or clear." },
+                    ["cardId"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("super-serial", "silentype", "parallel-printer", "memory-slinky", "thunderclock", "eighty-column"), ["description"] = "card_select_rom/card_clear_rom: expansion card whose local firmware path to set or clear." },
                     ["pageId"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("E000", "E800", "F000", "F800"), ["description"] = "select_page: destination page." }
                 },
                 ["required"] = new JsonArray("action")

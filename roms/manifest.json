@@ -176,6 +176,14 @@
     "source": "https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Interface%20Cards/Clock/AE%20TimeMaster%20II%20H.O./ROM%20Images/AE%20TimeMaster%20II%20H.O.%20ROM%20Rev.%205.bin; local testing only"
   },
   {
+    "name": "apple2-viewmaster80",
+    "file": "apple2/viewmaster80.bin",
+    "size": 2048,
+    "sha256": "391405133D7C14FF072D384BC3BC4FCE773158E03D604E16EBA6E4E81942F00A",
+    "crc32": "62A4B111",
+    "source": "https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Interface%20Cards/80%20Column%20Cards/AE%20Viewmaster%2080/ROM%20Images/AE%20Viewmaster%2080%20ROM.bin; local testing only"
+  },
+  {
     "name": "applelisa-boot-h",
     "file": "applelisa/boot_h.rom",
     "size": 16384,

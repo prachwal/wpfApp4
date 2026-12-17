@@ -9,9 +9,12 @@ public enum Apple2CardDetailsKind
     ParallelPrinter,
     Silentype,
     SuperSerial,
+    EightyColumn,
     MemoryExpansion,
     Clock,
+    Z80SoftCard,
     Disk2,
+    ProDosHardDisk,
 }
 
 public sealed partial class Apple2SlotCardViewModel : ObservableObject

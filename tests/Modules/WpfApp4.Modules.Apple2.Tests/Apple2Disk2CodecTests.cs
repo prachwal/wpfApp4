@@ -92,6 +92,10 @@ public sealed class Apple2Disk2CodecTests
         Assert.Equal("apple2-plus-prodos", session.SelectedProfileId);
         Assert.True(session.HasMemoryExpansionCard);
         Assert.True(session.HasClockCard);
+        Assert.True(session.SelectProfile("apple2-plus-cpm"));
+        Assert.Equal("apple2-plus-cpm", session.SelectedProfileId);
+        Assert.True(session.HasEightyColumnCard);
+        Assert.True(session.HasZ80Card);
         Assert.False(session.SelectProfile("non-existent-profile"));
     }
 }

@@ -37,7 +37,8 @@ public sealed record MachineFirmwareSetting(
     string? SilentypeRomPath = null,
     string? ParallelPrinterRomPath = null,
     string? MemoryExpansionRomPath = null,
-    string? ClockRomPath = null);
+    string? ClockRomPath = null,
+    string? EightyColumnRomPath = null);
 
 public sealed record UserSettings
 {

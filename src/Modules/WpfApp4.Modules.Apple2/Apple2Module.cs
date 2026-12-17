@@ -16,7 +16,7 @@ public sealed class Apple2Module : MachineModuleBase
             typeof(Apple2EmulatorSession), typeof(Apple2ViewModel),
             typeof(IEmulatorRuntimeController), typeof(IEmulatorCopyExpansions), typeof(IEmulatorJoystickController),
             typeof(IEmulatorFirmwareController), typeof(IEmulatorDiskDrives), typeof(IEmulatorPrinterController),
-            typeof(IEmulatorPrinterNotifications), typeof(IEmulatorSerialHost))
+            typeof(IEmulatorPrinterNotifications), typeof(IEmulatorSerialHost), typeof(IEmulatorHardDiskController))
     {
     }
 

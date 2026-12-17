@@ -323,7 +323,8 @@ public sealed class McpServerTests
             id => Assert.Equal("silentype", id),
             id => Assert.Equal("parallel-printer", id),
             id => Assert.Equal("memory-slinky", id),
-            id => Assert.Equal("thunderclock", id));
+            id => Assert.Equal("thunderclock", id),
+            id => Assert.Equal("eighty-column", id));
     }
 
     [Fact]

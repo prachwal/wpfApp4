@@ -36,6 +36,13 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
     public const string RomFileName = "apple2.rom";
     public const string PlusRomFileName = "apple2plus.rom";
     public const string CharacterRomFileName = "character.rom";
+    public const string DefaultSuperSerialRomFileName = "super_serial_341-0065-A.bin";
+    public const string DefaultParallelPrinterRomFileName = "parallel_centronics.bin";
+    public const string DefaultMemoryExpansionRomFileName = "slinky_341-0344A.bin";
+    public const string DefaultClockRomFileName = "timemaster_rev5.bin";
+    public const string DefaultEightyColumnRomFileName = "viewmaster80.bin";
+    public const string DefaultDisk2P5RomFileName = "disk2_16_p5_341-0027.bin";
+    public const string DefaultDisk2P6RomFileName = "disk2_16_p6_341-0028.bin";
     private const uint Foreground = 0xFFE8E3D2;
     private const uint Background = 0xFF17191C;
     private const uint HiResBlack = 0xFF000000;
@@ -66,6 +73,13 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
     private byte[]? _memoryExpansionRom;
     private Apple2ClockCard? _clockCard;
     private byte[]? _clockRom;
+    private Apple2EightyColumnCard? _eightyColumnCard;
+    private byte[]? _eightyColumnRom;
+    private Apple2Z80Card? _z80Card;
+    private Apple2ProDosHardDiskCard? _hardDiskCard;
+    private string? _hardDiskPath;
+    private bool _hardDiskWritable;
+    private MediaFileVersion? _hardDiskVersion;
     private PrintCapture? _printerCapture;
     private readonly Apple2Speaker _speaker = new();
     private readonly WavStreamRecorder _wavRecorder = new();
@@ -115,7 +129,8 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
         new("apple2-plus", "Apple II Plus · 64 KiB Standard"),
         new("apple2-plus-gaming", "Apple II Plus · Gaming (64 KiB)"),
         new("apple2-plus-office", "Apple II Plus · Office (Printer + RS-232)"),
-        new("apple2-plus-prodos", "Apple II Plus · ProDOS (1 MiB + RTC)")
+        new("apple2-plus-prodos", "Apple II Plus · ProDOS (1 MiB + RTC)"),
+        new("apple2-plus-cpm", "Apple II Plus · CP/M (Z-80 + 80-col)")
     ];
     int IRasterMachineSession.FrameWidth => FrameWidth;
     int IRasterMachineSession.FrameHeight => FrameHeight;
@@ -125,6 +140,36 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
     public bool HasSilentypeCard { get { lock (_sync) return _silentypeCard is not null; } }
     public bool HasMemoryExpansionCard { get { lock (_sync) return _memoryExpansionCard is not null; } }
     public bool HasClockCard { get { lock (_sync) return _clockCard is not null; } }
+    public bool HasEightyColumnCard { get { lock (_sync) return _eightyColumnCard is not null; } }
+    public bool HasZ80Card { get { lock (_sync) return _z80Card is not null; } }
+    public bool HasProDosHardDiskCard { get { lock (_sync) return _hardDiskCard is not null; } }
+    public string? HardDiskPath { get { lock (_sync) return _hardDiskPath; } }
+    public bool HardDiskWritable { get { lock (_sync) return _hardDiskWritable; } }
+    public bool HardDiskUnsaved { get { lock (_sync) return _hardDiskCard?.HasUnsavedChanges ?? false; } }
+    public string? ClockUnavailableReasonKey
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _machine.Bus.Expansions.GetCard(Apple2ClockCard.Slot) is not null && _clockCard is null
+                    ? "Apple2_Slot5Occupied"
+                    : null;
+            }
+        }
+    }
+    public string? Z80UnavailableReasonKey
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _machine.Bus.Expansions.GetCard(Apple2Z80Card.Slot) is not null && _z80Card is null
+                    ? "Apple2_Slot5Occupied"
+                    : null;
+            }
+        }
+    }
     public string? SilentypeUnavailableReasonKey
     {
         get
@@ -511,40 +556,60 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
                 _ = SetLanguageCardUnsafe(false);
                 _ = _printerHost.SetPrinter(null);
                 _ = SetSuperSerialCardUnsafe(false);
+                _ = SetEightyColumnCardUnsafe(false);
                 _ = SetMemoryExpansionCardUnsafe(false);
                 _ = SetClockCardUnsafe(false);
+                _ = SetZ80CardUnsafe(false);
             }
             else if (normalized == "apple2-plus")
             {
                 _ = SetLanguageCardUnsafe(true);
                 _ = _printerHost.SetPrinter("fx80");
                 _ = SetSuperSerialCardUnsafe(false);
+                _ = SetEightyColumnCardUnsafe(false);
                 _ = SetMemoryExpansionCardUnsafe(false);
                 _ = SetClockCardUnsafe(false);
+                _ = SetZ80CardUnsafe(false);
             }
             else if (normalized == "apple2-plus-gaming")
             {
                 _ = SetLanguageCardUnsafe(true);
                 _ = _printerHost.SetPrinter(null);
                 _ = SetSuperSerialCardUnsafe(false);
+                _ = SetEightyColumnCardUnsafe(false);
                 _ = SetMemoryExpansionCardUnsafe(false);
                 _ = SetClockCardUnsafe(false);
+                _ = SetZ80CardUnsafe(false);
             }
             else if (normalized == "apple2-plus-office")
             {
                 _ = SetLanguageCardUnsafe(true);
                 _ = _printerHost.SetPrinter("fx80");
                 _ = SetSuperSerialCardUnsafe(true);
+                _ = SetEightyColumnCardUnsafe(false);
                 _ = SetMemoryExpansionCardUnsafe(false);
                 _ = SetClockCardUnsafe(false);
+                _ = SetZ80CardUnsafe(false);
             }
             else if (normalized == "apple2-plus-prodos")
             {
                 _ = SetLanguageCardUnsafe(true);
                 _ = _printerHost.SetPrinter("fx80");
                 _ = SetSuperSerialCardUnsafe(false);
+                _ = SetEightyColumnCardUnsafe(false);
                 _ = SetMemoryExpansionCardUnsafe(true);
+                _ = SetZ80CardUnsafe(false);
                 _ = SetClockCardUnsafe(true);
+            }
+            else if (normalized == "apple2-plus-cpm")
+            {
+                _ = SetLanguageCardUnsafe(true);
+                _ = _printerHost.SetPrinter("fx80");
+                _ = SetSuperSerialCardUnsafe(true);
+                _ = SetEightyColumnCardUnsafe(true);
+                _ = SetMemoryExpansionCardUnsafe(false);
+                _ = SetClockCardUnsafe(false);
+                _ = SetZ80CardUnsafe(true);
             }
             _machine = CreateMachineUnsafe(_machine.Bus.Expansions);
             TotalCycles = 0;
@@ -601,6 +666,7 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
         if ((_clockCard is not null) == attached) return false;
         if (attached)
         {
+            if (_machine.Bus.Expansions.GetCard(Apple2ClockCard.Slot) is not null) return false;
             _clockCard = new Apple2ClockCard(_clockRom);
             _machine.Bus.Expansions.Insert(Apple2ClockCard.Slot, _clockCard);
         }
@@ -609,6 +675,172 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
             _ = _machine.Bus.Expansions.Remove(Apple2ClockCard.Slot);
             _clockCard = null;
         }
+        return true;
+    }
+
+    private bool SetEightyColumnCardUnsafe(bool attached)
+    {
+        if ((_eightyColumnCard is not null) == attached) return false;
+        if (attached)
+        {
+            _eightyColumnCard = new Apple2EightyColumnCard(_eightyColumnRom);
+            _machine.Bus.Expansions.Insert(Apple2EightyColumnCard.Slot, _eightyColumnCard);
+        }
+        else
+        {
+            _ = _machine.Bus.Expansions.Remove(Apple2EightyColumnCard.Slot);
+            _eightyColumnCard = null;
+        }
+        return true;
+    }
+
+    private bool SetZ80CardUnsafe(bool attached)
+    {
+        if ((_z80Card is not null) == attached) return false;
+        if (attached)
+        {
+            if (_machine.Bus.Expansions.GetCard(Apple2Z80Card.Slot) is not null) return false;
+            _z80Card = new Apple2Z80Card(_machine.Bus);
+            _machine.Bus.Expansions.Insert(Apple2Z80Card.Slot, _z80Card);
+        }
+        else
+        {
+            _ = _machine.Bus.Expansions.Remove(Apple2Z80Card.Slot);
+            _z80Card = null;
+        }
+        return true;
+    }
+
+    public bool SetEightyColumnCard(bool attached, byte[]? rom = null)
+    {
+        lock (_sync)
+        {
+            if (rom is not null) _eightyColumnRom = rom.ToArray();
+            if (!SetEightyColumnCardUnsafe(attached)) return false;
+            _machine.Reset();
+            TotalCycles = 0;
+            _speaker.Reset();
+            _version++;
+            return true;
+        }
+    }
+
+    public bool ConfigureEightyColumnRom(byte[]? rom)
+    {
+        if (rom is { Length: not Apple2EightyColumnCard.RomLength }) return false;
+        lock (_sync)
+        {
+            _eightyColumnRom = rom?.ToArray();
+            if (_eightyColumnCard is not null)
+            {
+                _ = _machine.Bus.Expansions.Remove(Apple2EightyColumnCard.Slot);
+                _eightyColumnCard = new Apple2EightyColumnCard(_eightyColumnRom);
+                _machine.Bus.Expansions.Insert(Apple2EightyColumnCard.Slot, _eightyColumnCard);
+                _machine.Reset();
+                TotalCycles = 0;
+                _speaker.Reset();
+            }
+            _version++;
+            return true;
+        }
+    }
+
+    public bool SetZ80Card(bool attached)
+    {
+        lock (_sync)
+        {
+            if (!SetZ80CardUnsafe(attached)) return false;
+            _machine.Reset();
+            TotalCycles = 0;
+            _speaker.Reset();
+            _version++;
+            return true;
+        }
+    }
+
+    public bool SetProDosHardDiskCard(bool attached)
+    {
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            if ((_hardDiskCard is not null) == attached) return false;
+            if (attached)
+            {
+                _hardDiskCard = new Apple2ProDosHardDiskCard(_machine.Bus);
+                _machine.Bus.Expansions.Insert(Apple2ProDosHardDiskCard.Slot, _hardDiskCard);
+            }
+            else
+            {
+                _ = SaveHardDiskUnsafe();
+                _ = _machine.Bus.Expansions.Remove(Apple2ProDosHardDiskCard.Slot);
+                _hardDiskCard = null;
+                _hardDiskPath = null;
+                _hardDiskWritable = false;
+                _hardDiskVersion = null;
+            }
+            _machine.Reset();
+            TotalCycles = 0;
+            _speaker.Reset();
+            _version++;
+            return true;
+        }
+    }
+
+    public void InsertHardDisk(string filePath, bool writable = true)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        string ext = Path.GetExtension(filePath);
+        if (!ext.Equals(".hdv", StringComparison.OrdinalIgnoreCase) && !ext.Equals(".po", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("ProDOS hard disk accepts .hdv or .po images.");
+        string fullPath = Path.GetFullPath(filePath);
+        byte[] image = File.ReadAllBytes(fullPath);
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            Apple2ProDosHardDiskCard card = _hardDiskCard
+                ?? throw new InvalidOperationException("The ProDOS Hard Disk card is not installed.");
+            MediaLocks.Claim(this, "hd1", fullPath, writable);
+            _ = SaveHardDiskUnsafe();
+            card.LoadImage(image, !writable);
+            _hardDiskPath = fullPath;
+            _hardDiskWritable = writable;
+            _hardDiskVersion = writable ? MediaFileVersion.Of(fullPath) : null;
+            _version++;
+        }
+    }
+
+    public bool EjectHardDisk()
+    {
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            if (_hardDiskPath is null || _hardDiskCard is null) return false;
+            _ = SaveHardDiskUnsafe();
+            _hardDiskCard.LoadImage(null);
+            _hardDiskPath = null;
+            _hardDiskWritable = false;
+            _hardDiskVersion = null;
+            _version++;
+            return true;
+        }
+    }
+
+    public bool SaveHardDisk()
+    {
+        lock (_sync) return SaveHardDiskUnsafe();
+    }
+
+    private bool SaveHardDiskUnsafe()
+    {
+        if (_hardDiskCard is not { HasUnsavedChanges: true } || !_hardDiskWritable || _hardDiskPath is null) return false;
+        byte[]? data = _hardDiskCard.CopyImage();
+        if (data is null) return false;
+        string target = _hardDiskVersion!.PathToWrite(_hardDiskPath);
+        if (target == _hardDiskPath && !File.Exists(_hardDiskPath + ".bak")) File.Copy(_hardDiskPath, _hardDiskPath + ".bak");
+        File.WriteAllBytes(target, data);
+        _hardDiskVersion.Wrote(_hardDiskPath, target);
+        _hardDiskPath = target;
+        _hardDiskCard.MarkSaved();
         return true;
     }
 
@@ -625,10 +857,26 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
 
     private Apple2Machine CreateMachineUnsafe(Apple2ExpansionBus expansions)
     {
-        if (_selectedProfileId is "apple2-plus" or "apple2-plus-gaming" or "apple2-plus-office" or "apple2-plus-prodos"
-            && _plusRom is { Length: 12 * 1024 } plusRom)
-            return Apple2Machine.Create(plusRom[4096..], expansions, _speaker.Toggle, _cassette, extendedRom: plusRom[..4096]);
-        return Apple2Machine.Create(_rom, expansions, _speaker.Toggle, _cassette, _programmerAidRom);
+        Apple2Machine machine = _selectedProfileId is "apple2-plus" or "apple2-plus-gaming" or "apple2-plus-office" or "apple2-plus-prodos" or "apple2-plus-cpm"
+            && _plusRom is { Length: 12 * 1024 } plusRom
+            ? Apple2Machine.Create(plusRom[4096..], expansions, _speaker.Toggle, _cassette, extendedRom: plusRom[..4096])
+            : Apple2Machine.Create(_rom, expansions, _speaker.Toggle, _cassette, _programmerAidRom);
+        if (_z80Card is not null)
+        {
+            _ = expansions.Remove(Apple2Z80Card.Slot);
+            _z80Card = new Apple2Z80Card(machine.Bus);
+            expansions.Insert(Apple2Z80Card.Slot, _z80Card);
+        }
+        if (_hardDiskCard is not null)
+        {
+            byte[]? existing = _hardDiskCard.CopyImage();
+            bool wp = _hardDiskCard.IsWriteProtected;
+            _ = expansions.Remove(Apple2ProDosHardDiskCard.Slot);
+            _hardDiskCard = new Apple2ProDosHardDiskCard(machine.Bus);
+            if (existing is not null) _hardDiskCard.LoadImage(existing, wp);
+            expansions.Insert(Apple2ProDosHardDiskCard.Slot, _hardDiskCard);
+        }
+        return machine;
     }
 
     public void Reset() { lock (_sync) { _machine.Reset(); TotalCycles = 0; _speaker.Reset(); _version++; } }
@@ -674,9 +922,19 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
             while (executed < budget && !BreakpointHit)
             {
                 if (!_machine.Bus.KeyboardStrobe && _pendingInput.TryDequeue(out byte key)) _machine.Bus.SendKey(key);
-                long cycles = _breakpoints.Count == 0
-                    ? _machine.Machine.Run(Math.Min(InputSliceCycles, budget - executed), CancellationToken.None).CyclesExecuted
-                    : _machine.Machine.RunInstruction();
+                long cycles;
+                if (_z80Card is { IsZ80Active: true } z80)
+                {
+                    int z80Cycles = z80.Step();
+                    cycles = Math.Max(1, z80Cycles / 2);
+                    _machine.Bus.Expansions.Advance(cycles);
+                }
+                else
+                {
+                    cycles = _breakpoints.Count == 0
+                        ? _machine.Machine.Run(Math.Min(InputSliceCycles, budget - executed), CancellationToken.None).CyclesExecuted
+                        : _machine.Machine.RunInstruction();
+                }
                 if (cycles <= 0) break;
                 _machine.Bus.AdvanceCycles(cycles);
                 executed += cycles;
@@ -692,7 +950,28 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
         }
     }
 
-    public void StepInstruction() { lock (_sync) { long cycles = _machine.Machine.RunInstruction(); _machine.Bus.AdvanceCycles(cycles); TotalCycles += cycles; SerialSocket.Serve(_superSerialCard?.Acia); _speaker.AdvanceToCycle(TotalCycles); CaptureSpeakerSamplesUnsafe(); _version++; } }
+    public void StepInstruction()
+    {
+        lock (_sync)
+        {
+            long cycles;
+            if (_z80Card is { IsZ80Active: true } z80)
+            {
+                cycles = Math.Max(1, z80.Step() / 2);
+                _machine.Bus.Expansions.Advance(cycles);
+            }
+            else
+            {
+                cycles = _machine.Machine.RunInstruction();
+            }
+            _machine.Bus.AdvanceCycles(cycles);
+            TotalCycles += cycles;
+            SerialSocket.Serve(_superSerialCard?.Acia);
+            _speaker.AdvanceToCycle(TotalCycles);
+            CaptureSpeakerSamplesUnsafe();
+            _version++;
+        }
+    }
 
     public bool TypeText(string text)
     {
@@ -718,6 +997,18 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
     {
         lock (_sync)
         {
+            if (_eightyColumnCard is { IsDisplayActive: true } card && _machine.Bus.TextMode)
+            {
+                int start = card.StartAddress;
+                System.Text.StringBuilder text80 = new(Rows * (Apple2EightyColumnCard.Columns + 1));
+                for (int row = 0; row < Rows; row++)
+                {
+                    for (int column = 0; column < Apple2EightyColumnCard.Columns; column++)
+                        text80.Append(DecodeScreenCharacter(card.ReadVram(start + row * Apple2EightyColumnCard.Columns + column)));
+                    if (row + 1 < Rows) text80.Append('\n');
+                }
+                return text80.ToString();
+            }
             Apple2Bus bus = _machine.Bus;
             int pageAddress = bus.Page2 ? 0x0800 : 0x0400;
             int firstVisibleTextRow = bus.TextMode ? 0 : bus.MixedMode ? Rows - 4 : Rows;
@@ -746,14 +1037,22 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
         bool hiRes;
         bool textMode;
         bool mixedMode;
+        bool eightyColumns = false;
         int graphicsRows;
         int textRowStart;
+        Span<byte> cells80 = stackalloc byte[Apple2EightyColumnCard.Columns * Rows];
         lock (_sync)
         {
             if (lastVersion == _version) return false;
             lastVersion = _version;
             Apple2Bus bus = _machine.Bus;
             textMode = bus.TextMode;
+            if (textMode && _eightyColumnCard is { IsDisplayActive: true } card80)
+            {
+                eightyColumns = true;
+                int start = card80.StartAddress;
+                for (int i = 0; i < cells80.Length; i++) cells80[i] = card80.ReadVram(start + i);
+            }
             mixedMode = !textMode && bus.MixedMode;
             loRes = !textMode && !bus.HiRes;
             hiRes = !textMode && bus.HiRes;
@@ -768,16 +1067,20 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
                     for (int column = 0; column < HiResBytesPerRow; column++)
                         hiResBytes[row * HiResBytesPerRow + column] = bus.Peek((ushort)HiResAddress(row, column, hiresPageAddress));
             }
-            int firstCellRow = loRes ? 0 : textRowStart;
-            for (int row = firstCellRow; row < Rows; row++)
+            if (!eightyColumns)
             {
-                for (int column = 0; column < Columns; column++)
-                    cells[row * Columns + column] = bus.Peek((ushort)TextAddress(row, column, pageAddress));
+                int firstCellRow = loRes ? 0 : textRowStart;
+                for (int row = firstCellRow; row < Rows; row++)
+                {
+                    for (int column = 0; column < Columns; column++)
+                        cells[row * Columns + column] = bus.Peek((ushort)TextAddress(row, column, pageAddress));
+                }
             }
         }
         if (hiRes) RenderHiRes(_hiResBytes!, bgra, graphicsRows);
         else if (loRes) RenderLoRes(cells, bgra, graphicsRows / 8);
-        if (textMode) TextCellRenderer.Render(_font, cells, Columns, bgra, Foreground, Background);
+        if (eightyColumns) Render80Columns(_font, cells80, bgra);
+        else if (textMode) TextCellRenderer.Render(_font, cells, Columns, bgra, Foreground, Background);
         else if (mixedMode)
         {
             int firstCell = textRowStart * Columns;
@@ -785,6 +1088,30 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
                 bgra[(textRowStart * _font.GlyphHeight * RasterWidth)..], Foreground, Background);
         }
         return true;
+    }
+
+    private static void Render80Columns(RasterGlyphFont font, ReadOnlySpan<byte> cells, Span<uint> bgra)
+    {
+        for (int row = 0; row < Rows; row++)
+        {
+            for (int col = 0; col < Apple2EightyColumnCard.Columns; col++)
+            {
+                byte code = cells[row * Apple2EightyColumnCard.Columns + col];
+                ReadOnlySpan<byte> glyphRows = font.GetGlyphRows(code);
+                int xBase = (col >> 1) * 7 + ((col & 1) * 3);
+                int width = (col & 1) == 0 ? 3 : 4;
+                for (int gy = 0; gy < 8; gy++)
+                {
+                    byte bits = glyphRows[gy];
+                    int dst = (row * 8 + gy) * RasterWidth + xBase;
+                    for (int gx = 0; gx < width; gx++)
+                    {
+                        int srcBit = gx * 7 / width;
+                        bgra[dst + gx] = (bits & (0x80 >> srcBit)) != 0 ? Foreground : Background;
+                    }
+                }
+            }
+        }
     }
 
     // Apple II Reference Manual, pp. 19-20: pixel phase, adjacent dots and byte bit 7 select the six HGR artifact colors.
@@ -933,9 +1260,10 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
         {
             lock (_sync)
             {
-                List<MediaUse> media = new(3);
+                List<MediaUse> media = new(4);
                 for (int drive = 0; drive < _disk2Media.Length; drive++)
                     if (_disk2Media[drive] is { } disk) media.Add(new($"disk{drive + 1}", disk.Path, disk.Writable));
+                if (_hardDiskPath is not null) media.Add(new("hd1", _hardDiskPath, _hardDiskWritable));
                 if (_cassette.Deck.ImagePath is { } path) media.Add(new("tape", path, _cassette.Deck.IsWritable));
                 return media;
             }
