@@ -722,7 +722,15 @@ public sealed partial class CpcEmulatorSession : IMediaHolder, IDisposable, IWav
             return true;
         }
 
-        string romFileName = Model == CpcModel.Cpc464 ? "cpc464.rom" : "cpc6128.rom";
+        string romFileName = "cpc6128.rom";
+        if (Model == CpcModel.Cpc464)
+        {
+            romFileName = "cpc464.rom";
+        }
+        else if (Model == CpcModel.Cpc664)
+        {
+            romFileName = FindRomFile("amstrad-cpc", "cpc664.rom") is not null ? "cpc664.rom" : "cpc6128.rom";
+        }
         string? romPath = FindRomFile("amstrad-cpc", romFileName);
         if (romPath is null)
         {
@@ -752,7 +760,7 @@ public sealed partial class CpcEmulatorSession : IMediaHolder, IDisposable, IWav
 
         byte[]? amsdos = null;
         string romDesc = romFileName;
-        if (Model == CpcModel.Cpc6128)
+        if (Model.HasFloppy)
         {
             string? amsdosPath = FindRomFile("amstrad-cpc", "amsdos.rom");
             if (amsdosPath is not null)
@@ -782,7 +790,15 @@ public sealed partial class CpcEmulatorSession : IMediaHolder, IDisposable, IWav
 
     private void UpdateRomProbeStatus(CpcModel model)
     {
-        string romFileName = model == CpcModel.Cpc464 ? "cpc464.rom" : "cpc6128.rom";
+        string romFileName = "cpc6128.rom";
+        if (model == CpcModel.Cpc464)
+        {
+            romFileName = "cpc464.rom";
+        }
+        else if (model == CpcModel.Cpc664)
+        {
+            romFileName = FindRomFile("amstrad-cpc", "cpc664.rom") is not null ? "cpc664.rom" : "cpc6128.rom";
+        }
         string? romPath = FindRomFile("amstrad-cpc", romFileName);
         if (romPath is null)
         {
@@ -792,7 +808,7 @@ public sealed partial class CpcEmulatorSession : IMediaHolder, IDisposable, IWav
         }
 
         HasValidRoms = true;
-        if (model == CpcModel.Cpc6128 && FindRomFile("amstrad-cpc", "amsdos.rom") is not null)
+        if (model.HasFloppy && FindRomFile("amstrad-cpc", "amsdos.rom") is not null)
         {
             RomSourceDescription = $"{romFileName} + amsdos.rom";
         }

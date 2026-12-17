@@ -84,7 +84,7 @@ public sealed partial class AmstradViewModel :
         InitializeDisplayOptions(false, MonitorPhosphorMode.Color);
         _audioPlayer = new WinMmPcmPlayer(_session.ReadAudioSamples, _session.AudioSampleRate, "CPC-AyAudio");
 
-        AvailableModels = [CpcModel.Cpc6128, CpcModel.Cpc464];
+        AvailableModels = [CpcModel.Cpc6128, CpcModel.Cpc664, CpcModel.Cpc464];
         AvailableProfileIds = AvailableModels.Select(m => m.Key).ToArray();
         AvailableSpeedModes = [SpeedRealtime, SpeedUnlimited];
         Controller = new AmstradControllerViewModel(_session, _userSettingsService, _localizationService, gamepadInputService);

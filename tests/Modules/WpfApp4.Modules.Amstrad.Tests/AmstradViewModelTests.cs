@@ -429,6 +429,23 @@ public sealed class AmstradViewModelTests
     }
 
     [Fact]
+    public void CpcModel_Cpc664_IsCorrectlyConfiguredAndContainedInViewModel()
+    {
+        CpcModel? model = CpcModel.For("cpc664");
+        Assert.NotNull(model);
+        Assert.Equal(64, model.RamKb);
+        Assert.True(model.HasFloppy);
+        Assert.Equal("cpc664", model.Key);
+
+        CpcEmulatorSession session = new();
+        StubUserSettingsService settings = new();
+        StubLocalizationService loc = new();
+        using AmstradViewModel vm = new(session, settings, loc);
+
+        Assert.Contains(CpcModel.Cpc664, vm.AvailableModels);
+    }
+
+    [Fact]
     public void CpcBus_SupportsTwoJoystickPortsOnMatrixRows9And6()
     {
         CpcMemory memory = new(new byte[0x8000], 128);
@@ -576,7 +593,7 @@ public sealed class AmstradViewModelTests
 
         // IEmulatorProfileSelector + persistence to UserSettings.MachineProfiles["amstrad"]
         Assert.Equal("cpc6128", profiles.SelectedProfileId);
-        Assert.Equal(["cpc6128", "cpc464"], profiles.AvailableProfileIds);
+        Assert.Equal(["cpc6128", "cpc664", "cpc464"], profiles.AvailableProfileIds);
         Assert.False(profiles.SelectProfile("invalid"));
         Assert.True(profiles.SelectProfile("cpc464"));
         Assert.Equal("cpc464", profiles.SelectedProfileId);
