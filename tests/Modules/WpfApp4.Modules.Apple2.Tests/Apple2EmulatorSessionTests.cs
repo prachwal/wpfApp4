@@ -481,4 +481,24 @@ public sealed class Apple2EmulatorSessionTests
         machine.Bus.Expansions.Insert(6, card);
         return card;
     }
+
+    [Fact]
+    public void SlotCardSelectionEnforcesCompatibilityAndExcludesUsedCardsAcrossSlots()
+    {
+        using Apple2EmulatorSession session = new();
+
+        Assert.True(session.SetSlotCard(0, Apple2Expansions.Saturn128kId));
+        Assert.Equal(Apple2Expansions.Saturn128kId, session.GetSlotCardId(0));
+        Assert.False(session.SetSlotCard(0, Apple2Expansions.MockingboardId));
+        Assert.False(session.SetSlotCard(1, Apple2Expansions.LanguageCardId));
+
+        Assert.True(session.SetSlotCard(4, Apple2Expansions.MockingboardId));
+        Assert.Equal(Apple2Expansions.MockingboardId, session.GetSlotCardId(4));
+        Assert.False(session.SetSlotCard(5, Apple2Expansions.MockingboardId));
+
+        Assert.True(session.SetSlotCard(4, null));
+        Assert.Null(session.GetSlotCardId(4));
+        Assert.True(session.SetSlotCard(5, Apple2Expansions.MockingboardId));
+        Assert.Equal(Apple2Expansions.MockingboardId, session.GetSlotCardId(5));
+    }
 }

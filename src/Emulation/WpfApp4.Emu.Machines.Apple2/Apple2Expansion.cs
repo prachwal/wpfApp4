@@ -49,6 +49,24 @@ public sealed class Apple2ExpansionBus : IDevice
 
     public IApple2ExpansionCard? GetCard(int slot) => _cards[ValidateSlot(slot)];
 
+    public int FindSlot<TCard>() where TCard : class, IApple2ExpansionCard
+    {
+        for (int i = 0; i < _cards.Length; i++)
+        {
+            if (_cards[i] is TCard) return i;
+        }
+        return -1;
+    }
+
+    public TCard? FindCard<TCard>() where TCard : class, IApple2ExpansionCard
+    {
+        for (int i = 0; i < _cards.Length; i++)
+        {
+            if (_cards[i] is TCard card) return card;
+        }
+        return null;
+    }
+
     public bool InterruptPending
     {
         get

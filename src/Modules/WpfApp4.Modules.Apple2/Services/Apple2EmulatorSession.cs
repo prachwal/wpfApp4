@@ -92,6 +92,10 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
     private bool _hardDiskWritable;
     private MediaFileVersion? _hardDiskVersion;
     private PrintCapture? _printerCapture;
+    private int _parallelPrinterSlot = 1;
+    private int _disk2Slot = 6;
+    private string? _disk2P5Path;
+    private string? _disk2P6Path;
     private readonly Apple2Speaker _speaker = new();
     private readonly WavStreamRecorder _wavRecorder = new();
     public SerialSocket SerialSocket { get; } = new();
@@ -272,7 +276,234 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
         get
         {
             lock (_sync) return new(_disk2FirmwareImage.P5Name, _disk2FirmwareImage.P6Name,
-                _disk2FirmwareImage.Error, _machine.Bus.Expansions.GetCard(6) is Apple2Disk2Card);
+                _disk2FirmwareImage.Error, _machine.Bus.Expansions.FindCard<Apple2Disk2Card>() is not null);
+        }
+    }
+
+    public static IReadOnlyList<string> GetCompatibleCardIds(int slot) => slot == 0
+        ? [Apple2Expansions.LanguageCardId, Apple2Expansions.Saturn128kId]
+        : [
+            Apple2Expansions.PrinterId,
+            Apple2Expansions.GrapplerPlusId,
+            Apple2Expansions.SilentypeId,
+            Apple2Expansions.SuperSerialId,
+            Apple2Expansions.MouseId,
+            Apple2Expansions.EightyColumnId,
+            Apple2Expansions.Uthernet2Id,
+            Apple2Expansions.MemoryExpansionId,
+            Apple2Expansions.MockingboardId,
+            Apple2Expansions.ClockId,
+            Apple2Expansions.Z80Id,
+            "disk2",
+            Apple2Expansions.ProDosHddId,
+        ];
+
+    public string? GetSlotCardId(int slot)
+    {
+        if ((uint)slot >= Apple2ExpansionBus.SlotCount) return null;
+        lock (_sync) return GetCardIdForCard(_machine.Bus.Expansions.GetCard(slot));
+    }
+
+    public bool SetSlotCard(int slot, string? cardId)
+    {
+        if ((uint)slot >= Apple2ExpansionBus.SlotCount) return false;
+        if (cardId is not null && !GetCompatibleCardIds(slot).Contains(cardId, StringComparer.OrdinalIgnoreCase))
+            return false;
+
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            string? currentId = GetCardIdForCard(_machine.Bus.Expansions.GetCard(slot));
+            if (string.Equals(currentId, cardId, StringComparison.OrdinalIgnoreCase)) return true;
+
+            if (cardId is not null)
+            {
+                if (string.Equals(cardId, Apple2Expansions.SilentypeId, StringComparison.OrdinalIgnoreCase) && _silentypeRom is null)
+                    return false;
+                if (string.Equals(cardId, "disk2", StringComparison.OrdinalIgnoreCase) && _disk2FirmwareImage.Card is null)
+                    return false;
+                for (int s = 0; s < Apple2ExpansionBus.SlotCount; s++)
+                {
+                    if (s != slot && string.Equals(GetCardIdForCard(_machine.Bus.Expansions.GetCard(s)), cardId, StringComparison.OrdinalIgnoreCase))
+                        return false;
+                }
+            }
+
+            RemoveCardFromSlotUnsafe(slot);
+            if (cardId is not null && !InsertCardInSlotUnsafe(slot, cardId))
+                return false;
+
+            _machine.Reset();
+            TotalCycles = 0;
+            _speaker.Reset();
+            _version++;
+            return true;
+        }
+    }
+
+    private static string? GetCardIdForCard(IApple2ExpansionCard? card) => card switch
+    {
+        Apple2LanguageCard => Apple2Expansions.LanguageCardId,
+        Apple2Saturn128kCard => Apple2Expansions.Saturn128kId,
+        Apple2ParallelPrinterCard => Apple2Expansions.PrinterId,
+        Apple2GrapplerPlusCard => Apple2Expansions.GrapplerPlusId,
+        Apple2SilentypeCard => Apple2Expansions.SilentypeId,
+        Apple2SuperSerialCard => Apple2Expansions.SuperSerialId,
+        Apple2MouseCard => Apple2Expansions.MouseId,
+        Apple2EightyColumnCard => Apple2Expansions.EightyColumnId,
+        Apple2Uthernet2Card => Apple2Expansions.Uthernet2Id,
+        Apple2MemoryExpansionCard => Apple2Expansions.MemoryExpansionId,
+        Apple2MockingboardCard => Apple2Expansions.MockingboardId,
+        Apple2ClockCard => Apple2Expansions.ClockId,
+        Apple2Z80Card => Apple2Expansions.Z80Id,
+        Apple2Disk2Card => "disk2",
+        Apple2ProDosHardDiskCard => Apple2Expansions.ProDosHddId,
+        _ => null,
+    };
+
+    private void RemoveCardFromSlotUnsafe(int slot)
+    {
+        IApple2ExpansionCard? existing = _machine.Bus.Expansions.GetCard(slot);
+        switch (existing)
+        {
+            case null:
+                return;
+            case Apple2ParallelPrinterCard:
+                _ = _printerHost.SetPrinter(null);
+                _ = _machine.Bus.Expansions.Remove(slot);
+                break;
+            case Apple2GrapplerPlusCard:
+                _ = _machine.Bus.Expansions.Remove(slot);
+                _grapplerPlusCard = null;
+                break;
+            case Apple2SilentypeCard:
+                _ = _machine.Bus.Expansions.Remove(slot);
+                _silentypeCard = null;
+                break;
+            case Apple2SuperSerialCard:
+                _ = _machine.Bus.Expansions.Remove(slot);
+                _superSerialCard = null;
+                SerialSocket.Serve((WpfApp4.Emu.Abstractions.Serial.ISerialMachinePort?)null);
+                break;
+            case Apple2MouseCard:
+                _ = _machine.Bus.Expansions.Remove(slot);
+                _mouseCard = null;
+                break;
+            case Apple2EightyColumnCard:
+                _ = _machine.Bus.Expansions.Remove(slot);
+                _eightyColumnCard = null;
+                break;
+            case Apple2Uthernet2Card:
+                _ = _machine.Bus.Expansions.Remove(slot);
+                _uthernet2Card = null;
+                break;
+            case Apple2MemoryExpansionCard:
+                _ = _machine.Bus.Expansions.Remove(slot);
+                _memoryExpansionCard = null;
+                break;
+            case Apple2MockingboardCard:
+                _ = _machine.Bus.Expansions.Remove(slot);
+                _mockingboardCard = null;
+                break;
+            case Apple2ClockCard:
+                _ = _machine.Bus.Expansions.Remove(slot);
+                _clockCard = null;
+                break;
+            case Apple2Z80Card:
+                _ = _machine.Bus.Expansions.Remove(slot);
+                _z80Card = null;
+                break;
+            case Apple2Disk2Card disk2:
+                for (int drive = 0; drive < _disk2Media.Length; drive++)
+                    if (_disk2Media[drive] is { } media) media.SaveFrom(disk2, drive);
+                _ = _machine.Bus.Expansions.Remove(slot);
+                break;
+            case Apple2ProDosHardDiskCard:
+                _ = SaveHardDiskUnsafe();
+                _ = _machine.Bus.Expansions.Remove(slot);
+                _hardDiskCard = null;
+                _hardDiskPath = null;
+                _hardDiskWritable = false;
+                _hardDiskVersion = null;
+                break;
+            default:
+                _ = _machine.Bus.Expansions.Remove(slot);
+                break;
+        }
+    }
+
+    private bool InsertCardInSlotUnsafe(int slot, string cardId)
+    {
+        switch (cardId.ToLowerInvariant())
+        {
+            case Apple2Expansions.LanguageCardId:
+                _machine.Bus.Expansions.Insert(slot, new Apple2LanguageCard());
+                return true;
+            case Apple2Expansions.Saturn128kId:
+                _saturn128kCard = new Apple2Saturn128kCard();
+                _machine.Bus.Expansions.Insert(slot, _saturn128kCard);
+                return true;
+            case Apple2Expansions.PrinterId:
+                _parallelPrinterSlot = slot;
+                _ = _printerHost.SetPrinter("fx80");
+                return true;
+            case Apple2Expansions.GrapplerPlusId:
+                _grapplerPlusCard = new Apple2GrapplerPlusCard(value => _ = _printerCapture?.Add(value), _grapplerPlusRom);
+                _machine.Bus.Expansions.Insert(slot, _grapplerPlusCard);
+                return true;
+            case Apple2Expansions.SilentypeId:
+                if (_silentypeRom is null) return false;
+                _silentypeCard = new Apple2SilentypeCard(_silentypeRom);
+                _machine.Bus.Expansions.Insert(slot, _silentypeCard);
+                return true;
+            case Apple2Expansions.SuperSerialId:
+                _superSerialCard = new Apple2SuperSerialCard(_serialEndpoint, _superSerialRom);
+                _machine.Bus.Expansions.Insert(slot, _superSerialCard);
+                SerialSocket.Serve(_superSerialCard.Acia);
+                return true;
+            case Apple2Expansions.MouseId:
+                _mouseCard = new Apple2MouseCard(_mouseRom);
+                _machine.Bus.Expansions.Insert(slot, _mouseCard);
+                return true;
+            case Apple2Expansions.EightyColumnId:
+                _eightyColumnCard = new Apple2EightyColumnCard(_eightyColumnRom);
+                _machine.Bus.Expansions.Insert(slot, _eightyColumnCard);
+                return true;
+            case Apple2Expansions.Uthernet2Id:
+                _uthernet2Card = new Apple2Uthernet2Card(_networkGate);
+                _machine.Bus.Expansions.Insert(slot, _uthernet2Card);
+                return true;
+            case Apple2Expansions.MemoryExpansionId:
+                _memoryExpansionCard = new Apple2MemoryExpansionCard(_memoryExpansionRom);
+                _machine.Bus.Expansions.Insert(slot, _memoryExpansionCard);
+                return true;
+            case Apple2Expansions.MockingboardId:
+                _mockingboardCard = new Apple2MockingboardCard(Apple2Machine.ClockHz);
+                _machine.Bus.Expansions.Insert(slot, _mockingboardCard);
+                return true;
+            case Apple2Expansions.ClockId:
+                _clockCard = new Apple2ClockCard(_clockRom);
+                _machine.Bus.Expansions.Insert(slot, _clockCard);
+                return true;
+            case Apple2Expansions.Z80Id:
+                _z80Card = new Apple2Z80Card(_machine.Bus);
+                _machine.Bus.Expansions.Insert(slot, _z80Card);
+                return true;
+            case "disk2":
+            {
+                Apple2Disk2Card? built = Apple2Disk2FirmwareLoader.Load(_disk2P5Path, _disk2P6Path).Card;
+                if (built is null) return false;
+                _disk2Slot = slot;
+                _machine.Bus.Expansions.Insert(slot, built);
+                for (int drive = 0; drive < _disk2Media.Length; drive++) _disk2Media[drive]?.InsertInto(built, drive);
+                return true;
+            }
+            case Apple2Expansions.ProDosHddId:
+                _hardDiskCard = new Apple2ProDosHardDiskCard(_machine.Bus);
+                _machine.Bus.Expansions.Insert(slot, _hardDiskCard);
+                return true;
+            default:
+                return false;
         }
     }
     public IReadOnlyList<Apple2DiskDriveStatus> DiskDrives
@@ -331,16 +562,23 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
                 _disk2FirmwareImage = image;
                 return false;
             }
+            _disk2P5Path = p5Path;
+            _disk2P6Path = p6Path;
             Apple2ExpansionBus expansions = _machine.Bus.Expansions;
-            Apple2Disk2Card? oldCard = GetDisk2CardUnsafe();
+            int diskSlot = expansions.FindSlot<Apple2Disk2Card>();
+            Apple2Disk2Card? oldCard = diskSlot >= 0 ? expansions.GetCard(diskSlot) as Apple2Disk2Card : null;
+            int targetSlot = diskSlot >= 0 ? diskSlot : _disk2Slot;
             if (oldCard is not null)
                 for (int drive = 0; drive < _disk2Media.Length; drive++)
                     if (_disk2Media[drive] is { } media) media.SaveFrom(oldCard, drive);
-            _ = expansions.Remove(6);
+            if (diskSlot >= 0) _ = expansions.Remove(diskSlot);
             if (image.Card is { } card)
             {
-                expansions.Insert(6, card);
-                for (int drive = 0; drive < _disk2Media.Length; drive++) _disk2Media[drive]?.InsertInto(card, drive);
+                if (expansions.GetCard(targetSlot) is null)
+                {
+                    expansions.Insert(targetSlot, card);
+                    for (int drive = 0; drive < _disk2Media.Length; drive++) _disk2Media[drive]?.InsertInto(card, drive);
+                }
             }
             else Array.Clear(_disk2Media);
             _disk2FirmwareImage = image;
@@ -1153,18 +1391,22 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
             : Apple2Machine.Create(_rom, expansions, _speaker.Toggle, _cassette, _programmerAidRom);
         if (_z80Card is not null)
         {
-            _ = expansions.Remove(Apple2Z80Card.Slot);
+            int z80Slot = expansions.FindSlot<Apple2Z80Card>();
+            if (z80Slot < 0) z80Slot = Apple2Z80Card.Slot;
+            _ = expansions.Remove(z80Slot);
             _z80Card = new Apple2Z80Card(machine.Bus);
-            expansions.Insert(Apple2Z80Card.Slot, _z80Card);
+            expansions.Insert(z80Slot, _z80Card);
         }
         if (_hardDiskCard is not null)
         {
+            int hddSlot = expansions.FindSlot<Apple2ProDosHardDiskCard>();
+            if (hddSlot < 0) hddSlot = Apple2ProDosHardDiskCard.Slot;
             byte[]? existing = _hardDiskCard.CopyImage();
             bool wp = _hardDiskCard.IsWriteProtected;
-            _ = expansions.Remove(Apple2ProDosHardDiskCard.Slot);
+            _ = expansions.Remove(hddSlot);
             _hardDiskCard = new Apple2ProDosHardDiskCard(machine.Bus);
             if (existing is not null) _hardDiskCard.LoadImage(existing, wp);
-            expansions.Insert(Apple2ProDosHardDiskCard.Slot, _hardDiskCard);
+            expansions.Insert(hddSlot, _hardDiskCard);
         }
         return machine;
     }
@@ -1574,10 +1816,12 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
         lock (_sync)
         {
             Apple2ExpansionBus expansions = _machine.Bus.Expansions;
-            _ = expansions.Remove(1);
+            int existingSlot = expansions.FindSlot<Apple2ParallelPrinterCard>();
+            if (existingSlot >= 0) _ = expansions.Remove(existingSlot);
+            int targetSlot = existingSlot >= 0 ? existingSlot : _parallelPrinterSlot;
             _printerCapture = profile is not null ? capture : null;
-            if (profile is not null && capture is not null)
-                expansions.Insert(1, new Apple2ParallelPrinterCard(value => _ = capture.Add(value), _parallelPrinterRom));
+            if (profile is not null && capture is not null && expansions.GetCard(targetSlot) is null)
+                expansions.Insert(targetSlot, new Apple2ParallelPrinterCard(value => _ = capture.Add(value), _parallelPrinterRom));
         }
     }
 
@@ -1589,7 +1833,7 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
         if (count > 0 && _wavRecorder.IsRecording) _wavRecorder.WriteSamples(_wavSamples.AsSpan(0, count));
     }
 
-    private Apple2Disk2Card? GetDisk2CardUnsafe() => _machine.Bus.Expansions.GetCard(6) as Apple2Disk2Card;
+    private Apple2Disk2Card? GetDisk2CardUnsafe() => _machine.Bus.Expansions.FindCard<Apple2Disk2Card>();
 
     private bool SaveDiskUnsafe(Apple2Disk2Card card, int driveIndex) =>
         _disk2Media[driveIndex]?.SaveFrom(card, driveIndex) ?? false;

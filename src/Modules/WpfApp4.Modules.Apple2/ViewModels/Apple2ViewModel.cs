@@ -1089,177 +1089,134 @@ public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorC
         base.OnDisposing();
     }
 
+    public bool SetSlotCard(int slot, string? cardId)
+    {
+        if (!_session.SetSlotCard(slot, cardId))
+        {
+            RefreshSlotCards();
+            return false;
+        }
+        NotifyAllCardProperties();
+        RefreshSlotCards();
+        OnMachineTick();
+        return true;
+    }
+
+    public IReadOnlyList<Apple2SlotCardOption> GetAvailableCardsForSlot(int slot)
+    {
+        string? currentId = _session.GetSlotCardId(slot);
+        HashSet<string> usedElsewhere = new(StringComparer.OrdinalIgnoreCase);
+        for (int s = 0; s < Apple2ExpansionBus.SlotCount; s++)
+        {
+            if (s != slot && _session.GetSlotCardId(s) is { } otherId)
+                _ = usedElsewhere.Add(otherId);
+        }
+
+        List<Apple2SlotCardOption> options =
+        [
+            new(null, Loc.GetString("Apple2_SlotEmptyOption"), true)
+        ];
+
+        foreach (string cardId in Apple2EmulatorSession.GetCompatibleCardIds(slot))
+        {
+            if (usedElsewhere.Contains(cardId) && !string.Equals(cardId, currentId, StringComparison.OrdinalIgnoreCase))
+                continue;
+            bool enabled = cardId switch
+            {
+                Apple2Expansions.SilentypeId => _session.SilentypeUnavailableReasonKey is null || string.Equals(currentId, cardId, StringComparison.OrdinalIgnoreCase),
+                "disk2" => _session.Disk2FirmwareStatus.Installed || string.Equals(currentId, cardId, StringComparison.OrdinalIgnoreCase),
+                _ => true,
+            };
+            options.Add(new Apple2SlotCardOption(cardId, GetCardDisplayName(cardId), enabled));
+        }
+
+        return options;
+    }
+
+    private Apple2SlotCardPresentation GetSlotPresentation(int slot)
+    {
+        string? cardId = _session.GetSlotCardId(slot);
+        if (cardId is null)
+        {
+            return new Apple2SlotCardPresentation(
+                null,
+                string.Format(System.Globalization.CultureInfo.CurrentCulture, Loc.GetString("Apple2_SlotTitleFormat"), slot, Loc.GetString("Apple2_SlotEmptyOption")),
+                Loc.GetString("Apple2_SlotEmptySummary"),
+                string.Empty,
+                null,
+                false);
+        }
+
+        string cardName = GetCardDisplayName(cardId);
+        string title = string.Format(System.Globalization.CultureInfo.CurrentCulture, Loc.GetString("Apple2_SlotTitleFormat"), slot, cardName);
+        return cardId.ToLowerInvariant() switch
+        {
+            Apple2Expansions.LanguageCardId => new(Apple2CardDetailsKind.LanguageCard, title, Loc.GetString("Apple2_CardAttached"), string.Empty, null, false),
+            Apple2Expansions.Saturn128kId => new(Apple2CardDetailsKind.Saturn128k, title, Loc.GetString("Apple2_CardAttached"), string.Empty, null, false),
+            Apple2Expansions.PrinterId => DescribeSlotWithFirmware(Apple2CardDetailsKind.ParallelPrinter, title, CardFirmwareStatus[2], BrowseParallelPrinterFirmwareCommand, ClearParallelPrinterFirmwareCommand),
+            Apple2Expansions.GrapplerPlusId => DescribeSlotWithFirmware(Apple2CardDetailsKind.GrapplerPlus, title, CardFirmwareStatus[6], BrowseGrapplerPlusFirmwareCommand, ClearGrapplerPlusFirmwareCommand),
+            Apple2Expansions.SilentypeId => DescribeSlotWithFirmware(Apple2CardDetailsKind.Silentype, title, CardFirmwareStatus[1], BrowseSilentypeFirmwareCommand, ClearSilentypeFirmwareCommand),
+            Apple2Expansions.SuperSerialId => DescribeSlotWithFirmware(Apple2CardDetailsKind.SuperSerial, title, CardFirmwareStatus[0], BrowseSuperSerialFirmwareCommand, ClearSuperSerialFirmwareCommand),
+            Apple2Expansions.MouseId => DescribeSlotWithFirmware(Apple2CardDetailsKind.Mouse, title, CardFirmwareStatus[7], BrowseMouseFirmwareCommand, ClearMouseFirmwareCommand),
+            Apple2Expansions.EightyColumnId => DescribeSlotWithFirmware(Apple2CardDetailsKind.EightyColumn, title, CardFirmwareStatus[5], BrowseEightyColumnFirmwareCommand, ClearEightyColumnFirmwareCommand),
+            Apple2Expansions.Uthernet2Id => new(Apple2CardDetailsKind.Uthernet2, title, Loc.GetString("Apple2_CardAttached"), string.Empty, null, false),
+            Apple2Expansions.MemoryExpansionId => DescribeSlotWithFirmware(Apple2CardDetailsKind.MemoryExpansion, title, CardFirmwareStatus[3], BrowseMemoryExpansionFirmwareCommand, ClearMemoryExpansionFirmwareCommand),
+            Apple2Expansions.MockingboardId => new(Apple2CardDetailsKind.Mockingboard, title, Loc.GetString("Apple2_CardAttached"), string.Empty, null, false),
+            Apple2Expansions.ClockId => DescribeSlotWithFirmware(Apple2CardDetailsKind.Clock, title, CardFirmwareStatus[4], BrowseClockFirmwareCommand, ClearClockFirmwareCommand),
+            Apple2Expansions.Z80Id => new(Apple2CardDetailsKind.Z80SoftCard, title, Loc.GetString("Apple2_CardAttached"), string.Empty, null, false),
+            "disk2" => new(Apple2CardDetailsKind.Disk2, title, Disk2StatusText, Disk2StatusText, null, DiskDrivesEnabled, BrowseDisk2P5FirmwareCommand, ClearDisk2FirmwareCommand, BrowseDisk2P6FirmwareCommand),
+            Apple2Expansions.ProDosHddId => new(Apple2CardDetailsKind.ProDosHardDisk, title, HardDiskLabel, string.Empty, null, false),
+            _ => new(null, title, Loc.GetString("Apple2_CardAttached"), string.Empty, null, false),
+        };
+    }
+
+    private Apple2SlotCardPresentation DescribeSlotWithFirmware(
+        Apple2CardDetailsKind kind,
+        string title,
+        EmulatorCardFirmwareStatus firmware,
+        System.Windows.Input.ICommand browse,
+        System.Windows.Input.ICommand clear) =>
+        new(kind, title, BuildCardSummary(true, firmware), firmware.Status, firmware.FilePath, firmware.Loaded, browse, clear);
+
+    private string GetCardDisplayName(string cardId) => cardId.ToLowerInvariant() switch
+    {
+        Apple2Expansions.LanguageCardId => Loc.GetString("Apple2_LanguageCard"),
+        Apple2Expansions.Saturn128kId => Loc.GetString("Apple2_Saturn128kCardName"),
+        Apple2Expansions.PrinterId => Loc.GetString("Apple2_ParallelPrinterCardName"),
+        Apple2Expansions.GrapplerPlusId => Loc.GetString("Apple2_GrapplerPlusCardName"),
+        Apple2Expansions.SilentypeId => Loc.GetString("Apple2_SilentypeCardName"),
+        Apple2Expansions.SuperSerialId => Loc.GetString("Apple2_SuperSerialCardName"),
+        Apple2Expansions.MouseId => Loc.GetString("Apple2_MouseCardName"),
+        Apple2Expansions.EightyColumnId => Loc.GetString("Apple2_EightyColumnCardName"),
+        Apple2Expansions.Uthernet2Id => Loc.GetString("Apple2_Uthernet2CardName"),
+        Apple2Expansions.MemoryExpansionId => Loc.GetString("Apple2_MemoryExpansionCardName"),
+        Apple2Expansions.MockingboardId => Loc.GetString("Apple2_MockingboardCardName"),
+        Apple2Expansions.ClockId => Loc.GetString("Apple2_ClockCardName"),
+        Apple2Expansions.Z80Id => Loc.GetString("Apple2_Z80CardName"),
+        "disk2" => Loc.GetString("Apple2_Disk2CardName"),
+        Apple2Expansions.ProDosHddId => Loc.GetString("Apple2_ProDosHddCardName"),
+        _ => cardId,
+    };
+
+    private void NotifyAllCardProperties()
+    {
+        OnPropertyChanged(nameof(HasLanguageCard));
+        OnPropertyChanged(nameof(DiskDrivesEnabled));
+        OnPropertyChanged(nameof(Disk2StatusText));
+        NotifyHardDisk();
+        OnPropertyChanged(nameof(CardFirmwareStatus));
+        OnPropertyChanged(nameof(PrinterStatus));
+    }
+
     private IReadOnlyList<Apple2SlotCardViewModel> BuildSlotCards() =>
     [
-        new(this, Apple2Expansions.LanguageCardId, 0, Apple2CardDetailsKind.LanguageCard,
-            () => HasLanguageCard,
-            attached => _ = SetExpansionAttached(Apple2Expansions.LanguageCardId, attached),
-            () => Loc.GetString("Apple2_LanguageCard"),
-            () => HasLanguageCard ? Loc.GetString("Apple2_CardAttached") : Loc.GetString("Apple2_CardDetached"),
-            () => !_session.HasSaturn128kCard || HasLanguageCard,
-            () => _session.HasSaturn128kCard && !HasLanguageCard ? Loc.GetString("Apple2_Slot0Occupied") : null,
-            () => string.Empty,
-            () => null,
-            () => false),
-        new(this, Apple2Expansions.Saturn128kId, Apple2Saturn128kCard.Slot, Apple2CardDetailsKind.Saturn128k,
-            () => _session.HasSaturn128kCard,
-            attached => _ = SetExpansionAttached(Apple2Expansions.Saturn128kId, attached),
-            () => Loc.GetString("Apple2_Saturn128kCardName"),
-            () => _session.HasSaturn128kCard ? Loc.GetString("Apple2_CardAttached") : Loc.GetString("Apple2_CardDetached"),
-            () => _session.Saturn128kUnavailableReasonKey is null,
-            () => _session.Saturn128kUnavailableReasonKey is { } key ? Loc.GetString(key) : null,
-            () => string.Empty,
-            () => null,
-            () => false),
-        new(this, Apple2Expansions.GrapplerPlusId, Apple2GrapplerPlusCard.Slot, Apple2CardDetailsKind.GrapplerPlus,
-            () => _session.HasGrapplerPlusCard,
-            attached => _ = SetExpansionAttached(Apple2Expansions.GrapplerPlusId, attached),
-            () => Loc.GetString("Apple2_GrapplerPlusCardName"),
-            () => BuildCardSummary(_session.HasGrapplerPlusCard, CardFirmwareStatus[6]),
-            () => _session.GrapplerPlusUnavailableReasonKey is null,
-            () => _session.GrapplerPlusUnavailableReasonKey is { } key ? Loc.GetString(key) : null,
-            () => CardFirmwareStatus[6].Status,
-            () => CardFirmwareStatus[6].FilePath,
-            () => CardFirmwareStatus[6].Loaded,
-            BrowseGrapplerPlusFirmwareCommand,
-            ClearGrapplerPlusFirmwareCommand),
-        new(this, Apple2Expansions.MouseId, Apple2MouseCard.Slot, Apple2CardDetailsKind.Mouse,
-            () => _session.HasMouseCard,
-            attached => _ = SetExpansionAttached(Apple2Expansions.MouseId, attached),
-            () => Loc.GetString("Apple2_MouseCardName"),
-            () => BuildCardSummary(_session.HasMouseCard, CardFirmwareStatus[7]),
-            () => _session.MouseUnavailableReasonKey is null,
-            () => _session.MouseUnavailableReasonKey is { } key ? Loc.GetString(key) : null,
-            () => CardFirmwareStatus[7].Status,
-            () => CardFirmwareStatus[7].FilePath,
-            () => CardFirmwareStatus[7].Loaded,
-            BrowseMouseFirmwareCommand,
-            ClearMouseFirmwareCommand),
-        new(this, Apple2Expansions.Uthernet2Id, Apple2Uthernet2Card.Slot, Apple2CardDetailsKind.Uthernet2,
-            () => _session.HasUthernet2Card,
-            attached => _ = SetExpansionAttached(Apple2Expansions.Uthernet2Id, attached),
-            () => Loc.GetString("Apple2_Uthernet2CardName"),
-            () => _session.HasUthernet2Card ? Loc.GetString("Apple2_CardAttached") : Loc.GetString("Apple2_CardDetached"),
-            () => _session.Uthernet2UnavailableReasonKey is null,
-            () => _session.Uthernet2UnavailableReasonKey is { } key ? Loc.GetString(key) : null,
-            () => string.Empty,
-            () => null,
-            () => false),
-        new(this, Apple2Expansions.MockingboardId, Apple2MockingboardCard.Slot, Apple2CardDetailsKind.Mockingboard,
-            () => _session.HasMockingboardCard,
-            attached => _ = SetExpansionAttached(Apple2Expansions.MockingboardId, attached),
-            () => Loc.GetString("Apple2_MockingboardCardName"),
-            () => _session.HasMockingboardCard ? Loc.GetString("Apple2_CardAttached") : Loc.GetString("Apple2_CardDetached"),
-            () => _session.MockingboardUnavailableReasonKey is null,
-            () => _session.MockingboardUnavailableReasonKey is { } key ? Loc.GetString(key) : null,
-            () => string.Empty,
-            () => null,
-            () => false),
-        new(this, Apple2Expansions.PrinterId, 1, Apple2CardDetailsKind.ParallelPrinter,
-            () => PrinterStatus?.ProfileId == "fx80",
-            attached => _ = SetExpansionAttached(Apple2Expansions.PrinterId, attached),
-            () => Loc.GetString("Apple2_ParallelPrinterCardName"),
-            () => BuildCardSummary(PrinterStatus?.ProfileId == "fx80", CardFirmwareStatus[2]),
-            () => true,
-            () => null,
-            () => CardFirmwareStatus[2].Status,
-            () => CardFirmwareStatus[2].FilePath,
-            () => CardFirmwareStatus[2].Loaded,
-            BrowseParallelPrinterFirmwareCommand,
-            ClearParallelPrinterFirmwareCommand),
-        new(this, Apple2Expansions.SilentypeId, 1, Apple2CardDetailsKind.Silentype,
-            () => _session.HasSilentypeCard,
-            attached => _ = SetExpansionAttached(Apple2Expansions.SilentypeId, attached),
-            () => Loc.GetString("Apple2_SilentypeCardName"),
-            () => BuildCardSummary(_session.HasSilentypeCard, CardFirmwareStatus[1]),
-            () => _session.SilentypeUnavailableReasonKey is null,
-            () => _session.SilentypeUnavailableReasonKey is { } key ? Loc.GetString(key) : null,
-            () => CardFirmwareStatus[1].Status,
-            () => CardFirmwareStatus[1].FilePath,
-            () => CardFirmwareStatus[1].Loaded,
-            BrowseSilentypeFirmwareCommand,
-            ClearSilentypeFirmwareCommand),
-        new(this, Apple2Expansions.SuperSerialId, 2, Apple2CardDetailsKind.SuperSerial,
-            () => _session.HasSuperSerialCard,
-            attached => _ = SetExpansionAttached(Apple2Expansions.SuperSerialId, attached),
-            () => Loc.GetString("Apple2_SuperSerialCardName"),
-            () => BuildCardSummary(_session.HasSuperSerialCard, CardFirmwareStatus[0]),
-            () => true,
-            () => null,
-            () => CardFirmwareStatus[0].Status,
-            () => CardFirmwareStatus[0].FilePath,
-            () => CardFirmwareStatus[0].Loaded,
-            BrowseSuperSerialFirmwareCommand,
-            ClearSuperSerialFirmwareCommand),
-        new(this, Apple2Expansions.EightyColumnId, Apple2EightyColumnCard.Slot, Apple2CardDetailsKind.EightyColumn,
-            () => _session.HasEightyColumnCard,
-            attached => _ = SetExpansionAttached(Apple2Expansions.EightyColumnId, attached),
-            () => Loc.GetString("Apple2_EightyColumnCardName"),
-            () => BuildCardSummary(_session.HasEightyColumnCard, CardFirmwareStatus[5]),
-            () => true,
-            () => null,
-            () => CardFirmwareStatus[5].Status,
-            () => CardFirmwareStatus[5].FilePath,
-            () => CardFirmwareStatus[5].Loaded,
-            BrowseEightyColumnFirmwareCommand,
-            ClearEightyColumnFirmwareCommand),
-        new(this, Apple2Expansions.MemoryExpansionId, Apple2MemoryExpansionCard.Slot, Apple2CardDetailsKind.MemoryExpansion,
-            () => _session.HasMemoryExpansionCard,
-            attached => _ = SetExpansionAttached(Apple2Expansions.MemoryExpansionId, attached),
-            () => Loc.GetString("Apple2_MemoryExpansionCardName"),
-            () => BuildCardSummary(_session.HasMemoryExpansionCard, CardFirmwareStatus[3]),
-            () => true,
-            () => null,
-            () => CardFirmwareStatus[3].Status,
-            () => CardFirmwareStatus[3].FilePath,
-            () => CardFirmwareStatus[3].Loaded,
-            BrowseMemoryExpansionFirmwareCommand,
-            ClearMemoryExpansionFirmwareCommand),
-        new(this, Apple2Expansions.ClockId, Apple2ClockCard.Slot, Apple2CardDetailsKind.Clock,
-            () => _session.HasClockCard,
-            attached => _ = SetExpansionAttached(Apple2Expansions.ClockId, attached),
-            () => Loc.GetString("Apple2_ClockCardName"),
-            () => BuildCardSummary(_session.HasClockCard, CardFirmwareStatus[4]),
-            () => _session.ClockUnavailableReasonKey is null,
-            () => _session.ClockUnavailableReasonKey is { } key ? Loc.GetString(key) : null,
-            () => CardFirmwareStatus[4].Status,
-            () => CardFirmwareStatus[4].FilePath,
-            () => CardFirmwareStatus[4].Loaded,
-            BrowseClockFirmwareCommand,
-            ClearClockFirmwareCommand),
-        new(this, Apple2Expansions.Z80Id, Apple2Z80Card.Slot, Apple2CardDetailsKind.Z80SoftCard,
-            () => _session.HasZ80Card,
-            attached => _ = SetExpansionAttached(Apple2Expansions.Z80Id, attached),
-            () => Loc.GetString("Apple2_Z80CardName"),
-            () => _session.HasZ80Card ? Loc.GetString("Apple2_CardAttached") : Loc.GetString("Apple2_CardDetached"),
-            () => _session.Z80UnavailableReasonKey is null,
-            () => _session.Z80UnavailableReasonKey is { } key ? Loc.GetString(key) : null,
-            () => string.Empty,
-            () => null,
-            () => false),
-        new(this, "disk2", 6, Apple2CardDetailsKind.Disk2,
-            () => DiskDrivesEnabled,
-            null,
-            () => Loc.GetString("Apple2_Disk2CardName"),
-            () => Disk2StatusText,
-            () => true,
-            () => null,
-            () => Disk2StatusText,
-            () => null,
-            () => DiskDrivesEnabled,
-            BrowseDisk2P5FirmwareCommand,
-            ClearDisk2FirmwareCommand,
-            BrowseDisk2P6FirmwareCommand),
-        new(this, Apple2Expansions.ProDosHddId, Apple2ProDosHardDiskCard.Slot, Apple2CardDetailsKind.ProDosHardDisk,
-            () => _session.HasProDosHardDiskCard,
-            attached => _ = SetExpansionAttached(Apple2Expansions.ProDosHddId, attached),
-            () => Loc.GetString("Apple2_ProDosHddCardName"),
-            () => _session.HasProDosHardDiskCard ? HardDiskLabel : Loc.GetString("Apple2_CardDetached"),
-            () => true,
-            () => null,
-            () => string.Empty,
-            () => null,
-            () => false),
+        .. Enumerable.Range(0, Apple2ExpansionBus.SlotCount).Select(slot => new Apple2SlotCardViewModel(
+            this,
+            slot,
+            () => GetAvailableCardsForSlot(slot),
+            () => _session.GetSlotCardId(slot),
+            cardId => _ = SetSlotCard(slot, cardId),
+            () => GetSlotPresentation(slot)))
     ];
 
     private void NotifyHardDisk()

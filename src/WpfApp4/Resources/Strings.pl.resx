@@ -1906,6 +1906,9 @@
   <data name="Apple2_NetworkConsent" xml:space="preserve"><value>Zezwól na połączenia sieciowe</value></data>
   <data name="Apple2_MockingboardCardName" xml:space="preserve"><value>Karta dźwiękowa Mockingboard C, slot 4</value></data>
   <data name="Apple2_MockingboardHint" xml:space="preserve"><value>Karta muzyczna stereo (2x 6522 VIA + 2x AY-3-8910) pod $C400-$C4FF.</value></data>
+  <data name="Apple2_SlotEmptyOption" xml:space="preserve"><value>Pusty</value></data>
+  <data name="Apple2_SlotEmptySummary" xml:space="preserve"><value>Wybierz kompatybilną kartę z listy powyżej, aby włożyć ją do tego slotu.</value></data>
+  <data name="Apple2_SlotTitleFormat" xml:space="preserve"><value>Slot {0} · {1}</value></data>
   <data name="Apple2_ProDosHddCardName" xml:space="preserve"><value>Dysk twardy ProDOS, slot 7</value></data>
   <data name="Apple2_ProDosHddTitle" xml:space="preserve"><value>Dysk twardy ProDOS (.hdv / .po)</value></data>
   <data name="Apple2_ProDosHddFilter" xml:space="preserve"><value>Dysk twardy ProDOS (*.hdv;*.po)|*.hdv;*.po|Wszystkie pliki (*.*)|*.*</value></data>

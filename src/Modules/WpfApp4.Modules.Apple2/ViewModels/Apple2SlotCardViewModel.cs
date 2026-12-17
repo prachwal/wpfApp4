@@ -22,112 +22,101 @@ public enum Apple2CardDetailsKind
     Mockingboard,
 }
 
+public sealed record Apple2SlotCardOption(string? CardId, string DisplayName, bool IsEnabled = true);
+
+public sealed record Apple2SlotCardPresentation(
+    Apple2CardDetailsKind? DetailsKind,
+    string CardTitle,
+    string Summary,
+    string RomStatus,
+    string? RomPath,
+    bool HasRom,
+    ICommand? BrowseRomCommand = null,
+    ICommand? ClearRomCommand = null,
+    ICommand? BrowseSecondaryRomCommand = null);
+
 public sealed partial class Apple2SlotCardViewModel : ObservableObject
 {
-    private readonly Func<bool> _getAttached;
-    private readonly Action<bool>? _setAttached;
-    private readonly Func<string> _getTitle;
-    private readonly Func<string> _getSummary;
-    private readonly Func<bool> _getAvailable;
-    private readonly Func<string?> _getUnavailableReason;
-    private readonly Func<string> _getRomStatus;
-    private readonly Func<string?> _getRomPath;
-    private readonly Func<bool> _getHasRom;
+    private readonly Func<IReadOnlyList<Apple2SlotCardOption>> _getAvailableCards;
+    private readonly Func<string?> _getSelectedCardId;
+    private readonly Action<string?> _setSelectedCardId;
+    private readonly Func<Apple2SlotCardPresentation> _getPresentation;
 
     internal Apple2SlotCardViewModel(
         Apple2ViewModel host,
-        string cardId,
         int slot,
-        Apple2CardDetailsKind detailsKind,
-        Func<bool> getAttached,
-        Action<bool>? setAttached,
-        Func<string> getTitle,
-        Func<string> getSummary,
-        Func<bool> getAvailable,
-        Func<string?> getUnavailableReason,
-        Func<string> getRomStatus,
-        Func<string?> getRomPath,
-        Func<bool> getHasRom,
-        ICommand? browseRomCommand = null,
-        ICommand? clearRomCommand = null,
-        ICommand? browseSecondaryRomCommand = null)
+        Func<IReadOnlyList<Apple2SlotCardOption>> getAvailableCards,
+        Func<string?> getSelectedCardId,
+        Action<string?> setSelectedCardId,
+        Func<Apple2SlotCardPresentation> getPresentation)
     {
         Host = host;
-        CardId = cardId;
         Slot = slot;
         SlotLabel = $"S{slot}";
-        DetailsKind = detailsKind;
-        _getAttached = getAttached;
-        _setAttached = setAttached;
-        _getTitle = getTitle;
-        _getSummary = getSummary;
-        _getAvailable = getAvailable;
-        _getUnavailableReason = getUnavailableReason;
-        _getRomStatus = getRomStatus;
-        _getRomPath = getRomPath;
-        _getHasRom = getHasRom;
-        BrowseRomCommand = browseRomCommand;
-        ClearRomCommand = clearRomCommand;
-        BrowseSecondaryRomCommand = browseSecondaryRomCommand;
-        HasRomSelector = browseRomCommand is not null;
-        HasSecondaryRomSelector = browseSecondaryRomCommand is not null;
-        CanToggleAttached = setAttached is not null;
+        _getAvailableCards = getAvailableCards;
+        _getSelectedCardId = getSelectedCardId;
+        _setSelectedCardId = setSelectedCardId;
+        _getPresentation = getPresentation;
     }
 
     public Apple2ViewModel Host { get; }
-    public string CardId { get; }
     public int Slot { get; }
     public string SlotLabel { get; }
-    public Apple2CardDetailsKind DetailsKind { get; }
-    public bool HasRomSelector { get; }
-    public bool HasSecondaryRomSelector { get; }
-    public bool CanToggleAttached { get; }
-    public ICommand? BrowseRomCommand { get; }
-    public ICommand? ClearRomCommand { get; }
-    public ICommand? BrowseSecondaryRomCommand { get; }
 
-    public string ExpanderAutomationId => $"Apple2Card_{CardId}_Expander";
-    public string ToggleAutomationId => $"Apple2Card_{CardId}_Toggle";
-    public string RomStatusAutomationId => $"Apple2Card_{CardId}_RomStatus";
-    public string BrowseRomAutomationId => $"Apple2Card_{CardId}_BrowseRom";
-    public string BrowseSecondaryRomAutomationId => $"Apple2Card_{CardId}_BrowseSecondaryRom";
-    public string ClearRomAutomationId => $"Apple2Card_{CardId}_ClearRom";
+    public string ExpanderAutomationId => $"Apple2Slot_{Slot}_Expander";
+    public string SelectorAutomationId => $"Apple2Slot_{Slot}_Selector";
+    public string RomStatusAutomationId => $"Apple2Slot_{Slot}_RomStatus";
+    public string BrowseRomAutomationId => $"Apple2Slot_{Slot}_BrowseRom";
+    public string BrowseSecondaryRomAutomationId => $"Apple2Slot_{Slot}_BrowseSecondaryRom";
+    public string ClearRomAutomationId => $"Apple2Slot_{Slot}_ClearRom";
 
     [ObservableProperty]
     public partial bool IsExpanded { get; set; }
 
-    public bool IsAttached
+    public IReadOnlyList<Apple2SlotCardOption> AvailableCards => _getAvailableCards();
+
+    public string? SelectedCardId
     {
-        get => _getAttached();
+        get => _getSelectedCardId();
         set
         {
-            if (_setAttached is null || _getAttached() == value) return;
-            _setAttached(value);
-            Refresh();
+            if (string.Equals(_getSelectedCardId(), value, StringComparison.OrdinalIgnoreCase)) return;
+            _setSelectedCardId(value);
         }
     }
 
-    public string Title => _getTitle();
-    public string Summary => _getSummary();
-    public bool IsAvailable => _getAvailable();
-    public string? UnavailableReason => _getUnavailableReason();
-    public bool HasUnavailableReason => !string.IsNullOrWhiteSpace(UnavailableReason);
-    public string RomStatus => _getRomStatus();
-    public string? RomPath => _getRomPath();
+    public bool HasCard => SelectedCardId is not null;
+    public bool IsEmpty => SelectedCardId is null;
+    public Apple2CardDetailsKind? DetailsKind => _getPresentation().DetailsKind;
+    public string Title => _getPresentation().CardTitle;
+    public string Summary => _getPresentation().Summary;
+    public string RomStatus => _getPresentation().RomStatus;
+    public string? RomPath => _getPresentation().RomPath;
     public bool HasRomPath => !string.IsNullOrWhiteSpace(RomPath);
-    public bool HasRom => _getHasRom();
+    public bool HasRom => _getPresentation().HasRom;
+    public ICommand? BrowseRomCommand => _getPresentation().BrowseRomCommand;
+    public ICommand? ClearRomCommand => _getPresentation().ClearRomCommand;
+    public ICommand? BrowseSecondaryRomCommand => _getPresentation().BrowseSecondaryRomCommand;
+    public bool HasRomSelector => BrowseRomCommand is not null;
+    public bool HasSecondaryRomSelector => BrowseSecondaryRomCommand is not null;
 
     public void Refresh()
     {
-        OnPropertyChanged(nameof(IsAttached));
+        OnPropertyChanged(nameof(AvailableCards));
+        OnPropertyChanged(nameof(SelectedCardId));
+        OnPropertyChanged(nameof(HasCard));
+        OnPropertyChanged(nameof(IsEmpty));
+        OnPropertyChanged(nameof(DetailsKind));
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(Summary));
-        OnPropertyChanged(nameof(IsAvailable));
-        OnPropertyChanged(nameof(UnavailableReason));
-        OnPropertyChanged(nameof(HasUnavailableReason));
         OnPropertyChanged(nameof(RomStatus));
         OnPropertyChanged(nameof(RomPath));
         OnPropertyChanged(nameof(HasRomPath));
         OnPropertyChanged(nameof(HasRom));
+        OnPropertyChanged(nameof(BrowseRomCommand));
+        OnPropertyChanged(nameof(ClearRomCommand));
+        OnPropertyChanged(nameof(BrowseSecondaryRomCommand));
+        OnPropertyChanged(nameof(HasRomSelector));
+        OnPropertyChanged(nameof(HasSecondaryRomSelector));
     }
 }

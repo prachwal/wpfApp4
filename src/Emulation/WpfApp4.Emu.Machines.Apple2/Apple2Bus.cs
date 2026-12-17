@@ -215,7 +215,7 @@ public sealed class Apple2Bus : IBus
 
     private Apple2LanguageCard? GetLanguageCard() => Expansions.GetCard(0) as Apple2LanguageCard;
 
-    private Apple2Disk2Card? GetDisk2Card() => Expansions.GetCard(6) as Apple2Disk2Card;
+    private Apple2Disk2Card? GetDisk2Card() => Expansions.FindCard<Apple2Disk2Card>();
 
     private void SetVideoSwitch(int index)
     {
