@@ -99,7 +99,16 @@ public sealed class Apple2Disk2Card : IApple2ExpansionCard
         ApplySoftSwitch(offset & 0x0F);
     }
 
-    public byte ReadRom(uint offset) => _bootProm[offset & 0xFF];
+    public bool SkipAutoBootWhenEmpty { get; set; } = true;
+    public bool HasBootableMedia => _tracks[0][0].Length > 0;
+
+    public byte ReadRom(uint offset)
+    {
+        uint index = offset & 0xFF;
+        // Without a disk in drive 1, hide the Autostart signature byte ($Cn01 = $20) so cold boot reaches the BASIC prompt.
+        if (SkipAutoBootWhenEmpty && !HasBootableMedia && index == 1) return 0xFF;
+        return _bootProm[index];
+    }
     public byte ReadExpansionRom(uint offset) => 0xFF;
     public void WriteExpansion(uint offset, byte value) { }
 
