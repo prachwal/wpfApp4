@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <NoWarn>$(NoWarn);CA1707</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Emulation\WpfApp4.Emu.Abstractions\WpfApp4.Emu.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\src\Emulation\WpfApp4.Emu.Media.Apple2\WpfApp4.Emu.Media.Apple2.csproj" />
+  </ItemGroup>
+</Project>

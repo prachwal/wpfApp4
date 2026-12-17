@@ -62,6 +62,7 @@
     <Project Path="src/Emulation/WpfApp4.Emu.Media.Amstrad/WpfApp4.Emu.Media.Amstrad.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Media.Commodore/WpfApp4.Emu.Media.Commodore.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Media.Pc/WpfApp4.Emu.Media.Pc.csproj" />
+    <Project Path="src/Emulation/WpfApp4.Emu.Media.Apple2/WpfApp4.Emu.Media.Apple2.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Music.AdLib/WpfApp4.Emu.Music.AdLib.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Music.Ay/WpfApp4.Emu.Music.Ay.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Music.Sap/WpfApp4.Emu.Music.Sap.csproj" />
@@ -195,6 +196,7 @@
     <Project Path="tests/Emulation/WpfApp4.Emu.Media.Amstrad.Tests/WpfApp4.Emu.Media.Amstrad.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Media.Commodore.Tests/WpfApp4.Emu.Media.Commodore.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Media.Pc.Tests/WpfApp4.Emu.Media.Pc.Tests.csproj" />
+    <Project Path="tests/Emulation/WpfApp4.Emu.Media.Apple2.Tests/WpfApp4.Emu.Media.Apple2.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Music.Sid.Tests/WpfApp4.Emu.Music.Sid.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Music.Trackers.Tests/WpfApp4.Emu.Music.Trackers.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Runtime.Tests/WpfApp4.Emu.Runtime.Tests.csproj" />

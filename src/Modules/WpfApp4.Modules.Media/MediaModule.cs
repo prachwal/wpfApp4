@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Emu.Abstractions.Media;
 using WpfApp4.Emu.Media.Amstrad;
+using WpfApp4.Emu.Media.Apple2;
 using WpfApp4.Emu.Media.Commodore;
 using WpfApp4.Emu.Media.Pc;
 using WpfApp4.Modules;
@@ -38,6 +39,8 @@ public sealed class MediaModule : IAppModule
         services.AddSingleton<IMediaFormat, HddMediaFormat>();
         services.AddSingleton<IMediaFormat, CpcDskMediaFormat>();
         services.AddSingleton<IMediaFormat, CdtMediaFormat>();
+        services.AddSingleton<IMediaFormat, ProDosMediaFormat>();
+        services.AddSingleton<IMediaFormat, Dos33MediaFormat>();
 
         services.AddSingleton<MediaFormatRegistry>(sp => new MediaFormatRegistry(sp.GetServices<IMediaFormat>()));
         services.AddSingleton<IProgramMountLocator, ProgramMountLocator>();

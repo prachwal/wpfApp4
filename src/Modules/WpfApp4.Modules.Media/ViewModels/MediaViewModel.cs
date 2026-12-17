@@ -670,6 +670,71 @@ public sealed partial class MediaViewModel : ViewModelBase, IMediaBrowserControl
 
     public bool MountProgram(bool run) => MountProgramCore(run);
 
+    public MediaPreview? ReadSelectedPreview() =>
+        _currentImage is not null && SelectedEntry is not null ? _currentImage.Preview(SelectedEntry) : null;
+
+    public bool CreateImage(string path, string? volumeName = null, int blocks = 0)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        string ext = Path.GetExtension(path);
+        ICreatableMediaFormat? format = _registry.Formats
+            .OfType<ICreatableMediaFormat>()
+            .FirstOrDefault(f => f.Extensions.Contains(ext, StringComparer.OrdinalIgnoreCase));
+        if (format is null)
+        {
+            StatusMessage = $"Tworzenie obrazów nie jest obsługiwane dla rozszerzenia '{ext}'.";
+            return false;
+        }
+        try
+        {
+            string fullPath = Path.GetFullPath(path);
+            if (Path.GetDirectoryName(fullPath) is { } dir) Directory.CreateDirectory(dir);
+            byte[] bytes = format.CreateImage(volumeName ?? "VOLUME", blocks);
+            File.WriteAllBytes(fullPath, bytes);
+            return OpenFromPath(fullPath, 0);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            StatusMessage = ex.Message;
+            return false;
+        }
+    }
+
+    public bool WriteFile(string name, byte[] data, string? fileType = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(data);
+        if (_currentImage is not IWritableMediaImage writable || _currentFilePath is null)
+        {
+            StatusMessage = "Otwarty obraz nie obsługuje zapisu plików.";
+            return false;
+        }
+        if (!writable.WriteFile(name, data, fileType))
+        {
+            StatusMessage = $"Nie udało się zapisać pliku '{name}' w obrazie.";
+            return false;
+        }
+        File.WriteAllBytes(_currentFilePath, writable.RawBytes);
+        return OpenFromPath(_currentFilePath, _currentPartition);
+    }
+
+    public bool DeleteFile(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (_currentImage is not IWritableMediaImage writable || _currentFilePath is null)
+        {
+            StatusMessage = "Otwarty obraz nie obsługuje usuwania plików.";
+            return false;
+        }
+        if (!writable.DeleteFile(name))
+        {
+            StatusMessage = $"Nie znaleziono pliku '{name}' w obrazie.";
+            return false;
+        }
+        File.WriteAllBytes(_currentFilePath, writable.RawBytes);
+        return OpenFromPath(_currentFilePath, _currentPartition);
+    }
+
     internal static string FormatHexDump(ReadOnlySpan<byte> data, int maxBytes = 4096)
     {
         if (data.IsEmpty)

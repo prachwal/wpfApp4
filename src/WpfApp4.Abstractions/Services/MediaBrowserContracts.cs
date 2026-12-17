@@ -54,4 +54,16 @@ public interface IMediaBrowserController
 
     /// <summary>Puts the selected PRG on drive 8 of a C64 and, when <paramref name="run"/>, types LOAD and RUN.</summary>
     bool MountProgram(bool run);
+
+    /// <summary>Reads preview text/metadata for the selected entry (or null when none is selected).</summary>
+    MediaPreview? ReadSelectedPreview();
+
+    /// <summary>Creates and opens a new formatted image at <paramref name="path"/> (e.g. ProDOS .hdv/.po).</summary>
+    bool CreateImage(string path, string? volumeName = null, int blocks = 0);
+
+    /// <summary>Writes or overwrites a file in the open writable image and saves it back to disk.</summary>
+    bool WriteFile(string name, byte[] data, string? fileType = null);
+
+    /// <summary>Deletes a file from the open writable image and saves it back to disk.</summary>
+    bool DeleteFile(string name);
 }

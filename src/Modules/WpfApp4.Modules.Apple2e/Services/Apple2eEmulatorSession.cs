@@ -282,6 +282,14 @@ public sealed class Apple2eEmulatorSession : IRasterMachineSession, IMediaHolder
         }
 
         _machine = CreateMachineUnsafe(expansions);
+        if (_hardDiskCard is not null && _hardDiskPath is null
+            && FindAssetPath("images", RomFolder, "apple2e_prodos.hdv") is { } defaultHdv)
+        {
+            _hardDiskCard.LoadImage(File.ReadAllBytes(defaultHdv), writeProtected: false);
+            _hardDiskPath = defaultHdv;
+            _hardDiskWritable = true;
+            _hardDiskVersion = MediaFileVersion.Of(defaultHdv);
+        }
         TotalCycles = 0;
         _speaker.Reset();
         _version++;
@@ -1155,7 +1163,9 @@ public sealed class Apple2eEmulatorSession : IRasterMachineSession, IMediaHolder
         return null;
     }
 
-    private static string? FindRomPath(string folder, string fileName)
+    private static string? FindRomPath(string folder, string fileName) => FindAssetPath("roms", folder, fileName);
+
+    private static string? FindAssetPath(string rootFolder, string folder, string fileName)
     {
         string[] roots = [AppContext.BaseDirectory, Directory.GetCurrentDirectory()];
         foreach (string root in roots)
@@ -1163,7 +1173,7 @@ public sealed class Apple2eEmulatorSession : IRasterMachineSession, IMediaHolder
             string? dir = root;
             for (int depth = 0; depth < 6 && dir is not null; depth++)
             {
-                string candidate = Path.Combine(dir, "roms", folder, fileName);
+                string candidate = Path.Combine(dir, rootFolder, folder, fileName);
                 if (File.Exists(candidate)) return candidate;
                 dir = Path.GetDirectoryName(dir);
             }

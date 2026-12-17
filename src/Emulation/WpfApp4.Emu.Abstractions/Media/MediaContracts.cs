@@ -94,6 +94,22 @@ public interface IMediaImage
     MediaPreview Preview(MediaEntry entry);
 }
 
+/// <summary>Obraz nośnika umożliwiający zapis i usuwanie plików.</summary>
+public interface IWritableMediaImage : IMediaImage
+{
+    byte[] RawBytes { get; }
+
+    bool WriteFile(string name, ReadOnlySpan<byte> data, string? fileType = null);
+
+    bool DeleteFile(string name);
+}
+
+/// <summary>Format umożliwiający utworzenie nowego, sformatowanego obrazu nośnika.</summary>
+public interface ICreatableMediaFormat : IMediaFormat
+{
+    byte[] CreateImage(string volumeName, int blocks = 0);
+}
+
 /// <summary>Format obrazu nośnika: rozpoznaje plik i otwiera go. Dla każdego systemu/formatu jest osobna implementacja.</summary>
 public interface IMediaFormat
 {

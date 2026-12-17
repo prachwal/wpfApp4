@@ -37,6 +37,9 @@ artifacts/
 **/roms/*
 !/roms/manifest.json
 /images/**/*.img
+/images/**/*.hdv
+/images/**/*.po
+/images/**/*.dsk
 
 # Local sample media & music files (never commit binary samples)
 samples/

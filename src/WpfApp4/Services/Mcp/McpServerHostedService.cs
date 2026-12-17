@@ -544,15 +544,21 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 },
                 ["required"] = new JsonArray("action")
             }),
-            BuildToolSchema("media_browser", "The disk and tape browser. 'state' returns the open image, its partitions, entries, selected entry, tape segment count and the sector under the sector map (limit: most entries, default 200). 'open' an image by full path with an optional 'partition' (0 = first FAT volume, 1-4 = an MBR entry of a hard disk image); 'partition' switches the partition of the open hard disk; 'select' an entry by 'index'; 'segment' selects a tape segment by 'index'; 'sector' selects a disk sector by side, track and sector (numbered from 0, as on the map); 'extract' writes the selected entry to 'path'; 'mount_program' puts the selected PRG on drive 8 of a C64 on the start page (one is added when there is none); 'run_program' does the same and types LOAD and RUN. The extensions it opens are in state.supportedExtensions. Needs the Media module.", new JsonObject
+            BuildToolSchema("media_browser", "The disk and tape browser. 'state' returns the open image, its partitions, entries, selected entry, tape segment count and the sector under the sector map (limit: most entries, default 200). 'open' an image by full path with an optional 'partition'; 'create_image' creates and opens a new formatted image (e.g. ProDOS .hdv/.po); 'partition' switches the partition; 'select' an entry by 'index'; 'read_entry' returns preview text and size for the selected (or 'index') entry; 'write_file' writes/overwrites a file ('name', 'text' or 'base64', optional 'fileType') to a writable image; 'delete_file' deletes a file by 'name'; 'segment' selects a tape segment; 'sector' selects a disk sector; 'extract' writes the selected entry to 'path'; 'mount_program'/'run_program' runs a C64 PRG. Needs the Media module.", new JsonObject
             {
                 ["type"] = "object",
                 ["properties"] = new JsonObject
                 {
-                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("state", "open", "partition", "select", "segment", "sector", "extract", "mount_program", "run_program") },
-                    ["path"] = new JsonObject { ["type"] = "string", ["description"] = "open: full path of the image; extract: full path of the file to write." },
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("state", "open", "create_image", "partition", "select", "read_entry", "write_file", "delete_file", "segment", "sector", "extract", "mount_program", "run_program") },
+                    ["path"] = new JsonObject { ["type"] = "string", ["description"] = "open, create_image: full path of the image; extract: full path of the file to write." },
+                    ["volumeName"] = new JsonObject { ["type"] = "string", ["description"] = "create_image: volume label (e.g. APPLE2E)." },
+                    ["blocks"] = new JsonObject { ["type"] = "integer", ["minimum"] = 16, ["description"] = "create_image: block count (512 B each, default 32768 = 16 MiB)." },
+                    ["name"] = new JsonObject { ["type"] = "string", ["description"] = "write_file, delete_file: entry file name inside the image." },
+                    ["text"] = new JsonObject { ["type"] = "string", ["description"] = "write_file: ASCII/UTF-8 text contents." },
+                    ["base64"] = new JsonObject { ["type"] = "string", ["description"] = "write_file: base64-encoded binary contents (alternative to text)." },
+                    ["fileType"] = new JsonObject { ["type"] = "string", ["description"] = "write_file: optional file type hint (e.g. TXT, BIN)." },
                     ["partition"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 4, ["description"] = "open, partition: 0 = first FAT volume, 1-4 = MBR entry of a hard disk image." },
-                    ["index"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["description"] = "select: entry index from state.entries; segment: segment number." },
+                    ["index"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["description"] = "select, read_entry: entry index from state.entries; segment: segment number." },
                     ["side"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["description"] = "sector: side." },
                     ["track"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["description"] = "sector: track." },
                     ["sector"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["description"] = "sector: sector number." },
@@ -1656,6 +1662,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             ?? throw new InvalidOperationException("The media browser is not available. Enable the Media module.");
         string action = (GetOptionalString(args, "action") ?? "state").ToLowerInvariant();
         bool ok = true;
+        object? entryPreview = null;
         switch (action)
         {
             case "state":
@@ -1665,11 +1672,35 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                     GetOptionalString(args, "path") ?? throw new ArgumentException("Parameter 'path' is required for open."),
                     GetOptionalInt(args, "partition") ?? 0);
                 break;
+            case "create_image":
+                ok = media.CreateImage(
+                    GetOptionalString(args, "path") ?? throw new ArgumentException("Parameter 'path' is required for create_image."),
+                    GetOptionalString(args, "volumeName"),
+                    GetOptionalInt(args, "blocks") ?? 0);
+                break;
             case "partition":
                 ok = media.SelectPartition(GetOptionalInt(args, "partition") ?? throw new ArgumentException("Parameter 'partition' is required for partition."));
                 break;
             case "select":
                 ok = media.SelectEntry(GetOptionalInt(args, "index") ?? throw new ArgumentException("Parameter 'index' is required for select."));
+                break;
+            case "read_entry":
+                if (GetOptionalInt(args, "index") is { } entryIdx) ok = media.SelectEntry(entryIdx);
+                if (ok && media.ReadSelectedPreview() is { } preview)
+                    entryPreview = new { preview.Title, preview.TextKind, preview.Text, Size = preview.Raw.Length };
+                else ok = false;
+                break;
+            case "write_file":
+            {
+                string fileName = GetOptionalString(args, "name") ?? throw new ArgumentException("Parameter 'name' is required for write_file.");
+                byte[] payload = GetOptionalString(args, "base64") is { } b64
+                    ? Convert.FromBase64String(b64)
+                    : Encoding.ASCII.GetBytes((GetOptionalString(args, "text") ?? string.Empty).Replace("\r\n", "\r").Replace('\n', '\r'));
+                ok = media.WriteFile(fileName, payload, GetOptionalString(args, "fileType"));
+                break;
+            }
+            case "delete_file":
+                ok = media.DeleteFile(GetOptionalString(args, "name") ?? throw new ArgumentException("Parameter 'name' is required for delete_file."));
                 break;
             case "segment":
                 ok = media.SelectSegment(GetOptionalInt(args, "index") ?? throw new ArgumentException("Parameter 'index' is required for segment."));
@@ -1697,6 +1728,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         {
             success = ok,
             action,
+            preview = entryPreview,
             state = media.GetState(Math.Clamp(GetOptionalInt(args, "limit") ?? 200, 1, 5000)),
         };
     }
