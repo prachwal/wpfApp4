@@ -195,4 +195,85 @@ public sealed class MegaDriveAudioTests
         Assert.Equal(256, count);
         Assert.Contains(samples.ToArray(), static sample => sample != 0);
     }
+
+    [Fact]
+    public void Ym2612EnvelopeProgressesThroughAdsrStagesAndRespondsToKeyOnOff()
+    {
+        static int PeakOf(Ym2612 ym, int sampleCount)
+        {
+            var buf = new short[sampleCount];
+            ym.Advance((long)sampleCount * 7_670_454 / 44_100 + 1, 7_670_454);
+            int n = ym.ReadSamples(buf);
+            return n == 0 ? 0 : buf[..n].Max(static s => Math.Abs((int)s));
+        }
+
+        // 1) AR = 0 produces silence on key-on
+        var silent = new Ym2612();
+        Write(silent, 0xA4, 0x22); Write(silent, 0xA0, 0x84);
+        Write(silent, 0x30, 0x01); Write(silent, 0x40, 0x00); Write(silent, 0x50, 0x00); // AR = 0
+        Write(silent, 0xB0, 0x07); Write(silent, 0xB4, 0xC0); Write(silent, 0x28, 0x10);
+        Assert.Equal(0, PeakOf(silent, 500));
+
+        // 2) Attack -> Decay 1 (to SL = 2 -> ~-6 dB = 0.5x) -> Sustain (D2R = 0 holds steady) -> Key-off Release (RR = 15 decays to 0)
+        var ym = new Ym2612();
+        Write(ym, 0xA4, 0x22); Write(ym, 0xA0, 0x84);
+        Write(ym, 0x30, 0x01); // MUL = 1
+        Write(ym, 0x40, 0x00); // TL = 0
+        Write(ym, 0x50, 0x1F); // AR = 31 (instant attack)
+        Write(ym, 0x60, 0x14); // D1R = 20 (decays to SL well after initial attack peak, before 1000 samples)
+        Write(ym, 0x70, 0x00); // D2R = 0 (hold sustain level)
+        Write(ym, 0x80, 0x2F); // SL = 2 (-6 dB), RR = 15 (fast release)
+        Write(ym, 0xB0, 0x07); // Alg 7 (op 0 is carrier)
+        Write(ym, 0xB4, 0xC0); // L+R
+        Write(ym, 0x28, 0x10); // Key on op 0
+
+        int attackPeak = PeakOf(ym, 100);
+        Assert.InRange(attackPeak, 3400, 4200); // near full scale 4096 at TL=0, env=1.0
+
+        // Advance past Decay 1 into Sustain (stage 3)
+        _ = PeakOf(ym, 1000);
+        Ym2612Snapshot sustainSnap = ym.Capture();
+        Assert.Equal((byte)3, sustainSnap.EnvelopeStage[0]);
+        Assert.InRange(sustainSnap.Envelope[0], 0.48f, 0.52f); // 10^(-6/20) ≈ 0.501
+
+        // Sustain holds steady while D2R == 0
+        int sustainPeak = PeakOf(ym, 1000);
+        Assert.InRange(sustainPeak, 1800, 2200);
+
+        // Key-off enters Release (stage 4) and decays to Idle (stage 0)
+        Write(ym, 0x28, 0x00);
+        Assert.Equal((byte)4, ym.Capture().EnvelopeStage[0]);
+        _ = PeakOf(ym, 1000);
+        Ym2612Snapshot releasedSnap = ym.Capture();
+        Assert.Equal((byte)0, releasedSnap.EnvelopeStage[0]);
+        Assert.Equal(0f, releasedSnap.Envelope[0]);
+        Assert.Equal(0, PeakOf(ym, 200));
+
+        // Re-key-on restarts envelope from Attack
+        Write(ym, 0x28, 0x10);
+        Assert.True(ym.Capture().KeyOn[0]);
+        Assert.InRange(PeakOf(ym, 100), 3400, 4200);
+    }
+
+    [Fact]
+    public void Ym2612SlowerAttackRateRampsUpGradually()
+    {
+        var ym = new Ym2612();
+        Write(ym, 0xA4, 0x22); Write(ym, 0xA0, 0x84);
+        Write(ym, 0x30, 0x01); Write(ym, 0x40, 0x00);
+        Write(ym, 0x50, 0x18); // AR = 24 (~630 samples to peak)
+        Write(ym, 0x60, 0x00); Write(ym, 0x70, 0x00); Write(ym, 0x80, 0x4F); // SL = 4 (-12 dB), D1R = 0 holds in stage 2 after peak
+        Write(ym, 0xB0, 0x07); Write(ym, 0xB4, 0xC0);
+        Write(ym, 0x28, 0x10);
+
+        ym.Advance(100L * 7_670_454 / 44_100 + 1, 7_670_454);
+        Ym2612Snapshot early = ym.Capture();
+        Assert.Equal((byte)1, early.EnvelopeStage[0]);
+        Assert.InRange(early.Envelope[0], 0.05f, 0.5f);
+
+        ym.Advance(1000L * 7_670_454 / 44_100 + 1, 7_670_454);
+        Ym2612Snapshot peaked = ym.Capture();
+        Assert.Equal((byte)2, peaked.EnvelopeStage[0]);
+        Assert.Equal(1f, peaked.Envelope[0]);
+    }
 }

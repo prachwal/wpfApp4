@@ -69,26 +69,40 @@ public sealed class AmigaMachineClock(AmigaBus bus, Cpu68000 cpu) : IDevice
     public void Advance(long cycles)
     {
         if (cycles <= 0) return;
-        if (bus.Custom.Blitter.Busy && bus.Custom.Blitter.Count(cycles, bus.Custom.Dmacon)) bus.Custom.SetInterruptSource(6, true); // BLIT
         long eClocks = cycles + EClockRemainder;
         int ticks = (int)(eClocks / 10); EClockRemainder = (int)(eClocks % 10);
         bus.CiaA.AdvanceEClock(ticks); bus.CiaB.AdvanceEClock(ticks);
-        long lineTicks = cycles + LineCycleRemainder;
-        while (lineTicks >= AmigaProfile.CpuCyclesPerLine)
+        long remaining = cycles;
+        long lineTicks = LineCycleRemainder;
+        while (remaining > 0)
         {
-            lineTicks -= AmigaProfile.CpuCyclesPerLine;
-            DrawLine();
-            int floppy = bus.Custom.Floppy.ScanlineTick(bus.Custom.Dmacon, bus.Custom.Adkcon);
-            if (floppy != 0) RaiseFloppyEvents(floppy);
-            bus.CiaB.ClockTod(); // CIA-B counts horizontal sync, CIA-A vertical
-            bus.Keyboard.ClockLine(bus.CiaA);
-            if (bus.Keyboard.ResetPending) { KeyboardReset?.Invoke(); return; }
-            Line++;
-            if (Line == AmigaProfile.LinesPerFrame)
+            long untilLine = AmigaProfile.CpuCyclesPerLine - lineTicks;
+            long chunk = Math.Min(remaining, untilLine);
+            if (bus.Custom.Blitter.Busy)
             {
-                Line = 0; TotalFrames++; bus.CiaA.ClockTod();
-                LongFrame = (bus.Custom.Denise.Bplcon0 & 0x0004) == 0 || !LongFrame; // LACE: the field alternates
-                bus.Custom.SetInterruptSource(5, true); // VERTB: the vertical blank starts with line 0
+                long scaled = bus.Custom.ScaleBlitterCycles(chunk);
+                if (scaled > 0 && bus.Custom.Blitter.Count(scaled, bus.Custom.Dmacon))
+                    bus.Custom.SetInterruptSource(6, true); // BLIT
+            }
+            lineTicks += chunk;
+            remaining -= chunk;
+            if (lineTicks == AmigaProfile.CpuCyclesPerLine)
+            {
+                lineTicks = 0;
+                bool endOfFrame = Line + 1 == AmigaProfile.LinesPerFrame;
+                DrawLine(endOfFrame);
+                int floppy = bus.Custom.Floppy.ScanlineTick(bus.Custom.Dmacon, bus.Custom.Adkcon);
+                if (floppy != 0) RaiseFloppyEvents(floppy);
+                bus.CiaB.ClockTod(); // CIA-B counts horizontal sync, CIA-A vertical
+                bus.Keyboard.ClockLine(bus.CiaA);
+                if (bus.Keyboard.ResetPending) { KeyboardReset?.Invoke(); return; }
+                Line++;
+                if (endOfFrame)
+                {
+                    Line = 0; TotalFrames++; bus.CiaA.ClockTod();
+                    LongFrame = (bus.Custom.Denise.Bplcon0 & 0x0004) == 0 || !LongFrame; // LACE: the field alternates
+                    bus.Custom.SetInterruptSource(5, true); // VERTB: the vertical blank starts with line 0
+                }
             }
         }
         LineCycleRemainder = (int)lineTicks;
@@ -103,7 +117,7 @@ public sealed class AmigaMachineClock(AmigaBus bus, Cpu68000 cpu) : IDevice
     // perf-reviewed 2026-12-08: Release, best of 7 (4 runs), 100 frames with the 640-wide frame: 75.5 -> 77.6 ms with Copper DMA off, 83.0 ms with a waiting list; 0 B.
     // The renderer is now called on every line (lines outside the picture advance the bitplane pointers too); the call itself is a few compares.
     // Release best-of-5 of the clock test (100 frames, Copper waiting): 7.59 ms before, 7.60 ms after (round 2).
-    private void DrawLine()
+    private void DrawLine(bool endOfFrame)
     {
         AmigaCustomChips custom = bus.Custom;
         AmigaCopper copper = custom.Copper;
@@ -112,6 +126,7 @@ public sealed class AmigaMachineClock(AmigaBus bus, Cpu68000 cpu) : IDevice
         if (copperDma) { copper.StartLine(); copper.Run(bus.ChipRam, Line, 0x38, custom); }
         custom.Denise.RenderScanline(bus.ChipRam, Line - AmigaProfile.FirstVisibleLine, (custom.Dmacon & 0x0300) == 0x0300, LongFrame, (custom.Dmacon & 0x0220) == 0x0220); // DMAEN and BPLEN; DMAEN and SPREN
         if (copperDma) copper.Run(bus.ChipRam, Line, AmigaCopper.LineClocks, custom);
+        custom.AccountScanlineDma(custom.Denise.LastLineBitplaneDmaSlots, custom.Denise.LastLineSpriteDmaSlots, copperDma ? copper.LastRunDmaSlots : 0, endOfFrame);
     }
     internal void Restore(int line, int lineCycleRemainder, int eClockRemainder, long totalFrames, bool longFrame = true)
     {

@@ -12,7 +12,7 @@ public sealed record AmigaBusSnapshot(byte[] ChipRam, byte[] SlowRam, AmigaCia85
 /// through $000000-$1FFFFF with the Kickstart over it while OVL is set, the CIAs answer across $A00000-$BFFFFF, the
 /// custom chips show through $C00000-$DFFFFF where nothing else does, and an empty autoconfig space reads $FF.
 /// </summary>
-public sealed class AmigaBus : IM68kBus
+public sealed class AmigaBus : IM68kBus, ICpuStallSource
 {
     public const uint AddressMask = 0x00FF_FFFF;
     public const uint ChipRamStart = 0x000000;
@@ -142,6 +142,7 @@ public sealed class AmigaBus : IM68kBus
         WriteByte(address, (byte)(value >> 8), functionCode); WriteByte((address + 1) & AddressMask, (byte)value, functionCode);
     }
     public bool ConsumeBusError() { bool pending = _busError; _busError = false; return pending; }
+    public long TakeStallCycles(long cpuCycles) => Custom.TakeCpuStallCycles();
     public byte AcknowledgeInterrupt(int level) => 0xFF; // Custom interrupt sources remain asserted until guest clears INTREQ/CIA ICR.
     public AmigaBusSnapshot Capture() => new((byte[])_chipRam.Clone(), (byte[])_slowRam.Clone(), CiaA.Capture(), CiaB.Capture(), Custom.Capture(), Keyboard.Capture(), _joystickPort1Fire, _joystickPort2Fire);
     public void Restore(AmigaBusSnapshot s)

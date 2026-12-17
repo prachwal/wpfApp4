@@ -5,7 +5,8 @@ public sealed record MegaDriveVdpSnapshot(byte[] Vram, ushort[] Cram, ushort[] V
     byte Code, ushort CommandFirst, bool CommandPending, ushort ReadBuffer, long LinePhase, int Line,
     int HCounter, bool HPending, bool VPending, bool SpriteOverflow, bool SpriteCollision,
     uint DmaSource, int DmaLength, byte DmaMode, byte DmaFillLow, bool DmaActive, long DmaRemainder,
-    int InterruptAcknowledge, long FrameVersion, long DmaWordsProcessed, long Dma68kWordsProcessed, int VisibleLines);
+    int InterruptAcknowledge, long FrameVersion, long DmaWordsProcessed, long Dma68kWordsProcessed, int VisibleLines,
+    int LineRenderedX = 0, long VblankCount = 0);
 
 /// <summary>Mode 5 VDP with word ports, a four-word FIFO, three DMA paths, layered tilemaps and linked sprites.</summary>
 public sealed class MegaDriveVdp
@@ -13,6 +14,7 @@ public sealed class MegaDriveVdp
     public const int Width = 320;
     public const int Height = 240;
     public const int MasterCyclesPerLine = 3420;
+    private const int ActiveMasterCyclesPerLine = 2560;
     private readonly byte[] _vram = new byte[65536];
     private readonly ushort[] _cram = new ushort[64];
     private readonly ushort[] _vsram = new ushort[40];
@@ -41,7 +43,10 @@ public sealed class MegaDriveVdp
     private long _frameVersion;
     private long _dmaWordsProcessed;
     private long _dma68kWordsProcessed;
+    private long _vblankCount;
     private int _visibleLines = 224;
+    private int _lineRenderedX;
+    private bool _isPal;
     private Func<uint, ushort>? _dmaReadWord;
 
     public ReadOnlyMemory<uint> Frame => _frame;
@@ -50,6 +55,7 @@ public sealed class MegaDriveVdp
     public long LinePhase => _linePhase;
     public int InterruptLevel => _vPending && (_registers[1] & 0x20) != 0 ? 6 : _hPending && (_registers[0] & 0x10) != 0 ? 4 : 0;
     public bool VerticalInterruptPending => _vPending;
+    public long VblankCount => _vblankCount;
     public bool DmaActive => _dmaActive;
     public int FifoCount => _fifoCount;
     public long DmaWordsProcessed => _dmaWordsProcessed;
@@ -61,7 +67,8 @@ public sealed class MegaDriveVdp
         (byte[])_registers.Clone(), (uint[])_frame.Clone(), (ushort[])_fifoData.Clone(), (ushort[])_fifoAddress.Clone(),
         (byte[])_fifoCode.Clone(), _fifoHead, _fifoCount, _address, _code, _commandFirst, _commandPending, _readBuffer,
         _linePhase, _line, _hCounter, _hPending, _vPending, _spriteOverflow, _spriteCollision, _dmaSource, _dmaLength,
-        _dmaMode, _dmaFillLow, _dmaActive, _dmaRemainder, _interruptAcknowledge, _frameVersion, _dmaWordsProcessed, _dma68kWordsProcessed, _visibleLines);
+        _dmaMode, _dmaFillLow, _dmaActive, _dmaRemainder, _interruptAcknowledge, _frameVersion, _dmaWordsProcessed, _dma68kWordsProcessed, _visibleLines,
+        _lineRenderedX, _vblankCount);
 
     public void Restore(MegaDriveVdpSnapshot s)
     {
@@ -74,6 +81,7 @@ public sealed class MegaDriveVdp
         _hPending=s.HPending; _vPending=s.VPending; _spriteOverflow=s.SpriteOverflow; _spriteCollision=s.SpriteCollision;
         _dmaSource=s.DmaSource; _dmaLength=s.DmaLength; _dmaMode=s.DmaMode; _dmaFillLow=s.DmaFillLow;
         _dmaActive=s.DmaActive; _dmaRemainder=s.DmaRemainder; _interruptAcknowledge=s.InterruptAcknowledge; _frameVersion=s.FrameVersion; _dmaWordsProcessed=s.DmaWordsProcessed; _dma68kWordsProcessed=s.Dma68kWordsProcessed; _visibleLines=s.VisibleLines;
+        _lineRenderedX = s.LineRenderedX; _vblankCount = s.VblankCount;
     }
 
     public void Reset()
@@ -82,7 +90,7 @@ public sealed class MegaDriveVdp
         Array.Clear(_fifoData); Array.Clear(_fifoAddress); Array.Clear(_fifoCode); _fifoHead = _fifoCount = 0;
         _address = 0; _code = 0; _commandFirst = _readBuffer = 0; _commandPending = false; _linePhase = 0;
         _line = _hCounter = 0; _hPending = _vPending = _spriteOverflow = _spriteCollision = false;
-        _dmaSource = 0; _dmaLength = 0; _dmaMode = _dmaFillLow = 0; _dmaActive = false; _dmaRemainder = 0; _frameVersion = 0; _dmaWordsProcessed = _dma68kWordsProcessed = 0; _visibleLines = 224;
+        _dmaSource = 0; _dmaLength = 0; _dmaMode = _dmaFillLow = 0; _dmaActive = false; _dmaRemainder = 0; _frameVersion = 0; _dmaWordsProcessed = _dma68kWordsProcessed = 0; _vblankCount = 0; _visibleLines = 224; _lineRenderedX = 0; _isPal = false;
     }
 
     public byte ReadByte(uint offset)
@@ -123,27 +131,45 @@ public sealed class MegaDriveVdp
     public void Advance(long masterTicks, MegaDriveProfile profile)
     {
         _visibleLines = profile.VisibleLines;
+        _isPal = profile.IsPal;
         long remaining = masterTicks;
         while (remaining > 0)
         {
             int untilLine = MasterCyclesPerLine - (int)_linePhase;
             int chunk = (int)Math.Min(remaining, untilLine);
             bool active = _line < profile.VisibleLines;
-            _dmaRemainder += chunk;
             int divisor = active ? 112 : 40; // approximate bus slot budget: display steals more VDP slots.
-            while (_dmaRemainder >= divisor)
+            if (_fifoCount == 0 && !_dmaActive)
             {
-                _dmaRemainder -= divisor;
-                ProcessFifoWord();
-                ProcessDmaWord();
+                _dmaRemainder = (_dmaRemainder + chunk) % divisor;
+                _linePhase += chunk;
+                remaining -= chunk;
             }
-            _linePhase += chunk; remaining -= chunk;
+            else
+            {
+                remaining -= chunk;
+                while (chunk > 0)
+                {
+                    int toSlot = divisor - (int)_dmaRemainder;
+                    int step = Math.Min(chunk, toSlot);
+                    _dmaRemainder += step;
+                    _linePhase += step;
+                    chunk -= step;
+                    if (_dmaRemainder >= divisor)
+                    {
+                        _dmaRemainder -= divisor;
+                        ProcessFifoWord();
+                        ProcessDmaWord();
+                    }
+                }
+            }
             if (_linePhase == MasterCyclesPerLine)
             {
-                if (_line < profile.VisibleLines) RenderLine(_line, profile);
-                if (_line == profile.VisibleLines) _vPending = true;
+                if (_line < profile.VisibleLines) FlushCurrentLine((_registers[12] & 1) != 0 ? 320 : 256);
+                if (_line == profile.VisibleLines) { _vPending = true; _vblankCount++; }
                 if (_hCounter-- <= 0) { _hCounter = _registers[10]; _hPending = true; }
                 _linePhase = 0;
+                _lineRenderedX = 0;
                 if (++_line >= profile.LinesPerFrame) { _line = 0; _frameVersion++; }
             }
         }
@@ -191,7 +217,12 @@ public sealed class MegaDriveVdp
         if ((value & 0xC000) == 0x8000)
         {
             int register = (value >> 8) & 0x1F;
-            if (register < _registers.Length) { _registers[register] = (byte)value; if (register == 10) _hCounter = value & 0xFF; }
+            if (register < _registers.Length)
+            {
+                FlushCurrentLineBeforeWrite();
+                _registers[register] = (byte)value;
+                if (register == 10) _hCounter = value & 0xFF;
+            }
             _commandPending = false;
             return;
         }
@@ -228,10 +259,10 @@ public sealed class MegaDriveVdp
     {
         switch (code & 0x0F)
         {
-            case 0x01: _vram[address & 0xFFFF] = (byte)(value >> 8); _vram[(address + 1) & 0xFFFF] = (byte)value; break;
-            case 0x03: _cram[(address >> 1) & 63] = (ushort)(value & 0x0EEE); break;
-            case 0x05: _vsram[(address >> 1) % _vsram.Length] = value; break;
-            case 0x0D: _vram[address & 0xFFFF] = (byte)(value >> 8); _vram[(address + 1) & 0xFFFF] = (byte)value; break;
+            case 0x01: FlushCurrentLineBeforeWrite(); _vram[address & 0xFFFF] = (byte)(value >> 8); _vram[(address + 1) & 0xFFFF] = (byte)value; break;
+            case 0x03: FlushCurrentLineBeforeWrite(); _cram[(address >> 1) & 63] = (ushort)(value & 0x0EEE); break;
+            case 0x05: FlushCurrentLineBeforeWrite(); _vsram[(address >> 1) % _vsram.Length] = value; break;
+            case 0x0D: FlushCurrentLineBeforeWrite(); _vram[address & 0xFFFF] = (byte)(value >> 8); _vram[(address + 1) & 0xFFFF] = (byte)value; break;
         }
     }
 
@@ -248,6 +279,7 @@ public sealed class MegaDriveVdp
 
     private void StartFill(ushort value)
     {
+        FlushCurrentLineBeforeWrite();
         _dmaLength = _registers[19] | (_registers[20] << 8); if (_dmaLength == 0) _dmaLength = 65536;
         _dmaSource = 0; _dmaMode = 2; _dmaFillLow = (byte)value; _dmaActive = true;
         _vram[_address & 0xFFFF] = _dmaFillLow;
@@ -265,10 +297,12 @@ public sealed class MegaDriveVdp
         }
         else if (_dmaMode == 2)
         {
+            FlushCurrentLineBeforeWrite();
             _vram[_address & 0xFFFF] = _dmaFillLow;
         }
         else if (_dmaMode == 3)
         {
+            FlushCurrentLineBeforeWrite();
             byte source = _vram[_dmaSource & 0xFFFF]; _vram[_address & 0xFFFF] = source; _dmaSource++;
         }
         _address = (_address + increment) & 0x1FFFF;
@@ -277,29 +311,48 @@ public sealed class MegaDriveVdp
         if (_dmaMode is 0 or 1) _dma68kWordsProcessed++;
     }
 
-    private void RenderLine(int line, MegaDriveProfile profile)
+    private void FlushCurrentLineBeforeWrite()
     {
-        if (line >= Height) return;
-        Array.Clear(_indices); Array.Clear(_priorities); Array.Clear(_drawnSprites);
+        if (_line >= _visibleLines || _linePhase <= 0) return;
         bool h40 = (_registers[12] & 1) != 0;
         int width = h40 ? 320 : 256;
-        int xOffset = (Width - width) / 2;
-        int outputY = profile.IsPal ? line : line + 8;
-        if (outputY < 0 || outputY >= Height) return;
-        // Tablica HScroll i VSRAM: wpis 0 = plane A, wpis 1 = plane B (plane B rysowany jest pierwszy, pod A).
-        DrawPlane(_registers[4] << 13, line, width, xOffset, 1, false);
-        DrawPlane(_registers[2] << 10, line, width, xOffset, 0, false);
-        DrawWindow(line, width, xOffset);
-        DrawSprites(line, width, xOffset, h40);
-        int row = outputY * Width;
-        for (int x = 0; x < Width; x++)
-        {
-            int visibleX = x - xOffset;
-            _frame[row + x] = visibleX >= 0 && visibleX < width ? Color(_indices[x]) : 0xFF000000;
-        }
+        int targetX = _linePhase >= ActiveMasterCyclesPerLine ? width : (int)(_linePhase * width / ActiveMasterCyclesPerLine);
+        FlushCurrentLine(targetX);
     }
 
-    private void DrawPlane(int baseAddress, int line, int width, int xOffset, int plane, bool priorityOnly)
+    private void FlushCurrentLine(int targetX)
+    {
+        if (_line >= _visibleLines || _line >= Height) return;
+        bool h40 = (_registers[12] & 1) != 0;
+        int width = h40 ? 320 : 256;
+        int toX = Math.Clamp(targetX, 0, width);
+        if (_lineRenderedX >= toX) return;
+        RenderLineSpan(_line, _isPal, _lineRenderedX, toX, width, h40);
+        _lineRenderedX = toX;
+    }
+
+    private void RenderLineSpan(int line, bool isPal, int fromX, int toX, int width, bool h40)
+    {
+        int xOffset = (Width - width) / 2;
+        int outputY = isPal ? line : line + 8;
+        if (outputY < 0 || outputY >= Height) return;
+        if (fromX == 0) Array.Clear(_drawnSprites);
+        byte backdrop = (byte)(_registers[7] & 0x3F);
+        Array.Fill(_indices, backdrop, xOffset + fromX, toX - fromX);
+        Array.Clear(_priorities, xOffset + fromX, toX - fromX);
+        // Tablica HScroll i VSRAM: wpis 0 = plane A, wpis 1 = plane B (plane B rysowany jest pierwszy, pod A).
+        DrawPlane(_registers[4] << 13, line, fromX, toX, xOffset, 1);
+        DrawPlane(_registers[2] << 10, line, fromX, toX, xOffset, 0);
+        DrawWindow(line, fromX, toX, width, xOffset);
+        DrawSprites(line, fromX, toX, width, xOffset, h40);
+        int row = outputY * Width;
+        if (fromX == 0 && xOffset > 0) Array.Fill(_frame, 0xFF000000u, row, xOffset);
+        for (int x = fromX; x < toX; x++)
+            _frame[row + xOffset + x] = Color(_indices[xOffset + x]);
+        if (toX == width && xOffset > 0) Array.Fill(_frame, 0xFF000000u, row + xOffset + width, xOffset);
+    }
+
+    private void DrawPlane(int baseAddress, int line, int fromX, int toX, int xOffset, int plane)
     {
         int scrollAddress = ((_registers[13] & 0x3F) << 10) + plane * 2;
         int hScroll = (short)((_vram[scrollAddress & 0xFFFF] << 8) | _vram[(scrollAddress + 1) & 0xFFFF]);
@@ -308,7 +361,7 @@ public sealed class MegaDriveVdp
         int scrollHeight = 32 << ((_registers[16] >> 4) & 3);
         int y = (line + vScroll) & (scrollHeight * 8 - 1);
         int tileY = y >> 3, pixelY = y & 7;
-        for (int x = 0; x < width; x++)
+        for (int x = fromX; x < toX; x++)
         {
             int sx = (x - hScroll) & (scrollWidth * 8 - 1);
             int tileX = sx >> 3;
@@ -329,7 +382,7 @@ public sealed class MegaDriveVdp
         }
     }
 
-    private void DrawWindow(int line, int width, int xOffset)
+    private void DrawWindow(int line, int fromX, int toX, int width, int xOffset)
     {
         if ((_registers[1] & 0x40) == 0) return;
         int horizontal = (_registers[17] & 0x1F) * 16;
@@ -337,7 +390,8 @@ public sealed class MegaDriveVdp
         bool right = (_registers[17] & 0x80) != 0;
         bool down = (_registers[18] & 0x80) != 0;
         if (down ? line < vertical : line >= vertical) return;
-        int start = right ? horizontal : 0, end = right ? width : Math.Min(horizontal, width);
+        int start = Math.Max(fromX, right ? horizontal : 0);
+        int end = Math.Min(toX, right ? width : Math.Min(horizontal, width));
         for (int x = start; x < end; x++)
         {
             int map = (((_registers[3] & 0x3C) << 10) + ((line >> 3) * 64 + (x >> 3)) * 2) & 0xFFFF;
@@ -355,7 +409,7 @@ public sealed class MegaDriveVdp
         }
     }
 
-    private void DrawSprites(int line, int width, int xOffset, bool h40)
+    private void DrawSprites(int line, int fromX, int toX, int width, int xOffset, bool h40)
     {
         int baseAddress = (_registers[5] & (h40 ? 0x7E : 0x7F)) << 9;
         int maximum = h40 ? 80 : 64, lineMaximum = h40 ? 20 : 16, drawn = 0;
@@ -379,7 +433,7 @@ public sealed class MegaDriveVdp
                 for (int px = 0; px < widthTiles * 8; px++)
                 {
                     int targetX = xPos + px;
-                    if (targetX < 0 || targetX >= width) continue;
+                    if (targetX < fromX || targetX >= toX || targetX < 0 || targetX >= width) continue;
                     int pxX = (attr & 0x0800) != 0 ? widthTiles * 8 - 1 - px : px;
                     int tileColumn = pxX >> 3, tileRow = pxY >> 3;
                     int tileIndex = (attr & 0x07FF) + tileColumn * heightTiles + tileRow;

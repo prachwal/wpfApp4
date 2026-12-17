@@ -1,10 +1,14 @@
+using System.Numerics;
+
 namespace WpfApp4.Emu.Machines.Amiga;
 
-public sealed record AmigaCustomSnapshot(ushort Dmacon, ushort Intena, ushort Intreq, ushort Adkcon, AmigaCopperSnapshot? Copper = null, ushort Mouse = 0, ushort PotGo = 0, AmigaBlitterSnapshot? Blitter = null, AmigaFloppySnapshot? Floppy = null, AmigaPaulaSnapshot? Paula = null, AmigaPaulaSerialSnapshot? PaulaSerial = null, bool JoystickPort1Active = false, ushort JoystickPort1 = 0, ushort JoystickPort2 = 0);
+public sealed record AmigaCustomSnapshot(ushort Dmacon, ushort Intena, ushort Intreq, ushort Adkcon, AmigaCopperSnapshot? Copper = null, ushort Mouse = 0, ushort PotGo = 0, AmigaBlitterSnapshot? Blitter = null, AmigaFloppySnapshot? Floppy = null, AmigaPaulaSnapshot? Paula = null, AmigaPaulaSerialSnapshot? PaulaSerial = null, bool JoystickPort1Active = false, ushort JoystickPort1 = 0, ushort JoystickPort2 = 0, int CurrentLineFreeBlitterSlots = AmigaCopper.LineClocks, int BlitterSlotRemainder = 0, long PendingCpuStallCycles = 0);
 
-/// <summary>Partial OCS custom register block: interrupt/DMA control, Copper and Denise registers.</summary>
+/// <summary>Partial OCS custom register block: interrupt/DMA control, Copper, Denise and DMA slot arbitration.</summary>
 public sealed class AmigaCustomChips(AmigaDenise denise)
 {
+    public const int DmaSlotsPerLine = AmigaCopper.LineClocks;
+    public const int CpuFreeDmaThreshold = DmaSlotsPerLine / 2;
     public const ushort DmaconOffset = 0x096;
     public const ushort IntenaOffset = 0x09A;
     public const ushort IntreqOffset = 0x09C;
@@ -14,6 +18,10 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
     private bool _joystickPort1Active;
     private ushort _joystickPort1, _joystickPort2;
     private ushort _potgo; // output enable and data bits of the four pot pins
+    private int _currentLineFreeBlitterSlots = DmaSlotsPerLine;
+    private int _blitterSlotRemainder;
+    private long _lineBlitterCyclesConsumed;
+    private long _pendingCpuStallCycles;
     public AmigaDenise Denise { get; } = denise ?? throw new ArgumentNullException(nameof(denise));
     public AmigaCopper Copper { get; } = new();
     public AmigaBlitter Blitter { get; } = new();
@@ -25,6 +33,16 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
     public ushort Adkcon => _adkcon;
     public ushort Intena => _intena;
     public ushort Intreq => _intreq;
+    public int LastLineBitplaneDmaSlots { get; private set; }
+    public int LastLineSpriteDmaSlots { get; private set; }
+    public int LastLineBlitterDmaSlots { get; private set; }
+    public int LastLineDmaSlots { get; private set; }
+    public int CurrentLineFreeBlitterSlots => _currentLineFreeBlitterSlots;
+    public long FrameDmaSlots { get; private set; }
+    public long LastFrameDmaSlots { get; private set; }
+    public long FrameCpuStallCycles { get; private set; }
+    public long LastFrameCpuStallCycles { get; private set; }
+    public long PendingCpuStallCycles => _pendingCpuStallCycles;
     /// <summary>The beam for VPOSR and VHPOSR; null (no clock) reads as the top left corner.</summary>
     internal AmigaMachineClock? Beam { get; set; }
     /// <summary>Port 1 pin 9, read through POTGOR.</summary>
@@ -79,9 +97,64 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
         _intreq = active ? (ushort)(_intreq | mask) : (ushort)(_intreq & ~mask);
         UpdateInterrupt();
     }
-    public AmigaCustomSnapshot Capture() => new(_dmacon, _intena, _intreq, _adkcon, Copper.Capture(), (ushort)((_mouseY << 8) | _mouseX), _potgo, Blitter.Capture(), Floppy.Capture(), Paula.Capture(), PaulaSerial.Capture(), _joystickPort1Active, _joystickPort1, _joystickPort2);
-    public void Restore(AmigaCustomSnapshot s) { _dmacon=s.Dmacon; _intena=s.Intena; _intreq=s.Intreq; _adkcon=s.Adkcon; _mouseX=(byte)s.Mouse; _mouseY=(byte)(s.Mouse >> 8); _potgo=s.PotGo; _joystickPort1Active=s.JoystickPort1Active; _joystickPort1=s.JoystickPort1; _joystickPort2=s.JoystickPort2; if (s.Copper is null) Copper.Reset(); else Copper.Restore(s.Copper); if (s.Blitter is null) Blitter.Reset(); else Blitter.Restore(s.Blitter); if (s.Floppy is null) Floppy.Reset(); else Floppy.Restore(s.Floppy); if (s.Paula is null) Paula.Reset(); else Paula.Restore(s.Paula); if (s.PaulaSerial is null) PaulaSerial.Reset(); else PaulaSerial.Restore(s.PaulaSerial); Paula.SetControl(_dmacon, _adkcon); PaulaSerial.SetBreakEnabled((_adkcon & 0x0800) != 0); UpdateInterrupt(); }
-    public void Reset() { _dmacon=_intena=_intreq=_adkcon=0; InterruptLevel=0; _mouseX=_mouseY=0; _potgo=0; RightMouseButton=false; Copper.Reset(); Blitter.Reset(); Floppy.Reset(); Paula.Reset(); PaulaSerial.Reset(); }
+
+    internal long ScaleBlitterCycles(long cycles)
+    {
+        if (cycles <= 0) return 0;
+        if (_currentLineFreeBlitterSlots >= DmaSlotsPerLine)
+        {
+            _lineBlitterCyclesConsumed += cycles;
+            return cycles;
+        }
+        if (_currentLineFreeBlitterSlots <= 0) return 0;
+        long scaled = cycles * _currentLineFreeBlitterSlots + _blitterSlotRemainder;
+        long effective = scaled / DmaSlotsPerLine;
+        _blitterSlotRemainder = (int)(scaled % DmaSlotsPerLine);
+        _lineBlitterCyclesConsumed += effective;
+        return effective;
+    }
+
+    internal void AccountScanlineDma(int bitplaneSlots, int spriteSlots, int copperSlots, bool endOfFrame)
+    {
+        int audioSlots = (_dmacon & 0x0200) != 0 ? BitOperations.PopCount((uint)(_dmacon & 0x000F)) : 0;
+        int diskSlots = (_dmacon & 0x0210) == 0x0210 && Floppy.DmaActive ? 3 : 0;
+        int nonBlitter = Math.Min(DmaSlotsPerLine, bitplaneSlots + spriteSlots + copperSlots + audioSlots + diskSlots);
+        int freeForBlitter = Math.Max(0, DmaSlotsPerLine - nonBlitter);
+        int blitterSlots = Blitter.Busy || _lineBlitterCyclesConsumed > 0
+            ? Math.Min(freeForBlitter, (int)((_lineBlitterCyclesConsumed + 1) / 2))
+            : 0;
+        _lineBlitterCyclesConsumed = 0;
+        int totalSlots = Math.Min(DmaSlotsPerLine, nonBlitter + blitterSlots);
+        int cpuContendingSlots = (_dmacon & 0x0400) != 0 ? totalSlots : nonBlitter;
+        int cpuStallSlots = Math.Clamp(cpuContendingSlots - CpuFreeDmaThreshold, 0, CpuFreeDmaThreshold);
+        int cpuStallCycles = cpuStallSlots * 2;
+        _pendingCpuStallCycles += cpuStallCycles;
+        FrameCpuStallCycles += cpuStallCycles;
+        LastLineBitplaneDmaSlots = bitplaneSlots;
+        LastLineSpriteDmaSlots = spriteSlots;
+        LastLineBlitterDmaSlots = blitterSlots;
+        LastLineDmaSlots = totalSlots;
+        FrameDmaSlots += totalSlots;
+        _currentLineFreeBlitterSlots = freeForBlitter;
+        if (endOfFrame)
+        {
+            LastFrameDmaSlots = FrameDmaSlots;
+            FrameDmaSlots = 0;
+            LastFrameCpuStallCycles = FrameCpuStallCycles;
+            FrameCpuStallCycles = 0;
+        }
+    }
+
+    internal long TakeCpuStallCycles()
+    {
+        long stalls = _pendingCpuStallCycles;
+        _pendingCpuStallCycles = 0;
+        return stalls;
+    }
+
+    public AmigaCustomSnapshot Capture() => new(_dmacon, _intena, _intreq, _adkcon, Copper.Capture(), (ushort)((_mouseY << 8) | _mouseX), _potgo, Blitter.Capture(), Floppy.Capture(), Paula.Capture(), PaulaSerial.Capture(), _joystickPort1Active, _joystickPort1, _joystickPort2, _currentLineFreeBlitterSlots, _blitterSlotRemainder, _pendingCpuStallCycles);
+    public void Restore(AmigaCustomSnapshot s) { _dmacon=s.Dmacon; _intena=s.Intena; _intreq=s.Intreq; _adkcon=s.Adkcon; _mouseX=(byte)s.Mouse; _mouseY=(byte)(s.Mouse >> 8); _potgo=s.PotGo; _joystickPort1Active=s.JoystickPort1Active; _joystickPort1=s.JoystickPort1; _joystickPort2=s.JoystickPort2; _currentLineFreeBlitterSlots=Math.Clamp(s.CurrentLineFreeBlitterSlots, 0, DmaSlotsPerLine); _blitterSlotRemainder=Math.Clamp(s.BlitterSlotRemainder, 0, DmaSlotsPerLine - 1); _pendingCpuStallCycles=s.PendingCpuStallCycles; _lineBlitterCyclesConsumed=0; if (s.Copper is null) Copper.Reset(); else Copper.Restore(s.Copper); if (s.Blitter is null) Blitter.Reset(); else Blitter.Restore(s.Blitter); if (s.Floppy is null) Floppy.Reset(); else Floppy.Restore(s.Floppy); if (s.Paula is null) Paula.Reset(); else Paula.Restore(s.Paula); if (s.PaulaSerial is null) PaulaSerial.Reset(); else PaulaSerial.Restore(s.PaulaSerial); Paula.SetControl(_dmacon, _adkcon); PaulaSerial.SetBreakEnabled((_adkcon & 0x0800) != 0); UpdateInterrupt(); }
+    public void Reset() { _dmacon=_intena=_intreq=_adkcon=0; InterruptLevel=0; _mouseX=_mouseY=0; _potgo=0; RightMouseButton=false; _currentLineFreeBlitterSlots=DmaSlotsPerLine; _blitterSlotRemainder=0; _lineBlitterCyclesConsumed=0; _pendingCpuStallCycles=0; LastLineBitplaneDmaSlots=0; LastLineSpriteDmaSlots=0; LastLineBlitterDmaSlots=0; LastLineDmaSlots=0; FrameDmaSlots=0; LastFrameDmaSlots=0; FrameCpuStallCycles=0; LastFrameCpuStallCycles=0; Copper.Reset(); Blitter.Reset(); Floppy.Reset(); Paula.Reset(); PaulaSerial.Reset(); }
     private static ushort SetClear(ushort current, ushort value) => (value & 0x8000) != 0
         ? (ushort)(current | (value & 0x7FFF)) : (ushort)(current & ~(value & 0x7FFF));
     private void UpdateInterrupt()

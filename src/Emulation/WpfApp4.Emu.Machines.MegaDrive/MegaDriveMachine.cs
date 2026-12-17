@@ -69,6 +69,7 @@ public sealed class MegaDriveMachine : IMachineFrameDisplay
         Clock.Z80VblankPendingObserved = snapshot.Z80VblankPendingObserved;
         Machine.Cpu.Restore(snapshot.MainCpu);
         Clock.Z80.Restore(snapshot.Z80Cpu);
+        Clock.SyncAfterRestore(Bus.Vdp.VblankCount);
         ((Cpu68000)Machine.Cpu).SetInterruptLevel(Bus.InterruptLevel);
     }
 
@@ -91,12 +92,16 @@ public sealed class MegaDriveClock : IDevice, IAudioStreamAvailability
     private readonly Ym2612 _ym;
     private readonly Cpu68000 _m68k;
     private bool _wasZ80ResetReleased;
+    private long _observedVblankCount;
     public long Z80VblankPulseRemaining { get; internal set; }
     public bool Z80VblankPendingObserved { get; internal set; }
     public bool Z80VblankIrqAsserted => Z80VblankPulseRemaining > 0;
 
     internal MegaDriveClock(MegaDriveProfile profile, MegaDriveBus bus, MegaDriveVdp vdp, Sn76489Psg psg, Ym2612 ym, CpuZ80 z80, Cpu68000 m68k)
-    { _profile = profile; _bus = bus; _vdp = vdp; _psg = psg; _ym = ym; Z80 = z80; _m68k = m68k; }
+    {
+        _profile = profile; _bus = bus; _vdp = vdp; _psg = psg; _ym = ym; Z80 = z80; _m68k = m68k;
+        Z80.InterruptAcknowledged += OnZ80InterruptAcknowledged;
+    }
 
     public string Name => "Mega Drive shared clock";
     public bool HasAudioStream => true;
@@ -107,8 +112,23 @@ public sealed class MegaDriveClock : IDevice, IAudioStreamAvailability
     internal bool WasResetReleased { get => _wasZ80ResetReleased; set => _wasZ80ResetReleased = value; }
     public void Reset()
     {
-        Z80Phase = 0; _wasZ80ResetReleased = false; Z80VblankPulseRemaining = 0; Z80VblankPendingObserved = false; Z80.Reset();
+        Z80Phase = 0; _wasZ80ResetReleased = false; _observedVblankCount = 0; Z80VblankPulseRemaining = 0; Z80VblankPendingObserved = false; Z80.Reset();
         _bus.Reset(); _vdp.Reset(); _psg.Reset(); _ym.Reset();
+    }
+
+    internal void SyncAfterRestore(long vblankCount)
+    {
+        _observedVblankCount = vblankCount;
+        Z80.SetIrq(Z80VblankIrqAsserted);
+    }
+
+    private void OnZ80InterruptAcknowledged()
+    {
+        if (Z80VblankPulseRemaining > 0)
+        {
+            Z80VblankPulseRemaining = 0;
+            Z80.SetIrq(false);
+        }
     }
 
     // perf-reviewed 2026-12-08: Release best-of-5, 25k 68k cycles = 2.994 ms, 0 B allocated after three-frame warmup; integer phases preserve clock ratios.
@@ -119,17 +139,14 @@ public sealed class MegaDriveClock : IDevice, IAudioStreamAvailability
         long dmaWordsBefore = _vdp.Dma68kWordsProcessed;
         _vdp.Advance(masterTicks, _profile);
         bool vblankPending = _vdp.VerticalInterruptPending;
-        if (vblankPending && !Z80VblankPendingObserved)
+        long vblankCount = _vdp.VblankCount;
+        if ((vblankPending && !Z80VblankPendingObserved) || vblankCount != _observedVblankCount)
         {
             Z80VblankPulseRemaining = 2573;
             Z80.SetIrq(true);
         }
         Z80VblankPendingObserved = vblankPending;
-        if (Z80VblankPulseRemaining > 0)
-        {
-            Z80VblankPulseRemaining = Math.Max(0, Z80VblankPulseRemaining - masterTicks);
-            if (Z80VblankPulseRemaining == 0) Z80.SetIrq(false);
-        }
+        _observedVblankCount = vblankCount;
         // Memory-to-VDP transfers consume the 68k bus. Fill/copy DMA use only VDP memory.
         // One CPU cycle per transferred word is an explicit approximate arbitration cost.
         long dmaWords = _vdp.Dma68kWordsProcessed - dmaWordsBefore;
@@ -139,6 +156,11 @@ public sealed class MegaDriveClock : IDevice, IAudioStreamAvailability
         _bus.AdvanceZ80BusState();
         if (!_bus.Z80ResetReleased)
         {
+            if (Z80VblankPulseRemaining > 0)
+            {
+                Z80VblankPulseRemaining = Math.Max(0, Z80VblankPulseRemaining - masterTicks);
+                if (Z80VblankPulseRemaining == 0) Z80.SetIrq(false);
+            }
             if (_wasZ80ResetReleased) Z80.Reset();
             _wasZ80ResetReleased = false;
             Z80Phase = 0;
@@ -147,6 +169,28 @@ public sealed class MegaDriveClock : IDevice, IAudioStreamAvailability
             return;
         }
         _wasZ80ResetReleased = true;
+        if (Z80VblankPulseRemaining > 0)
+        {
+            long pulseSlice = Math.Min(masterTicks, Z80VblankPulseRemaining);
+            StepZ80(pulseSlice);
+            if (Z80VblankPulseRemaining > 0)
+            {
+                Z80VblankPulseRemaining = Math.Max(0, Z80VblankPulseRemaining - pulseSlice);
+                if (Z80VblankPulseRemaining == 0) Z80.SetIrq(false);
+            }
+            long remainder = masterTicks - pulseSlice;
+            if (remainder > 0) StepZ80(remainder);
+        }
+        else
+        {
+            StepZ80(masterTicks);
+        }
+        _bus.RefreshInterrupts();
+        _m68k.SetInterruptLevel(_bus.InterruptLevel);
+    }
+
+    private void StepZ80(long masterTicks)
+    {
         Z80Phase += masterTicks;
         while (Z80Phase >= MegaDriveProfile.Z80ClockDivisor && !_bus.Z80BusGranted)
         {
@@ -154,8 +198,6 @@ public sealed class MegaDriveClock : IDevice, IAudioStreamAvailability
             if (step.Cycles <= 0) break;
             Z80Phase -= step.Cycles * MegaDriveProfile.Z80ClockDivisor;
         }
-        _bus.RefreshInterrupts();
-        _m68k.SetInterruptLevel(_bus.InterruptLevel);
     }
 
     public int ReadSamples(Span<short> destination)

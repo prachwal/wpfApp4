@@ -17,6 +17,7 @@ public sealed class AmigaCopper
     private uint _list1, _list2, _pc;
     private bool _danger, _stopped;
     private int _horizontal;
+    internal int LastRunDmaSlots { get; private set; }
 
     /// <summary>Handles COPCON, COP1LC, COP2LC and the two jump strobes; false for any other register.</summary>
     public bool WriteRegister(ushort offset, ushort value)
@@ -37,7 +38,7 @@ public sealed class AmigaCopper
     /// <summary>Vertical blank: the list starts again from COP1LC.</summary>
     public void Restart() { _pc = _list1; _stopped = false; }
 
-    public void StartLine() => _horizontal = 0;
+    public void StartLine() { _horizontal = 0; LastRunDmaSlots = 0; }
 
     // perf-reviewed 2026-12-08: no allocation; a waiting list costs one fetch and one compare per call. Blitter BFD check moved after the match so the scan loop is unchanged (an in-loop check cost JIT codegen); clock benchmark min 6.74 -> 6.75 ms.
     public void Run(ReadOnlySpan<byte> chipRam, int line, int untilHorizontal, AmigaCustomChips custom)
@@ -54,6 +55,7 @@ public sealed class AmigaCopper
                 if (register < 0x40 || (register < 0x80 && !_danger)) { _stopped = true; return; }
                 _pc += 4;
                 _horizontal += 4;
+                LastRunDmaSlots += 2;
                 custom.WriteRegister(register, (ushort)second); // may jump the Copper, so after the advance
             }
             else if ((second & 1) == 0)
@@ -65,6 +67,7 @@ public sealed class AmigaCopper
                 if (position >= untilHorizontal) return; // later on this line
                 if ((second & 0x8000) == 0 && custom.Blitter.Busy) return; // BFD = 0: the wait also needs an idle blitter; retried later
                 _pc += 4;
+                LastRunDmaSlots += 2;
                 // Waking and fetching again takes long enough that a wait at the end of line 255 resumes on line 256.
                 _horizontal = position + 6;
             }
@@ -74,6 +77,7 @@ public sealed class AmigaCopper
                 bool blockedByBlitter = custom.Blitter.Busy && (second & 0x8000) == 0;
                 _pc += Reached(first, second, line, _horizontal) && !blockedByBlitter ? 8u : 4u;
                 _horizontal += 4;
+                LastRunDmaSlots += 2;
             }
         }
     }
@@ -81,7 +85,7 @@ public sealed class AmigaCopper
     public AmigaCopperSnapshot Capture() => new(_list1, _list2, _pc, _danger, _stopped);
     public void Restore(AmigaCopperSnapshot snapshot) =>
         (_list1, _list2, _pc, _danger, _stopped) = (snapshot.List1, snapshot.List2, snapshot.Pc, snapshot.Danger, snapshot.Stopped);
-    public void Reset() { _list1 = _list2 = _pc = 0; _danger = _stopped = false; _horizontal = 0; }
+    public void Reset() { _list1 = _list2 = _pc = 0; _danger = _stopped = false; _horizontal = 0; LastRunDmaSlots = 0; }
 
     // V8 cannot be compared and V7 cannot be masked, hence the fixed 0x80.
     private static bool Reached(int first, int second, int line, int horizontal)

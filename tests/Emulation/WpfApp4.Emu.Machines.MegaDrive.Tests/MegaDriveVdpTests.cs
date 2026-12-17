@@ -204,6 +204,36 @@ public sealed class MegaDriveVdpTests
         Assert.Equal((ushort)0x3333, vdp.ReadWord(0));
     }
 
+    [Fact]
+    public void MidLineRasterRegisterAndCramWritesSplitTheCurrentScanline()
+    {
+        var vdp = new MegaDriveVdp();
+        MegaDriveProfile ntsc = MegaDriveProfile.All[0];
+        WriteRegister(vdp, 12, 0x81); // H40 (320px)
+        WriteRegister(vdp, 7, 0x01);  // backdrop = CRAM[1]
+        // Set CRAM[1] = red (0x000E), CRAM[2] = green (0x00E0) before the visible line
+        WriteRegister(vdp, 15, 2);
+        WriteCommand(vdp, 0x0002, code: 3);
+        vdp.WriteWord(0, 0x000E);
+        vdp.WriteWord(0, 0x00E0);
+        vdp.Advance(224, ntsc); // drain FIFO before line 0 active scan
+
+        // Advance halfway through active scan of line 0 (1280 of 2560 active master ticks -> pixel 160)
+        vdp.Advance(1280, ntsc);
+        // Mid-line register write: change backdrop from CRAM[1] (red) to CRAM[2] (green)
+        WriteRegister(vdp, 7, 0x02);
+        // Advance to the three-quarter point (1920 -> pixel 240) and overwrite CRAM[2] with blue (0x0E00) via FIFO
+        vdp.Advance(640, ntsc);
+        WriteCommand(vdp, 0x0004, code: 3);
+        vdp.WriteWord(0, 0x0E00);
+        vdp.Advance(MegaDriveVdp.MasterCyclesPerLine - 1920, ntsc);
+
+        int row = 8 * MegaDriveVdp.Width;
+        Assert.Equal(0xFFFF0000u, vdp.Frame.Span[row + 40]);   // left region: red
+        Assert.Equal(0xFF00FF00u, vdp.Frame.Span[row + 200]);  // middle region (after pixel 188): green
+        Assert.Equal(0xFF0000FFu, vdp.Frame.Span[row + 300]);  // right region (after pixel 268): blue
+    }
+
     private static void WriteRegister(MegaDriveVdp vdp, byte register, byte value) =>
         vdp.WriteWord(4, (ushort)(0x8000 | (register << 8) | value));
 

@@ -111,15 +111,17 @@ public sealed partial class AmigaDenise
         // No DMA before the list starts: lines 0-24 fetch nothing, whatever state a sprite was left in.
         if (beam < SpriteListStartLine || !spriteDma || _listMask == 0) return;
         // perf-reviewed 2026-12-08: only sprites in the list are visited; the common line (no list) costs one mask test.
+        int spriteSlots = 0;
         for (int sprite = 0; sprite < SpriteCount; sprite++)
         {
             if ((_listMask & (1 << sprite)) == 0) continue;
-            if (_spriteState[sprite] == SpriteStateFetch) FetchControlWords(chipRam, sprite);
+            if (_spriteState[sprite] == SpriteStateFetch) { FetchControlWords(chipRam, sprite); spriteSlots += 2; }
             if (_spriteState[sprite] == SpriteStateWait && beam == VStart(sprite)) SetSpriteState(sprite, SpriteStateActive);
             if (_spriteState[sprite] != SpriteStateActive) continue;
-            if (beam == VStop(sprite)) FetchControlWords(chipRam, sprite);
-            else FetchData(chipRam, sprite);
+            if (beam == VStop(sprite)) { FetchControlWords(chipRam, sprite); spriteSlots += 2; }
+            else { FetchData(chipRam, sprite); spriteSlots += 2; }
         }
+        LastLineSpriteDmaSlots = spriteSlots;
     }
 
     // POS and CTL at the DMA pointer. A CTL fetch disarms the sprite; POS=CTL=0 ends the list for the frame.

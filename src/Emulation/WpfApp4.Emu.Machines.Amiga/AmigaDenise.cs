@@ -53,6 +53,8 @@ public sealed partial class AmigaDenise
     public ReadOnlySpan<uint> Frame { get { CompleteFrame(); return _frame; } }
 
     public ushort Bplcon0 => _bplcon0;
+    internal int LastLineBitplaneDmaSlots { get; private set; }
+    internal int LastLineSpriteDmaSlots { get; private set; }
 
     // A picture line is marked when it is drawn without LACE and cleared once its odd row is copied.
     private void CompleteFrame()
@@ -104,6 +106,7 @@ public sealed partial class AmigaDenise
     // HiRes 4 planes 1.060 -> 1.047, 0 B. Odd rows are still copied only when the frame is read without LACE.
     public void RenderScanline(ReadOnlySpan<byte> chipRam, int row, bool bitplaneDma = true, bool longField = true, bool spriteDma = false)
     {
+        LastLineSpriteDmaSlots = 0;
         ushort control = _bplcon0;
         bool hires = (control & HiresBit) != 0;
         int beam = row + AmigaProfile.FirstVisibleLine;
@@ -129,6 +132,7 @@ public sealed partial class AmigaDenise
 
         int words = FetchWords(hires);
         bool fetching = inWindow && planes > 0 && beam >= PalVerticalBlankLines;
+        LastLineBitplaneDmaSlots = fetching ? planes * words : 0;
         if ((uint)row < AmigaProfile.PictureLines) DrawPictureRow(chipRam, row, hires, mode, planes, words, fetching, longField, inWindow);
         if (fetching) AdvancePointers(planes, words * 2);
     }
@@ -173,6 +177,8 @@ public sealed partial class AmigaDenise
         _bplcon0 = _bplcon1 = _bplcon2 = 0; _bpl1Mod = _bpl2Mod = 0;
         _diwStrt = DefaultDiwStrt; _diwStop = DefaultDiwStop; _ddfStrt = DefaultDdfStrt; _ddfStop = DefaultDdfStop;
         _verticalWindowOpen = null;
+        LastLineBitplaneDmaSlots = 0;
+        LastLineSpriteDmaSlots = 0;
         ResetSprites();
         UpdateFetchWords();
     }

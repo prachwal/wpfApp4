@@ -47,6 +47,7 @@ public sealed class AmigaFloppy
 
     /// <summary>The CIA-A PRA status pins (bits 5-2, 1 = high) of the selected drive; all high with no drive selected.</summary>
     public byte CiaAPins => _pins;
+    internal bool DmaActive => _armed;
     /// <summary>Raised when <see cref="CiaAPins"/> changes; the bus merges the mouse button into PA6 and sets CIA-A.</summary>
     public Action? PinsChanged { get; set; }
 

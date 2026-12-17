@@ -436,6 +436,61 @@ public sealed class AmigaBlitterTests
         Assert.Equal(passes ? Red : Black, Row(machine, 0x60 - 0x2C));
     }
 
+    [Fact]
+    public void DmaHeavyFrameArbitratesBlitterSlotsAndStallsCpuWithinCycleBudget()
+    {
+        // 4-plane HiRes ($3C..$D4 = 40 words -> 160 slots/line) + 8 active sprites (16 slots/line) = 176 slots/line out of 227.
+        static AmigaMachine SetupHeavyMachine(ushort dmacon)
+        {
+            AmigaMachine machine = Create(dmacon: 0);
+            Write(machine, 0x100, 0xC000); // BPLCON0: HiRes, 4 planes
+            Write(machine, 0x092, 0x3C);   // DDFSTRT
+            Write(machine, 0x094, 0xD4);   // DDFSTOP
+            for (int sprite = 0; sprite < 8; sprite++)
+            {
+                uint addr = 0x2000u + (uint)sprite * 0x20;
+                PutWords(machine, addr, (ushort)((0x30 << 8) | (0x90 + sprite * 8)), (ushort)((0x20 << 8) | 0x92), 0x8000, 0, 0, 0); // VSTART $30, VSTOP $120
+                SetPointer(machine, (ushort)(0x120 + sprite * 4), addr);
+            }
+            Write(machine, AmigaCustomChips.DmaconOffset, dmacon);
+            return machine;
+        }
+
+        // 1) Blit during active 4-plane HiRes + 8 sprites completes slower than uncontested blit
+        AmigaMachine uncontested = Create(dmacon: 0x8240); // DMAEN | BLTEN only
+        Blit(uncontested, con0: 0x0900 | 0xF0, con1: 0, size: 0x840); // 32 rows * 64 words * 4 = 8192 uncontested cycles (~18 lines)
+        uncontested.Clock.Advance(AmigaProfile.CpuCyclesPerLine * 20);
+        Assert.False(uncontested.Bus.Custom.Blitter.Busy);
+
+        AmigaMachine heavy = SetupHeavyMachine(0x8360); // DMAEN | BPLEN | BLTEN | SPREN
+        // Advance into visible picture (line $34) where bitplanes (160) + 8 sprites (16) = 176 slots are active
+        heavy.Clock.Advance(AmigaProfile.CpuCyclesPerLine * 0x34);
+        Assert.Equal(160, heavy.Bus.Custom.LastLineBitplaneDmaSlots);
+        Assert.Equal(16, heavy.Bus.Custom.LastLineSpriteDmaSlots);
+        Assert.Equal(176, heavy.Bus.Custom.LastLineDmaSlots);
+
+        Blit(heavy, con0: 0x0900 | 0xF0, con1: 0, size: 0x840); // same 8192-cycle blit
+        heavy.Clock.Advance(AmigaProfile.CpuCyclesPerLine * 20);
+        Assert.True(heavy.Bus.Custom.Blitter.Busy); // still busy because only 51 of 227 slots/line go to Blitter!
+        Assert.True(heavy.Bus.Custom.LastLineBlitterDmaSlots > 0);
+        Assert.Equal(AmigaCustomChips.DmaSlotsPerLine, heavy.Bus.Custom.LastLineDmaSlots);
+
+        // 2) Full frame budget: DMA-heavy frame runs fewer 68k instructions within FrameCycles due to DMA stall accounting
+        AmigaMachine lightCpu = Create(dmacon: 0);
+        lightCpu.Machine.Run(AmigaProfile.FrameCycles, CancellationToken.None);
+        long lightExecuted = lightCpu.Machine.TotalCpuCycles;
+
+        AmigaMachine heavyCpu = SetupHeavyMachine(0x8320); // DMAEN | BPLEN | SPREN
+        heavyCpu.Machine.Run(AmigaProfile.FrameCycles, CancellationToken.None);
+        long heavyExecuted = heavyCpu.Machine.TotalCpuCycles;
+
+        Assert.Equal(1, heavyCpu.Clock.TotalFrames);
+        Assert.True(heavyCpu.Bus.Custom.LastFrameCpuStallCycles > 0);
+        Assert.True(heavyCpu.Bus.Custom.LastFrameDmaSlots > 0);
+        Assert.InRange(heavyExecuted, AmigaProfile.FrameCycles, AmigaProfile.FrameCycles + 256);
+        Assert.InRange(lightExecuted, AmigaProfile.FrameCycles, AmigaProfile.FrameCycles + 64);
+    }
+
     private static AmigaMachine Create(ushort dmacon = 0x8240)
     {
         byte[] rom = new byte[256 * 1024];

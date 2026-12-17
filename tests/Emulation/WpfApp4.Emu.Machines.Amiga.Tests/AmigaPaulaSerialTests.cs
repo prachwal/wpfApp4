@@ -96,4 +96,36 @@ public sealed class AmigaPaulaSerialTests
 
         Assert.Equal(0x407E, restored.ReadDataRegister() & 0xC7FF);
     }
+
+    [Fact]
+    public void NineBitWirePlugLoopbackPreservesBitEightInSerdatAndSerdatr()
+    {
+        AmigaPaulaSerial serial = new() { WirePlug = true };
+        serial.WritePeriod(0x8000); // LONG=1 (9-bit mode), period=0 (22 cycles/char)
+        serial.WriteData(0x0155);   // bit 8 = 1, low byte = 0x55
+        serial.Advance(22);         // finish transmit -> loops back into receive queue
+        serial.Advance(22);         // finish receive -> lands in SERDATR
+
+        Assert.Equal(0x4155, serial.ReadDataRegister() & 0xC7FF);
+
+        serial.AcknowledgeReceive();
+        serial.WriteData(0x0055);   // bit 8 = 0
+        serial.Advance(44);
+
+        Assert.Equal(0x4055, serial.ReadDataRegister() & 0xC7FF);
+    }
+
+    [Fact]
+    public void NineBitTransmitLatchesLongBitAcrossPeriodChanges()
+    {
+        AmigaPaulaSerial serial = new();
+        ushort? transmitted = null;
+        serial.FrameTransmitted += value => transmitted = value;
+        serial.WritePeriod(0x8000); // 9-bit mode when SERDAT starts
+        serial.WriteData(0x01A5);
+        serial.WritePeriod(0x0000); // switch SERPER back to 8-bit mid-frame
+        serial.Advance(22);
+
+        Assert.Equal((ushort)0x01A5, transmitted);
+    }
 }

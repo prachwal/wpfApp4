@@ -1,10 +1,11 @@
+using System.Numerics;
 using WpfApp4.Emu.Abstractions.Serial;
 
 namespace WpfApp4.Emu.Machines.Amiga;
 
 public sealed record AmigaPaulaSerialSnapshot(ushort Period, ushort ReceiveData, ushort TransmitData, ushort TransmitShift, bool ReceiveFull,
     bool Overrun, bool TransmitEmpty, bool ShiftEmpty, int TransmitCyclesLeft, int ReceiveCyclesLeft, ushort ReceiveShift,
-    ushort[] PendingReceive, int ReceiveRead, int ReceiveWrite, int ReceiveCount, bool ReceiveNineBit);
+    ushort[] PendingReceive, int ReceiveRead, int ReceiveWrite, int ReceiveCount, bool ReceiveNineBit, bool? TransmitNineBit = null);
 
 /// <summary>OCS Paula serial shifter, clocked in CPU cycles from SERPER.</summary>
 public sealed class AmigaPaulaSerial : ISerialMachinePort
@@ -21,6 +22,7 @@ public sealed class AmigaPaulaSerial : ISerialMachinePort
     private int _transmitCyclesLeft, _receiveCyclesLeft;
     private ushort _receiveShift;
     private bool _receiveNineBit;
+    private bool _transmitNineBit;
     private SerialLineSettings _farSettings = SerialLineSettings.Default;
     private SerialDeviceLines? _deviceLines;
     private bool _breakEnabled;
@@ -88,12 +90,15 @@ public sealed class AmigaPaulaSerial : ISerialMachinePort
             if (_transmitCyclesLeft == 0 && !_shiftEmpty)
             {
                 _shiftEmpty = true;
-                ushort mask = (_period & 0x8000) != 0 ? (ushort)0x01FF : (ushort)0x00FF;
+                ushort mask = _transmitNineBit ? (ushort)0x01FF : (ushort)0x00FF;
                 if (!_breakEnabled)
                 {
-                    FrameTransmitted?.Invoke((ushort)(_transmitShift & mask));
-                    FarReceived?.Invoke(new SerialByte((byte)_transmitShift, false, false));
-                    if (WirePlug) _ = TrySendToComputer((ushort)(_transmitShift & mask));
+                    ushort frame = (ushort)(_transmitShift & mask);
+                    FrameTransmitted?.Invoke(frame);
+                    bool parityError = _transmitNineBit && _farSettings.DataBits == 8 && _farSettings.Parity != SerialParity.None
+                        && HasNineBitParityError(frame, _farSettings.Parity);
+                    FarReceived?.Invoke(new SerialByte((byte)frame, false, parityError));
+                    if (WirePlug) _ = TrySendToComputer(frame);
                 }
                 StartTransmitIfReady();
             }
@@ -133,6 +138,7 @@ public sealed class AmigaPaulaSerial : ISerialMachinePort
         _transmitCyclesLeft = _receiveCyclesLeft = 0;
         _receiveShift = 0;
         _receiveNineBit = false;
+        _transmitNineBit = false;
         _breakEnabled = false;
         DiscardPending();
         ComputerLines = default;
@@ -141,7 +147,7 @@ public sealed class AmigaPaulaSerial : ISerialMachinePort
 
     public AmigaPaulaSerialSnapshot Capture() => new(_period, _receiveData, _transmitHolding, _transmitShift, _receiveFull, _overrun,
         _transmitEmpty, _shiftEmpty, _transmitCyclesLeft, _receiveCyclesLeft, _receiveShift,
-        (ushort[])_receiveQueue.Clone(), _receiveRead, _receiveWrite, _receiveCount, _receiveNineBit);
+        (ushort[])_receiveQueue.Clone(), _receiveRead, _receiveWrite, _receiveCount, _receiveNineBit, _transmitNineBit);
 
     public void Restore(AmigaPaulaSerialSnapshot state)
     {
@@ -149,6 +155,7 @@ public sealed class AmigaPaulaSerial : ISerialMachinePort
         _receiveFull = state.ReceiveFull; _overrun = state.Overrun; _transmitEmpty = state.TransmitEmpty;
         _shiftEmpty = state.ShiftEmpty; _transmitCyclesLeft = state.TransmitCyclesLeft;
         _receiveCyclesLeft = state.ReceiveCyclesLeft; _receiveShift = state.ReceiveShift; _receiveNineBit = state.ReceiveNineBit;
+        _transmitNineBit = state.TransmitNineBit ?? (_period & 0x8000) != 0;
         _receiveRead = Math.Clamp(state.ReceiveRead, 0, ReceiveCapacity - 1);
         _receiveWrite = Math.Clamp(state.ReceiveWrite, 0, ReceiveCapacity - 1);
         _receiveCount = Math.Clamp(state.ReceiveCount, 0, ReceiveCapacity);
@@ -165,11 +172,26 @@ public sealed class AmigaPaulaSerial : ISerialMachinePort
         if (!_transmitEmpty && _shiftEmpty)
         {
             _transmitShift = _transmitHolding;
+            _transmitNineBit = (_period & 0x8000) != 0;
             _shiftEmpty = false;
             _transmitEmpty = true;
             _transmitCyclesLeft = CharacterCycles;
             _interrupt?.Invoke(0, true);
         }
+    }
+
+    private static bool HasNineBitParityError(ushort frame, SerialParity parity)
+    {
+        bool receivedParity = (frame & 0x0100) != 0;
+        bool expectedParity = parity switch
+        {
+            SerialParity.Even => (BitOperations.PopCount((uint)(byte)frame) & 1) == 1,
+            SerialParity.Odd => (BitOperations.PopCount((uint)(byte)frame) & 1) == 0,
+            SerialParity.Mark => true,
+            SerialParity.Space => false,
+            _ => receivedParity,
+        };
+        return receivedParity != expectedParity;
     }
 
     private void CompleteReceive()
