@@ -324,7 +324,9 @@ public sealed class McpServerTests
             id => Assert.Equal("parallel-printer", id),
             id => Assert.Equal("memory-slinky", id),
             id => Assert.Equal("thunderclock", id),
-            id => Assert.Equal("eighty-column", id));
+            id => Assert.Equal("eighty-column", id),
+            id => Assert.Equal("grappler-plus", id),
+            id => Assert.Equal("mouse", id));
     }
 
     [Fact]
@@ -470,7 +472,7 @@ public sealed class McpServerTests
     }
 
     [Fact]
-    public async Task ToolsList_VideoConnectionOptionsAreTheAtariEnumValues()
+    public async Task ToolsList_VideoConnectionOptionsIncludeAtariAndC128Values()
     {
         using McpServerHostedService server = CreateServer();
 
@@ -480,7 +482,8 @@ public sealed class McpServerTests
         JsonObject properties = tool["inputSchema"]!["properties"]!.AsObject();
 
         string[] options = properties["videoConnection"]!["enum"]!.AsArray().Select(v => v!.GetValue<string>()).ToArray();
-        Assert.Equal(Enum.GetNames<WpfApp4.Emu.Abstractions.AtariVideoConnection>().Select(n => n.ToLowerInvariant()), options);
+        Assert.Equal(Enum.GetNames<WpfApp4.Emu.Abstractions.AtariVideoConnection>().Select(n => n.ToLowerInvariant())
+            .Concat(["40-column", "80-column"]), options);
         Assert.Contains("set_video_connection", properties["action"]!["enum"]!.AsArray().Select(a => a!.GetValue<string>()));
     }
 

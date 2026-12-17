@@ -1,0 +1,324 @@
+using System.IO;
+using System.Text;
+using System.Text.Json;
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Cpu.Mos6502;
+using WpfApp4.Emu.Cpu.Z80;
+using WpfApp4.Emu.Machines.C128;
+using WpfApp4.Services;
+
+namespace WpfApp4.Modules.C128.Services;
+
+public sealed class C128EmulatorSession : IRasterMachineSession, IMediaHolder, IWavRecordingSession, IDisposable
+{
+    private static readonly uint[] Palette =
+    [
+        0xFF000000, 0xFFFFFFFF, 0xFF68372B, 0xFF70A4B2, 0xFF6F3D86, 0xFF588D43, 0xFF352879, 0xFFB8C76F,
+        0xFF6F4F25, 0xFF433900, 0xFF9A6759, 0xFF444444, 0xFF6C6C6C, 0xFF9AD284, 0xFF6C5EB5, 0xFF959595
+    ];
+    private readonly Lock _sync = new();
+    private readonly WavStreamRecorder _wav = new();
+    private readonly HashSet<uint> _breakpoints = [];
+    private readonly Func<C128Roms?> _readRoms;
+    private C128Machine? _machine;
+    private string? _diskPath;
+    private bool _display80;
+    private long _cycles;
+    private byte[] _indices = [];
+    private readonly JoystickButtons[] _joysticks = new JoystickButtons[2];
+    public Func<JoystickButtons>? HostJoystick { get; set; }
+    public int HostJoystickPort { get; set; } = 2;
+
+    public C128EmulatorSession(ILocalizationService localization)
+        : this(ReadLocalRoms)
+    {
+        ArgumentNullException.ThrowIfNull(localization);
+    }
+
+    internal C128EmulatorSession(Func<C128Roms?> readRoms)
+    {
+        _readRoms = readRoms;
+        HasValidRoms = readRoms() is not null;
+        MediaLocks.Register(this);
+    }
+
+    public bool HasValidRoms { get; private set; }
+    public int FrameWidth => Display80 ? 640 : 384;
+    public int FrameHeight => Display80 ? 200 : 272;
+    public int FramesPerSecond => 50;
+    public int ClockHz => C128Machine.ClockHz;
+    public const int AudioSampleRate = 44100;
+    public bool IsRecordingWav => _wav.IsRecording;
+    public void StartWavRecording(string filePath) => _wav.Start(filePath, AudioSampleRate);
+    public string? StopWavRecording() => _wav.Stop();
+    public int ReadAudioSamples(Span<short> destination)
+    {
+        lock (_sync)
+        {
+            if (_machine is null) { destination.Clear(); return 0; }
+            int read = _machine.ReadSamples(destination);
+            if (read > 0 && _wav.IsRecording) _wav.WriteSamples(destination[..read]);
+            return read;
+        }
+    }
+    public string CpuArchitecture { get { lock (_sync) return _machine?.Z80Active != false ? "Zilog Z80" : "MOS 8502"; } }
+    public long TotalCycles { get { lock (_sync) return _cycles; } }
+    public bool BreakpointHit { get; private set; }
+    public IReadOnlyList<EmulatorProfileInfo> Profiles { get; } = [new("c128", "Commodore 128")];
+    public string SelectedProfileId => "c128";
+    public bool Display80 { get { lock (_sync) return _machine?.Display80 ?? _display80; } }
+
+    public bool EnsureInitialized()
+    {
+        lock (_sync)
+        {
+            if (_machine is not null) return true;
+            C128Roms? roms = _readRoms();
+            HasValidRoms = roms is not null;
+            if (roms is null) return false;
+            _machine = new(roms) { Display80 = _display80 };
+            return true;
+        }
+    }
+
+    public bool SelectProfile(string profileId) => string.Equals(profileId, "c128", StringComparison.OrdinalIgnoreCase) && EnsureInitialized();
+
+    public void PowerCycle()
+    {
+        lock (_sync)
+        {
+            if (!EnsureInitialized()) return;
+            _machine!.Reset(clearRam: true);
+            _cycles = 0;
+            BreakpointHit = false;
+        }
+    }
+
+    public void Reset()
+    {
+        lock (_sync)
+        {
+            if (!EnsureInitialized()) return;
+            _machine!.Reset();
+            _cycles = 0;
+            BreakpointHit = false;
+        }
+    }
+
+    public void SetDisplay80(bool value)
+    {
+        lock (_sync)
+        {
+            _display80 = value;
+            if (_machine is not null) _machine.Display80 = value;
+        }
+    }
+
+    public bool StepFrame()
+    {
+        lock (_sync)
+        {
+            BreakpointHit = false;
+            if (!EnsureInitialized()) return false;
+            JoystickButtons host = HostJoystick?.Invoke() ?? JoystickButtons.None;
+            _machine!.SetJoystick(1, _joysticks[0] | (HostJoystickPort == 1 ? host : JoystickButtons.None));
+            _machine.SetJoystick(2, _joysticks[1] | (HostJoystickPort == 2 ? host : JoystickButtons.None));
+            long target = _cycles + 19656;
+            while (_cycles < target)
+            {
+                _cycles += _machine!.Step().Cycles;
+                if (_breakpoints.Contains(_machine.ActiveCpu.ProgramCounter)) { BreakpointHit = true; break; }
+            }
+            return BreakpointHit;
+        }
+    }
+
+    public bool SetJoystick(int port, JoystickButtons buttons)
+    {
+        if (port is < 1 or > 2) return false;
+        lock (_sync) _joysticks[port - 1] = buttons;
+        return true;
+    }
+
+    public void StepInstruction()
+    {
+        lock (_sync)
+        {
+            BreakpointHit = false;
+            if (EnsureInitialized()) _cycles += _machine!.Step().Cycles;
+        }
+    }
+
+    public bool TryRender(ref long lastVersion, Span<uint> bgra)
+    {
+        lock (_sync)
+        {
+            if (_machine is null) return false;
+            var (width, height) = _machine.DisplaySize;
+            if (bgra.Length != width * height) return false;
+            long version = _machine.FrameVersion * 2 + (_machine.Display80 ? 1 : 0);
+            if (version == lastVersion) return false;
+            if (_indices.Length != bgra.Length) _indices = new byte[bgra.Length];
+            _machine.CopyDisplay(_indices);
+            for (int i = 0; i < bgra.Length; i++) bgra[i] = Palette[_indices[i] & 15];
+            lastVersion = version;
+            return true;
+        }
+    }
+
+    public bool TypeText(string text)
+    {
+        lock (_sync) return EnsureInitialized() && _machine!.Keyboard.TryEnqueueText(Encoding.ASCII.GetBytes(text));
+    }
+
+    public string ReadScreenText()
+    {
+        lock (_sync) return _machine?.ReadScreenText() ?? string.Empty;
+    }
+
+    public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
+    {
+        lock (_sync) return _machine is null ? [] : [.. _machine.ActiveCpu.Registers.Select(r => new CpuRegisterSnapshot(r.Name, unchecked((uint)r.Value), r.Bits))];
+    }
+
+    public byte[] ReadMemory(uint address, int length)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(length);
+        lock (_sync)
+        {
+            byte[] result = new byte[length];
+            if (_machine is null) return result;
+            for (int i = 0; i < length; i++) result[i] = ReadByte((ushort)(address + i));
+            return result;
+        }
+    }
+
+    private byte ReadByte(ushort address) => _machine!.Z80Active ? _machine.Bus.ReadZ80(address) : _machine.Bus.Read8502(address);
+
+    public string DisassembleAt(uint address, int instructionCount)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(instructionCount);
+        lock (_sync)
+        {
+            if (_machine is null) return string.Empty;
+            return _machine.Z80Active
+                ? DisassemblerZ80.Disassemble(a => ReadByte((ushort)a), (ushort)address, instructionCount)
+                : Disassembler6502.Disassemble((ushort)address, instructionCount, ReadByte, (ushort)_machine.ActiveCpu.ProgramCounter,
+                    _breakpoints.Select(b => (ushort)b).ToHashSet());
+        }
+    }
+
+    public bool ToggleBreakpoint(uint address)
+    {
+        lock (_sync)
+        {
+            if (_breakpoints.Add(address & 0xFFFF)) return true;
+            _breakpoints.Remove(address & 0xFFFF);
+            return false;
+        }
+    }
+
+    public void ClearBreakpoints() { lock (_sync) { _breakpoints.Clear(); BreakpointHit = false; } }
+    public IReadOnlyList<uint> GetBreakpoints() { lock (_sync) return [.. _breakpoints.Order()]; }
+
+    public byte[] SaveState()
+    {
+        lock (_sync)
+        {
+            if (!EnsureInitialized()) throw new InvalidOperationException("C128 ROMs are missing.");
+            return JsonSerializer.SerializeToUtf8Bytes(_machine!.Capture());
+        }
+    }
+
+    public void LoadState(byte[] data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        if (data.Length > 4 * 1024 * 1024) throw new InvalidDataException("C128 state is too large.");
+        try
+        {
+            C128MachineState? state = JsonSerializer.Deserialize<C128MachineState>(data);
+            lock (_sync)
+            {
+                if (state is null || !EnsureInitialized()) throw new InvalidDataException("C128 state or ROMs are missing.");
+                _machine!.Restore(state);
+                _cycles = state.Cycles;
+                BreakpointHit = false;
+            }
+        }
+        catch (Exception ex) when (ex is JsonException or ArgumentException)
+        {
+            throw new InvalidDataException("Invalid C128 state.", ex);
+        }
+    }
+
+    public IReadOnlyList<MediaUse> MediaInUse
+    {
+        get
+        {
+            lock (_sync) return _diskPath is { } path && _machine?.Disk.HasDisk == true
+                ? [new("disk8", _machine.Disk.ImagePath ?? path, _machine.Disk.IsWritable)] : [];
+        }
+    }
+
+    public bool InsertDisk(string path)
+    {
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            try
+            {
+                if (!EnsureInitialized()) return false;
+                string full = Path.GetFullPath(path);
+                bool writable = !new FileInfo(full).IsReadOnly;
+                MediaLocks.Claim(this, "disk8", full, writable);
+                _machine!.Disk.Insert(full, writable);
+                _diskPath = full;
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException) { return false; }
+        }
+    }
+
+    public bool EjectDisk()
+    {
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            if (_machine is null || !_machine.Disk.HasDisk) return false;
+            _machine.Disk.Eject();
+            _diskPath = null;
+            return true;
+        }
+    }
+
+    public void Dispose()
+    {
+        _wav.Dispose();
+        lock (MediaLocks.Sync)
+        {
+            lock (_sync) _machine?.Disk.Eject();
+            MediaLocks.Unregister(this);
+        }
+    }
+
+    private static C128Roms? ReadLocalRoms()
+    {
+        static byte[]? Read(string folder, string file, int size)
+        {
+            string? dir = AppContext.BaseDirectory;
+            for (int i = 0; i < 8 && dir is not null; i++, dir = Directory.GetParent(dir)?.FullName)
+            {
+                string path = Path.Combine(dir, "roms", folder, file);
+                if (!File.Exists(path) || new FileInfo(path).Length != size) continue;
+                try { return File.ReadAllBytes(path); }
+                catch (IOException) { return null; }
+            }
+            return null;
+        }
+        byte[]? basic = Read("c128", "basic.rom", 0x8000), system = Read("c128", "system.rom", 0x4000),
+            character = Read("c128", "chargen.rom", 0x2000), c64Basic = Read("c64", "c64-basic.bin", 0x2000),
+            c64Kernal = Read("c64", "c64-kernal.bin", 0x2000);
+        return basic is null || system is null || character is null || c64Basic is null || c64Kernal is null
+            ? null : new(basic, system, character, c64Basic, c64Kernal);
+    }
+}

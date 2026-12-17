@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>WpfApp4.Modules.C128</RootNamespace>
+    <AssemblyName>WpfApp4.Modules.C128</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="WpfApp4.Modules.C128.Tests" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <ProjectReference Include="../../WpfApp4.Abstractions/WpfApp4.Abstractions.csproj"><Private>false</Private></ProjectReference>
+    <ProjectReference Include="../../Emulation/WpfApp4.Emu.Machines.C128/WpfApp4.Emu.Machines.C128.csproj" />
+  </ItemGroup>
+</Project>
