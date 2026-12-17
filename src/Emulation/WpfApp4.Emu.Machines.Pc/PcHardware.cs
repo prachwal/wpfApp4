@@ -1,3 +1,5 @@
+using WpfApp4.Emu.Devices.Pc;
+
 namespace WpfApp4.Emu.Machines.Pc;
 
 /// <summary>Które elementy ma komputer IBM PC/XT (jądro). BIOS wykrywa je przy starcie.</summary>
@@ -38,7 +40,8 @@ public sealed record PcHardware(bool DriveB = true, int RamKb = 640, bool ExactT
 }
 
 /// <summary>Sound Blaster jumpers as fitted on the card (SB 2.0 manual: base 220h or 240h, IRQ 2/3/5/7, 8-bit DMA 0/1/3). IRQ 2 is wired to IRQ 9 on an AT (the cascade line).</summary>
-public sealed record SoundBlasterConfig(int BasePort = 0x220, int Irq = 7, int Dma = 1);
+public sealed record SoundBlasterConfig(int BasePort = 0x220, int Irq = 7, int Dma = 1,
+    SoundBlasterModel Model = SoundBlasterModel.Sb2, int Dma16 = 5);
 
 /// <summary>Base I/O port and IRQ jumper settings for a serial (COM1–COM4) or parallel (LPT1–LPT2) port.</summary>
 public sealed record PcPortConfig(int BasePort, int Irq);

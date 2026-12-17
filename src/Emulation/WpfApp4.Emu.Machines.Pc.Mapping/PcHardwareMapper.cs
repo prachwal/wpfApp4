@@ -2,6 +2,7 @@ using WpfApp4.Emu.Abstractions.Configuration;
 using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Emu.Machines.Pc.Configuration;
 using WpfApp4.Emu.Devices.Network;
+using WpfApp4.Emu.Devices.Pc;
 
 namespace WpfApp4.Emu.Machines.Pc.Mapping;
 
@@ -131,7 +132,7 @@ public static class PcHardwareMapper
             XtIde: configuration.Has(CardIds.Hdc) || configuration.Has(CardIds.PlanarHdc),
             XtIdeRomAddress: rom,
             AdLib: configuration.Has(CardIds.AdLib),
-            SoundBlaster: configuration.Has(CardIds.SoundBlaster),
+            SoundBlaster: HasSoundBlaster(configuration),
             Covox: Attached(configuration, ParallelCards, AttachmentIds.ParallelCovox) is not null,
             Lpt1: HasAny(configuration, ParallelCards),
             GameJoystick: Attached(configuration, [CardIds.MultiIo], AttachmentIds.GameJoystick) is not null,
@@ -168,7 +169,7 @@ public static class PcHardwareMapper
             DriveBType: Attachment(configuration, AtControllers, "driveB") is { } b ? CmosFloppyType(b) : null,
             SecondHardDisk: secondHardDiskImage && Attached(configuration, DiskCards, "hd1", AttachmentIds.HardDiskImage) is not null,
             AdLib: configuration.Has(CardIds.AdLib),
-            SoundBlaster: configuration.Has(CardIds.SoundBlaster),
+            SoundBlaster: HasSoundBlaster(configuration),
             Com1: serial.Com1,
             SerialMouse: serial.SerialMouse,
             Ps2Mouse: configuration.Has(PcTileIds.Ps2Mouse),
@@ -200,7 +201,7 @@ public static class PcHardwareMapper
             SecondHardDisk: secondHardDiskImage && Attached(configuration, DiskCards, "hd1", AttachmentIds.HardDiskImage) is not null,
             Coprocessor: configuration.Has(PcTileIds.Coprocessor),
             AdLib: configuration.Has(CardIds.AdLib),
-            SoundBlaster: configuration.Has(CardIds.SoundBlaster),
+            SoundBlaster: HasSoundBlaster(configuration),
             Com1: serial.Com1,
             SerialMouse: serial.SerialMouse,
             Ps2Mouse: configuration.Has(PcTileIds.Ps2Mouse),
@@ -219,8 +220,16 @@ public static class PcHardwareMapper
     }
 
     /// <summary>Port, IRQ and DMA of the Sound Blaster from its jumpers, or null without the card.</summary>
+    private static bool HasSoundBlaster(MachineConfiguration configuration) =>
+        configuration.Has(CardIds.SoundBlaster) || configuration.Has(CardIds.SoundBlaster16);
+
     public static SoundBlasterConfig? SoundBlasterJumpers(MachineConfiguration configuration) =>
-        configuration.Find(CardIds.SoundBlaster) is { } card
+        configuration.Find(CardIds.SoundBlaster16) is { } sb16
+            ? new SoundBlasterConfig(PlacedSettings.Value(PcCards.SoundBlaster16, "port", sb16.Settings),
+                PlacedSettings.Value(PcCards.SoundBlaster16, "irq", sb16.Settings),
+                PlacedSettings.Value(PcCards.SoundBlaster16, "dma", sb16.Settings), SoundBlasterModel.Sb16,
+                PlacedSettings.Value(PcCards.SoundBlaster16, "dma16", sb16.Settings))
+            : configuration.Find(CardIds.SoundBlaster) is { } card
             ? new SoundBlasterConfig(PlacedSettings.Value(PcCards.SoundBlaster, "port", card.Settings), PlacedSettings.Value(PcCards.SoundBlaster, "irq", card.Settings),
                 PlacedSettings.Value(PcCards.SoundBlaster, "dma", card.Settings))
             : null;
@@ -429,7 +438,7 @@ public static class PcHardwareMapper
             {
                 bool mapped = (card.Id == CardIds.Hdc && jumper.Key == "rom")
                     || (ne2000Mapped && card.Id == CardIds.Ne2000)
-                    || card.Id == CardIds.SoundBlaster
+                    || card.Id is CardIds.SoundBlaster or CardIds.SoundBlaster16
                     || (card.Id == CardIds.Serial && jumper.Key == "port")
                     || (card.Id == CardIds.Parallel && jumper.Key == "port")
                     || (card.Id == CardIds.MultiIo && jumper.Key is "com.port" or "lpt.port");

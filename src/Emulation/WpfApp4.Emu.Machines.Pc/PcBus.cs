@@ -119,6 +119,8 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         _herculesAdapterPresent = herculesAdapterPresent;
         _atCompatibleFdc = atCompatibleFdc;
         _soundBlasterConfiguration = soundBlasterPresent ? soundBlasterJumpers ?? new SoundBlasterConfig() : null;
+        if (_soundBlasterConfiguration?.Model == SoundBlasterModel.Sb16)
+            throw new ArgumentException("Sound Blaster 16 requires an AT DMA controller.", nameof(soundBlasterJumpers));
         Post = new PostCodePort();
         Fdc = new Fdc765(new FloppyDma(this, 2), () => _pic.RequestIrq(6), cpuClockHz, atCompatibleFdc);
         MapPorts(Fdc);

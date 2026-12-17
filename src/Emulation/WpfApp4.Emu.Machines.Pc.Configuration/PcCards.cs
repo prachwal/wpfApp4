@@ -135,6 +135,20 @@ public static class PcCards
             new("dma", "Pc_Jumper_Dma", [Dma(0), Dma(1), Dma(3)], "1"),
         ]);
 
+    public static readonly ComponentDescriptor SoundBlaster16 = new(
+        Id: CardIds.SoundBlaster16, Category: ComponentCategory.Sound, Code: "SB16",
+        Caption: "Pc_Card_Sb16", Description: "Pc_Card_Sb16_Desc",
+        RequiredBus: SlotBus.Isa16, ExclusiveGroup: null,
+        Boards: [.. PcBoards.AtAndGenericBoards, PcBoards.Ps2Model30286Key], Requires: [],
+        OriginalName: "Sound Blaster 16",
+        Jumpers:
+        [
+            new("port", "Pc_Jumper_Port", [IoOnly(0x220, "220h", 0x22F), IoOnly(0x240, "240h", 0x24F)], "0x220"),
+            new("irq", "Pc_Jumper_Irq", [Irq(2), Irq(5), Irq(7), Irq(10)], "7"),
+            new("dma", "Pc_Jumper_Dma", [Dma(0), Dma(1), Dma(3)], "1"),
+            new("dma16", "Pc_Jumper_Dma16", [Dma(5), Dma(6), Dma(7)], "5"),
+        ]);
+
     public static readonly ComponentDescriptor Fdc = new(
         Id: CardIds.Fdc, Category: ComponentCategory.Floppy, Code: "FDC",
         Caption: "Pc_Card_Fdc", Description: "Pc_Card_Fdc_Desc",
@@ -308,7 +322,7 @@ public static class PcCards
     /// <summary>Wszystkie elementy katalogu (karty i planar) w kolejności wpf-app.</summary>
     public static IReadOnlyList<ComponentDescriptor> All { get; } =
     [
-        Coprocessor, Ps2Mouse, VirtMouse, Cassette, ExactTiming, Cga, Mda, Hercules, Ega, Vga, AdLib, SoundBlaster, Fdc, FdcAt, FdcGlaDisk, Hdc,
+        Coprocessor, Ps2Mouse, VirtMouse, Cassette, ExactTiming, Cga, Mda, Hercules, Ega, Vga, AdLib, SoundBlaster, SoundBlaster16, Fdc, FdcAt, FdcGlaDisk, Hdc,
         FdcHdcAt, Serial, Parallel, MultiIo, Ne2000, Mcga, PlanarFdc, PlanarHdc, PlanarVga, PlanarFdc144, PlanarHdcAt, PlanarSerial,
         PlanarParallel,
     ];

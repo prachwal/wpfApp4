@@ -20,7 +20,7 @@ public sealed record SoundBlasterState(
     double PreviousValue, double LowPass, short Hold, double InputPhase, double LoopbackPhase,
     short LastInputSample, short LastDacOutput, SoundBlasterInputSource InputSource, int LastLoopbackSample,
     long DspRemainder, long DspIndex, double OutputPosition, long Blocks, long Underruns, long DroppedWrites,
-    short[]? InputPcm = null, short[]? LoopbackPcm = null);
+    short[]? InputPcm = null, short[]? LoopbackPcm = null, SoundBlasterTransferState? Transfer = null);
 
 /// <summary>Transfer jednego bajtu z lub do kanału 1 DMA (odczyt: pamięć → DSP, zapis: DSP → pamięć). Zwraca false, gdy kanał jest zamaskowany albo po TC.</summary>
 public interface ISoundBlasterDma
@@ -32,14 +32,26 @@ public interface ISoundBlasterDma
         terminalCount = false;
         return false;
     }
+
+    bool ReadWord(out ushort value, out bool terminalCount)
+    {
+        value = 0;
+        terminalCount = false;
+        return false;
+    }
+
+    bool WriteWord(ushort value, out bool terminalCount)
+    {
+        terminalCount = false;
+        return false;
+    }
 }
 
 /// <summary>
-/// Sound Blaster 2.0 (DSP 2.01) = AdLib (OPL2 pod 388h/389h i 228h/229h, odziedziczony) + DSP/DAC/ADC: port bazowy 220h, DMA kanał 1, IRQ 7 (wszystko konfigurowalne).
-/// Odtwarza i nagrywa próbki 8-bit mono przez DMA (single-cycle i auto-init, także direct ADC 20h) w tempie z komendy 40h. Próbki DAC trafiają do bufora 44 100 Hz; próbki ADC pochodzą z bufora wejściowego 44 100 Hz.
-/// Pomijam: ADPCM, tryb 16-bit, mikser SB Pro, głośnik (komenda zapisuje tylko stan).
+/// Sound Blaster 2.0 lub 16: OPL2, DSP, DAC i ADC. PCM 8- i 16-bit (SB16), DMA single-cycle i auto-init
+/// oraz odtwarzanie ADPCM. Stereo jest sumowane do mono. OPL3 i pełny mikser analogowy nie są emulowane.
 /// </summary>
-public sealed class SoundBlaster : AdLibOpl2
+public sealed partial class SoundBlaster : AdLibOpl2
 {
     public const int DefaultBasePort = 0x220;
     /// <summary>Port bazowy domyślnej karty (zachowany dla kodu, który zna tylko standardowy adres).</summary>
@@ -62,7 +74,8 @@ public sealed class SoundBlaster : AdLibOpl2
     private readonly Action _raiseIrq;
     private readonly long _clockHz;
 
-    public SoundBlaster(int basePort, long clockHz, ISoundBlasterDma dma, Action raiseIrq) : base(clockHz)
+    public SoundBlaster(int basePort, long clockHz, ISoundBlasterDma dma, Action raiseIrq,
+        SoundBlasterModel model = SoundBlasterModel.Sb2, int irq = 7, int dma8 = 1, int dma16 = 5) : base(clockHz)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(clockHz);
         _basePort = basePort;
@@ -70,6 +83,9 @@ public sealed class SoundBlaster : AdLibOpl2
         _dma = dma ?? throw new ArgumentNullException(nameof(dma));
         _raiseIrq = raiseIrq ?? throw new ArgumentNullException(nameof(raiseIrq));
         _clockHz = clockHz;
+        _model = model;
+        _mixerIrq = irq;
+        _mixerDma = (byte)((1 << dma8) | (1 << dma16));
         UpdateRateFilter();
     }
 
@@ -111,7 +127,7 @@ public sealed class SoundBlaster : AdLibOpl2
     private double _outputPos;           // pozycja kolejnej próbki wyjściowej w próbkach DSP
     private short[] _mixScratch = [];
 
-    public override string Name => "Sound Blaster 2.0";
+    public override string Name => _model == SoundBlasterModel.Sb16 ? "Sound Blaster 16" : "Sound Blaster 2.0";
 
     /// <summary>Liczba zakończonych bloków (IRQ 7 od DSP) od startu lub resetu.</summary>
     public long Blocks { get; private set; }
@@ -143,13 +159,13 @@ public sealed class SoundBlaster : AdLibOpl2
             _irqPending, _dmaRecording, _outputMuted, _blockLength, _autoBlockLength, _blockRemaining, _silenceRemaining,
             _prevValue, _lowPass, _hold, _inputPhase, _loopbackPhase, _lastInputSample, _lastDacOutput,
             (SoundBlasterInputSource)_inputSource, _lastLoopbackSample, _dspRemainder, _dspIndex, _outputPos,
-            Blocks, Underruns, DroppedWrites, _inputPcm.CopyRecent(int.MaxValue), _loopbackPcm.CopyRecent(int.MaxValue));
+            Blocks, Underruns, DroppedWrites, _inputPcm.CopyRecent(int.MaxValue), _loopbackPcm.CopyRecent(int.MaxValue), CaptureTransfer());
     }
 
     public static void ValidateState(SoundBlasterState state, int basePort, long clockHz)
     {
         if (state.BasePort != basePort || state.ClockHz != clockHz || state.InputSampleRate is < 8_000 or > 96_000
-            || state.Rate is < 1 or > OutputSampleRate || state.Command is < -1 or > 255 || state.ParamsNeeded is < 0 or > 2
+            || state.Rate is < 1 or > OutputSampleRate || state.Command is < -1 or > 255 || state.ParamsNeeded is < 0 or > 3
             || state.Parameters.Length > state.ParamsNeeded || (state.Command >= 0 && state.ParamsNeeded == 0)
             || state.OutputQueue.Length > 65_536 || state.BusyCycles < 0 || state.BusyCycles > clockHz * BusyMicroseconds / 1_000_000
             || (state.DmaRecording && !state.DmaActive) || state.InputPcm is { Length: > BufferedSamples } || state.LoopbackPcm is { Length: > BufferedSamples }
@@ -162,12 +178,15 @@ public sealed class SoundBlaster : AdLibOpl2
             || state.Blocks < 0 || state.Underruns < 0 || state.DroppedWrites < 0)
             throw new InvalidDataException("Stan Sound Blaster ma inną konfigurację lub nieprawidłowy stan.");
         AdLibOpl2.ValidateState(state.Opl2, clockHz);
+        ValidateTransfer(state.Transfer);
     }
 
     public void RestoreState(SoundBlasterState state)
     {
         ArgumentNullException.ThrowIfNull(state);
         ValidateState(state, _basePort, _clockHz);
+        if ((state.Transfer?.Model ?? SoundBlasterModel.Sb2) != _model)
+            throw new InvalidDataException("Stan pochodzi z innego modelu Sound Blaster.");
         lock (_inputGate)
         {
             base.RestoreState(state.Opl2);
@@ -187,6 +206,7 @@ public sealed class SoundBlaster : AdLibOpl2
             _autoInit = state.AutoInit;
             _speakerOn = state.SpeakerOn;
             _irqPending = state.IrqPending;
+            RestoreTransfer(state.Transfer);
             _dmaRecording = state.DmaRecording;
             _outputMuted = state.OutputMuted;
             _blockLength = state.BlockLength;
@@ -246,6 +266,8 @@ public sealed class SoundBlaster : AdLibOpl2
         if (port == _basePort + 8 || port == _basePort + 9) { base.Out((ushort)(port - (_basePort + 8) + 0x388), value); return; } // FM karty SB 2.0 widoczny też pod bazą + 8/9
         switch (port - _basePort)
         {
+            case 0x4 when _model == SoundBlasterModel.Sb16: _mixerIndex = value; break;
+            case 0x5 when _model == SoundBlasterModel.Sb16: break;
             case 0x6:
                 // Reset: zapis 1, potem 0.
                 if ((value & 1) != 0) _resetLatched = true;
@@ -264,14 +286,17 @@ public sealed class SoundBlaster : AdLibOpl2
         {
             0xA => _output.Count > 0 ? _output.Dequeue() : (byte)0xFF,
             0xC => _busyCycles > 0 ? (byte)0x80 : (byte)0x00,
+            0x5 when _model == SoundBlasterModel.Sb16 => ReadMixer(),
             0xE => AcknowledgeIrq(),
+            0xF when _model == SoundBlasterModel.Sb16 => AcknowledgeWordIrq(),
             _ => (byte)0xFF,
         };
     }
 
     private byte AcknowledgeIrq()
     {
-        _irqPending = false;
+        _irq8 = false;
+        _irqPending = _irq16;
         return (byte)(_output.Count > 0 ? 0x80 : 0x00);
     }
 
@@ -283,7 +308,7 @@ public sealed class SoundBlaster : AdLibOpl2
         {
             _command = value;
             _params.Clear();
-            _paramsNeeded = ParamCount(value);
+            _paramsNeeded = _model == SoundBlasterModel.Sb16 ? Sb16ParamCount(value, ParamCount(value)) : ParamCount(value);
             if (_paramsNeeded == 0) Execute();
             return;
         }
@@ -307,7 +332,7 @@ public sealed class SoundBlaster : AdLibOpl2
     private static int ParamCount(byte command) => command switch
     {
         0x10 or 0x40 or 0xE0 => 1,                      // DAC bezpośredni, stała czasowa, identyfikacja
-        0x14 or 0x24 or 0x48 or 0x80 or 0x91 or 0x99 => 2, // DMA single-cycle (playback/recording), rozmiar bloku auto-init, cisza, high-speed single-cycle
+        0x14 or 0x24 or 0x48 or 0x80 or 0x91 or 0x99 or 0x16 or 0x17 or 0x74 or 0x75 or 0x76 or 0x77 => 2,
         _ => 0,
     };
 
@@ -315,6 +340,7 @@ public sealed class SoundBlaster : AdLibOpl2
     {
         var command = (byte)_command;
         _command = -1;
+        if (_model == SoundBlasterModel.Sb16 && ExecuteSb16(command)) return;
         switch (command)
         {
             case 0x10:
@@ -322,6 +348,13 @@ public sealed class SoundBlaster : AdLibOpl2
                 _lastDacOutput = _outputMuted ? (short)0 : _hold;
                 break;
             case 0x14: StartDma(Length(), autoInit: false, recording: false); break;
+            case 0x16: case 0x17: case 0x74: case 0x75: case 0x76: case 0x77:
+                StartAdpcm(Length(), command is 0x16 or 0x17 ? 2 : command is 0x76 or 0x77 ? 3 : 4,
+                    (command & 1) != 0, false);
+                break;
+            case 0x1F: case 0x7D: case 0x7F:
+                StartAdpcm(_autoBlockLength, command == 0x1F ? 2 : command == 0x7F ? 3 : 4, true, true);
+                break;
             case 0x1C: StartDma(_autoBlockLength, autoInit: true, recording: false); break;
             case 0x20:
             {
@@ -347,8 +380,8 @@ public sealed class SoundBlaster : AdLibOpl2
             case 0x40: _rate = (int)Math.Min(1_000_000 / (256 - _params[0]), OutputSampleRate); UpdateRateFilter(); break;
             case 0x48: _autoBlockLength = Length(); break;
             case 0x80: _silenceRemaining = Length(); break;
-            case 0xD0: _paused = true; break;
-            case 0xD4: _paused = false; break;
+            case 0xD0: if (!_word) _paused = true; break;
+            case 0xD4: if (!_word) _paused = false; break;
             case 0xD1:
                 _speakerOn = true;
                 _outputMuted = false;
@@ -360,10 +393,10 @@ public sealed class SoundBlaster : AdLibOpl2
                 _lastDacOutput = 0;
                 break;
             case 0xD8: _output.Enqueue(_speakerOn ? (byte)0xFF : (byte)0x00); break;
-            case 0xDA: _autoInit = false; break; // wyjście z auto-init po bieżącym bloku
+            case 0xDA: if (!_word) _autoInit = false; break; // wyjście z auto-init po bieżącym bloku
             case 0xE0: _output.Enqueue((byte)~_params[0]); break;
             case 0xE1: _output.Enqueue(0x02); _output.Enqueue(0x01); break;
-            case 0xF2: _irqPending = true; _raiseIrq(); break;
+            case 0xF2: RaiseDmaIrq(false); break;
             default: break; // nieznane komendy są ignorowane (DSP nie zawiesza się)
         }
     }
@@ -372,6 +405,9 @@ public sealed class SoundBlaster : AdLibOpl2
 
     private void StartDma(int length, bool autoInit, bool recording)
     {
+        _word = _signed = _stereo = false;
+        _adpcmBits = 0;
+        _packedRemaining = 0;
         _dmaActive = true;
         _autoInit = autoInit;
         _dmaRecording = recording;
@@ -415,7 +451,7 @@ public sealed class SoundBlaster : AdLibOpl2
 
     /// <summary>Jedna próbka DSP: pobranie z DMA (odtwarzanie) albo zapis do DMA (nagrywanie), potem aktualizacja wyjścia.</summary>
     // perf-reviewed 2026-12-06: zero allocations in Tick for DAC playback, ADC DMA recording, and output loopback / combined routing.
-    private void Tick()
+    private short NextDspSample()
     {
         var value = _hold;
         if (_silenceRemaining > 0)
@@ -431,11 +467,11 @@ public sealed class SoundBlaster : AdLibOpl2
                 {
                     _lastDacOutput = _outputMuted ? (short)0 : value;
                     var source = (SoundBlasterInputSource)_inputSource;
-                    double inputStep = _rate / (double)_inputSampleRate;
+                    double inputStep = _rate * (_stereo ? 2 : 1) / (double)_inputSampleRate;
                     _inputPhase += 1.0 / inputStep;
                     var toReadInput = (int)_inputPhase;
                     _inputPhase -= toReadInput;
-                    _loopbackPhase += 1.0 / _step;
+                    _loopbackPhase += 1.0 / (_step * (_stereo ? 2 : 1));
                     var toReadLoopback = (int)_loopbackPhase;
                     _loopbackPhase -= toReadLoopback;
                     Span<short> scratch = stackalloc short[64];
@@ -473,7 +509,9 @@ public sealed class SoundBlaster : AdLibOpl2
                     };
 
                     var raw = (byte)Math.Clamp((adcSample >> 8) + 128, 0, 255);
-                    if (_dma.WriteByte(raw, out _))
+                    bool written = _word ? _dma.WriteWord((ushort)(_signed ? (short)adcSample : adcSample + 32768), out _)
+                        : _dma.WriteByte(_signed ? (byte)(raw ^ 0x80) : raw, out _);
+                    if (written)
                     {
                         if (--_blockRemaining == 0) BlockEnded(dmaEnded: true);
                     }
@@ -482,14 +520,22 @@ public sealed class SoundBlaster : AdLibOpl2
                     value = 0;
                 }
             }
-            else if (_dma.ReadByte(out var raw, out _))
+            else if (TryPlaybackSample(out var sample))
             {
-                value = _hold = Sample(raw);
-                if (--_blockRemaining == 0) BlockEnded(dmaEnded: true);
+                value = _hold = sample;
             }
             else Underruns++;
         }
 
+        return value;
+    }
+
+    private void Tick()
+    {
+        bool stereoFrame = _stereo && _dmaActive && !_paused && _silenceRemaining == 0;
+        short value = NextDspSample();
+        if (stereoFrame && _dmaActive)
+            value = (short)((value + NextDspSample()) / 2);
         _dspIndex++;
         if (_outputMuted) value = 0;   // cisza na wyjściu; DMA i IRQ działają dalej
         if (!_dmaRecording) _lastDacOutput = value;
@@ -518,8 +564,7 @@ public sealed class SoundBlaster : AdLibOpl2
                 _dmaRecording = false;
             }
         }
-        _irqPending = true;
-        _raiseIrq();
+        RaiseDmaIrq(_word && dmaEnded);
     }
 
     public override void Advance(long cycles)
@@ -571,6 +616,7 @@ public sealed class SoundBlaster : AdLibOpl2
         _command = -1;
         _paramsNeeded = 0;
         _dmaActive = _paused = _autoInit = _dmaRecording = _speakerOn = _outputMuted = false;
+        ResetTransfer();
         _silenceRemaining = 0;
         _blockLength = _blockRemaining = 1;
         _rate = DefaultRate;

@@ -122,8 +122,10 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
             var sb = soundBlasterJumpers ?? new SoundBlasterConfig();
             _soundBlasterConfiguration = sb;
             var sbIrq = sb.Irq == 2 ? 9 : sb.Irq; // the AT redirects the XT's IRQ 2 pin to IRQ 9
-            SoundBlaster = new SoundBlaster(sb.BasePort, PcMachine.ClockHz, new AtSoundBlasterDma(this, sb.Dma),
-                () => InterruptController.RequestIrq(sbIrq));
+            if (sb.Dma is < 0 or > 3 || sb.Dma16 is < 5 or > 7)
+                throw new ArgumentOutOfRangeException(nameof(soundBlasterJumpers));
+            SoundBlaster = new SoundBlaster(sb.BasePort, PcMachine.ClockHz, new AtSoundBlasterDma(this, sb.Dma, sb.Dma16),
+                () => InterruptController.RequestIrq(sbIrq), sb.Model, sb.Irq, sb.Dma, sb.Dma16);
             AdLib = SoundBlaster;
         }
         else if (adLib) AdLib = new AdLibOpl2(PcMachine.ClockHz);
@@ -967,7 +969,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
     }
 
     /// <summary>Kanał DMA Sound Blastera (8-bitowy, domyślnie 1): transfer bajtu z lub do pamięci spod adresu kontrolera DMA AT.</summary>
-    private sealed class AtSoundBlasterDma(AtBus bus, int channel) : ISoundBlasterDma
+    private sealed class AtSoundBlasterDma(AtBus bus, int channel, int wordChannel) : ISoundBlasterDma
     {
         public bool ReadByte(out byte value, out bool terminalCount)
         {
@@ -981,6 +983,22 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         {
             if (!bus.Dma.TryNextAddress(channel, out var address, out terminalCount)) return false;
             bus.Write(address, value);
+            return true;
+        }
+
+        public bool ReadWord(out ushort value, out bool terminalCount)
+        {
+            value = 0;
+            if (!bus.Dma.TryNextAddress(wordChannel, out var address, out terminalCount)) return false;
+            value = (ushort)(bus.Read(address) | bus.Read(address + 1) << 8);
+            return true;
+        }
+
+        public bool WriteWord(ushort value, out bool terminalCount)
+        {
+            if (!bus.Dma.TryNextAddress(wordChannel, out var address, out terminalCount)) return false;
+            bus.Write(address, (byte)value);
+            bus.Write(address + 1, (byte)(value >> 8));
             return true;
         }
     }

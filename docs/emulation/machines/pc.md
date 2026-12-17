@@ -10,7 +10,7 @@
 |---|---|
 | CPU | Intel 8088 (4,77 MHz); 80386DX (20 MHz, Generic PC 386); 80486DX/SX/DX2 (Generic PC 486, default 33 MHz) |
 | Wideo | CGA, MDA, Hercules, EGA, VGA (wybór w profilu) |
-| Audio | głośnik PC (PIT 8253 + PPI), AdLib (OPL2), Sound Blaster 2.0, Covox na LPT1 |
+| Audio | głośnik PC (PIT 8253 + PPI), AdLib (OPL2), Sound Blaster 2.0 i 16, Covox na LPT1 |
 | Modele / profile | pc5150-cga, pc5150-mda, pc5150-hercules, pc5150-ega, pc5150-vga, pc5160-cga, pc5160-mda, pc5160-hercules, pc5160-ega, pc5160-vga, pc5170-ega, pc5170-vga, pc386-vga, pc486sx-vga, pc486dx-vga, pc486dx2-vga |
 | Formaty nośników | .img, .ima, .dsk, .raw, .iso, .bin, .wav |
 
@@ -82,6 +82,12 @@ To kryteria interfejsu i integracji; nie są miarą zgodności sprzętowej.
 - [x] Regulacja kolorów CRT — gotowe
 - [x] Save states F5/F9 — gotowe
 - [x] Debugger CPU/RAM — gotowe
+
+## Sound Blaster 16
+
+Karta SB16 jest dostępna na płytach z ISA 16-bit. Zworki wybierają port 220h lub 240h, IRQ oraz osobne kanały DMA dla próbek 8- i 16-bitowych. DSP obsługuje transfery pojedyncze i auto-init, odtwarzanie i nagrywanie PCM ze znakiem i bez znaku oraz potwierdzanie przerwań obu szerokości. Kanały stereo są sumowane do wyjścia mono. Polecenia ADPCM 2-, 2,6- i 4-bitowe działają również w modelu SB 2.0. Dekoder ADPCM jest przybliżeniem na podstawie publicznego opisu formatu.
+
+Synteza FM pozostaje w modelu OPL2. OPL3, pełny mikser analogowy i interfejs MPU-401 nie są emulowane. Opis poleceń DSP pochodzi z [podręcznika programowania Sound Blaster](https://ardent-tool.com/sound/Dev_Kit_SB_Series_Hardware_Programming_Ref_DSA0085515.pdf), a algorytm ADPCM z [opisu Creative 8 bits ADPCM](https://wiki.multimedia.cx/index.php/Creative_8_bits_ADPCM).
 
 ## Powiązane materiały
 

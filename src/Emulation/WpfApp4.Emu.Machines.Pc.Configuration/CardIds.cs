@@ -10,6 +10,7 @@ public static class CardIds
     public const string Vga = "vga";
     public const string AdLib = "adlib";
     public const string SoundBlaster = "sb";
+    public const string SoundBlaster16 = "sb16";
     public const string Fdc = "fdc";
     public const string FdcAt = "fdc-at";
     public const string FdcGlaDisk = "fdc-gladisk";

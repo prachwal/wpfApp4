@@ -2602,6 +2602,8 @@
   <data name="Pc_Card_AdLib_Desc" xml:space="preserve"><value>AdLib YM3812 sound card (388h/389h). When a Sound Blaster is present its FM comes from the SB card, so a separate AdLib is not needed.</value></data>
   <data name="Pc_Card_Sb" xml:space="preserve"><value>Sound Blaster 2.0</value></data>
   <data name="Pc_Card_Sb_Desc" xml:space="preserve"><value>Sound Blaster 2.0 card: DSP/DAC + FM OPL2 (default 220h, DMA 1, IRQ 7). Requires reset.</value></data>
+  <data name="Pc_Card_Sb16" xml:space="preserve"><value>Sound Blaster 16</value></data>
+  <data name="Pc_Card_Sb16_Desc" xml:space="preserve"><value>ISA 16-bit DSP with 8-bit and 16-bit DMA. Requires reset.</value></data>
   <data name="Pc_Card_Fdc" xml:space="preserve"><value>IBM floppy controller</value></data>
   <data name="Pc_Card_Fdc_Desc" xml:space="preserve"><value>IBM Floppy Disk Drive Adapter (8272): 5.25-inch 360 KB drives on connectors A: and B: (requires reset).</value></data>
   <data name="Pc_Card_FdcAt" xml:space="preserve"><value>AT floppy controller</value></data>
@@ -2643,6 +2645,7 @@
   <data name="Pc_Jumper_BaseIo" xml:space="preserve"><value>Base I/O address</value></data>
   <data name="Pc_Jumper_Irq" xml:space="preserve"><value>IRQ</value></data>
   <data name="Pc_Jumper_Dma" xml:space="preserve"><value>DMA</value></data>
+  <data name="Pc_Jumper_Dma16" xml:space="preserve"><value>16-bit DMA</value></data>
   <data name="Pc_Jumper_HdcIrq" xml:space="preserve"><value>IRQ line and disk ports (fixed)</value></data>
   <data name="Pc_Jumper_Rom" xml:space="preserve"><value>ROM address</value></data>
   <data name="Pc_Att_Floppy525360" xml:space="preserve"><value>5.25-inch 360 KB drive</value></data>
