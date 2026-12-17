@@ -1435,7 +1435,7 @@
         "mcpIntegration": "implemented",
         "localizationPlAndEn": "implemented",
         "zeroWarningsAndUnitTests": "implemented",
-        "profilePersistence": "partial",
+        "profilePersistence": "implemented",
         "pngScreenshot": "implemented",
         "wavAudioRecording": "implemented",
         "monochromePhosphorFilter": "implemented",

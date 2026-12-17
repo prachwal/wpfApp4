@@ -4,6 +4,8 @@
 **Modele:** `apple2-48k`, `apple2-plus`  
 **Stan:** implementacja Apple II 48 KiB oraz Apple II Plus 48 KiB (z 12 KiB ROM-em `$D000–$FFFF`, gdy dostępny jest `apple2plus.rom`).
 
+Wybrany profil jest zapisywany w `UserSettings.MachineProfiles` pod kluczem `apple2` i przywracany przy otwarciu maszyny. Profile poszczególnych kopii przywraca `MachineInstances`. Zachowanie sprawdza `Apple2ViewModelTests.SelectedProfile_IsPersistedAndRestored`.
+
 ## Wersja sprzętu
 
 Profil odpowiada pierwszemu Apple II z 48 KiB RAM, Integer BASIC i starym monitorem z ROM-ów 341-0001–341-0004. To nie jest Apple II Plus ani IIe. Emulacja nie odróżnia jeszcze rewizji płyty głównej. Dostarczony przez użytkownika ROM znaków 341-0036 jest wersją Apple II Plus, więc zestaw procesora i ROM-u systemowego odpowiada oryginalnemu Apple II, a font pochodzi z II Plus.
