@@ -1,0 +1,11 @@
+<Viewbox xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Sega Master System / Game Gear: dark charcoal shell with red & blue accent bars. -->
+  <Border Width="32" Height="32" CornerRadius="6" BorderThickness="1" BorderBrush="#59808080" Background="#1C2833">
+    <Canvas Width="30" Height="30">
+      <TextBlock Canvas.Top="2" Width="30" TextAlignment="Center" FontFamily="Bahnschrift, Segoe UI" FontWeight="Bold" FontSize="11" Foreground="#F8F9FA" Text="SMS" />
+      <Rectangle Canvas.Left="4" Canvas.Top="18" Width="22" Height="2.5" Fill="#D92B2B" />
+      <Rectangle Canvas.Left="4" Canvas.Top="22" Width="22" Height="2.5" Fill="#2980B9" />
+    </Canvas>
+  </Border>
+</Viewbox>

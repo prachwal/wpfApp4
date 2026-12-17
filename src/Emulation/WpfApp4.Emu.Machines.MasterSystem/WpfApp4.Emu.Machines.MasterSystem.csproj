@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>WpfApp4.Emu.Machines.MasterSystem</RootNamespace>
+    <AssemblyName>WpfApp4.Emu.Machines.MasterSystem</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="WpfApp4.Emu.Machines.MasterSystem.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\WpfApp4.Emu.Abstractions\WpfApp4.Emu.Abstractions.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Runtime\WpfApp4.Emu.Runtime.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Cpu.Z80\WpfApp4.Emu.Cpu.Z80.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Machines.MegaDrive\WpfApp4.Emu.Machines.MegaDrive.csproj" />
+  </ItemGroup>
+
+</Project>

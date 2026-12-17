@@ -74,6 +74,12 @@
       <_AtariStDeps Include="..\Modules\WpfApp4.Modules.AtariSt\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_MegaDriveDeps Include="..\Modules\WpfApp4.Modules.MegaDrive\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_GameBoyDeps Include="..\Modules\WpfApp4.Modules.GameBoy\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
+      <_ColecoVisionDeps Include="..\Modules\WpfApp4.Modules.ColecoVision\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
+      <_Sg1000Deps Include="..\Modules\WpfApp4.Modules.Sg1000\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
+      <_Atari5200Deps Include="..\Modules\WpfApp4.Modules.Atari5200\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
+      <_CosmacVipDeps Include="..\Modules\WpfApp4.Modules.CosmacVip\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
+      <_MasterSystemDeps Include="..\Modules\WpfApp4.Modules.MasterSystem\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
+      <_CoCoDeps Include="..\Modules\WpfApp4.Modules.CoCo\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_NesDeps Include="..\Modules\WpfApp4.Modules.Nes\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_SinclairQlDeps Include="..\Modules\WpfApp4.Modules.SinclairQl\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_MacintoshDeps Include="..\Modules\WpfApp4.Modules.Macintosh\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
@@ -130,6 +136,24 @@
           SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_GameBoyDeps)"
           DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.GameBoy\"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_ColecoVisionDeps)"
+          DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.ColecoVision\"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_Sg1000Deps)"
+          DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Sg1000\"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_Atari5200Deps)"
+          DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Atari5200\"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_CosmacVipDeps)"
+          DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.CosmacVip\"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_MasterSystemDeps)"
+          DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.MasterSystem\"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_CoCoDeps)"
+          DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.CoCo\"
           SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_NesDeps)"
           DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Nes\"
@@ -243,6 +267,30 @@
           Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
     <Copy SourceFiles="@(_GameBoyDeps)"
           DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.GameBoy\"
+          SkipUnchangedFiles="true"
+          Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
+    <Copy SourceFiles="@(_ColecoVisionDeps)"
+          DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.ColecoVision\"
+          SkipUnchangedFiles="true"
+          Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
+    <Copy SourceFiles="@(_Sg1000Deps)"
+          DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.Sg1000\"
+          SkipUnchangedFiles="true"
+          Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
+    <Copy SourceFiles="@(_Atari5200Deps)"
+          DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.Atari5200\"
+          SkipUnchangedFiles="true"
+          Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
+    <Copy SourceFiles="@(_CosmacVipDeps)"
+          DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.CosmacVip\"
+          SkipUnchangedFiles="true"
+          Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
+    <Copy SourceFiles="@(_MasterSystemDeps)"
+          DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.MasterSystem\"
+          SkipUnchangedFiles="true"
+          Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
+    <Copy SourceFiles="@(_CoCoDeps)"
+          DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.CoCo\"
           SkipUnchangedFiles="true"
           Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
     <Copy SourceFiles="@(_NesDeps)"

@@ -186,6 +186,7 @@
       "audio": "AY-3-8912 PSG",
       "models": [
         "cpc464",
+        "cpc664",
         "cpc6128"
       ],
       "mediaFormats": [
@@ -380,12 +381,16 @@
         "atari800xl-ntsc",
         "atari800xl-pal",
         "atari65xe-pal",
+        "atari130xe-ntsc",
+        "atari130xe-pal",
         "atari800-altirra",
         "atari800-osb",
         "atari800-osa-pal"
       ],
       "mediaFormats": [
         ".atr",
+        ".xfd",
+        ".cas",
         ".car",
         ".rom",
         ".bin"
@@ -414,7 +419,6 @@
       },
       "platformSpecificTodo": [
         "Obrazy dyskietek .xfd.",
-        "Kaseta .cas (LoadTape zwraca false).",
         "FujiNet (NetSIO): przez systemowe SIO i bajt po bajcie przez POKEY (bajty do SERIN w całości, nie bitami; szybkie SIO niesprawdzone); lokalna D1: działa tylko przez systemowe SIO; z prawdziwym FujiNet-PC sprawdzone tylko CONFIG, dysk z SD do odczytu i HTTP GET przez N: (bez zapisu i TNFS); port UDP (domyślnie 9997) nie zapisuje się z kafelkiem i nie da się go ustawić przez MCP.",
         "Drukarka tekstowa FX-80 przez SIO $40 (`printer-fx80`) działa w pułapce SIOV; lokalna drukarka ma pierwszeństwo przed FujiNet dla P:. Testy protokołu przechodzą; wydruk z BASIC-u i eksport w działającej aplikacji pozostają do sprawdzenia. Grafika i programy omijające SIOV nie są obsługiwane."
       ]
@@ -1180,13 +1184,14 @@
     },
     {
       "machineId": "gameboy",
-      "displayName": "Nintendo Game Boy DMG",
+      "displayName": "Nintendo Game Boy / Game Boy Color",
       "module": "WpfApp4.Modules.GameBoy",
-      "cpu": "Sharp LR35902",
-      "video": "DMG PPU/LCD 160x144",
-      "audio": "DMG APU, 4 channels",
+      "cpu": "Sharp LR35902 (4.19 / 8.39 MHz)",
+      "video": "DMG/CGB PPU/LCD 160x144",
+      "audio": "DMG/CGB APU, 4 channels",
       "models": [
-        "dmg"
+        "dmg",
+        "cgb"
       ],
       "mediaFormats": [
         ".gb",
@@ -1347,7 +1352,7 @@
         "Boot verification against the real ROM runs locally (roms/zx81/zx81.rom, CLK-sourced) and passes; CI skips it without the file (personal dump, 8 KB).",
         "Keyboard: the 8x5 matrix works through the port; TypeText types BASIC through the legend measured on the real ROM (each key pressed and the edit line decoded) and ReadScreenText reads the display file the ROM builds. Same two cursor modes as the ZX80: a fresh line starts in K, where a letter key inserts its whole keyword and switches to L. Measured K-mode legends: P=PRINT, O=POKE, I=INPUT, U=IF, Y=RETURN, A=NEW, S=SAVE, D=DIM, F=FOR, G=GOTO, Q=PLOT, W=UNPLOT, E=REM, R=RUN, T=RAND, Z=COPY, X=CLEAR, C=CONT, V=CLS, L=LET, K=LIST, J=LOAD, H=GOSUB, M=PAUSE, N=NEXT, B=SCROLL; shifted: A=STOP, S=LPRINT, D=SLOW, F=FAST, G=LLIST, W=OR, E=STEP, 2=AND, 3=THEN, 4=TO and the symbols 0=£ H=** R=<= T=<> Y=>= M=> N=< B=* Z=: X=; C=? V=/ P=\" O=) I=( L== J=- K=+ PERIOD=,. The side panel's on-screen keyboard derives its 40 keycaps from the same measured map (Zx81KeyboardMap.ToKeycaps, two-character symbols included), a press is one matrix press (K/L modes included) and SHIFT latches; the key ids it accepts are the same ones MCP's onscreen_keyboard action presses.",
         "Cassette: pulse-accurate .p/.p81 deck (EAR bit 7, MIC bit 3 ungated, motor from the ROM SAVE/LOAD PC range 0x0340-0x03C2, recording armed by the panel Record, write-back on eject); memory profiles zx81-1k (mirrored across 0x4000-0xFFFF), zx81-16k (16 KB pack: 0x4000-0x7FFF real, 0x8000-0xFFFF outside the pack's decode reads 0xFF) and zx81-56k (Memopak-class 0x4000-0xFFFF span, no mirroring; the stock ROM still sizes 16 KB, the extra span serves software that pokes past RAMTOP); the ROM display trick's 0xC000+ M1 fetches are served by the ULA view, execution-only; ROM-level LOAD/SAVE roundtrip can now be driven from BASIC via TypeText but is not covered by a test yet.",
-        "Printer: the ZX Printer is not implemented. Design: port 0xFB (A7..A3 high, A2 low) — note the keyboard's row-2 select is also 0xFB, which real hardware resolves by open-collector mixing; data on bit 0 out, encoder on bit 0 and paper sensor on bit 7 in. The raster model to reuse is src/Emulation/WpfApp4.Emu.Machines.ZxSpectrum/ZxPrinter.cs (256 dots per row, 8 dots per text line, motor timing).",
+        "Printer: `ZxPrinter` is now wired on port `0xFB` (`Zx81Ports`/`Zx81Bus`) using the shared `src/Emulation/WpfApp4.Emu.Abstractions/Chips/ZxPrinter.cs`.",
         "Display: the ZX81 video path paints the picture only partially (the boot cursor renders, but whole-screen redraws do not all reach the frame buffer); ReadScreenText therefore reads the display file, which the ROM keeps correct (verified: PRINT, LIST and RUN output).",
         "No sound (the ZX81 has no speaker)."
       ]
@@ -1468,30 +1473,270 @@
         ".wav"
       ],
       "checklist": {
-        "powerOnOff": "missing",
-        "startStopPause": "missing",
-        "reset": "missing",
-        "speedModes": "missing",
-        "telemetryFpsAndCycles": "missing",
-        "profileOrRomSelector": "missing",
-        "crtScanlinesAndAspect4x3": "missing",
-        "keyboardAndCommandBar": "missing",
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "implemented",
+        "keyboardAndCommandBar": "implemented",
         "gamepadJoystickMapping": "implemented",
-        "winMmAudioWithUserSettings": "missing",
-        "mcpIntegration": "missing",
-        "localizationPlAndEn": "missing",
-        "zeroWarningsAndUnitTests": "missing",
-        "profilePersistence": "missing",
-        "pngScreenshot": "missing",
-        "wavAudioRecording": "missing",
-        "monochromePhosphorFilter": "missing",
-        "crtColorAdjustments": "missing",
-        "saveStatesF5F9": "missing",
-        "cpuRamDebugger": "missing"
+        "winMmAudioWithUserSettings": "implemented",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "implemented",
+        "monochromePhosphorFilter": "implemented",
+        "crtColorAdjustments": "implemented",
+        "saveStatesF5F9": "implemented",
+        "cpuRamDebugger": "implemented"
       },
       "platformSpecificTodo": [
-        "Nowa maszyna: wszystkie funkcje do zaimplementowania."
+        "Apple2eViewModel inherits RasterMachineViewModel, and WpfApp4.Modules.Apple2e.Tests passed 10/10."
       ]
+    },
+    {
+      "machineId": "colecovision",
+      "displayName": "ColecoVision",
+      "module": "WpfApp4.Modules.ColecoVision",
+      "cpu": "Zilog Z80 (3.58 MHz)",
+      "video": "TMS9918A VDP",
+      "audio": "SN76489 PSG",
+      "models": [
+        "colecovision"
+      ],
+      "mediaFormats": [
+        ".col",
+        ".rom",
+        ".bin"
+      ],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "implemented",
+        "keyboardAndCommandBar": "implemented",
+        "gamepadJoystickMapping": "implemented",
+        "winMmAudioWithUserSettings": "implemented",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "implemented",
+        "monochromePhosphorFilter": "implemented",
+        "crtColorAdjustments": "implemented",
+        "saveStatesF5F9": "implemented",
+        "cpuRamDebugger": "implemented"
+      },
+      "platformSpecificTodo": []
+    },
+    {
+      "machineId": "sg1000",
+      "displayName": "Sega SG-1000 / SC-3000",
+      "module": "WpfApp4.Modules.Sg1000",
+      "cpu": "Zilog Z80 (3.58 MHz)",
+      "video": "TMS9918A VDP",
+      "audio": "SN76489 PSG",
+      "models": [
+        "sg1000",
+        "sc3000"
+      ],
+      "mediaFormats": [
+        ".sg",
+        ".sc",
+        ".rom",
+        ".bin"
+      ],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "implemented",
+        "keyboardAndCommandBar": "implemented",
+        "gamepadJoystickMapping": "implemented",
+        "winMmAudioWithUserSettings": "implemented",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "implemented",
+        "monochromePhosphorFilter": "implemented",
+        "crtColorAdjustments": "implemented",
+        "saveStatesF5F9": "implemented",
+        "cpuRamDebugger": "implemented"
+      },
+      "platformSpecificTodo": []
+    },
+    {
+      "machineId": "atari5200",
+      "displayName": "Atari 5200",
+      "module": "WpfApp4.Modules.Atari5200",
+      "cpu": "MOS 6502 (1.79 MHz)",
+      "video": "ANTIC + GTIA",
+      "audio": "POKEY",
+      "models": [
+        "atari-5200"
+      ],
+      "mediaFormats": [
+        ".a52",
+        ".bin",
+        ".rom"
+      ],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "implemented",
+        "keyboardAndCommandBar": "implemented",
+        "gamepadJoystickMapping": "implemented",
+        "winMmAudioWithUserSettings": "implemented",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "implemented",
+        "monochromePhosphorFilter": "implemented",
+        "crtColorAdjustments": "implemented",
+        "saveStatesF5F9": "implemented",
+        "cpuRamDebugger": "implemented"
+      },
+      "platformSpecificTodo": []
+    },
+    {
+      "machineId": "cosmacvip",
+      "displayName": "COSMAC VIP",
+      "module": "WpfApp4.Modules.CosmacVip",
+      "cpu": "RCA CDP1802",
+      "video": "CDP1861 Pixie (64x32 / 64x64)",
+      "audio": "Q-line beeper",
+      "models": [
+        "cosmacvip"
+      ],
+      "mediaFormats": [
+        ".ch8",
+        ".bin",
+        ".rom"
+      ],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "implemented",
+        "keyboardAndCommandBar": "implemented",
+        "gamepadJoystickMapping": "implemented",
+        "winMmAudioWithUserSettings": "implemented",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "implemented",
+        "monochromePhosphorFilter": "implemented",
+        "crtColorAdjustments": "implemented",
+        "saveStatesF5F9": "implemented",
+        "cpuRamDebugger": "implemented"
+      },
+      "platformSpecificTodo": []
+    },
+    {
+      "machineId": "mastersystem",
+      "displayName": "Sega Master System / Game Gear",
+      "module": "WpfApp4.Modules.MasterSystem",
+      "cpu": "Zilog Z80 (3.58 MHz)",
+      "video": "VDP Mode 4",
+      "audio": "SN76489 PSG",
+      "models": [
+        "sms",
+        "gg"
+      ],
+      "mediaFormats": [
+        ".sms",
+        ".gg",
+        ".sg",
+        ".rom",
+        ".bin"
+      ],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "implemented",
+        "keyboardAndCommandBar": "implemented",
+        "gamepadJoystickMapping": "implemented",
+        "winMmAudioWithUserSettings": "implemented",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "implemented",
+        "monochromePhosphorFilter": "implemented",
+        "crtColorAdjustments": "implemented",
+        "saveStatesF5F9": "implemented",
+        "cpuRamDebugger": "implemented"
+      },
+      "platformSpecificTodo": []
+    },
+    {
+      "machineId": "coco",
+      "displayName": "TRS-80 Color Computer / Dragon 32",
+      "module": "WpfApp4.Modules.CoCo",
+      "cpu": "Motorola 6809 (0.89 MHz)",
+      "video": "MC6847 VDG",
+      "audio": "6-bit DAC + 1-bit sound",
+      "models": [
+        "coco",
+        "dragon32"
+      ],
+      "mediaFormats": [
+        ".ccc",
+        ".rom",
+        ".bin"
+      ],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "implemented",
+        "keyboardAndCommandBar": "implemented",
+        "gamepadJoystickMapping": "implemented",
+        "winMmAudioWithUserSettings": "implemented",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "implemented",
+        "monochromePhosphorFilter": "implemented",
+        "crtColorAdjustments": "implemented",
+        "saveStatesF5F9": "implemented",
+        "cpuRamDebugger": "implemented"
+      },
+      "platformSpecificTodo": []
     }
   ],
   "futureMachinesFromWpfApp": [

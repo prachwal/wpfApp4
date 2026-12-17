@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>WpfApp4.Modules.CosmacVip</RootNamespace>
+    <AssemblyName>WpfApp4.Modules.CosmacVip</AssemblyName>
+    <!-- WPF ThemeMode API is marked experimental (WPF0001) in .NET 9/10 -->
+    <NoWarn>$(NoWarn);WPF0001</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="WpfApp4.Modules.CosmacVip.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\WpfApp4.Abstractions\WpfApp4.Abstractions.csproj">
+      <Private>false</Private>
+    </ProjectReference>
+    <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Abstractions\WpfApp4.Emu.Abstractions.csproj" />
+    <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Runtime\WpfApp4.Emu.Runtime.csproj" />
+    <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Cpu.Cdp1802\WpfApp4.Emu.Cpu.Cdp1802.csproj" />
+    <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Machines.CosmacVip\WpfApp4.Emu.Machines.CosmacVip.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -3418,7 +3418,48 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="GameBoy_EjectCartridge" xml:space="preserve"><value>Eject</value></data>
   <data name="GameBoy_CartridgeBrowseTitle" xml:space="preserve"><value>Insert Game Boy ROM</value></data>
   <data name="GameBoy_CartridgeFilter" xml:space="preserve"><value>Game Boy ROM (*.gb;*.gbc)|*.gb;*.gbc|All files (*.*)|*.*</value></data>
-  <data name="GameBoy_Limitations" xml:space="preserve"><value>DMG mode only. PPU transfer timing is approximate; CGB mode is not implemented.</value></data>
+  <data name="GameBoy_ProfileDmg" xml:space="preserve"><value>Game Boy (DMG)</value></data>
+  <data name="GameBoy_ProfileCgb" xml:space="preserve"><value>Game Boy Color (CGB)</value></data>
+  <data name="GameBoy_Limitations" xml:space="preserve"><value>Supports DMG and CGB modes (VRAM/WRAM banking, palettes, HDMA, double speed). PPU transfer timing is approximate.</value></data>
+  <data name="Nav_ColecoVision" xml:space="preserve"><value>ColecoVision</value></data>
+  <data name="ColecoVision_InputLabel" xml:space="preserve"><value>Controller input</value></data>
+  <data name="ColecoVision_CartridgeHeader" xml:space="preserve"><value>Cartridge</value></data>
+  <data name="ColecoVision_NoCartridge" xml:space="preserve"><value>No cartridge inserted</value></data>
+  <data name="ColecoVision_InsertCartridge" xml:space="preserve"><value>Insert cartridge…</value></data>
+  <data name="ColecoVision_EjectCartridge" xml:space="preserve"><value>Eject</value></data>
+  <data name="ColecoVision_CartridgeBrowseTitle" xml:space="preserve"><value>Insert ColecoVision ROM</value></data>
+  <data name="ColecoVision_CartridgeFilter" xml:space="preserve"><value>ColecoVision ROM (*.col;*.rom;*.bin)|*.col;*.rom;*.bin|All files (*.*)|*.*</value></data>
+  <data name="Nav_Sg1000" xml:space="preserve"><value>Sega SG-1000 / SC-3000</value></data>
+  <data name="Nav_Atari5200" xml:space="preserve"><value>Atari 5200</value></data>
+  <data name="Nav_CosmacVip" xml:space="preserve"><value>COSMAC VIP</value></data>
+  <data name="Nav_MasterSystem" xml:space="preserve"><value>Sega Master System / Game Gear</value></data>
+  <data name="MasterSystem_ProfileSms" xml:space="preserve"><value>Sega Master System</value></data>
+  <data name="MasterSystem_ProfileGg" xml:space="preserve"><value>Sega Game Gear</value></data>
+  <data name="MasterSystem_InputLabel" xml:space="preserve"><value>Controller input</value></data>
+  <data name="MasterSystem_CartridgeHeader" xml:space="preserve"><value>Cartridge</value></data>
+  <data name="MasterSystem_NoCartridge" xml:space="preserve"><value>No cartridge inserted</value></data>
+  <data name="MasterSystem_InsertCartridge" xml:space="preserve"><value>Insert cartridge…</value></data>
+  <data name="MasterSystem_EjectCartridge" xml:space="preserve"><value>Eject</value></data>
+  <data name="MasterSystem_CartridgeBrowseTitle" xml:space="preserve"><value>Insert Master System / Game Gear ROM</value></data>
+  <data name="MasterSystem_CartridgeFilter" xml:space="preserve"><value>SMS/GG ROM (*.sms;*.gg;*.sg;*.rom;*.bin)|*.sms;*.gg;*.sg;*.rom;*.bin|All files (*.*)|*.*</value></data>
+  <data name="Debugger_Debug6809" xml:space="preserve"><value>Debug 6809</value></data>
+  <data name="Nav_CoCo" xml:space="preserve"><value>TRS-80 Color Computer / Dragon 32</value></data>
+  <data name="CoCo_ProfileCoCo" xml:space="preserve"><value>TRS-80 Color Computer 2</value></data>
+  <data name="CoCo_ProfileDragon32" xml:space="preserve"><value>Dragon 32</value></data>
+  <data name="CoCo_InputLabel" xml:space="preserve"><value>Keyboard &amp; joystick</value></data>
+  <data name="CoCo_CartridgeHeader" xml:space="preserve"><value>Cartridge</value></data>
+  <data name="CoCo_NoCartridge" xml:space="preserve"><value>No cartridge inserted</value></data>
+  <data name="CoCo_InsertCartridge" xml:space="preserve"><value>Insert cartridge…</value></data>
+  <data name="CoCo_EjectCartridge" xml:space="preserve"><value>Eject</value></data>
+  <data name="CoCo_CartridgeBrowseTitle" xml:space="preserve"><value>Insert CoCo / Dragon 32 ROM</value></data>
+  <data name="CoCo_CartridgeFilter" xml:space="preserve"><value>CoCo/Dragon ROM (*.ccc;*.rom;*.bin)|*.ccc;*.rom;*.bin|All files (*.*)|*.*</value></data>
+  <data name="CosmacVip_InputLabel" xml:space="preserve"><value>Keypad / controller input</value></data>
+  <data name="CosmacVip_CartridgeHeader" xml:space="preserve"><value>Program / Cartridge</value></data>
+  <data name="CosmacVip_NoCartridge" xml:space="preserve"><value>No program loaded</value></data>
+  <data name="CosmacVip_InsertCartridge" xml:space="preserve"><value>Load program…</value></data>
+  <data name="CosmacVip_EjectCartridge" xml:space="preserve"><value>Eject</value></data>
+  <data name="CosmacVip_CartridgeBrowseTitle" xml:space="preserve"><value>Load COSMAC VIP / CHIP-8 Program</value></data>
+  <data name="CosmacVip_CartridgeFilter" xml:space="preserve"><value>COSMAC VIP / CHIP-8 (*.ch8;*.bin;*.rom)|*.ch8;*.bin;*.rom|All files (*.*)|*.*</value></data>
   <data name="Nav_Nes" xml:space="preserve"><value>Nintendo Entertainment System</value></data>
   <data name="Nes_ProfileNtsc" xml:space="preserve"><value>NES NTSC</value></data>
   <data name="Nes_ProfilePal" xml:space="preserve"><value>NES PAL</value></data>
