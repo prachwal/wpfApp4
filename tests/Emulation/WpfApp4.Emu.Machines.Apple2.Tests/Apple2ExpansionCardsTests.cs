@@ -292,4 +292,26 @@ public sealed class Apple2ExpansionCardsTests
         slots.Write(0xC0B6, 0x01);
         Assert.Equal(0x01, slots.Read(0xC0B7));
     }
+
+    [Fact]
+    public void JoyportCardExposesTwoDigitalAndAnalogJoystickPorts()
+    {
+        Apple2ExpansionBus slots = new();
+        Apple2JoyportCard joyport = new();
+        slots.Insert(Apple2JoyportCard.Slot, joyport);
+
+        Assert.Equal(0xFF, slots.Read(0xC0C0));
+        Assert.Equal(0xFF, slots.Read(0xC0C1));
+        Assert.Equal(128, slots.Read(0xC0C4));
+
+        joyport.SetPort(1, up: true, down: false, left: true, right: false, fire: true);
+        joyport.SetPort(2, up: false, down: true, left: false, right: true, fire: false);
+
+        Assert.Equal(0xEA, slots.Read(0xC0C0)); // bits 0 (up), 2 (left), 4 (fire) cleared
+        Assert.Equal(0xF5, slots.Read(0xC0C1)); // bits 1 (down), 3 (right) cleared
+        Assert.Equal(0, slots.Read(0xC0C4));    // Port 1 X = left (0)
+        Assert.Equal(0, slots.Read(0xC0C5));    // Port 1 Y = up (0)
+        Assert.Equal(255, slots.Read(0xC0C6));  // Port 2 X = right (255)
+        Assert.Equal(255, slots.Read(0xC0C7));  // Port 2 Y = down (255)
+    }
 }

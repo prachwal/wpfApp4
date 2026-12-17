@@ -1906,6 +1906,8 @@
   <data name="Apple2_NetworkConsent" xml:space="preserve"><value>Allow network connections</value></data>
   <data name="Apple2_MockingboardCardName" xml:space="preserve"><value>Mockingboard C Sound Card, slot 4</value></data>
   <data name="Apple2_MockingboardHint" xml:space="preserve"><value>Stereo PSG sound card (2x 6522 VIA + 2x AY-3-8910) at $C400-$C4FF.</value></data>
+  <data name="Apple2_JoyportCardName" xml:space="preserve"><value>Sirius Joyport (Dual Joystick)</value></data>
+  <data name="Apple2_JoyportHint" xml:space="preserve"><value>Dual Atari 9-pin digital and analog joystick interface (ports 1 and 2).</value></data>
   <data name="Apple2_SlotEmptyOption" xml:space="preserve"><value>Empty</value></data>
   <data name="Apple2_SlotEmptySummary" xml:space="preserve"><value>Select a compatible card from the list above to install it into this slot.</value></data>
   <data name="Apple2_SlotTitleFormat" xml:space="preserve"><value>Slot {0} · {1}</value></data>

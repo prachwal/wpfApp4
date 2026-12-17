@@ -19,6 +19,7 @@ internal static class Apple2Expansions
     public const string MouseId = "mouse";
     public const string Uthernet2Id = "uthernet2";
     public const string MockingboardId = "mockingboard";
+    public const string JoyportId = "joyport";
     public const string MachineId = "apple2";
 
     public static readonly IReadOnlyList<ExpansionDefinition<Apple2ViewModel>> All =
@@ -87,5 +88,9 @@ internal static class Apple2Expansions
             vm => vm.Session.HasMockingboardCard,
             (vm, attached) => vm.Session.SetMockingboardCard(attached),
             vm => vm.Session.MockingboardUnavailableReasonKey),
+        new(new ExpansionInfo(MachineId, JoyportId, "Sirius Joyport Dual Joystick", ExpansionBus.Internal,
+                ExpansionScope.Copy, ResetsMachine: true, McpNote: "Dual Atari/Apple joystick interface card (ports 1 and 2)."),
+            vm => vm.Session.HasJoyportCard,
+            (vm, attached) => vm.Session.SetJoyportCard(attached)),
     ];
 }

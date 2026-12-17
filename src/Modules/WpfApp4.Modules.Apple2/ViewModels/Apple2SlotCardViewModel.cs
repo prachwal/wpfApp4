@@ -20,6 +20,7 @@ public enum Apple2CardDetailsKind
     Mouse,
     Uthernet2,
     Mockingboard,
+    Joyport,
 }
 
 public sealed record Apple2SlotCardOption(string? CardId, string DisplayName, bool IsEnabled = true);

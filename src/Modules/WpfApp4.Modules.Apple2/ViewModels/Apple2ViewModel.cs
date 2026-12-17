@@ -807,17 +807,32 @@ public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorC
 
     public bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire)
     {
-        if (port != 1) return false;
-        _remoteJoystick = (up ? JoystickButtons.Up : JoystickButtons.None)
-            | (down ? JoystickButtons.Down : JoystickButtons.None)
-            | (left ? JoystickButtons.Left : JoystickButtons.None)
-            | (right ? JoystickButtons.Right : JoystickButtons.None)
-            | (fire ? JoystickButtons.Fire : JoystickButtons.None);
-        OnMachineTick();
-        return true;
+        if (port == 1)
+        {
+            _remoteJoystick = (up ? JoystickButtons.Up : JoystickButtons.None)
+                | (down ? JoystickButtons.Down : JoystickButtons.None)
+                | (left ? JoystickButtons.Left : JoystickButtons.None)
+                | (right ? JoystickButtons.Right : JoystickButtons.None)
+                | (fire ? JoystickButtons.Fire : JoystickButtons.None);
+            _session.SetJoyportState(1, up, down, left, right, fire);
+            OnMachineTick();
+            return true;
+        }
+
+        if (port == 2 && _session.HasJoyportCard)
+        {
+            _session.SetJoyportState(2, up, down, left, right, fire);
+            _session.SetPaddle(2, left ? (byte)0 : right ? (byte)255 : (byte)128);
+            _session.SetPaddle(3, up ? (byte)0 : down ? (byte)255 : (byte)128);
+            _session.SetGameButton(1, fire);
+            OnMachineTick();
+            return true;
+        }
+
+        return false;
     }
 
-    public IReadOnlyList<int> JoystickPorts { get; } = [1];
+    public IReadOnlyList<int> JoystickPorts => _session.HasJoyportCard ? [1, 2] : [1];
 
     public async Task<bool> UseDiagnosticFirmwareAsync()
     {
@@ -993,26 +1008,52 @@ public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorC
         UserSettings settings = _settings.Current;
         GamepadState state = _gamepad?.GetState(settings.ControllerSlotIndex,
             Math.Clamp(settings.ControllerDeadzonePercent, 0, 50) / 100.0) ?? default;
-        if (!state.IsConnected)
+        if (state.IsConnected)
         {
-            _session.SetPaddle(0, Has(_remoteJoystick, JoystickButtons.Left) ? (byte)0 : Has(_remoteJoystick, JoystickButtons.Right) ? (byte)255 : (byte)128);
-            _session.SetPaddle(1, Has(_remoteJoystick, JoystickButtons.Up) ? (byte)0 : Has(_remoteJoystick, JoystickButtons.Down) ? (byte)255 : (byte)128);
-            _session.SetGameButton(0, Has(_remoteJoystick, JoystickButtons.Fire));
-            return;
+            Dictionary<string, string>? map = settings.ControllerTargetMappings.GetValueOrDefault("paddle");
+            int x = ToPaddle(ReadAxis(map?.GetValueOrDefault("PaddleAxis") ?? "LStickX", state));
+            int y = ToPaddle(-ReadAxis(map?.GetValueOrDefault("PaddleAxisY") ?? "LStickY", state));
+            if (Has(_remoteJoystick, JoystickButtons.Left)) x = 0;
+            else if (Has(_remoteJoystick, JoystickButtons.Right)) x = 255;
+            if (Has(_remoteJoystick, JoystickButtons.Up)) y = 0;
+            else if (Has(_remoteJoystick, JoystickButtons.Down)) y = 255;
+            if (IsPressed(map?.GetValueOrDefault("PaddleLeft") ?? "LT", state)) x = Math.Max(0, x - 16);
+            if (IsPressed(map?.GetValueOrDefault("PaddleRight") ?? "RT", state)) x = Math.Min(255, x + 16);
+            bool firePressed = IsPressed(map?.GetValueOrDefault("Fire") ?? "A", state) || Has(_remoteJoystick, JoystickButtons.Fire);
+            _session.SetPaddle(0, (byte)x);
+            _session.SetPaddle(1, (byte)y);
+            _session.SetGameButton(0, firePressed);
+            _session.SetJoyportState(1, y < 64, y > 192, x < 64, x > 192, firePressed);
         }
-        Dictionary<string, string>? map = settings.ControllerTargetMappings.GetValueOrDefault("paddle");
-        int x = ToPaddle(ReadAxis(map?.GetValueOrDefault("PaddleAxis") ?? "LStickX", state));
-        int y = ToPaddle(-ReadAxis(map?.GetValueOrDefault("PaddleAxisY") ?? "LStickY", state));
-        if (Has(_remoteJoystick, JoystickButtons.Left)) x = 0;
-        else if (Has(_remoteJoystick, JoystickButtons.Right)) x = 255;
-        if (Has(_remoteJoystick, JoystickButtons.Up)) y = 0;
-        else if (Has(_remoteJoystick, JoystickButtons.Down)) y = 255;
-        if (IsPressed(map?.GetValueOrDefault("PaddleLeft") ?? "LT", state)) x = Math.Max(0, x - 16);
-        if (IsPressed(map?.GetValueOrDefault("PaddleRight") ?? "RT", state)) x = Math.Min(255, x + 16);
-        _session.SetPaddle(0, (byte)x);
-        _session.SetPaddle(1, (byte)y);
-        string fire = map?.GetValueOrDefault("Fire") ?? "A";
-        _session.SetGameButton(0, IsPressed(fire, state) || Has(_remoteJoystick, JoystickButtons.Fire));
+        else
+        {
+            bool up = Has(_remoteJoystick, JoystickButtons.Up);
+            bool down = Has(_remoteJoystick, JoystickButtons.Down);
+            bool left = Has(_remoteJoystick, JoystickButtons.Left);
+            bool right = Has(_remoteJoystick, JoystickButtons.Right);
+            bool fire = Has(_remoteJoystick, JoystickButtons.Fire);
+            _session.SetPaddle(0, left ? (byte)0 : right ? (byte)255 : (byte)128);
+            _session.SetPaddle(1, up ? (byte)0 : down ? (byte)255 : (byte)128);
+            _session.SetGameButton(0, fire);
+            _session.SetJoyportState(1, up, down, left, right, fire);
+        }
+
+        if (_session.HasJoyportCard)
+        {
+            GamepadState state2 = _gamepad?.GetState((settings.ControllerSlotIndex + 1) & 3,
+                Math.Clamp(settings.ControllerDeadzonePercent, 0, 50) / 100.0) ?? default;
+            if (state2.IsConnected)
+            {
+                Dictionary<string, string>? map2 = settings.ControllerTargetMappings.GetValueOrDefault("paddle");
+                int x2 = ToPaddle(ReadAxis(map2?.GetValueOrDefault("PaddleAxis") ?? "LStickX", state2));
+                int y2 = ToPaddle(-ReadAxis(map2?.GetValueOrDefault("PaddleAxisY") ?? "LStickY", state2));
+                bool fire2 = IsPressed(map2?.GetValueOrDefault("Fire") ?? "A", state2);
+                _session.SetPaddle(2, (byte)x2);
+                _session.SetPaddle(3, (byte)y2);
+                _session.SetGameButton(1, fire2);
+                _session.SetJoyportState(2, y2 < 64, y2 > 192, x2 < 64, x2 > 192, fire2);
+            }
+        }
     }
 
     private static byte ToPaddle(double value) => (byte)Math.Clamp((int)Math.Round((Math.Clamp(value, -1, 1) + 1) * 127.5), 0, 255);
@@ -1163,6 +1204,7 @@ public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorC
             Apple2Expansions.Uthernet2Id => new(Apple2CardDetailsKind.Uthernet2, title, Loc.GetString("Apple2_CardAttached"), string.Empty, null, false),
             Apple2Expansions.MemoryExpansionId => DescribeSlotWithFirmware(Apple2CardDetailsKind.MemoryExpansion, title, CardFirmwareStatus[3], BrowseMemoryExpansionFirmwareCommand, ClearMemoryExpansionFirmwareCommand),
             Apple2Expansions.MockingboardId => new(Apple2CardDetailsKind.Mockingboard, title, Loc.GetString("Apple2_CardAttached"), string.Empty, null, false),
+            Apple2Expansions.JoyportId => new(Apple2CardDetailsKind.Joyport, title, Loc.GetString("Apple2_CardAttached"), string.Empty, null, false),
             Apple2Expansions.ClockId => DescribeSlotWithFirmware(Apple2CardDetailsKind.Clock, title, CardFirmwareStatus[4], BrowseClockFirmwareCommand, ClearClockFirmwareCommand),
             Apple2Expansions.Z80Id => new(Apple2CardDetailsKind.Z80SoftCard, title, Loc.GetString("Apple2_CardAttached"), string.Empty, null, false),
             "disk2" => new(Apple2CardDetailsKind.Disk2, title, Disk2StatusText, Disk2StatusText, null, DiskDrivesEnabled, BrowseDisk2P5FirmwareCommand, ClearDisk2FirmwareCommand, BrowseDisk2P6FirmwareCommand),
@@ -1192,6 +1234,7 @@ public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorC
         Apple2Expansions.Uthernet2Id => Loc.GetString("Apple2_Uthernet2CardName"),
         Apple2Expansions.MemoryExpansionId => Loc.GetString("Apple2_MemoryExpansionCardName"),
         Apple2Expansions.MockingboardId => Loc.GetString("Apple2_MockingboardCardName"),
+        Apple2Expansions.JoyportId => Loc.GetString("Apple2_JoyportCardName"),
         Apple2Expansions.ClockId => Loc.GetString("Apple2_ClockCardName"),
         Apple2Expansions.Z80Id => Loc.GetString("Apple2_Z80CardName"),
         "disk2" => Loc.GetString("Apple2_Disk2CardName"),

@@ -217,6 +217,15 @@
                     </Setter.Value>
                   </Setter>
                 </DataTrigger>
+                <DataTrigger Binding="{Binding DetailsKind}" Value="{x:Static vm:Apple2CardDetailsKind.Joyport}">
+                  <Setter Property="ContentTemplate">
+                    <Setter.Value>
+                      <DataTemplate>
+                        <TextBlock Text="{Binding Host.Loc[Apple2_JoyportHint]}" FontSize="11" Opacity="0.8" TextWrapping="Wrap" />
+                      </DataTemplate>
+                    </Setter.Value>
+                  </Setter>
+                </DataTrigger>
                 <DataTrigger Binding="{Binding DetailsKind}" Value="{x:Static vm:Apple2CardDetailsKind.ProDosHardDisk}">
                   <Setter Property="ContentTemplate">
                     <Setter.Value>

@@ -84,6 +84,7 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
     private byte[]? _mouseRom;
     private Apple2Uthernet2Card? _uthernet2Card;
     private Apple2MockingboardCard? _mockingboardCard;
+    private Apple2JoyportCard? _joyportCard;
     private readonly NetworkConsent _networkConsent = new();
     private readonly HostNetworkGate _networkGate;
     private Apple2Z80Card? _z80Card;
@@ -165,6 +166,7 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
     public bool HasMouseCard { get { lock (_sync) return _mouseCard is not null; } }
     public bool HasUthernet2Card { get { lock (_sync) return _uthernet2Card is not null; } }
     public bool HasMockingboardCard { get { lock (_sync) return _mockingboardCard is not null; } }
+    public bool HasJoyportCard { get { lock (_sync) return _joyportCard is not null; } }
     public bool IsNetworkConsentGranted
     {
         get => _networkConsent.Granted;
@@ -294,6 +296,7 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
             Apple2Expansions.Uthernet2Id,
             Apple2Expansions.MemoryExpansionId,
             Apple2Expansions.MockingboardId,
+            Apple2Expansions.JoyportId,
             Apple2Expansions.ClockId,
             Apple2Expansions.Z80Id,
             "disk2",
@@ -356,6 +359,7 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
         Apple2Uthernet2Card => Apple2Expansions.Uthernet2Id,
         Apple2MemoryExpansionCard => Apple2Expansions.MemoryExpansionId,
         Apple2MockingboardCard => Apple2Expansions.MockingboardId,
+        Apple2JoyportCard => Apple2Expansions.JoyportId,
         Apple2ClockCard => Apple2Expansions.ClockId,
         Apple2Z80Card => Apple2Expansions.Z80Id,
         Apple2Disk2Card => "disk2",
@@ -406,6 +410,10 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
             case Apple2MockingboardCard:
                 _ = _machine.Bus.Expansions.Remove(slot);
                 _mockingboardCard = null;
+                break;
+            case Apple2JoyportCard:
+                _ = _machine.Bus.Expansions.Remove(slot);
+                _joyportCard = null;
                 break;
             case Apple2ClockCard:
                 _ = _machine.Bus.Expansions.Remove(slot);
@@ -482,6 +490,10 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
             case Apple2Expansions.MockingboardId:
                 _mockingboardCard = new Apple2MockingboardCard(Apple2Machine.ClockHz);
                 _machine.Bus.Expansions.Insert(slot, _mockingboardCard);
+                return true;
+            case Apple2Expansions.JoyportId:
+                _joyportCard = new Apple2JoyportCard();
+                _machine.Bus.Expansions.Insert(slot, _joyportCard);
                 return true;
             case Apple2Expansions.ClockId:
                 _clockCard = new Apple2ClockCard(_clockRom);
@@ -594,6 +606,36 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
 
     public void SetPaddle(int index, byte value) { lock (_sync) _machine.Bus.SetPaddle(index, value); }
     public void SetGameButton(int index, bool pressed) { lock (_sync) _machine.Bus.SetButton(index, pressed); }
+
+    public void SetJoyportState(int port, bool up, bool down, bool left, bool right, bool fire)
+    {
+        lock (_sync) _joyportCard?.SetPort(port, up, down, left, right, fire);
+    }
+
+    public bool SetJoyportCard(bool attached)
+    {
+        lock (_sync)
+        {
+            if ((_joyportCard is not null) == attached) return false;
+            if (attached)
+            {
+                if (_machine.Bus.Expansions.GetCard(Apple2JoyportCard.Slot) is not null) return false;
+                _joyportCard = new Apple2JoyportCard();
+                _machine.Bus.Expansions.Insert(Apple2JoyportCard.Slot, _joyportCard);
+            }
+            else
+            {
+                int slot = _machine.Bus.Expansions.FindSlot<Apple2JoyportCard>();
+                if (slot >= 0) _ = _machine.Bus.Expansions.Remove(slot);
+                _joyportCard = null;
+            }
+            _machine.Reset();
+            TotalCycles = 0;
+            _speaker.Reset();
+            _version++;
+            return true;
+        }
+    }
 
     public bool SetLanguageCard(bool attached)
     {
@@ -879,6 +921,7 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
             _ = SetMouseCardUnsafe(false);
             _ = SetUthernet2CardUnsafe(false);
             _ = SetMockingboardCardUnsafe(false);
+            _ = SetJoyportCard(false);
             if (normalized == "apple2-48k")
             {
                 _ = SetLanguageCardUnsafe(false);
