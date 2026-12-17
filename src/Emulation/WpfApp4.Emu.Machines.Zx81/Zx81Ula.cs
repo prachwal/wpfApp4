@@ -120,18 +120,26 @@ public sealed class Zx81Ula
         // B==0x19 (25) is the top border/vsync row — not picture data. B in 1..24 are the 24 real
         // content rows; the ROM's first D-FILE line (the edit line with its cursor) is drawn at the
         // bottom of the screen, so the row index counts upward as B counts down. Once 8 scanlines
-        // have been seen for the current B, anything further is the
-        // ROM's trailing idle-loop gap (which keeps reporting the last row's B without actually
-        // redrawing it) — ignored, not redrawn.
-        if (rowCounter is >= 1 and <= 24 && _scanlinesThisRow < 8)
+        // have been seen for the current B, anything further is the ROM's trailing idle-loop gap
+        // (which keeps reporting the last row's B without actually redrawing it) — ignored, not
+        // redrawn. Keeping _scanlinesThisRow at 0 outside 1..24 (e.g. after the 1-line B==0x19
+        // border) and capped at 8 ensures LineCounter is 0 when the next content row begins.
+        if (rowCounter is >= 1 and <= 24)
         {
-            int contentRow = (24 - rowCounter) * 8 + _scanlinesThisRow;
-            WriteScanlineToDisplay(contentRow);
+            if (_scanlinesThisRow < 8)
+            {
+                int contentRow = (24 - rowCounter) * 8 + _scanlinesThisRow;
+                WriteScanlineToDisplay(contentRow);
+                _scanlinesThisRow++;
+            }
+        }
+        else
+        {
+            _scanlinesThisRow = 0;
         }
 
         Array.Clear(_scanline);
         _scanlineColumn = 0;
-        _scanlinesThisRow++;
         _flushCount++;
     }
 

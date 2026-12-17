@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Cpu.Z80;
 using WpfApp4.Emu.Devices.ZxCassette;
+using WpfApp4.Emu.Machines.ZxSpectrum;
 
 namespace WpfApp4.Emu.Machines.Zx81;
 
@@ -123,6 +124,12 @@ public sealed class Zx81Bus : IBus, IZ80OpcodeFetchObserver, IDevice
 
     public Zx81Ports Ports { get; }
 
+    public ZxPrinter? ZxPrinter
+    {
+        get => Ports.ZxPrinter;
+        set => Ports.ZxPrinter = value;
+    }
+
     /// <summary>The cassette deck (EAR/MIC lines wired into <see cref="Ports"/>; the deck ticks at the 1 MHz tape clock from the machine's device list, the pump drives its motor).</summary>
     public ZxCassetteTape Tape { get; }
 
@@ -154,6 +161,7 @@ public sealed class Zx81Bus : IBus, IZ80OpcodeFetchObserver, IDevice
     {
         // The cassette deck ticks from the machine's device list at the 1 MHz tape clock; both
         // video tiers ride the machine's CPU pump (NMI every 207 T, INT on the R wrap).
+        ZxPrinter?.Advance(cycles);
     }
 
     /// <summary>ROM below 0x4000 (0xFF past the 8 KB image, as on unpopulated hardware). Above it

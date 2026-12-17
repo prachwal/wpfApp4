@@ -1,4 +1,5 @@
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Machines.ZxSpectrum;
 
 namespace WpfApp4.Emu.Machines.Zx81;
 
@@ -36,6 +37,8 @@ public sealed class Zx81Ports : IPortBus
     private readonly Func<bool>? _earInput;
     private readonly Action<bool>? _micOutput;
 
+    public ZxPrinter? ZxPrinter { get; set; }
+
     public Zx81Ports(Zx81Keyboard keyboard, Zx81Ula ula, Func<bool>? earInput = null, Action<bool>? micOutput = null)
     {
         ArgumentNullException.ThrowIfNull(keyboard);
@@ -56,11 +59,21 @@ public sealed class Zx81Ports : IPortBus
             value |= EarBit;
         }
 
+        if (ZxPrinter is { } printer && printer.TryRead(port, out byte pv))
+        {
+            value = (byte)((value & 0x7E) | (pv & 0x81));
+        }
+
         return value;
     }
 
     public void Out(ushort port, byte value)
     {
+        if (ZxPrinter is { } printer && printer.TryWrite(port, value))
+        {
+            return;
+        }
+
         if ((port & 1) == 0)
         {
             _ula.EnableNmi();

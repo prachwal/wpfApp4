@@ -24,6 +24,7 @@ public sealed class Zx81BasicTypingTests
         Type(built, "PRINT \"HELLO\"\n");
         RunFrames(built, 20);
 
+        Assert.Contains("HELLO", DisplayScreen(built), StringComparison.Ordinal);
         Assert.Contains("HELLO", Screen(built), StringComparison.Ordinal);
     }
 
@@ -37,12 +38,14 @@ public sealed class Zx81BasicTypingTests
 
         Type(built, "LIST\n");
         RunFrames(built, 20);
+        Assert.Contains("HELLO", DisplayScreen(built), StringComparison.Ordinal);
         Assert.Contains("HELLO", Screen(built), StringComparison.Ordinal);
 
         Type(built, "RUN\n");
         RunFrames(built, 20);
         string screen = Screen(built);
         _output.WriteLine(screen);
+        Assert.Contains("HELLO", DisplayScreen(built), StringComparison.Ordinal);
         Assert.Contains("HELLO", screen, StringComparison.Ordinal);
     }
 
@@ -57,7 +60,57 @@ public sealed class Zx81BasicTypingTests
         RunFrames(built, 20);
 
         // The ZX81's five-byte floating point prints 1/3 as 0.33333333.
+        Assert.Contains("0.33333333", DisplayScreen(built), StringComparison.Ordinal);
         Assert.Contains("0.33333333", Screen(built), StringComparison.Ordinal);
+    }
+
+    [LocalZx81Fact]
+    public void FullScreenRedraw_UpdatesZx81DisplayAcrossFrames()
+    {
+        BuiltMachine built = Boot();
+        Zx81Bus bus = Zx81TestMachine.Bus(built);
+        var frame = new uint[Zx81Display.Width * Zx81Display.Height];
+
+        long bootVersion = bus.Display.CopyFrameTo(frame);
+        Assert.Contains("K", Zx81ScreenText.Read(frame, bus.Rom), StringComparison.Ordinal);
+
+        // Frame 1: multi-line program LIST + RUN reaches Zx81Display (including row 0).
+        Type(built, "10 PRINT \"ALPHA\"\n");
+        RunFrames(built, 20);
+        Type(built, "20 PRINT \"BETA\"\n");
+        RunFrames(built, 20);
+        Type(built, "LIST\n");
+        RunFrames(built, 20);
+
+        long listVersion = bus.Display.CopyFrameTo(frame);
+        string listText = Zx81ScreenText.Read(frame, bus.Rom);
+        Assert.True(listVersion > bootVersion);
+        Assert.Contains("ALPHA", listText, StringComparison.Ordinal);
+        Assert.Contains("BETA", listText, StringComparison.Ordinal);
+
+        Type(built, "RUN\n");
+        RunFrames(built, 20);
+        long runVersion = bus.Display.CopyFrameTo(frame);
+        string[] runLines = Zx81ScreenText.Decode(frame, bus.Rom);
+        Assert.True(runVersion > listVersion);
+        Assert.Equal("ALPHA", runLines[0]);
+        Assert.Equal("BETA", runLines[1]);
+
+        // Frame 2: CLS clears previous lines and a subsequent PRINT updates row 0 in Zx81Display.
+        Type(built, "CLS\n");
+        RunFrames(built, 20);
+        long clsVersion = bus.Display.CopyFrameTo(frame);
+        string clsText = Zx81ScreenText.Read(frame, bus.Rom);
+        Assert.True(clsVersion > runVersion);
+        Assert.DoesNotContain("ALPHA", clsText, StringComparison.Ordinal);
+        Assert.DoesNotContain("BETA", clsText, StringComparison.Ordinal);
+
+        Type(built, "PRINT \"GAMMA\"\n");
+        RunFrames(built, 20);
+        long nextVersion = bus.Display.CopyFrameTo(frame);
+        string[] nextLines = Zx81ScreenText.Decode(frame, bus.Rom);
+        Assert.True(nextVersion > clsVersion);
+        Assert.Equal("GAMMA", nextLines[0]);
     }
 
     private static BuiltMachine Boot()
@@ -94,6 +147,14 @@ public sealed class Zx81BasicTypingTests
 
     private static string Screen(BuiltMachine built) =>
         Zx81ScreenText.ReadDisplayFile(Zx81TestMachine.Bus(built));
+
+    private static string DisplayScreen(BuiltMachine built)
+    {
+        Zx81Bus bus = Zx81TestMachine.Bus(built);
+        var frame = new uint[Zx81Display.Width * Zx81Display.Height];
+        _ = bus.Display.CopyFrameTo(frame);
+        return Zx81ScreenText.Read(frame, bus.Rom);
+    }
 
     private static void RunFrames(BuiltMachine built, int frames)
     {

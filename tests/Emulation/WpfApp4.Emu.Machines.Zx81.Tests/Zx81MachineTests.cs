@@ -202,6 +202,102 @@ public sealed class Zx81MachineTests
     }
 
     [Fact]
+    public void FullScreenRedraw_AfterTopBorder_UpdatesAllRowsAcrossFrames()
+    {
+        byte[] rom = Zx81TestMachine.MakeRom();
+        // Distinct 8-row glyphs for char codes 0x26 and 0x27 at char page 0x0E00 (bit 7 clear -> inverted).
+        byte[] glyphA = [0x18, 0x24, 0x42, 0x7E, 0x42, 0x42, 0x42, 0x00];
+        byte[] glyphB = [0x7C, 0x42, 0x42, 0x7C, 0x42, 0x42, 0x7C, 0x00];
+        for (int line = 0; line < 8; line++)
+        {
+            rom[0x0E00 + (0x26 << 3) + line] = glyphA[line];
+            rom[0x0E00 + (0x27 << 3) + line] = glyphB[line];
+        }
+
+        BuiltMachine built = Zx81Machine.Create(rom);
+        Zx81Bus bus = Zx81TestMachine.Bus(built);
+        Zx81TestMachine.Cpu(built).SetRegister("I", 0x0E);
+
+        var frame1 = new uint[Zx81Display.Width * Zx81Display.Height];
+        var frame2 = new uint[Zx81Display.Width * Zx81Display.Height];
+
+        // Frame 1: 1-line top border (B=25), then all 24 content rows (B=24 down to 1, 8 scanlines each).
+        // Put glyphA on row 0 (B=24) and row 23 (B=1).
+        bus.Write(0x4000, 0x26);
+        bus.Write(0x4017, 0x26);
+        bus.Ula.FlushScanline(rowCounter: 25);
+        for (byte rowCounter = 24; rowCounter >= 1; rowCounter--)
+        {
+            ushort rowAddress = (ushort)(0xC000 + (24 - rowCounter));
+            for (int scanline = 0; scanline < 8; scanline++)
+            {
+                if (rowCounter is 24 or 1)
+                {
+                    bus.BeforeOpcodeFetch(rowAddress);
+                    bus.AfterOpcodeFetch(rowAddress);
+                }
+
+                bus.Ula.FlushScanline(rowCounter);
+            }
+        }
+
+        long versionAfterFrame1 = bus.Display.CopyFrameTo(frame1);
+        AssertCellMatchesGlyph(frame1, row: 0, col: 0, glyphA);
+        AssertCellMatchesGlyph(frame1, row: 23, col: 0, glyphA);
+
+        // Frame 2: change row 0 to glyphB, add glyphB on row 12 (B=12), clear row 23.
+        bus.Write(0x4000, 0x27);
+        bus.Write(0x400C, 0x27);
+        bus.Ula.FlushScanline(rowCounter: 25);
+        for (byte rowCounter = 24; rowCounter >= 1; rowCounter--)
+        {
+            ushort rowAddress = (ushort)(0xC000 + (24 - rowCounter));
+            for (int scanline = 0; scanline < 8; scanline++)
+            {
+                if (rowCounter is 24 or 12)
+                {
+                    bus.BeforeOpcodeFetch(rowAddress);
+                    bus.AfterOpcodeFetch(rowAddress);
+                }
+
+                bus.Ula.FlushScanline(rowCounter);
+            }
+        }
+
+        long versionAfterFrame2 = bus.Display.CopyFrameTo(frame2);
+        Assert.True(versionAfterFrame2 > versionAfterFrame1);
+        AssertCellMatchesGlyph(frame2, row: 0, col: 0, glyphB);
+        AssertCellMatchesGlyph(frame2, row: 12, col: 0, glyphB);
+        AssertCellAllBlack(frame2, row: 23, col: 0);
+    }
+
+    private static void AssertCellMatchesGlyph(uint[] frame, int row, int col, byte[] glyph)
+    {
+        for (int y = 0; y < 8; y++)
+        {
+            byte expected = unchecked((byte)~glyph[y]);
+            int pixelRow = (row * 8) + y;
+            for (int x = 0; x < 8; x++)
+            {
+                uint expectedPixel = ((expected >> (7 - x)) & 1) != 0 ? 0xFFFFFFFFu : 0xFF000000u;
+                Assert.Equal(expectedPixel, frame[(pixelRow * Zx81Display.Width) + (col * 8) + x]);
+            }
+        }
+    }
+
+    private static void AssertCellAllBlack(uint[] frame, int row, int col)
+    {
+        for (int y = 0; y < 8; y++)
+        {
+            int pixelRow = (row * 8) + y;
+            for (int x = 0; x < 8; x++)
+            {
+                Assert.Equal(0xFF000000u, frame[(pixelRow * Zx81Display.Width) + (col * 8) + x]);
+            }
+        }
+    }
+
+    [Fact]
     public void NonDisplayByteFetch_IsLeftAlone()
     {
         BuiltMachine built = Zx81Machine.Create(Zx81TestMachine.MakeRom());

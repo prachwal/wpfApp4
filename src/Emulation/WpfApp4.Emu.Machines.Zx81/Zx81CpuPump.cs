@@ -67,7 +67,13 @@ public sealed class Zx81CpuPump : ICpuCore
     /// bus's snapshot round-trips it through <see cref="Zx81MachineState.NmiCycleAccumulator"/>).</summary>
     public int NmiCycleAccumulator { get; internal set; }
 
-    public void Reset() => _cpu.Reset();
+    public void Reset()
+    {
+        _cpu.Reset();
+        _cpu.SetIrq(false);
+        _interruptLatched = false;
+        NmiCycleAccumulator = 0;
+    }
 
     public CpuStepResult Step()
     {
