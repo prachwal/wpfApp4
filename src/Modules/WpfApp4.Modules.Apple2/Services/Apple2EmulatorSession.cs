@@ -147,7 +147,7 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
     [
         new("apple2-48k", "Apple II · 48 KiB (1977)"),
         new("apple2-plus", "Apple II Plus · 64 KiB Standard"),
-        new("apple2-plus-gaming", "Apple II Plus · Gaming (64 KiB)"),
+        new("apple2-plus-gaming", "Apple II Plus · Gaming (Mockingboard + Joystick)"),
         new("apple2-plus-office", "Apple II Plus · Office (Printer + RS-232)"),
         new("apple2-plus-prodos", "Apple II Plus · ProDOS (1 MiB + RTC)"),
         new("apple2-plus-cpm", "Apple II Plus · CP/M (Z-80 + 80-col)")
@@ -951,6 +951,8 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
                 _ = SetMemoryExpansionCardUnsafe(false);
                 _ = SetClockCardUnsafe(false);
                 _ = SetZ80CardUnsafe(false);
+                _ = SetMockingboardCardUnsafe(true);
+                _ = InsertCardInSlotUnsafe(2, Apple2Expansions.JoyportId);
             }
             else if (normalized == "apple2-plus-office")
             {
