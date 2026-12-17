@@ -1871,6 +1871,9 @@
   <data name="Apple2_ParallelPrinterRomLoaded" xml:space="preserve"><value>Parallel Printer ROM loaded</value></data>
   <data name="Apple2_ParallelPrinterRomDisabled" xml:space="preserve"><value>Parallel Printer ROM disabled</value></data>
   <data name="Apple2_ParallelPrinterCardName" xml:space="preserve"><value>Parallel Printer card, slot 1</value></data>
+  <data name="Apple2_Disk2CardName" xml:space="preserve"><value>Disk II controller, slot 6</value></data>
+  <data name="Apple2_CardAttached" xml:space="preserve"><value>Installed</value></data>
+  <data name="Apple2_CardDetached" xml:space="preserve"><value>Removed</value></data>
   <data name="Apple2_SilentypeOutputLimit" xml:space="preserve"><value>The interface firmware maps to slot 1 and C800. Printer signals and paper output are not emulated.</value></data>
   <data name="Apple2_SilentypeRomRequired" xml:space="preserve"><value>Choose the local 2 KiB Silentype ROM before installing this card.</value></data>
   <data name="Apple2_SilentypeSlotOccupied" xml:space="preserve"><value>Slot 1 is occupied by another card.</value></data>

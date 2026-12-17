@@ -71,7 +71,10 @@ public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorC
         _audioPlayer.UpdateSettings(settings.Current.AudioDeviceId, settings.Current.AudioVolumePercent, settings.Current.AudioMuted);
         _expansions = new ExpansionSet<Apple2ViewModel>(this, Apple2Expansions.All, localization,
             () => OnPropertyChanged(nameof(Expansions)), session.Reset);
+        SlotCards = BuildSlotCards();
     }
+
+    public IReadOnlyList<Apple2SlotCardViewModel> SlotCards { get; }
 
     internal Apple2EmulatorSession Session => _session;
     protected override IMachineDebugSession? DebugSession => _session;
@@ -200,6 +203,7 @@ public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorC
         OnPropertyChanged(nameof(PrinterStatus));
         OnPropertyChanged(nameof(Expansions));
         PrinterPanel?.Refresh();
+        RefreshSlotCards();
     }
 
     private void OnSessionPrinterChanged(object? sender, EventArgs e)
@@ -650,6 +654,7 @@ public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorC
     {
         Serial?.Refresh();
         NotifyDisks();
+        RefreshSlotCards();
         Apple2TapeStatus tape = _session.ReadTapeStatus();
         HasTape = tape.Name is not null;
         IsTapeMoving = tape.Mode is WpfApp4.Emu.Devices.Cassette.CassetteMode.Playing
@@ -755,5 +760,80 @@ public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorC
         _settings.SettingsChanged -= OnSettingsChanged;
         _audioPlayer.Dispose();
         base.OnDisposing();
+    }
+
+    private IReadOnlyList<Apple2SlotCardViewModel> BuildSlotCards() =>
+    [
+        new(this, Apple2Expansions.LanguageCardId, 0, Apple2CardDetailsKind.LanguageCard,
+            () => HasLanguageCard,
+            attached => _ = SetExpansionAttached(Apple2Expansions.LanguageCardId, attached),
+            () => Loc.GetString("Apple2_LanguageCard"),
+            () => HasLanguageCard ? Loc.GetString("Apple2_CardAttached") : Loc.GetString("Apple2_CardDetached"),
+            () => true,
+            () => null,
+            () => string.Empty,
+            () => null,
+            () => false),
+        new(this, Apple2Expansions.PrinterId, 1, Apple2CardDetailsKind.ParallelPrinter,
+            () => PrinterStatus?.ProfileId == "fx80",
+            attached => _ = SetExpansionAttached(Apple2Expansions.PrinterId, attached),
+            () => Loc.GetString("Apple2_ParallelPrinterCardName"),
+            () => BuildCardSummary(PrinterStatus?.ProfileId == "fx80", CardFirmwareStatus[2]),
+            () => true,
+            () => null,
+            () => CardFirmwareStatus[2].Status,
+            () => CardFirmwareStatus[2].FilePath,
+            () => CardFirmwareStatus[2].Loaded,
+            BrowseParallelPrinterFirmwareCommand,
+            ClearParallelPrinterFirmwareCommand),
+        new(this, Apple2Expansions.SilentypeId, 1, Apple2CardDetailsKind.Silentype,
+            () => _session.HasSilentypeCard,
+            attached => _ = SetExpansionAttached(Apple2Expansions.SilentypeId, attached),
+            () => Loc.GetString("Apple2_SilentypeCardName"),
+            () => BuildCardSummary(_session.HasSilentypeCard, CardFirmwareStatus[1]),
+            () => _session.SilentypeUnavailableReasonKey is null,
+            () => _session.SilentypeUnavailableReasonKey is { } key ? Loc.GetString(key) : null,
+            () => CardFirmwareStatus[1].Status,
+            () => CardFirmwareStatus[1].FilePath,
+            () => CardFirmwareStatus[1].Loaded,
+            BrowseSilentypeFirmwareCommand,
+            ClearSilentypeFirmwareCommand),
+        new(this, Apple2Expansions.SuperSerialId, 2, Apple2CardDetailsKind.SuperSerial,
+            () => _session.HasSuperSerialCard,
+            attached => _ = SetExpansionAttached(Apple2Expansions.SuperSerialId, attached),
+            () => Loc.GetString("Apple2_SuperSerialCardName"),
+            () => BuildCardSummary(_session.HasSuperSerialCard, CardFirmwareStatus[0]),
+            () => true,
+            () => null,
+            () => CardFirmwareStatus[0].Status,
+            () => CardFirmwareStatus[0].FilePath,
+            () => CardFirmwareStatus[0].Loaded,
+            BrowseSuperSerialFirmwareCommand,
+            ClearSuperSerialFirmwareCommand),
+        new(this, "disk2", 6, Apple2CardDetailsKind.Disk2,
+            () => DiskDrivesEnabled,
+            null,
+            () => Loc.GetString("Apple2_Disk2CardName"),
+            () => Disk2StatusText,
+            () => true,
+            () => null,
+            () => Disk2StatusText,
+            () => null,
+            () => DiskDrivesEnabled,
+            BrowseDisk2P5FirmwareCommand,
+            ClearDisk2FirmwareCommand,
+            BrowseDisk2P6FirmwareCommand),
+    ];
+
+    private string BuildCardSummary(bool attached, EmulatorCardFirmwareStatus firmware)
+    {
+        string state = attached ? Loc.GetString("Apple2_CardAttached") : Loc.GetString("Apple2_CardDetached");
+        return $"{state} • {firmware.Status}";
+    }
+
+    private void RefreshSlotCards()
+    {
+        if (SlotCards is null) return;
+        foreach (Apple2SlotCardViewModel card in SlotCards) card.Refresh();
     }
 }

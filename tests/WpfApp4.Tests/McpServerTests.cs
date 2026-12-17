@@ -320,7 +320,8 @@ public sealed class McpServerTests
         string[] cardIds = schema["properties"]!["cardId"]!["enum"]!.AsArray().Select(id => id!.GetValue<string>()).ToArray();
         Assert.Collection(cardIds,
             id => Assert.Equal("super-serial", id),
-            id => Assert.Equal("silentype", id));
+            id => Assert.Equal("silentype", id),
+            id => Assert.Equal("parallel-printer", id));
     }
 
     [Fact]
