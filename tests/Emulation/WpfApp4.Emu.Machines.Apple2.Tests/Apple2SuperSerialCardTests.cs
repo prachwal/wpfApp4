@@ -10,12 +10,13 @@ public sealed class Apple2SuperSerialCardTests
     public void SilentypeSlotOneAndSerialSlotTwoShareC800WithCfffRelease()
     {
         byte[] silentypeRom = Enumerable.Range(0, Apple2SilentypeCard.RomLength).Select(value => (byte)(value ^ 0xA5)).ToArray();
+        silentypeRom[0] = 0x2C;
         byte[] serialRom = Enumerable.Range(0, Apple2SuperSerialCard.RomLength).Select(value => (byte)(value ^ 0x5A)).ToArray();
         Apple2ExpansionBus bus = new();
         bus.Insert(Apple2SilentypeCard.Slot, new Apple2SilentypeCard(silentypeRom));
         bus.Insert(Apple2SuperSerialCard.Slot, new Apple2SuperSerialCard(new SerialHostEndpoint(), serialRom));
 
-        Assert.Equal(silentypeRom[0x700], bus.Read(0xC100));
+        Assert.Equal(silentypeRom[0], bus.Read(0xC100));
         Assert.Equal(silentypeRom[0], bus.Read(0xC800));
         Assert.Equal(silentypeRom[0x7FF], bus.Read(0xCFFF));
         Assert.Equal(0xFF, bus.Read(0xC800));

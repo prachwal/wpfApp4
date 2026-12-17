@@ -12,8 +12,8 @@ internal static class Apple2Disk2Codec13
     [
         0xAB, 0xAD, 0xAE, 0xAF, 0xB5, 0xB6, 0xB7, 0xBA,
         0xBB, 0xBD, 0xBE, 0xBF, 0xD6, 0xD7, 0xDA, 0xDB,
-        0xD0, 0xDE, 0xDF, 0xEA, 0xEB, 0xED, 0xEE, 0xEF,
-        0xF5, 0xF6, 0xF7, 0xFA, 0xFB, 0xFC, 0xFD, 0xFE
+        0xDD, 0xDE, 0xDF, 0xEA, 0xEB, 0xED, 0xEE, 0xEF,
+        0xF5, 0xF6, 0xF7, 0xFA, 0xFB, 0xFD, 0xFE, 0xFF
     ];
     private static readonly sbyte[] EightToFive = CreateReverseTable();
     private static readonly byte[] PhysicalSectorOrder = [0, 10, 7, 4, 1, 11, 8, 5, 2, 12, 9, 6, 3];
@@ -109,16 +109,15 @@ internal static class Apple2Disk2Codec13
     internal static void EncodeFiveAndThree(Span<byte> destination, ReadOnlySpan<byte> source)
     {
         Span<byte> values = stackalloc byte[411];
-        int secondary = 0;
-        for (int index = 0; index < 255; index += 5)
+        for (int index = 0; index < 153; index++)
         {
-            byte d = source[index + 3];
-            byte e = source[index + 4];
-            values[secondary++] = (byte)(((source[index] & 7) << 2) | (((d >> 2) & 1) << 1) | ((e >> 2) & 1));
-            values[secondary++] = (byte)(((source[index + 1] & 7) << 2) | (d & 2) | ((e >> 1) & 1));
-            values[secondary++] = (byte)(((source[index + 2] & 7) << 2) | ((d & 1) << 1) | (e & 1));
+            int column = index % 51;
+            int shift = 2 - index / 51;
+            values[153 - index] = (byte)(((source[index] & 7) << 2)
+                | (((source[153 + column] >> shift) & 1) << 1)
+                | ((source[204 + column] >> shift) & 1));
         }
-        values[secondary++] = (byte)(source[255] & 7);
+        values[0] = (byte)(source[255] & 7);
 
         int primary = 154;
         for (int index = 0; index < source.Length; index++) values[primary++] = (byte)(source[index] >> 3);
@@ -139,22 +138,22 @@ internal static class Apple2Disk2Codec13
         for (int index = 1; index < values.Length - 1; index++) values[index] ^= values[index - 1];
         if (values[410] != values[409]) return false;
 
-        int secondary = 0;
-        for (int index = 0; index < 255; index += 5)
+        for (int column = 0; column < 51; column++)
         {
-            byte a = values[secondary++];
-            byte b = values[secondary++];
-            byte c = values[secondary++];
-            int primary = 154 + index / 5 * 5;
-            int dLow = (((a & 2) >> 1) << 2) | (((b & 2) >> 1) << 1) | ((c & 2) >> 1);
-            int eLow = ((a & 1) << 2) | ((b & 1) << 1) | (c & 1);
-            destination[index] = (byte)((values[primary] << 3) | ((a >> 2) & 7));
-            destination[index + 1] = (byte)((values[primary + 1] << 3) | ((b >> 2) & 7));
-            destination[index + 2] = (byte)((values[primary + 2] << 3) | ((c >> 2) & 7));
-            destination[index + 3] = (byte)((values[primary + 3] << 3) | dLow);
-            destination[index + 4] = (byte)((values[primary + 4] << 3) | eLow);
+            int fourth = 0;
+            int fifth = 0;
+            for (int group = 0; group < 3; group++)
+            {
+                int index = group * 51 + column;
+                byte value = values[153 - index];
+                destination[index] = (byte)((values[154 + index] << 3) | (value >> 2));
+                fourth = (fourth << 1) | ((value >> 1) & 1);
+                fifth = (fifth << 1) | (value & 1);
+            }
+            destination[153 + column] = (byte)((values[154 + 153 + column] << 3) | fourth);
+            destination[204 + column] = (byte)((values[154 + 204 + column] << 3) | fifth);
         }
-        destination[255] = (byte)((values[409] << 3) | values[153]);
+        destination[255] = (byte)((values[409] << 3) | values[0]);
         return true;
     }
 

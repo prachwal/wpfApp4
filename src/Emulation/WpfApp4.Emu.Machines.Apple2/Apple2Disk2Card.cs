@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using WpfApp4.Emu.Abstractions;
 
 namespace WpfApp4.Emu.Machines.Apple2;
@@ -61,7 +62,7 @@ public sealed class Apple2Disk2Card : IApple2ExpansionCard
         if (sequencerProm.Length != PromSize) throw new ArgumentException("Disk II P6 PROM must be 256 bytes.", nameof(sequencerProm));
         if (sectorsPerTrack is not (13 or 16)) throw new ArgumentOutOfRangeException(nameof(sectorsPerTrack));
         _bootProm = bootProm.ToArray();
-        _sequencerProm = sequencerProm.ToArray();
+        _sequencerProm = NormalizeSequencerProm(sequencerProm, sectorsPerTrack);
         _sectorsPerTrack = sectorsPerTrack;
         for (int drive = 0; drive < DriveCount; drive++)
         {
@@ -72,6 +73,26 @@ public sealed class Apple2Disk2Card : IApple2ExpansionCard
     }
 
     public string Name => $"Disk II (slot 6, {_sectorsPerTrack}-sector)";
+
+    private static byte[] NormalizeSequencerProm(byte[] prom, int sectorsPerTrack)
+    {
+        // This 341-0010 image was dumped linearly through the P5 socket.
+        // Convert its address and data wiring to the P6 sequencer layout.
+        // Mapping documented at https://mednafen.github.io/documentation/apple2.html
+        if (sectorsPerTrack != 13 ||
+            Convert.ToHexString(SHA256.HashData(prom)) != "383C55F5333CBFDE39DD41528186631E5ACA2EDDFEC30716344F03B6A4D44655")
+            return prom.ToArray();
+
+        byte[] normalized = new byte[PromSize];
+        for (int index = 0; index < normalized.Length; index++)
+        {
+            int address = (index & 0x5F) | ((index & 0x80) >> 2) | ((index & 0x20) << 2);
+            int value = prom[address];
+            normalized[index] = (byte)((value & 0x0F) | ((value & 0x10) << 3) | ((value & 0x80) >> 3)
+                | ((value & 0x20) << 1) | ((value & 0x40) >> 1));
+        }
+        return normalized;
+    }
     public int SectorsPerTrack => _sectorsPerTrack;
     public bool HasSlotRom => true;
     public bool HasExpansionRom => false;

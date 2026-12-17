@@ -22,7 +22,7 @@ public sealed class Apple2SilentypeCard : IApple2ExpansionCard
 
     public byte ReadIo(uint offset) => 0xFF;
     public void WriteIo(uint offset, byte value) { }
-    public byte ReadRom(uint offset) => _rom[0x700 + (offset & 0xFF)];
+    public byte ReadRom(uint offset) => _rom[offset & 0xFF];
 
     public byte ReadExpansionRom(uint offset) => _rom[offset & 0x7FF];
 
