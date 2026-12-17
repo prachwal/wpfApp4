@@ -173,7 +173,7 @@
         "1541 HLE (CCGMS): odczyt kanału 15 do końca zeruje status (jak prawdziwy 1541); OPEN do zapisu istniejącej nazwy bez @ daje 63 FILE EXISTS (jak prawdziwy 1541), @0: i @: nadpisują, prefiks 0: jest obcinany w OPEN tak jak w LOAD, SAVE i komendach kanału 15; OPEN bez typu pliku używa domyślnych typów 1541 (odczyt dowolnego typu, sa 0 tylko PRG; zapis SEQ, sa 1 PRG); SCRATCH, RENAME i COPY przyjmują tylko nazwę, którą DOS zapisałby bez zmian (bez ? i *, inaczej 33); bufor zapisu jest ograniczony do pojemności dysku (72 DISK FULL przed CLOSE); nieudany zapis nie zmienia obrazu; zapis obrazu na dysk hosta jest atomowy (dowiązanie symboliczne zostaje, a plik zachowuje uprawnienia i atrybuty); obraz 40-ścieżkowy: BAM i przydział obejmują tylko ścieżki 1-35 (ścieżki 36-40 da się czytać, nowe pliki na nie nie trafiają); uszkodzone dowiązanie ścieżka/sektor przy OPEN i komendach kanału 15 daje 66 ILLEGAL TRACK OR SECTOR.",
         "WiC64: port użytkownika, HTTP/TCP oraz ramki R/E/W. Testy oryginalnego przykładu HTTP i programu SKTP potwierdziły odbiór danych. UDP, aktualizacja firmware i konfiguracja fizycznego Wi-Fi są niedostępne.",
         "RR-Net: CS8900A i wewnętrzny przełącznik Ethernet łączą kopie C64. Dostęp do sieci hosta i internetu wymaga osobnej bramy.",
-        "Rozszerzenia T21 (set_expansion, pomoc: 'sid2-d420'/'sid2-d500'/'sid2-de00', 'reu-128'/'reu-256'/'reu-512', 'mouse-1351', 'light-pen'): drugi SID i REU przebudowują maszynę, REU nie współpracuje z SwiftLink, RR-Net ani kartridżem gry, a zapis stanu jest odrzucany z drugim SID-em lub REU; mysz i pióro (set_mouse, set_light_pen) są na porcie sterowania 1 i wykluczają się. Klawiatura ekranowa (T21.05: klawisze naciskają macierz klawiatury na 100 ms; SHIFT, C= i CTRL zatrzaskowe) i RS-232 do pliku (T21.06, peryferium `file`) są zrobione. Brak: wskazywanie myszą i piórem na ekranie oraz zgoda na TCP z MCP (modem-tcp nadal otwiera połączenia przez AT z serial_send).",
+        "Rozszerzenia T21 (set_expansion, pomoc: 'sid2-d420'/'sid2-d500'/'sid2-de00', 'reu-128'/'reu-256'/'reu-512', 'mouse-1351', 'light-pen'): drugi SID i REU przebudowują maszynę, REU nie współpracuje z SwiftLink, RR-Net ani kartridżem gry, a zapis stanu jest odrzucany z drugim SID-em lub REU; mysz i pióro (set_mouse, set_light_pen) są na porcie sterowania 1 i wykluczają się. Klawiatura ekranowa (T21.05: klawisze naciskają macierz klawiatury na 100 ms; SHIFT, C= i CTRL zatrzaskowe) i RS-232 do pliku (T21.06, peryferium `file`) są zrobione. Wskazywanie myszą i piórem na ekranie jest dostępne; brak zgody na TCP z MCP (modem-tcp nadal otwiera połączenia przez AT z serial_send).",
         "Drukarki na magistrali IEC (set_expansion printer-mps801, -mps803, -nl10, -fx80, -fx100 jako urządzenie 4 i printer-1520 jako urządzenie 6; zapis stron PNG przez printer_save, zob. printers.md): sprawdzone na prawdziwym KERNAL-u (OPEN4,4 i PRINT#4 dostarczają bajty do drukarki) i testami. Nie działają w trybie Exact 1541 (magistrala linia po linii). Kroje znaków to przybliżenia, a parsery nie były porównane z prawdziwą drukarką ani z wydrukiem z VICE."
       ]
     },
@@ -317,8 +317,8 @@
         "cpuRamDebugger": "implemented"
       },
       "platformSpecificTodo": [
-        "Microdrive: 1 napęd, bez zapisu stanu interfejsu; +2 niezweryfikowany.",
-        "Pentagon: .trd tylko do odczytu, UI/MCP obsługuje napęd A; brak .scl.",
+        "Microdrive: 1 napęd, stan interfejsu w .zxstate; +2 niezweryfikowany.",
+        "Pentagon: UI/MCP obsługuje napęd A; .trd odczyt/zapis, .scl tylko odczyt.",
         "Timex: hi-res 512 px uśredniany do 256 px; brak kartridży DOCK (.dck) i snapshotów .z80 Timexa.",
         "Spectranet (16K/48K/+/128K, nie z Interface 1): TCP klient i UDP, bez nasłuchu, DHCP i ping; zmiany flash tylko w pamięci; z poleceń BASIC karty sprawdzone %connect z PRINT # i INPUT #; TNFS niesprawdzony.",
         "ZX Printer jest dostępna tylko na 16K/48K/+; wolny bieg używa przybliżonej prędkości i nie ma jeszcze porównania z drukarką fizyczną ani referencyjnym emulatorem. Zgodność pozostałych modeli nie została potwierdzona."
@@ -761,7 +761,7 @@
       "module": "WpfApp4.Modules.Pc",
       "cpu": "Intel 8088 (4,77 MHz); 80386DX (20 MHz, Generic PC 386); 80486DX/SX/DX2 (Generic PC 486, default 33 MHz)",
       "video": "CGA, MDA, Hercules, EGA, VGA (wybór w profilu)",
-      "audio": "głośnik PC (PIT 8253 + PPI), AdLib (OPL2), Sound Blaster 2.0, Covox na LPT1",
+      "audio": "głośnik PC (PIT 8253 + PPI), AdLib (OPL2), Sound Blaster 2.0/16 (PCM 8/16-bit, stereo, ADPCM), Covox na LPT1",
       "models": [
         "pc5150-cga",
         "pc5150-mda",
@@ -824,7 +824,7 @@
         "MCGA (PS/2 25 i 30, docs/emulation/pc-mcga.md): McgaAdapter z rejestrów Model 25 TR. Na żywo przez MCP sprawdzony tekst z DAC i boot GLaBIOS do \"Disk Boot Fail\"; tryby graficzne 11h i 13h tylko testami. Option ROM MCGA (tools/mcgabios, GNU as, napisany od nowa, 2 KB: INT 10h AX=0011h i 0013h, AH=0Fh, AH=0Ch/0Dh, reszta do poprzedniego INT 10h) jest tylko lokalny (roms/ibm-mcga/mcgabios-8086.bin, budowany wsl -e sh tools/mcgabios/build.sh); sprawdzony testami sesji (PcMcgaPictureTests) i nie na żywo w aplikacji; brak AH=01h-0Bh i 0Eh w grafice, stron, XOR pikseli, AH=10h i 1Ah, 256-kolorowej palety domyślnej (TR podaje tylko adresy 0-15, rys. 1-51). Czas i geometria z rejestrów 00h-07h (449/525 linii, 400/480 linii obrazu), tabele BIOS rys. 1-49/1-50, IRQ2 pionowego powrotu i obraz 640x480 w trybie 11h są w kodzie (testy); nadal otwarte wobec TR: układ czcionki w bloku i ładowanie czcionki, zegar kropki, monitor monochromatyczny (docs/emulation/pc-mcga.md). MCGA nie ma podglądu w ChipDemos (McgaPictureModes).",
         "Zegar CPU z konfiguracji: 8 MHz (PS/2 25 i 30, rdzeń XT) i 10 MHz (30-286, 50, 60, rdzeń AT) przy zegarach PIT, UART i FDC liczonych od bazy 4,77 MHz (testy PcClockTests, PcEightMegahertzBootTests, PcAtClockAndSystemPortTests). Planarny kontroler dyskietek AT (rejestr szybkości) daje 720 KB na 25 i 30. 8087 na rdzeniu XT: ESC wykonuje procesor, wyjście INT/NMI koprocesora nie jest podłączone (odmaskowany błąd nie przerywa programu); 80287 na AT ma IRQ13 i porty F0h/F1h.",
         "PS/2: MCGA na Model 25/30 można zapisać z resztą skalowanego zegara 8 MHz, jeśli zestaw nie ma innego nieobsługiwanego urządzenia. Port 92h (System Control Port A, Model 50 TR rys. 3-25) jest tylko na płytach PS/2 AT (PcAtHardware.SystemControlPortA): A20 i impuls resetu, zatrzask resetu zostaje 1; bit 3 (blokada) kasuje Reset(), bo emulator nie rozróżnia zasilania od przycisku. Brak portów 94h/96h i POS (100h-107h), brak kart MCA (płyty 50 i 60 mają tylko gniazda planarne, zob. docs/emulation/pc-ps2-mca.md).",
-        "Generic PC 386 (T16 etap 2) i 486 (pc486-vga, płyta generic-pc-486): warianty 80486DX/SX/DX2 rozszerzają rdzeń Cpu80386 na AtBus; domyślnie 33 MHz, DX/DX2 mają FPU zintegrowane, SX bez FPU. 386 zachowuje 20 MHz i dotychczasowe zachowanie. Korpus wektorów 386 niedostępny w tym środowisku (WPFAPP_SST386 nieustawione); zgodność 486 z korpusem wektorowym nie została zweryfikowana i pozostaje wymagana przed deklaracją zgodności. Boot systemu gościa 486 niezweryfikowany.",
+        "Generic PC 386 (T16 etap 2) i 486 (pc486-vga, płyta generic-pc-486): warianty 80486DX/SX/DX2 rozszerzają rdzeń Cpu80386 na AtBus; domyślnie 33 MHz, DX/DX2 mają FPU zintegrowane, SX bez FPU. 386 zachowuje 20 MHz i dotychczasowe zachowanie. Korpus wektorów 386 niedostępny w tym środowisku (WPFAPP_SST386 nieustawione); zgodność 486 z korpusem wektorowym nie została zweryfikowana i pozostaje wymagana przed deklaracją zgodności. Warunkowe testy rozruchu FreeDOS obejmują 386/486 i wymagają lokalnego BIOS-u oraz obrazu dyskietki.",
         "ATAPI CD-ROM (T16 etap 3, docs/emulation/atapi-cdrom.md): napęd na drugim kanale IDE (170h, 376h, IRQ 15) tylko na Generic PC 386 i tylko gdy konfiguracja ma cdrom-image na cd0 (profil pc386-vga go nie ma: machine_configure attach cd0 cdrom-image i apply; preset generic-pc-386 ma). Obraz .iso albo surowy .bin MODE1/2352 lub MODE2 forma 1, tylko do odczytu, wymiana przez emulator_media cdrom_insert/cdrom_eject i przycisk w panelu; ten sam plik może być w kilku maszynach (MediaLocks, slot cd0, bez zapisu). Sprawdzone na prawdziwym BIOS-ie Bochs: wykrycie napędu, rozruch El Torito z msdos622.iso do menu MS-DOS 6.22 (test lokalny, pomijany bez ROM-u i obrazu). Brak: DMA (PACKET z bitem DMA kończy się ABRT), audio CD, READ CD, GET CONFIGURATION, wiele sesji i ścieżek, czas operacji. Nie sprawdzone w działającej aplikacji przez MCP, jeśli nie opisano inaczej w docs/import/t16-pc386.md.",
         "NE2000 (T16 etap 4, docs/emulation/ne2000.md): karta DP8390 na AtBus tylko w Generic PC 386 i tylko gdy konfiguracja ma kartę ne2000 (port 300h-360h i IRQ 3/9/10/11/12 ze zworek, MAC z załącznika lan; preset generic-pc-386 ma ją, profil pc386-vga nie). Backendy (etap 5): net-none (ramki gościa odrzucane), net-hub (wirtualny przełącznik L2 w pamięci między kopiami) i net-slirp (własny SLIRP 10.0.2.0/24, TCP/UDP/ICMP echo na hosta przez HostNetworkGate); hub i SLIRP są kablem donikąd, dopóki użytkownik nie zaznaczy w panelu pola Allow network connections (per kopia, po każdym starcie/resecie wyłączone, MCP tylko czyta consent). Loopback i sieci prywatne zablokowane, odblokowanie tylko ustawieniami Network:AllowLocalTargets/AllowPrivateTargets. Stan tylko do odczytu w polu network odpowiedzi emulator_control (backend, requestedBackend, consent, allowLocalTargets, allowPrivateTargets, host z licznikami i odmowami, port, IRQ, MAC, liczniki ramek). Sprawdzone testami: rejestry, PROM, zdalne DMA bajtami i słowami, pierścień odbiorczy i przepełnienie, filtr adresów, pętla wewnętrzna, IRQ przez kaskadę PIC, REP INSW z 386. Brak: sprawdzenie huba i SLIRP w działającej aplikacji przez MCP i prawdziwym programem gościa (testy: ramki budowane w teście, serwer na pętli), IPv6 i przekierowanie portów (świadomie pominięte), czas operacji, błędy CRC i kolizje, test ze sterownikiem DOS (packet driver) i sprawdzenie w działającej aplikacji przez MCP; zgodność z arkuszem DP8390D sprawdzona z opisu rejestrów, nie z dokumentem. Preset generic-pc-386 startuje w całości: zworki Sound Blastera (port 220h/240h, IRQ 2/3/5/7, DMA 0/1/3) mapują się na AtBus (płyty AT i 386; IRQ 2 = IRQ 9), na płycie XT zostają luką jumpers."
       ]
@@ -1447,7 +1447,7 @@
         "Brak cyklowego modelu przebiegu composite NTSC.",
         "Nagrywanie kasety WAV jest niezależne od PCM głośnika nagrywanego przez IWavRecordingSession.",
         "Wspólny widok ma proporcje 4:3 i scanlines, ale ustawienia wymagają weryfikacji zrzutem UI przez MCP.",
-        "DOS boot i guest SAVE/LOAD dla Disk II 16- i 13-sektorowego pozostają niezweryfikowane bez obrazu DOS.",
+        "Warunkowe testy boot Disk II 16- i 13-sektorowego używają lokalnych ROM-ów i obrazów. SAVE/LOAD gościa wymaga dalszej weryfikacji.",
         "Karta Parallel Printer przyjmuje bajty bezpośrednio, ale PR#1 wymaga lokalnego PROM-u 341-0019; weryfikacja UI/MCP czeka na ponowne uruchomienie aplikacji.",
         "Super Serial Card w slocie 2 i 6551 są testowane w Release; ROM 341-0065 nie został dostarczony, więc PR#2/IN#2 nie są sprawdzone. Live runtime MCP i widok panelu serialowego pozostają do weryfikacji.",
         "Karta Silentype w slocie 1 mapuje lokalny ROM 2 KiB przez C800 i współdzieli właściciela z SSC slot 2. Interfejs sygnałowy i mechanika są niezaimplementowane, guest PR#1/IN#1 i runtime MCP pozostają niezweryfikowane."
@@ -1737,6 +1737,86 @@
         "cpuRamDebugger": "implemented"
       },
       "platformSpecificTodo": []
+    },
+    {
+      "machineId": "msx2",
+      "displayName": "MSX2",
+      "module": "WpfApp4.Modules.Msx2",
+      "cpu": "Zilog Z80 (3.58 MHz)",
+      "video": "Yamaha V9938",
+      "audio": "AY-3-8910 PSG",
+      "models": [
+        "cbios-msx2"
+      ],
+      "mediaFormats": [
+        ".rom"
+      ],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "implemented",
+        "keyboardAndCommandBar": "implemented",
+        "gamepadJoystickMapping": "implemented",
+        "winMmAudioWithUserSettings": "implemented",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "implemented",
+        "monochromePhosphorFilter": "implemented",
+        "crtColorAdjustments": "implemented",
+        "saveStatesF5F9": "implemented",
+        "cpuRamDebugger": "implemented"
+      },
+      "platformSpecificTodo": [
+        "Czas poleceń VDP jest przybliżony; brak pomiaru sprzętowego i arbitrażu dostępu CPU do VRAM."
+      ]
+    },
+    {
+      "machineId": "c128",
+      "displayName": "Commodore 128",
+      "module": "WpfApp4.Modules.C128",
+      "cpu": "MOS 8502, Zilog Z80",
+      "video": "VIC-IIe and VDC 8563",
+      "audio": "SID 6581",
+      "models": [
+        "c128"
+      ],
+      "mediaFormats": [
+        ".d64",
+        ".prg"
+      ],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "implemented",
+        "keyboardAndCommandBar": "implemented",
+        "gamepadJoystickMapping": "implemented",
+        "winMmAudioWithUserSettings": "implemented",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "implemented",
+        "monochromePhosphorFilter": "implemented",
+        "crtColorAdjustments": "implemented",
+        "saveStatesF5F9": "partial",
+        "cpuRamDebugger": "implemented"
+      },
+      "platformSpecificTodo": [
+        "Kolejka klawiatury i kanały IEC nie są zapisywane.",
+        "Start BASIC/C64/CPM z rzeczywistymi ROM-ami nie został potwierdzony; VDC i tryb szybki mają uproszczone czasowanie. Brak kasety, kartridży i procesora stacji 1571."
+      ]
     }
   ],
   "futureMachinesFromWpfApp": [

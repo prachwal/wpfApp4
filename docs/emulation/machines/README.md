@@ -12,9 +12,11 @@ Rdzeń [RCA CDP1802](../chips/processors/cdp1802/README.md) jest dostępny jako 
 
 | ID | Emulator | Start / boot | Karta |
 |---|---|---|---|
+| c128 | Commodore 128 | Wymaga lokalnych ROM-ów; start rzeczywistych ROM-ów niepotwierdzony. | [Karta](./c128.md) |
 | c64 | Commodore 64 | Brak zgłoszonej usterki startu; pełna zgodność bootu niepotwierdzona. | [Karta](./c64.md) |
 | amstrad | Amstrad CPC | Brak zgłoszonej usterki startu; pełna zgodność bootu niepotwierdzona. | [Karta](./amstrad.md) |
 | msx | MSX1 | Domyślny C-BIOS uruchamia się; inne profile BIOS-u nie mają potwierdzonego testu startu. | [Karta](./msx.md) |
+| msx2 | MSX2 | C-BIOS MSX2 sprawdzony testem startu. | [Karta](./msx2.md) |
 | zxspectrum | ZX Spectrum | Brak zgłoszonej usterki startu; pełna zgodność bootu niepotwierdzona. | [Karta](./zxspectrum.md) |
 | kaypro | Kaypro II / 4 | Brak zgłoszonej usterki startu; pełna zgodność bootu niepotwierdzona. | [Karta](./kaypro.md) |
 | atari800 | Atari 800 / 800XL | Brak zgłoszonej usterki startu; pełna zgodność bootu niepotwierdzona. | [Karta](./atari800.md) |

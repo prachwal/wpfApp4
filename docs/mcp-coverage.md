@@ -6,6 +6,8 @@ Apple II udostępnia standardowe `machines_control`, `emulator_control`, debugge
 
   ## Macierz
 
+Commodore 128 udostępnia wybór wyjścia VIC-IIe/VDC przez `emulator_control` z akcją `set_video_connection` oraz joysticki 1/2 przez `set_joystick`. Stan i ograniczenia sprzętu opisuje [karta C128](emulation/machines/c128.md).
+
 | Obszar | Dokumentacja | Pokrycie MCP | Uwagi |
 |---|---|---|---|
 | Stan aplikacji, okna, UI i logi | [architektura](architecture.md) | Pełne: `app_get_state`, `windows_list`, `window_control`, `ui_inspect_tree`, `ui_interact`, `keyboard_send`, `commands_execute`, `screen_screenshot`, `logs_read` | Widoki i komendy można odkrywać w stanie aplikacji. |

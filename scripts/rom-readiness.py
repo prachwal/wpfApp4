@@ -6,6 +6,7 @@ The file names and sizes mirror the constants the emulator sessions read:
   amiga      Modules/Amiga/Services/AmigaEmulatorSession.cs
   applelisa  Modules/AppleLisa/Services/AppleLisaEmulatorSession.cs (boot_h.rom, 16 KiB)
   atarist    Modules/AtariSt/Services/AtariStEmulatorSession.cs (RomFileNames)
+  c128       Modules/C128/Services/C128EmulatorSession.cs (also requires C64 ROMs)
   macintosh  Emu.Machines.Macintosh/MacintoshProfile.cs
   megadrive  Modules/MegaDrive/Services (cartridge only, no BIOS)
   pc         Modules/Pc/Services/PcEmulatorSession.cs (BiosFile, AtBiosFile, Bios386File, VGA/EGA option ROMs)
@@ -32,8 +33,16 @@ FIRMWARE = [
     ('applelisa', 'applelisa/boot_h.rom', [16 * 1024], USER, 'Lisa boot ROM; personal dump (no free replacement exists)'),
     ('apple2', 'apple2/apple2.rom', [8 * 1024], USER, 'Apple II ROM; personal dump (diagnostic fallback is built in)'),
     ('atarist', 'atarist/etos192k.img', [192 * 1024], FREE, 'EmuTOS, GPL-2.0'),
+    ('c128', 'c128/basic.rom', [32 * 1024], USER, 'C128 BASIC ROM; personal dump'),
+    ('c128', 'c128/system.rom', [16 * 1024], USER, 'C128 system ROM; personal dump'),
+    ('c128', 'c128/chargen.rom', [8 * 1024], USER, 'C128 character ROM; personal dump'),
+    ('c128', 'c64/c64-basic.bin', [8 * 1024], USER, 'C64 BASIC ROM for C128 C64 mode; personal dump'),
+    ('c128', 'c64/c64-kernal.bin', [8 * 1024], USER, 'C64 KERNAL ROM for C128 C64 mode; personal dump'),
     ('macintosh', 'macintosh/mac-512k.rom', [64 * 1024], USER, 'Mac 512K ROM; personal dump'),
     ('macintosh', 'macintosh/mac-plus.rom', [128 * 1024], USER, 'Mac Plus ROM; personal dump'),
+    ('msx2', 'msx/cbios_main_msx2.rom', [32 * 1024, 48 * 1024], FREE, 'C-BIOS MSX2 main ROM, BSD-2-Clause'),
+    ('msx2', 'msx/cbios_logo_msx2.rom', [16 * 1024], FREE, 'C-BIOS MSX2 logo ROM, BSD-2-Clause'),
+    ('msx2', 'msx/cbios_sub.rom', [16 * 1024], FREE, 'C-BIOS MSX2 sub-ROM, BSD-2-Clause'),
     ('pc', 'ibm-pc-5150/ibm-pc-5150-glabios.rom', [8 * 1024], FREE, 'GLaBIOS, open source'),
     ('pc', 'ibm-pc-at-5170/ibm-pc-at-5170-bios.rom', [64 * 1024], USER, 'IBM AT 5170 BIOS; personal dump'),
     ('pc', 'ibm-pc-386/BIOS-bochs-legacy.bin', [64 * 1024], FREE, 'Bochs legacy BIOS, LGPL-2.1'),
