@@ -1857,6 +1857,11 @@
     <value>Apple I</value>
   </data>
   <data name="Nav_Apple2" xml:space="preserve"><value>Apple II</value></data>
+  <data name="Nav_Apple2e" xml:space="preserve"><value>Apple IIe</value></data>
+  <data name="Apple2e_InputLabel" xml:space="preserve"><value>Wpisz klawisz lub polecenie BASIC dla Apple IIe</value></data>
+  <data name="Apple2e_FirmwareTitle" xml:space="preserve"><value>Firmware Apple IIe</value></data>
+  <data name="Apple2e_FirmwareDefault" xml:space="preserve"><value>Enhanced Apple IIe ROM (16 KiB)</value></data>
+  <data name="Apple2e_VideoDefault" xml:space="preserve"><value>Enhanced Video ROM (4 KiB)</value></data>
   <data name="Apple2_InputLabel" xml:space="preserve"><value>Wpisz klawisz lub polecenie BASIC dla Apple II</value></data>
   <data name="Apple2_ExpansionHeader" xml:space="preserve"><value>Gniazda rozszerzeń</value></data>
   <data name="Apple2_PrinterHeader" xml:space="preserve"><value>Drukarka równoległa, slot 1</value></data>

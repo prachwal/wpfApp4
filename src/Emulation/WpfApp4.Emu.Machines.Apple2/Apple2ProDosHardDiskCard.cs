@@ -1,3 +1,5 @@
+using WpfApp4.Emu.Abstractions;
+
 namespace WpfApp4.Emu.Machines.Apple2;
 
 /// <summary>ProDOS block device hard disk controller card for slot 7.</summary>
@@ -10,14 +12,14 @@ public sealed class Apple2ProDosHardDiskCard : IApple2ExpansionCard
     private const byte ProDosIoError = 0x27;
     private const byte ProDosNoDevice = 0x28;
     private const byte ProDosWriteProtected = 0x2B;
-    private readonly Apple2Bus _bus;
+    private readonly IBus _bus;
     private readonly byte[] _rom = CreateDriverRom();
     private byte[]? _blocks;
     private bool _writeProtected = true;
     private bool _dirty;
     private byte _lastStatus;
 
-    public Apple2ProDosHardDiskCard(Apple2Bus bus)
+    public Apple2ProDosHardDiskCard(IBus bus)
     {
         ArgumentNullException.ThrowIfNull(bus);
         _bus = bus;
@@ -71,9 +73,9 @@ public sealed class Apple2ProDosHardDiskCard : IApple2ExpansionCard
             return;
         }
 
-        byte command = _bus.Peek(0x0042);
-        ushort buffer = (ushort)(_bus.Peek(0x0044) | (_bus.Peek(0x0045) << 8));
-        ushort block = (ushort)(_bus.Peek(0x0046) | (_bus.Peek(0x0047) << 8));
+        byte command = _bus.Read(0x0042);
+        ushort buffer = (ushort)(_bus.Read(0x0044) | (_bus.Read(0x0045) << 8));
+        ushort block = (ushort)(_bus.Read(0x0046) | (_bus.Read(0x0047) << 8));
         int blockCount = BlockCount;
 
         switch (command)
@@ -105,7 +107,7 @@ public sealed class Apple2ProDosHardDiskCard : IApple2ExpansionCard
                 }
                 int writeOffset = block * BlockSize;
                 for (int i = 0; i < BlockSize; i++)
-                    _blocks[writeOffset + i] = _bus.Peek(unchecked((ushort)(buffer + i)));
+                    _blocks[writeOffset + i] = _bus.Read(unchecked((ushort)(buffer + i)));
                 _dirty = true;
                 _lastStatus = ProDosSuccess;
                 break;

@@ -10,7 +10,7 @@ public sealed class Apple2Z80Card : IApple2SlotSpaceCard
     private readonly CpuZ80 _cpu;
     private bool _z80Active;
 
-    public Apple2Z80Card(Apple2Bus appleBus)
+    public Apple2Z80Card(IBus appleBus)
     {
         ArgumentNullException.ThrowIfNull(appleBus);
         _cpu = new CpuZ80(new Z80MemoryBus(appleBus), new NullPortBus());
@@ -53,11 +53,11 @@ public sealed class Apple2Z80Card : IApple2SlotSpaceCard
         _ => (uint)(z80Address - 0xF000),
     };
 
-    private sealed class Z80MemoryBus(Apple2Bus appleBus) : IBus
+    private sealed class Z80MemoryBus(IBus appleBus) : IBus
     {
         public byte Read(uint address) => appleBus.Read(TranslateAddress((ushort)address));
         public void Write(uint address, byte value) => appleBus.Write(TranslateAddress((ushort)address), value);
-        public byte Peek(ushort address) => appleBus.Peek((ushort)TranslateAddress(address));
+        public byte Peek(ushort address) => appleBus.Read(TranslateAddress(address));
     }
 
     private sealed class NullPortBus : IPortBus

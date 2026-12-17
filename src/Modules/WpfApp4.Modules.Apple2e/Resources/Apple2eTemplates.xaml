@@ -1,0 +1,84 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:apple2eControls="clr-namespace:WpfApp4.Modules.Apple2e.Controls"
+                    xmlns:controls="clr-namespace:WpfApp4.Controls;assembly=WpfApp4.Abstractions"
+                    xmlns:views="clr-namespace:WpfApp4.Views;assembly=WpfApp4.Abstractions"
+                    xmlns:vm="clr-namespace:WpfApp4.ViewModels">
+  <DataTemplate x:Key="Apple2eSidePanel">
+    <StackPanel>
+      <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14,10" Margin="0,0,0,10">
+        <Expander AutomationProperties.AutomationId="Apple2eFirmwareExpander"
+                  IsExpanded="False" Background="Transparent" BorderThickness="0" Padding="0">
+          <Expander.Header>
+            <DockPanel LastChildFill="True">
+              <TextBlock DockPanel.Dock="Right" Text="{Binding FirmwareStatus.MainFirmware}"
+                         FontSize="11" Opacity="0.7" VerticalAlignment="Center" Margin="8,0,0,0" />
+              <TextBlock Text="{Binding Loc[Apple2e_FirmwareTitle]}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </DockPanel>
+          </Expander.Header>
+          <StackPanel Margin="0,10,0,0">
+            <TextBlock AutomationProperties.AutomationId="Apple2eFirmwareMainText"
+                       Text="{Binding FirmwareStatus.MainFirmware}" FontSize="12" Opacity="0.85" TextWrapping="Wrap" Margin="0,0,0,6" />
+            <WrapPanel Margin="0,0,0,8">
+              <Button AutomationProperties.AutomationId="Apple2eBrowseMainRomButton"
+                      Content="{Binding Loc[Apple2_FirmwareChoose]}" Command="{Binding BrowseMainFirmwareCommand}"
+                      Height="28" Padding="10,0" FontSize="11" Margin="0,0,6,4" />
+              <Button AutomationProperties.AutomationId="Apple2eClearMainRomButton"
+                      Content="{Binding Loc[Apple2_FirmwareAidClear]}" Command="{Binding ClearMainFirmwareCommand}"
+                      Height="28" Padding="10,0" FontSize="11" Margin="0,0,0,4" />
+            </WrapPanel>
+            <TextBlock AutomationProperties.AutomationId="Apple2eFirmwareVideoText"
+                       Text="{Binding FirmwareStatus.ExtensionFirmware}" FontSize="12" Opacity="0.85" TextWrapping="Wrap" Margin="0,0,0,6" />
+            <WrapPanel>
+              <Button AutomationProperties.AutomationId="Apple2eBrowseVideoRomButton"
+                      Content="{Binding Loc[Apple2_FirmwareChoose]}" Command="{Binding BrowseVideoFirmwareCommand}"
+                      Height="28" Padding="10,0" FontSize="11" Margin="0,0,6,4" />
+              <Button AutomationProperties.AutomationId="Apple2eClearVideoRomButton"
+                      Content="{Binding Loc[Apple2_FirmwareAidClear]}" Command="{Binding ClearVideoFirmwareCommand}"
+                      Height="28" Padding="10,0" FontSize="11" Margin="0,0,0,4" />
+            </WrapPanel>
+          </StackPanel>
+        </Expander>
+      </Border>
+      <ItemsControl AutomationProperties.AutomationId="Apple2eSlotCards" ItemsSource="{Binding SlotCards}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <apple2eControls:Apple2eSlotCard />
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14,12" Margin="0,0,0,10">
+        <StackPanel>
+          <controls:DriveTile Face="Cassette"
+                              Caption="{Binding Loc[Apple2_TapeHeader]}" Margin="0,0,0,8"
+                              MediaText="{Binding TapeStatusText}"
+                              HasMedia="{Binding HasTape}" IsMoving="{Binding IsTapeMoving}"
+                              ShowWritableCheckBox="False"
+                              InsertCommand="{Binding LoadTapeCommand}"
+                              InsertButtonText="{Binding Loc[Apple2_InsertTapeButton]}"
+                              InsertAutomationId="Apple2eLoadTapeButton" />
+          <WrapPanel>
+            <Button AutomationProperties.AutomationId="Apple2eTapePlayButton" Content="{Binding Loc[Apple2_TapePlayButton]}"
+                    Command="{Binding TapeCommand}" CommandParameter="play" IsEnabled="{Binding IsPoweredOn}"
+                    Height="26" Padding="10,0" FontSize="11" Margin="0,0,6,4" />
+            <Button AutomationProperties.AutomationId="Apple2eTapeStopButton" Content="{Binding Loc[Apple2_TapeStopButton]}"
+                    Command="{Binding TapeCommand}" CommandParameter="stop" IsEnabled="{Binding IsPoweredOn}"
+                    Height="26" Padding="10,0" FontSize="11" Margin="0,0,6,4" />
+            <Button AutomationProperties.AutomationId="Apple2eTapeRecordButton" Content="{Binding Loc[Apple2_TapeRecordButton]}"
+                    Command="{Binding TapeCommand}" CommandParameter="record" IsEnabled="{Binding IsPoweredOn}"
+                    Height="26" Padding="10,0" FontSize="11" Margin="0,0,6,4" />
+            <Button AutomationProperties.AutomationId="Apple2eTapeRewindButton" Content="{Binding Loc[Apple2_TapeRewindButton]}"
+                    Command="{Binding TapeCommand}" CommandParameter="rewind" IsEnabled="{Binding IsPoweredOn}"
+                    Height="26" Padding="10,0" FontSize="11" Margin="0,0,6,4" />
+            <Button AutomationProperties.AutomationId="Apple2eTapeEjectButton" Content="{Binding Loc[Apple2_TapeEjectButton]}"
+                    Command="{Binding TapeCommand}" CommandParameter="eject" IsEnabled="{Binding IsPoweredOn}"
+                    Height="26" Padding="10,0" FontSize="11" Margin="0,0,0,4" />
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </DataTemplate>
+  <DataTemplate DataType="{x:Type vm:Apple2eViewModel}">
+    <views:RasterMachineView Tag="{StaticResource Apple2eSidePanel}" />
+  </DataTemplate>
+</ResourceDictionary>

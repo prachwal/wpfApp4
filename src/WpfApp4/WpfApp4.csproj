@@ -82,6 +82,7 @@
       <_X68000Deps Include="..\Modules\WpfApp4.Modules.X68000\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_Apple1Deps Include="..\Modules\WpfApp4.Modules.Apple1\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_Apple2Deps Include="..\Modules\WpfApp4.Modules.Apple2\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
+      <_Apple2eDeps Include="..\Modules\WpfApp4.Modules.Apple2e\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_CpmDeps Include="..\Modules\WpfApp4.Modules.Cpm\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_Trs80Deps Include="..\Modules\WpfApp4.Modules.Trs80\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_PcDeps Include="..\Modules\WpfApp4.Modules.Pc\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
@@ -153,6 +154,9 @@
           SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_Apple2Deps)"
           DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Apple2\"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_Apple2eDeps)"
+          DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Apple2e\"
           SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_CpmDeps)"
           DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Cpm\"
@@ -271,6 +275,10 @@
           Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
     <Copy SourceFiles="@(_Apple2Deps)"
           DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.Apple2\"
+          SkipUnchangedFiles="true"
+          Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
+    <Copy SourceFiles="@(_Apple2eDeps)"
+          DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.Apple2e\"
           SkipUnchangedFiles="true"
           Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
     <Copy SourceFiles="@(_CpmDeps)"
