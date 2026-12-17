@@ -8,11 +8,13 @@ using WpfApp4.Services;
 
 namespace WpfApp4.Modules.GameBoy.Services;
 
-public sealed record GameBoySaveState(int Version, long TotalTCycles, GameBoyMachineSnapshot Machine, string? CartridgePath, byte[]? CartridgeImage);
+public sealed record GameBoySaveState(int Version, long TotalTCycles, GameBoyMachineSnapshot Machine, string? CartridgePath, byte[]? CartridgeImage, bool IsCgb = false);
 
-/// <summary>Thread-safe DMG session used by the raster view and debugger.</summary>
+/// <summary>Thread-safe DMG/CGB session used by the raster view and debugger.</summary>
 public sealed class GameBoyEmulatorSession : IRasterMachineSession, IMediaHolder, IWavRecordingSession, IDisposable
 {
+    public const string DmgProfileId = "dmg";
+    public const string CgbProfileId = "cgb";
     private const int SaveStateVersion = 1;
     private const int MaxStateBytes = 16 * 1024 * 1024;
     private const int Clock = 4_194_304;
@@ -22,6 +24,7 @@ public sealed class GameBoyEmulatorSession : IRasterMachineSession, IMediaHolder
     private readonly ILocalizationService _localization;
     private readonly WavStreamRecorder _wavRecorder = new();
     private GameBoyMachine _machine = new();
+    private string _selectedProfileId = DmgProfileId;
     private byte[]? _cartridgeImage;
     private string? _cartridgePath;
     private string? _batteryPath;
@@ -35,21 +38,26 @@ public sealed class GameBoyEmulatorSession : IRasterMachineSession, IMediaHolder
     public GameBoyEmulatorSession(ILocalizationService localization)
     {
         _localization = localization ?? throw new ArgumentNullException(nameof(localization));
-        Profiles = [new("dmg", localization.GetString("Nav_GameBoy"))];
+        Profiles =
+        [
+            new(DmgProfileId, localization.GetString("GameBoy_ProfileDmg")),
+            new(CgbProfileId, localization.GetString("GameBoy_ProfileCgb")),
+        ];
         MediaLocks.Register(this);
     }
 
     public int FrameWidth => GameBoyMachine.Width;
     public int FrameHeight => GameBoyMachine.Height;
     public int FramesPerSecond => FrameRate;
-    public int ClockHz => Clock;
+    public int ClockHz { get { lock (_sync) return _machine.Bus.DoubleSpeed ? Clock * 2 : Clock; } }
     public string CpuArchitecture => "Sharp LR35902";
     public uint MaximumDebugAddress => 0xFFFF;
     internal Func<GameBoyButtons>? HostGamepad { get; set; }
     public long TotalCycles { get { lock (_sync) return _machine.TotalTCycles; } }
     public bool BreakpointHit { get; private set; }
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
-    public string SelectedProfileId => "dmg";
+    public string SelectedProfileId { get { lock (_sync) return _selectedProfileId; } }
+    public bool IsCgb { get { lock (_sync) return _selectedProfileId == CgbProfileId; } }
     public bool IsCartridgeInserted { get { lock (_sync) return _cartridgeImage is not null; } }
     public string? CartridgePath { get { lock (_sync) return _cartridgePath; } }
     public string? LastError { get; private set; }
@@ -67,8 +75,39 @@ public sealed class GameBoyEmulatorSession : IRasterMachineSession, IMediaHolder
         }
     }
 
-    public bool SelectProfile(string profileId) => profileId.Equals("dmg", StringComparison.OrdinalIgnoreCase);
-    public void PowerCycle() { lock (_sync) { _machine = new(_cartridgeImage); ApplyButtons(); _frameVersion++; BreakpointHit = false; } }
+    public bool SelectProfile(string profileId)
+    {
+        if (string.IsNullOrWhiteSpace(profileId)) return false;
+        var normalized = profileId.Equals(DmgProfileId, StringComparison.OrdinalIgnoreCase) ? DmgProfileId
+            : profileId.Equals(CgbProfileId, StringComparison.OrdinalIgnoreCase) ? CgbProfileId
+            : null;
+        if (normalized is null) return false;
+
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            _ = FlushBatteryUnsafe();
+            _selectedProfileId = normalized;
+            _machine = CreateMachine(_cartridgeImage, normalized == CgbProfileId, _batteryPath);
+            ApplyButtons();
+            _frameVersion++;
+            BreakpointHit = false;
+            return true;
+        }
+    }
+
+    public void PowerCycle()
+    {
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            _ = FlushBatteryUnsafe();
+            _machine = CreateMachine(_cartridgeImage, _selectedProfileId == CgbProfileId, _batteryPath);
+            ApplyButtons();
+            _frameVersion++;
+            BreakpointHit = false;
+        }
+    }
     public void Reset() { lock (_sync) { _machine.Reset(); ApplyButtons(); _frameVersion++; BreakpointHit = false; } }
 
     public bool StepFrame()
@@ -108,7 +147,8 @@ public sealed class GameBoyEmulatorSession : IRasterMachineSession, IMediaHolder
     {
         lock (_sync)
             return JsonSerializer.SerializeToUtf8Bytes(new GameBoySaveState(SaveStateVersion, _machine.TotalTCycles,
-                _machine.Capture(), _cartridgePath, _cartridgeImage is null ? null : (byte[])_cartridgeImage.Clone()));
+                _machine.Capture(), _cartridgePath, _cartridgeImage is null ? null : (byte[])_cartridgeImage.Clone(),
+                _selectedProfileId == CgbProfileId));
     }
 
     public void LoadState(byte[] data)
@@ -121,7 +161,7 @@ public sealed class GameBoyEmulatorSession : IRasterMachineSession, IMediaHolder
         if (state is not { Version: SaveStateVersion, Machine: not null } || state.TotalTCycles < 0
             || (state.CartridgePath is null) != (state.CartridgeImage is null)) throw new InvalidDataException("Not a Game Boy save state.");
         GameBoyMachine replacement;
-        try { replacement = new(state.CartridgeImage); replacement.Restore(state.Machine); }
+        try { replacement = new(state.CartridgeImage, isCgb: state.IsCgb); replacement.Restore(state.Machine); }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { throw new InvalidDataException("Invalid Game Boy save state.", ex); }
         lock (MediaLocks.Sync)
         lock (_sync)
@@ -130,6 +170,7 @@ public sealed class GameBoyEmulatorSession : IRasterMachineSession, IMediaHolder
             if (state.CartridgePath is not null) MediaLocks.Claim(this, "cartridge", state.CartridgePath, false);
             if (battery is not null) MediaLocks.Claim(this, "battery", battery, true);
             _ = FlushBatteryUnsafe();
+            _selectedProfileId = state.IsCgb ? CgbProfileId : DmgProfileId;
             _machine = replacement; _cartridgePath = state.CartridgePath; _cartridgeImage = state.CartridgeImage;
             _batteryPath = battery; _batteryVersion = battery is null || !File.Exists(battery) ? MediaFileVersion.Unseen() : MediaFileVersion.Of(battery);
             ApplyButtons(); _frameVersion++; BreakpointHit = false;
@@ -184,7 +225,9 @@ public sealed class GameBoyEmulatorSession : IRasterMachineSession, IMediaHolder
             if (!Path.GetExtension(fullPath).Equals(".gb", StringComparison.OrdinalIgnoreCase) && !Path.GetExtension(fullPath).Equals(".gbc", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Use a .gb or .gbc ROM image.");
             var image = File.ReadAllBytes(fullPath);
-            var machine = new GameBoyMachine(image);
+            bool isCgb;
+            lock (_sync) isCgb = _selectedProfileId == CgbProfileId;
+            var machine = new GameBoyMachine(image, isCgb: isCgb);
             var batteryPath = BatteryFileFor(machine.Bus.Cartridge, fullPath);
             if (batteryPath is not null && File.Exists(batteryPath)) machine.Bus.Cartridge!.LoadBatteryState(File.ReadAllBytes(batteryPath));
             lock (MediaLocks.Sync)
@@ -193,6 +236,8 @@ public sealed class GameBoyEmulatorSession : IRasterMachineSession, IMediaHolder
                 if (batteryPath is not null) MediaLocks.Claim(this, "battery", batteryPath, true);
                 MediaLocks.Claim(this, "cartridge", fullPath, false);
                 _ = FlushBatteryUnsafe();
+                if (_selectedProfileId == CgbProfileId != isCgb)
+                    machine = CreateMachine(image, _selectedProfileId == CgbProfileId, batteryPath);
                 _machine = machine; _cartridgeImage = image; _cartridgePath = fullPath; _batteryPath = batteryPath;
                 _batteryVersion = batteryPath is null || !File.Exists(batteryPath) ? MediaFileVersion.Unseen() : MediaFileVersion.Of(batteryPath);
                 ApplyButtons(); LastError = null; _frameVersion++; BreakpointHit = false;
@@ -209,9 +254,16 @@ public sealed class GameBoyEmulatorSession : IRasterMachineSession, IMediaHolder
         lock (_sync)
         {
             if (!FlushBatteryUnsafe()) return false;
-            _machine = new(); _cartridgeImage = null; _cartridgePath = null; _batteryPath = null; _batteryVersion = null;
+            _machine = new(isCgb: _selectedProfileId == CgbProfileId); _cartridgeImage = null; _cartridgePath = null; _batteryPath = null; _batteryVersion = null;
             ApplyButtons(); LastError = null; _frameVersion++; return true;
         }
+    }
+    private static GameBoyMachine CreateMachine(byte[]? cartridgeImage, bool isCgb, string? batteryPath)
+    {
+        var machine = new GameBoyMachine(cartridgeImage, isCgb: isCgb);
+        if (batteryPath is not null && File.Exists(batteryPath))
+            machine.Bus.Cartridge?.LoadBatteryState(File.ReadAllBytes(batteryPath));
+        return machine;
     }
     public void StartWavRecording(string filePath) => _wavRecorder.Start(filePath, _machine.SampleRate, 2);
     public string? StopWavRecording() => _wavRecorder.Stop();

@@ -1,4 +1,4 @@
-# Nintendo Game Boy DMG
+# Nintendo Game Boy / Game Boy Color
 
 **ID:** gameboy  
 **Moduł:** WpfApp4.Modules.GameBoy  
@@ -8,10 +8,10 @@
 
 | Element | Stan opisany w repo |
 |---|---|
-| CPU | Sharp LR35902 |
-| Wideo | DMG PPU/LCD 160x144 |
-| Audio | DMG APU, 4 channels |
-| Modele / profile | dmg |
+| CPU | Sharp LR35902 (4.19 / 8.39 MHz) |
+| Wideo | DMG/CGB PPU/LCD 160x144 |
+| Audio | DMG/CGB APU, 4 channels |
+| Modele / profile | dmg, cgb |
 | Formaty nośników | .gb, .gbc |
 
 Obecność elementu nie oznacza pełnej zgodności z oryginalnym sprzętem. Szczegóły znanych różnic podano niżej.
@@ -22,10 +22,10 @@ Brak zgłoszonej ogólnej usterki startu. Nie jest to potwierdzenie pełnej zgod
 
 ## Elementy sprzętowe obecne w projekcie
 
-- [x] CPU: Sharp LR35902
-- [x] Wideo: DMG PPU/LCD 160x144
-- [x] Audio: DMG APU, 4 channels
-- [x] Modele/profile wymienione w inwentarzu: dmg
+- [x] CPU: Sharp LR35902 (4.19 / 8.39 MHz)
+- [x] Wideo: DMG/CGB PPU/LCD 160x144
+- [x] Audio: DMG/CGB APU, 4 channels
+- [x] Modele/profile wymienione w inwentarzu: dmg, cgb
 - [x] Nośniki wymienione w inwentarzu: .gb, .gbc
 
 Zaznaczenie potwierdza, że element został ujęty w modelu projektu. Nie potwierdza pełnej zgodności czasowej ani zachowania każdego urządzenia.
@@ -34,7 +34,7 @@ Zaznaczenie potwierdza, że element został ujęty w modelu projektu. Nie potwie
 
 Poniższe wpisy pochodzą z inwentarza platformy. Obejmują braki, wyjątki oraz opis już działających funkcji z ich ograniczeniami.
 
-Roadmapa odnotowuje częściowe odwzorowanie timingów CPU/PPU; Game Boy Color (CGB) nie jest obsługiwany. Szczegóły: [dokumentacja Game Boy](../game-boy.md).
+Roadmapa odnotowuje częściowe odwzorowanie timingów CPU/PPU. Tryb CGB obejmuje banki VRAM/WRAM, palety RGB555, atrybuty kafelków, GDMA/HDMA oraz podwójną prędkość CPU (`KEY1` + `STOP`). Szczegóły: [dokumentacja Game Boy](../game-boy.md).
 
 ## Checklista funkcji aplikacji
 

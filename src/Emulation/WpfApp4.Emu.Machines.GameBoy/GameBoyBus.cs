@@ -5,12 +5,17 @@ namespace WpfApp4.Emu.Machines.GameBoy;
 
 public sealed record GameBoyBusSnapshot(byte[] WorkRam, byte[] HighRam, byte[] Ppu, byte[] Apu, byte[]? Cartridge,
     GameBoyInterruptState Interrupts, GameBoyTimerState Timer, GameBoyJoypadState Joypad, GameBoySerialState Serial,
-    int TCyclePhase, int DmaStartup, int DmaIndex, byte DmaPage, bool DmaActive, long FrameNumber, long TotalTCycles);
+    int TCyclePhase, int DmaStartup, int DmaIndex, byte DmaPage, bool DmaActive, long FrameNumber, long TotalTCycles,
+    bool IsCgb = false, byte WramBank = 0, byte Key1 = 0x7E,
+    byte Hdma1 = 0, byte Hdma2 = 0, byte Hdma3 = 0, byte Hdma4 = 0,
+    byte HdmaLastStatus = 0xFF, bool HdmaActive = false, int HdmaBlocksRemaining = 0,
+    ushort HdmaSource = 0, ushort HdmaDest = 0x8000);
 
-/// <summary>DMG memory map and shared peripheral clock.</summary>
+/// <summary>DMG/CGB memory map and shared peripheral clock.</summary>
 public sealed class GameBoyBus : IBus
 {
-    private readonly byte[] _workRam = new byte[0x2000];
+    private readonly bool _isCgb;
+    private readonly byte[] _workRam;
     private readonly byte[] _highRam = new byte[0x7F];
     private int _tCyclePhase;
     private int _dmaStartup;
@@ -19,17 +24,38 @@ public sealed class GameBoyBus : IBus
     private byte _dmaPage;
     private bool _dmaActive;
     private long _totalTCycles;
+    private byte _wramBankReg;
+    private int _wramBankEffective = 1;
+    private bool _doubleSpeed;
+    private bool _prepareSpeedSwitch;
+    private byte _hdma1;
+    private byte _hdma2;
+    private byte _hdma3;
+    private byte _hdma4;
+    private byte _hdmaLastStatus = 0xFF;
+    private ushort _hdmaSource;
+    private ushort _hdmaDest = 0x8000;
+    private int _hdmaBlocksRemaining;
+    private bool _hdmaActive;
 
-    public GameBoyBus(GameBoyCartridge? cartridge = null, int sampleRate = 44_100)
+    public GameBoyBus(GameBoyCartridge? cartridge = null, int sampleRate = 44_100, bool isCgb = false)
     {
+        _isCgb = isCgb;
+        _workRam = new byte[isCgb ? 0x8000 : 0x2000];
         Cartridge = cartridge;
         Interrupts = new GameBoyInterruptController();
         Timer = new GameBoyTimer(Interrupts);
         Joypad = new GameBoyJoypad(Interrupts);
         Serial = new GameBoySerial(Interrupts);
-        Ppu = new GameBoyPpu();
+        Ppu = new GameBoyPpu(isCgb);
         Apu = new GameBoyApu(sampleRate);
     }
+
+    public bool IsCgb => _isCgb;
+    public bool DoubleSpeed => _doubleSpeed;
+    public bool SpeedSwitchArmed => _prepareSpeedSwitch;
+    public int WramBank => _wramBankEffective;
+    public bool HdmaActive => _hdmaActive;
 
     public GameBoyCartridge? Cartridge { get; }
     public GameBoyInterruptController Interrupts { get; }
@@ -77,10 +103,10 @@ public sealed class GameBoyBus : IBus
                 Ppu.WriteVram(address, value);
                 break;
             case >= 0xC000 and <= 0xDFFF:
-                _workRam[address - 0xC000] = value;
+                _workRam[WorkRamIndex(address - 0xC000)] = value;
                 break;
             case >= 0xE000 and <= 0xFDFF:
-                _workRam[address - 0xE000] = value;
+                _workRam[WorkRamIndex(address - 0xE000)] = value;
                 break;
             case >= 0xFE00 and <= 0xFE9F:
                 Ppu.WriteOam(address, value);
@@ -116,6 +142,37 @@ public sealed class GameBoyBus : IBus
                 }
                 else Ppu.WriteRegister((byte)address, value);
                 break;
+            case 0xFF4D:
+                if (_isCgb) _prepareSpeedSwitch = (value & 1) != 0;
+                break;
+            case 0xFF4F:
+                Ppu.WriteRegister(0x4F, value);
+                break;
+            case 0xFF51:
+                if (_isCgb) _hdma1 = value;
+                break;
+            case 0xFF52:
+                if (_isCgb) _hdma2 = (byte)(value & 0xF0);
+                break;
+            case 0xFF53:
+                if (_isCgb) _hdma3 = (byte)(value & 0x1F);
+                break;
+            case 0xFF54:
+                if (_isCgb) _hdma4 = (byte)(value & 0xF0);
+                break;
+            case 0xFF55:
+                if (_isCgb) WriteHdma5(value);
+                break;
+            case >= 0xFF68 and <= 0xFF6C:
+                Ppu.WriteRegister((byte)address, value);
+                break;
+            case 0xFF70:
+                if (_isCgb)
+                {
+                    _wramBankReg = (byte)(value & 7);
+                    _wramBankEffective = _wramBankReg == 0 ? 1 : _wramBankReg;
+                }
+                break;
             case >= 0xFF80 and <= 0xFFFE:
                 _highRam[address - 0xFF80] = value;
                 break;
@@ -125,25 +182,39 @@ public sealed class GameBoyBus : IBus
         }
     }
 
+    public bool TryPerformSpeedSwitch()
+    {
+        if (!_isCgb || !_prepareSpeedSwitch) return false;
+        _doubleSpeed = !_doubleSpeed;
+        _prepareSpeedSwitch = false;
+        return true;
+    }
+
     public void TickTCycle()
     {
         _totalTCycles++;
-        Timer.Tick();
-        Serial.Tick();
-        Apu.Tick();
-        Cartridge?.TickRtc();
-        var oldLine = Ppu.Line;
-        Ppu.TickDot();
-        if (oldLine == 153 && Ppu.Line == 0) FrameNumber++;
-        if (Ppu.VBlankInterrupt)
+        if (!_doubleSpeed || (_totalTCycles & 1) == 0)
         {
-            Interrupts.Request(GameBoyInterrupt.VBlank);
-            Ppu.ClearVBlankInterrupt();
-        }
-        if (Ppu.StatInterrupt)
-        {
-            Interrupts.Request(GameBoyInterrupt.LcdStat);
-            Ppu.ClearStatInterrupt();
+            Timer.Tick();
+            Serial.Tick();
+            Apu.Tick();
+            Cartridge?.TickRtc();
+            var oldLine = Ppu.Line;
+            var oldMode = Ppu.Mode;
+            Ppu.TickDot();
+            if (oldLine == 153 && Ppu.Line == 0) FrameNumber++;
+            if (_hdmaActive && oldMode != 0 && Ppu.Mode == 0 && Ppu.Line < GameBoyPpu.ScreenHeight)
+                TransferHdmaBlock();
+            if (Ppu.VBlankInterrupt)
+            {
+                Interrupts.Request(GameBoyInterrupt.VBlank);
+                Ppu.ClearVBlankInterrupt();
+            }
+            if (Ppu.StatInterrupt)
+            {
+                Interrupts.Request(GameBoyInterrupt.LcdStat);
+                Ppu.ClearStatInterrupt();
+            }
         }
         if (++_tCyclePhase < 4) return;
         _tCyclePhase = 0;
@@ -168,6 +239,16 @@ public sealed class GameBoyBus : IBus
         _tCyclePhase = _dmaStartup = _dmaCycle = _dmaIndex = 0;
         _dmaPage = 0;
         _dmaActive = false;
+        _wramBankReg = 0;
+        _wramBankEffective = 1;
+        _doubleSpeed = false;
+        _prepareSpeedSwitch = false;
+        _hdma1 = _hdma2 = _hdma3 = _hdma4 = 0;
+        _hdmaLastStatus = 0xFF;
+        _hdmaSource = 0;
+        _hdmaDest = 0x8000;
+        _hdmaBlocksRemaining = 0;
+        _hdmaActive = false;
         FrameNumber = _totalTCycles = 0;
         ApplyBootRomHandover();
     }
@@ -189,15 +270,18 @@ public sealed class GameBoyBus : IBus
 
     public GameBoyBusSnapshot CaptureState() => new((byte[])_workRam.Clone(), (byte[])_highRam.Clone(), Ppu.CaptureState(),
         Apu.CaptureState(), Cartridge?.CaptureState(), Interrupts.CaptureState(), Timer.CaptureState(), Joypad.CaptureState(),
-        Serial.CaptureState(), _tCyclePhase, _dmaStartup, _dmaIndex, _dmaPage, _dmaActive, FrameNumber, _totalTCycles);
+        Serial.CaptureState(), _tCyclePhase, _dmaStartup, _dmaIndex, _dmaPage, _dmaActive, FrameNumber, _totalTCycles,
+        _isCgb, _wramBankReg, (byte)((_doubleSpeed ? 0x80 : 0) | 0x7E | (_prepareSpeedSwitch ? 1 : 0)),
+        _hdma1, _hdma2, _hdma3, _hdma4, _hdmaLastStatus, _hdmaActive, _hdmaBlocksRemaining, _hdmaSource, _hdmaDest);
 
     public void RestoreState(GameBoyBusSnapshot state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        if (state.WorkRam.Length != _workRam.Length || state.HighRam.Length != _highRam.Length
+        if (state.IsCgb != _isCgb || state.WorkRam.Length != _workRam.Length || state.HighRam.Length != _highRam.Length
             || (state.Cartridge is null) != (Cartridge is null) || state.TCyclePhase is < 0 or > 3
             || state.DmaStartup is < 0 or > 4 || state.DmaIndex is < 0 or > 0xA0
-            || state.FrameNumber < 0 || state.TotalTCycles < 0)
+            || state.FrameNumber < 0 || state.TotalTCycles < 0
+            || state.WramBank > 7 || state.HdmaBlocksRemaining is < 0 or > 128)
             throw new ArgumentException("Invalid Game Boy bus state.", nameof(state));
 
         Cartridge?.RestoreState(state.Cartridge!);
@@ -214,17 +298,32 @@ public sealed class GameBoyBus : IBus
         _dmaIndex = state.DmaIndex;
         _dmaPage = state.DmaPage;
         _dmaActive = state.DmaActive;
+        _wramBankReg = state.WramBank;
+        _wramBankEffective = _isCgb ? (_wramBankReg == 0 ? 1 : _wramBankReg) : 1;
+        _doubleSpeed = _isCgb && (state.Key1 & 0x80) != 0;
+        _prepareSpeedSwitch = _isCgb && (state.Key1 & 0x01) != 0;
+        _hdma1 = state.Hdma1;
+        _hdma2 = (byte)(state.Hdma2 & 0xF0);
+        _hdma3 = (byte)(state.Hdma3 & 0x1F);
+        _hdma4 = (byte)(state.Hdma4 & 0xF0);
+        _hdmaLastStatus = state.HdmaLastStatus;
+        _hdmaActive = _isCgb && state.HdmaActive;
+        _hdmaBlocksRemaining = state.HdmaBlocksRemaining;
+        _hdmaSource = state.HdmaSource;
+        _hdmaDest = (ushort)(0x8000 | (state.HdmaDest & 0x1FFF));
         FrameNumber = state.FrameNumber;
         _totalTCycles = state.TotalTCycles;
     }
+
+    private int WorkRamIndex(int offset) => offset < 0x1000 ? offset : (_wramBankEffective << 12) | (offset & 0x0FFF);
 
     private byte ReadMapped(ushort address) => address switch
     {
         < 0x8000 => Cartridge?.Read(address) ?? 0xFF,
         >= 0x8000 and <= 0x9FFF => Ppu.ReadVram(address),
         >= 0xA000 and <= 0xBFFF => Cartridge?.Read(address) ?? 0xFF,
-        >= 0xC000 and <= 0xDFFF => _workRam[address - 0xC000],
-        >= 0xE000 and <= 0xFDFF => _workRam[address - 0xE000],
+        >= 0xC000 and <= 0xDFFF => _workRam[WorkRamIndex(address - 0xC000)],
+        >= 0xE000 and <= 0xFDFF => _workRam[WorkRamIndex(address - 0xE000)],
         >= 0xFE00 and <= 0xFE9F => Ppu.ReadOam(address),
         >= 0xFEA0 and <= 0xFEFF => 0xFF,
         0xFF00 => Joypad.Read(),
@@ -234,10 +333,80 @@ public sealed class GameBoyBus : IBus
         0xFF0F => Interrupts.ReadRequest(),
         >= 0xFF10 and <= 0xFF3F => Apu.ReadRegister(address),
         >= 0xFF40 and <= 0xFF4B => Ppu.ReadRegister((byte)address),
+        0xFF4D => _isCgb ? (byte)((_doubleSpeed ? 0x80 : 0) | 0x7E | (_prepareSpeedSwitch ? 1 : 0)) : (byte)0xFF,
+        0xFF4F => Ppu.ReadRegister(0x4F),
+        0xFF55 => _isCgb ? ReadHdma5() : (byte)0xFF,
+        >= 0xFF68 and <= 0xFF6C => Ppu.ReadRegister((byte)address),
+        0xFF70 => _isCgb ? (byte)(0xF8 | _wramBankReg) : (byte)0xFF,
         >= 0xFF80 and <= 0xFFFE => _highRam[address - 0xFF80],
         0xFFFF => Interrupts.ReadEnable(),
         _ => 0xFF
     };
+
+    private byte ReadHdma5() => _hdmaActive
+        ? (byte)((_hdmaBlocksRemaining - 1) & 0x7F)
+        : _hdmaLastStatus;
+
+    private void WriteHdma5(byte value)
+    {
+        if (_hdmaActive && (value & 0x80) == 0)
+        {
+            _hdmaActive = false;
+            _hdmaLastStatus = (byte)(0x80 | ((_hdmaBlocksRemaining - 1) & 0x7F));
+            return;
+        }
+
+        _hdmaSource = (ushort)((_hdma1 << 8) | _hdma2);
+        _hdmaDest = (ushort)(0x8000 | ((_hdma3 << 8) | _hdma4));
+        var blocks = (value & 0x7F) + 1;
+
+        if ((value & 0x80) != 0)
+        {
+            _hdmaBlocksRemaining = blocks;
+            _hdmaActive = true;
+            _hdmaLastStatus = (byte)(blocks - 1);
+            return;
+        }
+
+        _hdmaActive = false;
+        _hdmaBlocksRemaining = 0;
+        _hdmaLastStatus = 0xFF;
+        for (var block = 0; block < blocks; block++)
+        {
+            for (var i = 0; i < 16; i++)
+            {
+                Ppu.WriteVramDma(_hdmaDest, ReadDma(_hdmaSource));
+                _hdmaSource++;
+                _hdmaDest = (ushort)(0x8000 | ((_hdmaDest + 1) & 0x1FFF));
+            }
+        }
+        SyncHdmaAddressRegisters();
+        AdvanceTCycles(blocks * (_doubleSpeed ? 64 : 32));
+    }
+
+    private void TransferHdmaBlock()
+    {
+        for (var i = 0; i < 16; i++)
+        {
+            Ppu.WriteVramDma(_hdmaDest, ReadDma(_hdmaSource));
+            _hdmaSource++;
+            _hdmaDest = (ushort)(0x8000 | ((_hdmaDest + 1) & 0x1FFF));
+        }
+        SyncHdmaAddressRegisters();
+        if (--_hdmaBlocksRemaining == 0)
+        {
+            _hdmaActive = false;
+            _hdmaLastStatus = 0xFF;
+        }
+    }
+
+    private void SyncHdmaAddressRegisters()
+    {
+        _hdma1 = (byte)(_hdmaSource >> 8);
+        _hdma2 = (byte)(_hdmaSource & 0xF0);
+        _hdma3 = (byte)((_hdmaDest >> 8) & 0x1F);
+        _hdma4 = (byte)(_hdmaDest & 0xF0);
+    }
 
     private byte ReadDma(ushort address)
     {

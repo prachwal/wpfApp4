@@ -154,6 +154,94 @@ public sealed class GameBoyPpuTests
         Assert.Equal(0x21, ppu.ReadOam(0xFE00));
     }
 
+    [Fact]
+    public void CgbVramBank_And_BgTileAttributes_RenderRgb555PaletteAndFlip()
+    {
+        var ppu = new GameBoyPpu(isCgb: true);
+        // Set BG palette 3 color 1 = pure red (0x001F), color 2 = pure green (0x03E0), color 3 = pure blue (0x7C00)
+        // Index = 3 * 8 + 2 = 26, auto-increment bit 7 set -> 0x80 | 26 = 0x9A
+        ppu.WriteRegister(0x68, 0x9A);
+        ppu.WriteRegister(0x69, 0x1F); // color 1 lo
+        ppu.WriteRegister(0x69, 0x00); // color 1 hi
+        ppu.WriteRegister(0x69, 0xE0); // color 2 lo
+        ppu.WriteRegister(0x69, 0x03); // color 2 hi
+        ppu.WriteRegister(0x69, 0x00); // color 3 lo
+        ppu.WriteRegister(0x69, 0x7C); // color 3 hi
+
+        // Tile 1 in VRAM bank 1: row 0 has leftmost pixel = color 1, rightmost pixel = color 2
+        ppu.WriteRegister(0x4F, 1);
+        Assert.Equal(0xFF, ppu.ReadRegister(0x4F));
+        ppu.WriteVram(0x8010, 0b1000_0000); // low plane
+        ppu.WriteVram(0x8011, 0b0000_0001); // high plane
+        // BG map (0,0) attributes in bank 1: palette 3 (0x03) | VRAM bank 1 (0x08) | X-flip (0x20) = 0x2B
+        ppu.WriteVram(0x9800, 0x2B);
+
+        ppu.WriteRegister(0x4F, 0);
+        Assert.Equal(0xFE, ppu.ReadRegister(0x4F));
+        ppu.WriteVram(0x9800, 1); // Tile 1 in map (0,0)
+        ppu.WriteRegister(0x40, 0x91);
+        Tick(ppu, 252);
+
+        var row = ppu.Framebuffer.Span[..GameBoyPpu.ScreenWidth];
+        // With X-flip, rightmost pixel (color 2 = green) moves to x=0, leftmost pixel (color 1 = red) moves to x=7
+        Assert.Equal(unchecked((int)0xFF00FF00), row[0]);
+        Assert.Equal(unchecked((int)0xFFFF0000), row[7]);
+    }
+
+    [Fact]
+    public void CgbObjectPaletteAndBgPriority_WorkCorrectly()
+    {
+        var ppu = new GameBoyPpu(isCgb: true);
+        // BG palette 0 color 1 = blue (0x7C00)
+        ppu.WriteRegister(0x68, 0x82);
+        ppu.WriteRegister(0x69, 0x00);
+        ppu.WriteRegister(0x69, 0x7C);
+        // OBJ palette 2 color 1 = red (0x001F), index = 2 * 8 + 2 = 18 -> 0x92
+        ppu.WriteRegister(0x6A, 0x92);
+        ppu.WriteRegister(0x6B, 0x1F);
+        ppu.WriteRegister(0x6B, 0x00);
+
+        // Tile 0 in bank 0: pixel 0..1 = color 1
+        ppu.WriteVram(0x8000, 0b1100_0000);
+        // BG map (0,0): priority bit 7 set -> BG color 1..3 stays above OBJ
+        ppu.WriteRegister(0x4F, 1);
+        ppu.WriteVram(0x9800, 0x80);
+        // BG map (1,0): priority bit 7 clear -> OBJ draws above BG
+        ppu.WriteVram(0x9801, 0x00);
+        ppu.WriteRegister(0x4F, 0);
+
+        // Sprite 0 at (0,0) and Sprite 1 at (8,0), both palette 2
+        ppu.WriteOam(0xFE00, 16); ppu.WriteOam(0xFE01, 8); ppu.WriteOam(0xFE02, 0); ppu.WriteOam(0xFE03, 0x02);
+        ppu.WriteOam(0xFE04, 16); ppu.WriteOam(0xFE05, 16); ppu.WriteOam(0xFE06, 0); ppu.WriteOam(0xFE07, 0x02);
+
+        ppu.WriteRegister(0x40, 0x93);
+        Tick(ppu, 252);
+
+        var row = ppu.Framebuffer.Span[..GameBoyPpu.ScreenWidth];
+        Assert.Equal(unchecked((int)0xFF0000FF), row[0]); // BG priority wins
+        Assert.Equal(unchecked((int)0xFFFF0000), row[8]); // OBJ wins
+    }
+
+    [Fact]
+    public void CgbCaptureAndRestore_PreservesVramBank1AndPalettes()
+    {
+        var source = new GameBoyPpu(isCgb: true);
+        source.WriteRegister(0x4F, 1);
+        source.WriteVram(0x8123, 0x5A);
+        source.WriteRegister(0x68, 0x80);
+        source.WriteRegister(0x69, 0x1F);
+        source.WriteRegister(0x69, 0x00);
+        var state = source.CaptureState();
+
+        var restored = new GameBoyPpu(isCgb: true);
+        restored.RestoreState(state);
+
+        Assert.Equal(1, restored.VramBank);
+        Assert.Equal(0x5A, restored.ReadVram(0x8123));
+        restored.WriteRegister(0x68, 0x00);
+        Assert.Equal(0x1F, restored.ReadRegister(0x69));
+    }
+
     private static void Tick(GameBoyPpu ppu, int dots)
     {
         for (var i = 0; i < dots; i++)

@@ -6,17 +6,19 @@ namespace WpfApp4.Emu.Machines.GameBoy;
 
 public sealed record GameBoyMachineSnapshot(CpuSnapshot Cpu, GameBoyBusSnapshot Bus, long TotalTCycles);
 
-/// <summary>Headless DMG machine and frame/audio source.</summary>
+/// <summary>Headless DMG/CGB machine and frame/audio source.</summary>
 public sealed class GameBoyMachine : IMachineFrameDisplay<GameBoyFrame>, IStereoAudioStreamSource
 {
     private long _totalTCycles;
 
-    public GameBoyMachine(byte[]? cartridgeImage = null, int sampleRate = 44_100)
+    public GameBoyMachine(byte[]? cartridgeImage = null, int sampleRate = 44_100, bool isCgb = false)
     {
-        Bus = new GameBoyBus(cartridgeImage is null ? null : new GameBoyCartridge(cartridgeImage), sampleRate);
+        Bus = new GameBoyBus(cartridgeImage is null ? null : new GameBoyCartridge(cartridgeImage), sampleRate, isCgb);
         Cpu = new Lr35902Cpu(Bus, Bus.AdvanceTCycles);
         Reset();
     }
+
+    public bool IsCgb => Bus.IsCgb;
 
     public const int Width = GameBoyPpu.ScreenWidth;
     public const int Height = GameBoyPpu.ScreenHeight;
@@ -34,10 +36,21 @@ public sealed class GameBoyMachine : IMachineFrameDisplay<GameBoyFrame>, IStereo
     // LCD on, APU off, best of 5 runs: 158.0 -> 157.7 ms after adding the OAM DMA bus check.
     public CpuStepResult StepInstruction()
     {
+        var beforeBusCycles = Bus.TotalTCycles;
         var result = Cpu.Step();
-        _totalTCycles += result.Cycles;
-        if (Cpu.Stopped && (Bus.Interrupts.Requested & (byte)GameBoyInterrupt.Joypad) != 0) Cpu.WakeFromStop();
-        return result;
+        var elapsed = (int)(Bus.TotalTCycles - beforeBusCycles);
+        _totalTCycles += elapsed;
+        if (Cpu.Stopped)
+        {
+            if (Bus.TryPerformSpeedSwitch())
+            {
+                Cpu.WakeFromStop();
+                return new CpuStepResult(elapsed, false);
+            }
+            if ((Bus.Interrupts.Requested & (byte)GameBoyInterrupt.Joypad) != 0)
+                Cpu.WakeFromStop();
+        }
+        return elapsed == result.Cycles ? result : new CpuStepResult(elapsed, result.Halted);
     }
 
     public long RunFrame()
@@ -81,6 +94,13 @@ public sealed class GameBoyMachine : IMachineFrameDisplay<GameBoyFrame>, IStereo
     {
         Bus.Reset();
         Cpu.Reset();
+        if (IsCgb)
+        {
+            Cpu.SetRegister("AF", 0x1180);
+            Cpu.SetRegister("BC", 0x0000);
+            Cpu.SetRegister("DE", 0xFF56);
+            Cpu.SetRegister("HL", 0x000D);
+        }
         _totalTCycles = 0;
     }
 }
