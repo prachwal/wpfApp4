@@ -126,7 +126,7 @@ public sealed class GameBoyPpuTests
         ppu.WriteOam(0xFE02, 1);
         ppu.WriteRegister(0x48, 0x0C);
         ppu.WriteRegister(0x40, 0x82);
-        Tick(ppu, 252);
+        TickUntilHblank(ppu);
 
         Assert.Equal(unchecked((int)0xFF000000), ppu.Framebuffer.Span[0]);
     }
@@ -215,7 +215,7 @@ public sealed class GameBoyPpuTests
         ppu.WriteOam(0xFE04, 16); ppu.WriteOam(0xFE05, 16); ppu.WriteOam(0xFE06, 0); ppu.WriteOam(0xFE07, 0x02);
 
         ppu.WriteRegister(0x40, 0x93);
-        Tick(ppu, 252);
+        TickUntilHblank(ppu);
 
         var row = ppu.Framebuffer.Span[..GameBoyPpu.ScreenWidth];
         Assert.Equal(unchecked((int)0xFF0000FF), row[0]); // BG priority wins
@@ -240,6 +240,169 @@ public sealed class GameBoyPpuTests
         Assert.Equal(0x5A, restored.ReadVram(0x8123));
         restored.WriteRegister(0x68, 0x00);
         Assert.Equal(0x1F, restored.ReadRegister(0x69));
+    }
+
+    [Theory]
+    [InlineData(false, 0, 0, 0, 252)]
+    [InlineData(true, 7, 0, 0, 259)]
+    [InlineData(false, 0, 8, 0, 263)]
+    [InlineData(true, 3, 8, 0, 263)]
+    [InlineData(false, 0, 0, 1, 263)]
+    public void TransferLengthIncludesFineScrollAndObjectFetch(bool cgb, byte scx, byte spriteX, int offscreen, int hblankDot)
+    {
+        var ppu = new GameBoyPpu(cgb);
+        ppu.WriteRegister(0x43, scx);
+        if (spriteX != 0 || offscreen != 0)
+        {
+            ppu.WriteOam(0xFE00, 16);
+            ppu.WriteOam(0xFE01, spriteX);
+        }
+        ppu.WriteRegister(0x40, 0x93);
+        Tick(ppu, hblankDot - 1);
+        Assert.Equal(3, ppu.Mode);
+        ppu.TickDot();
+        Assert.Equal(0, ppu.Mode);
+        Assert.Equal(hblankDot, ppu.Dot);
+        Tick(ppu, GameBoyPpu.DotsPerLine - hblankDot);
+        Assert.Equal(1, ppu.Line);
+        Assert.Equal(2, ppu.Mode);
+    }
+
+    [Theory]
+    [InlineData(9, 269)] // Same tile pays the fetch alignment cost once.
+    [InlineData(16, 274)] // A new tile pays it again.
+    public void ObjectsInTheSameTileShareBackgroundAlignmentCost(byte secondX, int hblankDot)
+    {
+        var ppu = new GameBoyPpu();
+        ppu.WriteOam(0xFE00, 16); ppu.WriteOam(0xFE01, 8);
+        ppu.WriteOam(0xFE04, 16); ppu.WriteOam(0xFE05, secondX);
+        ppu.WriteRegister(0x40, 0x93);
+        TickUntilHblank(ppu);
+        Assert.Equal(hblankDot, ppu.Dot);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WindowRestartDelaysHblankAndChangesPixels(bool cgb)
+    {
+        var ppu = new GameBoyPpu(cgb);
+        ppu.WriteRegister(0x4A, 0);
+        ppu.WriteRegister(0x4B, 15);
+        ppu.WriteVram(0x8000, 0xFF);
+        ppu.WriteVram(0x8011, 0xFF);
+        ppu.WriteVram(0x9C00, 1);
+        ppu.WriteRegister(0x47, 0xE4);
+        ppu.WriteRegister(0x40, 0xF1);
+        TickUntilHblank(ppu);
+        Assert.Equal(258, ppu.Dot);
+        if (!cgb)
+        {
+            Assert.Equal(unchecked((int)0xFFAAAAAA), ppu.Framebuffer.Span[7]);
+            Assert.Equal(unchecked((int)0xFF555555), ppu.Framebuffer.Span[8]);
+        }
+    }
+
+    [Fact]
+    public void BackgroundTileDataIsLatchedWhileDmgPaletteIsReadAtOutput()
+    {
+        var ppu = new GameBoyPpu();
+        ppu.WriteVram(0x8000, 0xFF);
+        ppu.WriteRegister(0x47, 0xE4);
+        ppu.WriteRegister(0x40, 0x91);
+        Tick(ppu, 94);
+        ppu.WriteVramDma(0x8000, 0);
+        ppu.WriteVramDma(0x8001, 0xFF);
+        ppu.WriteRegister(0x47, 0xEC);
+        Tick(ppu, 158);
+        var row = ppu.Framebuffer.Span;
+        Assert.Equal(unchecked((int)0xFFAAAAAA), row[1]);
+        Assert.Equal(unchecked((int)0xFF000000), row[2]);
+        Assert.Equal(unchecked((int)0xFF555555), row[8]);
+    }
+
+    [Fact]
+    public void ScrollChangesAffectTheNextTileFetch()
+    {
+        var ppu = new GameBoyPpu();
+        ppu.WriteVram(0x8000, 0xFF);
+        ppu.WriteVram(0x8011, 0xFF);
+        ppu.WriteVram(0x9802, 1);
+        ppu.WriteRegister(0x47, 0xE4);
+        ppu.WriteRegister(0x40, 0x91);
+        Tick(ppu, 94);
+        ppu.WriteRegister(0x43, 8);
+        Tick(ppu, 10);
+        Assert.Equal(unchecked((int)0xFFAAAAAA), ppu.Framebuffer.Span[7]);
+        Assert.Equal(unchecked((int)0xFF555555), ppu.Framebuffer.Span[8]);
+    }
+
+    [Theory]
+    [InlineData(false, 0xFF000000)]
+    [InlineData(true, 0xFFFF0000)]
+    public void OverlappingObjectsUseDmgXOrCgbOamPriority(bool cgb, uint expected)
+    {
+        var ppu = new GameBoyPpu(cgb);
+        ppu.WriteVram(0x8000, 0xFF);
+        ppu.WriteOam(0xFE00, 16); ppu.WriteOam(0xFE01, 12);
+        ppu.WriteOam(0xFE04, 16); ppu.WriteOam(0xFE05, 8);
+        ppu.WriteOam(0xFE07, cgb ? (byte)1 : (byte)0x10);
+        if (cgb)
+        {
+            ppu.WriteRegister(0x6A, 0x82); ppu.WriteRegister(0x6B, 0x1F); ppu.WriteRegister(0x6B, 0);
+            ppu.WriteRegister(0x6A, 0x8A); ppu.WriteRegister(0x6B, 0xE0); ppu.WriteRegister(0x6B, 3);
+        }
+        else
+        {
+            ppu.WriteRegister(0x48, 0xE4); ppu.WriteRegister(0x49, 0x0C);
+        }
+        ppu.WriteRegister(0x40, 0x82);
+        TickUntilHblank(ppu);
+        Assert.Equal(unchecked((int)expected), ppu.Framebuffer.Span[4]);
+    }
+
+    [Theory]
+    [InlineData(false, 94)]
+    [InlineData(false, 115)]
+    [InlineData(true, 94)]
+    [InlineData(true, 115)]
+    public void SnapshotResumesDuringObjectAndWindowStalls(bool cgb, int dot)
+    {
+        var source = new GameBoyPpu(cgb);
+        source.WriteVram(0x8000, 0xAA);
+        source.WriteOam(0xFE00, 16); source.WriteOam(0xFE01, 8);
+        source.WriteRegister(0x4A, 0); source.WriteRegister(0x4B, 15);
+        source.WriteRegister(0x40, 0xB3);
+        Tick(source, dot);
+        var restored = new GameBoyPpu(cgb);
+        restored.RestoreState(source.CaptureState());
+        Tick(source, 400);
+        Tick(restored, 400);
+        Assert.True(source.CaptureState().AsSpan().SequenceEqual(restored.CaptureState()));
+    }
+
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 2)]
+    public void RestoreAcceptsLegacySnapshots(bool cgb, byte version)
+    {
+        var source = new GameBoyPpu(cgb);
+        source.WriteRegister(0x40, 0x91);
+        Tick(source, 100);
+        var state = source.CaptureState()[..^16];
+        state[4] = version;
+        var restored = new GameBoyPpu(cgb);
+        restored.RestoreState(state);
+        Assert.Equal(source.Dot, restored.Dot);
+        Assert.Equal(source.Mode, restored.Mode);
+        Tick(restored, 400);
+        Assert.Equal(1, restored.Line);
+    }
+
+    private static void TickUntilHblank(GameBoyPpu ppu)
+    {
+        while (ppu.Mode != 0)
+            ppu.TickDot();
     }
 
     private static void Tick(GameBoyPpu ppu, int dots)

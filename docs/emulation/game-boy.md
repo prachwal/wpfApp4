@@ -1,13 +1,13 @@
-# Nintendo Game Boy DMG
+# Nintendo Game Boy / Game Boy Color
 
 ## Zakres
 
-Emulator obejmuje monochromatyczny Game Boy (DMG). Nie emuluje natywnego CGB ani Super Game Boy. Moduł akceptuje ROM-y `.gb` oraz `.gbc`, przy czym obrazy `.gbc` uruchamia w trybie DMG.
+Emulator obejmuje monochromatyczny Game Boy (DMG) i natywny Game Boy Color (CGB), wybierane przez profile `dmg` i `cgb`. Moduł akceptuje ROM-y `.gb` oraz `.gbc`. Super Game Boy pozostaje poza zakresem.
 
 ## Układy i projekty
 
 - CPU Sharp LR35902: `src/Emulation/WpfApp4.Emu.Cpu.Lr35902`
-- Urządzenia DMG: `src/Emulation/WpfApp4.Emu.Devices.GameBoy`
+- Urządzenia DMG/CGB: `src/Emulation/WpfApp4.Emu.Devices.GameBoy`
 - Maszyna i mapa pamięci: `src/Emulation/WpfApp4.Emu.Machines.GameBoy`
 - Moduł aplikacji: `src/Modules/WpfApp4.Modules.GameBoy`
 
@@ -21,9 +21,9 @@ Boot ROM nie jest wykonywany. Reset ustawia stan, który zostawia boot ROM DMG (
 
 OAM DMA zajmuje OAM i tę magistralę, z której czyta (VRAM albo zewnętrzną ROM/RAM); druga magistrala, rejestry i HRAM pozostają dostępne. Odczyt kolidujący z DMA zwraca `$FF`, a sprzęt zwraca przesyłany bajt.
 
-PPU generuje background, window i sprites oraz blokuje VRAM/OAM w podstawowych trybach. Transfer korzysta ze stałego czasu bazowego i kary za SCX; brak kar FIFO dla window/obiektów ogranicza zgodność czasową. APU ma cztery kanały DMG oraz stereo; serial działa bez partnera, więc linia wejściowa pozostaje wysoka. Obsługiwane mappery to ROM-only, MBC1, MBC2, MBC3 z RTC oraz MBC5. Dane baterii są zapisywane przy wysunięciu/zwalnianiu sesji do `.sav` z ochroną przed kolizją pliku.
+PPU generuje tło, okno i obiekty oraz blokuje VRAM/OAM w odpowiednich trybach. Transfer uwzględnia przewijanie SCX, restart okna i postoje pobierania obiektów według [Pan Docs](https://gbdev.io/pandocs/Rendering.html). Dane kafelka są zapamiętywane na osiem pikseli, a paleta DMG jest odczytywana przy wyjściu piksela. Snapshot zachowuje stan transferu. APU ma cztery kanały DMG oraz stereo; serial działa bez partnera, więc linia wejściowa pozostaje wysoka. Obsługiwane mappery to ROM-only, MBC1, MBC2, MBC3 z RTC oraz MBC5. Dane baterii są zapisywane przy wysunięciu/zwalnianiu sesji do `.sav` z ochroną przed kolizją pliku.
 
-Dokładne ograniczenia implementacyjne są opisane w [planach bloków](plans/2026-12-11-game-boy-plan.md#projekty-poszczególnych-bloków-dmg). CGB pozostaje osobnym przyszłym zakresem.
+Tryb CGB obejmuje banki VRAM i WRAM, palety RGB555, atrybuty kafelków, GDMA/HDMA oraz przełączanie podwójnej prędkości CPU przez `KEY1` i `STOP`. Szczegóły pierwotnego zakresu DMG opisują [plany bloków](plans/2026-12-11-game-boy-plan.md#projekty-poszczególnych-bloków-dmg).
 
 ## Sterowanie
 
@@ -48,7 +48,7 @@ Uruchomiono 2026-12-12 zbiór [c-sp/game-boy-test-roms](https://github.com/c-sp/
 
 Główne braki widoczne w wynikach:
 
-- PPU nie odwzorowuje zmian rejestrów w trakcie linii (Mealybug 0/24) ani czasów trybów (Mooneye `acceptance/ppu`).
+- PPU pobiera dane kafelka w chwili rozpoczęcia jego wyświetlania. Fazy pobierania bajtów, anulowanie pobierania obiektów, zmiany WX po starcie okna i szczególne zachowania sprzętu przy zmianach rejestrów w trakcie linii pozostają przybliżone. Pełna zgodność z Mealybug i Mooneye `acceptance/ppu` wymaga dalszej weryfikacji.
 - Testy czasowe wywołań, skoków i startu OAM DMA oraz przeładowania timera nie przechodzą.
 - APU: część `dmg_sound` (rejestry po wyłączeniu, wyzwalanie długości, dostęp do wave RAM).
 - Sprzętowy błąd OAM nie jest emulowany (`oam_bug`).
