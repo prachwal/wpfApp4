@@ -67,6 +67,8 @@ public sealed class X68000Bus : IM68kBus, IDevice
         if (profile.RamBytes != 1024 * 1024) throw new ArgumentOutOfRangeException(nameof(profile));
         _iplRom = (byte[])iplRom.Clone(); _cgRom = (byte[])cgRom.Clone(); _ram = new byte[profile.RamBytes];
         _mfp = mfp ?? new Mfp68901(profile.CpuClockHz, 4_000_000, serialClockFromTimerB: true);
+        // MAME x68k machine_reset drives GPIP2 low for the power switch during startup.
+        _mfp.GpipInput = (byte)(_mfp.GpipInput & ~4);
         _rtc = new X68000Rtc(profile.CpuClockHz);
         _cpuClockHz = profile.CpuClockHz;
         ResetCrtcRegisters();
@@ -273,7 +275,8 @@ public sealed class X68000Bus : IM68kBus, IDevice
     {
         if ((command & 0xF8) == 0x48) _keyboardEnabled = (command & 0x01) != 0;
     }
-    // perf-reviewed 2026-12-14: best-of-five Release 31.022 ms (baseline) -> 32.217 ms (OPM silent) / 1M calls; 0 B allocated.
+    // perf-reviewed 2026-12-18: paired Release best-of-five, 1M Advance(10): baseline 25.2–33.1 ms, timed hardware 45.8–51.4 ms;
+    // active FM 39.1–39.3 -> 45.2–47.9 ms. 0 B allocated. One-day advance 0.003 -> 0.035–0.336 ms.
     public void Advance(long cycles)
     {
         _mfp.Advance(cycles); _crtc.Advance(cycles); _scc.Advance(cycles); _rtc.Advance(cycles); _opm.Advance(cycles); SyncOpmIrq(); _storage.Advance(cycles); _adpcm.Advance(cycles);
@@ -319,7 +322,7 @@ public sealed class X68000Bus : IM68kBus, IDevice
     }
     public bool ConsumeBusError() { bool pending = _busError; _busError = false; return pending; }
 
-    public void Reset() { _overlay = true; _busError = false; _sramWriteEnabled = false; _keyboardBytes = []; _keyboardIndex = 0; _keyboardCycleRemainder = 0; _keyboardTransmitEnabled = false; _keyboardEnabled = false; Array.Fill(_joysticks, (byte)0xFF); _ppiControl = 0x92; _ppiPortC = 0x0B; _rtc.Reset(); _opm.Reset(); _storage.Reset(); _adpcm.Reset(); _adpcm.Configure(_ppiPortC, _opm.AdpcmHalfClock); ResetCrtcRegisters(); _mfp.Reset(); _crtc.Reset(); _scc.Reset(); UpdateInterruptLevel(); }
+    public void Reset() { _overlay = true; _busError = false; _sramWriteEnabled = false; _keyboardBytes = []; _keyboardIndex = 0; _keyboardCycleRemainder = 0; _keyboardTransmitEnabled = false; _keyboardEnabled = false; Array.Fill(_joysticks, (byte)0xFF); _ppiControl = 0x92; _ppiPortC = 0x0B; _rtc.Reset(); _opm.Reset(); _storage.Reset(); _adpcm.Reset(); _adpcm.Configure(_ppiPortC, _opm.AdpcmHalfClock); ResetCrtcRegisters(); _mfp.Reset(); _mfp.GpipInput = (byte)(_mfp.GpipInput & ~4); _crtc.Reset(); _scc.Reset(); UpdateInterruptLevel(); }
     public X68000BusSnapshot Capture() => new((byte[])_ram.Clone(), (byte[])_sram.Clone(), (byte[])_gvram.Clone(), (byte[])_tvram.Clone(), (ushort[])_textPalette.Clone(), _overlay, _busError, _mfp.CaptureState(), _scc.Capture(), _sramWriteEnabled, (byte[])_keyboardBytes.Clone(), _keyboardIndex, _keyboardCycleRemainder, _keyboardTransmitEnabled, _keyboardEnabled, (ushort[])_crtcRegisters.Clone(), (byte[])_joysticks.Clone(), _ppiControl, _ppiPortC, _rtc.Capture(), _opm.Capture(), _crtc.Capture(), _storage.Capture(), _adpcm.Capture());
     public void Restore(X68000BusSnapshot snapshot)
     {

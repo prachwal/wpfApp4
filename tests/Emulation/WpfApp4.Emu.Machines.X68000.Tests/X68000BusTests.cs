@@ -8,6 +8,18 @@ namespace WpfApp4.Emu.Machines.X68000.Tests;
 public sealed class X68000BusTests
 {
     [Fact]
+    public void PowerSwitchInputIsLowOnConstructionAndReset()
+    {
+        X68000Bus bus = CreateBus();
+        Assert.Equal(0, bus.ReadByte(0xE88001, M68kFunctionCode.SupervisorData) & 4);
+
+        bus.Mfp.GpipInput |= 4;
+        Assert.Equal(4, bus.ReadByte(0xE88001, M68kFunctionCode.SupervisorData) & 4);
+        bus.Reset();
+        Assert.Equal(0, bus.ReadByte(0xE88001, M68kFunctionCode.SupervisorData) & 4);
+    }
+
+    [Fact]
     public void ResetOverlayMirrorsIplUpper64KiBAndHighIplReadDisablesIt()
     {
         byte[] ipl = new byte[X68000Profile.IplRomBytes];
@@ -326,8 +338,8 @@ public sealed class X68000BusTests
 
     private static void EnableKeyboard(X68000Bus bus)
     {
-        bus.Mfp.Write(0x12, 2);
-        bus.Mfp.Write(0x0E, 1);
+        bus.Mfp.Write(0x10, 2); // X68000 USART is clocked by Timer B.
+        bus.Mfp.Write(0x0D, 1);
         bus.Mfp.Write(0x14, 0x88);
         bus.Mfp.Write(0x16, 0x01);
         bus.Mfp.Write(0x17, 0x49);
