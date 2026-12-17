@@ -140,6 +140,8 @@ internal static class Pc8086Disassembler
             if (mod == 0 && rm == 6) { displacement = Fetch16(); directAddress = true; }
             else if (mod == 1) displacement = unchecked((sbyte)Fetch());
             else if (mod == 2) displacement = unchecked((short)Fetch16());
+            if (is80286 && opcode is 0x8C or 0x8E && (reg > 3 || opcode == 0x8E && reg == 1))
+                return new DecodedInstruction(bytes, $"DB ${opcode:X2},${modRmByte:X2}");
             if (opcode is 0xF6 or 0xF7 && ((modRmByte >> 3) & 7) <= 1) immediate = (opcode & 1) == 0 ? 1 : 2;
             if (opcode is 0x80 or 0x81 or 0x82 or 0x83) mnemonic = Alu[(modRmByte >> 3) & 7];
             if (opcode is 0xC0 or 0xC1 or 0xD0 or 0xD1 or 0xD2 or 0xD3) mnemonic = Shifts[(modRmByte >> 3) & 7];
@@ -244,6 +246,9 @@ internal static class Pc8086Disassembler
         else if (mod == 1) displacement = unchecked((sbyte)fetch());
         else if (mod == 2) displacement = unchecked((short)fetch16());
         string rmOperand = FormatRm(mod, rm, displacement, directAddress, byteWidth: false);
+
+        if (opcode == 0x00 && reg > 5 || opcode == 0x01 && (reg is 5 or 7 || reg <= 3 && mod == 3))
+            return new(bytes, $"DB $0F,${opcode:X2},${modRm:X2}");
 
         string mnemonic;
         string operands;

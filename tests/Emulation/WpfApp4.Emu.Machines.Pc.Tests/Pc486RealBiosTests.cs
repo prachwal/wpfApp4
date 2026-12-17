@@ -1,5 +1,7 @@
 using WpfApp4.Emu.Cpu.I80386;
 using WpfApp4.Emu.Devices.Fdc;
+using WpfApp4.Emu.Machines.Pc.Mapping;
+using WpfApp4.Emu.Machines.Pc.Configuration;
 using WpfApp4.Emu.Runtime;
 using WpfApp4.Emu.Runtime.Profiles;
 using Xunit.Abstractions;
@@ -12,23 +14,24 @@ namespace WpfApp4.Emu.Machines.Pc.Tests;
 /// </summary>
 public sealed class Pc486RealBiosTests(ITestOutputHelper output)
 {
-    [LocalBochs386RomFact]
+    [LocalPcDiagnosticBootFact]
     public void FreeDosDiagFloppy_ShouldBootAndDetect80386() =>
-        AssertBootAndDetect("80386", 20_000_000L, "CPU: Intel 80386 (AC=0)", "CPUID: NO", "FPU: ABSENT", null);
+        AssertBootAndDetect("pc386-vga", "80386", 20_000_000L, "CPU: Intel 80386 (AC=0)", "CPUID: NO", "FPU: ABSENT", null);
 
-    [LocalBochs386RomFact]
+    [LocalPcDiagnosticBootFact]
     public void FreeDosDiagFloppy_ShouldBootAndDetect80486Sx() =>
-        AssertBootAndDetect("80486sx", 25_000_000L, "CPU: Intel 80486 (AC=1)", "CPUID: NO", "FPU: ABSENT", "486 ISA: BSWAP/XADD/CMPXCHG OK");
+        AssertBootAndDetect("pc486sx-vga", "80486sx", 25_000_000L, "CPU: Intel 80486 (AC=1)", "CPUID: NO", "FPU: ABSENT", "486 ISA: BSWAP/XADD/CMPXCHG OK");
 
-    [LocalBochs386RomFact]
+    [LocalPcDiagnosticBootFact]
     public void FreeDosDiagFloppy_ShouldBootAndDetect80486Dx() =>
-        AssertBootAndDetect("80486dx", 33_000_000L, "CPU: Intel 80486 (AC=1)", "CPUID: NO", "FPU: PRESENT (x87 OK)", "486 ISA: BSWAP/XADD/CMPXCHG OK");
+        AssertBootAndDetect("pc486dx-vga", "80486dx", 33_000_000L, "CPU: Intel 80486 (AC=1)", "CPUID: NO", "FPU: PRESENT (x87 OK)", "486 ISA: BSWAP/XADD/CMPXCHG OK");
 
-    [LocalBochs386RomFact]
+    [LocalPcDiagnosticBootFact]
     public void FreeDosDiagFloppy_ShouldBootAndDetect80486Dx2() =>
-        AssertBootAndDetect("80486dx2", 66_000_000L, "CPU: Intel 80486 (AC=1)", "CPUID: YES Vendor=GenuineIntel", "FPU: PRESENT (x87 OK)", "486 ISA: BSWAP/XADD/CMPXCHG OK");
+        AssertBootAndDetect("pc486dx2-vga", "80486dx2", 66_000_000L, "CPU: Intel 80486 (AC=1)", "CPUID: YES Vendor=GenuineIntel", "FPU: PRESENT (x87 OK)", "486 ISA: BSWAP/XADD/CMPXCHG OK");
 
     private void AssertBootAndDetect(
+        string profileId,
         string cpuModel,
         long clockHz,
         string expectedCpuLine,
@@ -36,21 +39,35 @@ public sealed class Pc486RealBiosTests(ITestOutputHelper output)
         string expectedFpuLine,
         string? expectedIsaLine)
     {
-        var image = FindBootFloppy("freedos-486-diag.img");
-        if (image is null) return;
-
-        var vgaRom = PcTestSupport.FindRom("ibm-vga", "vgabios-lgpl-8086.bin");
-        var profile = new MachineProfile($"test-{cpuModel}", cpuModel, clockHz, [], [], []);
-        var hardware = new Pc386Hardware(
-            VgaAdapter: vgaRom is not null,
-            DriveAType: 4,
-            DriveB: false,
-            CmosDirectory: AtTestSupport.TempCmosDirectory());
+        var image = LocalPcDiagnosticBootFactAttribute.FloppyPath!;
+        var vgaRom = PcTestSupport.FindRom("ibm-vga", "vgabios-lgpl-8086.bin")!;
+        var configuration = PcModuleConfigurations.FindBasic(profileId)!;
+        // Fit a 1.44 MB drive A for the diagnostic image, as in the application configurator.
+        configuration = configuration with
+        {
+            Components = [.. configuration.Components.Select(component => component.Attachments?.ContainsKey("driveA") == true
+                ? component with
+                {
+                    Attachments = new Dictionary<string, WpfApp4.Emu.Abstractions.Configuration.Machines.PlacedAttachment>(component.Attachments)
+                    {
+                        ["driveA"] = new(AttachmentIds.Floppy35144)
+                    }
+                }
+                : component)]
+        };
+        var check = PcStartCheck.Run(configuration);
+        Assert.True(check.CanStart);
+        var mapping = check.Mapping!;
+        Assert.Equal(cpuModel, mapping.Cpu);
+        Assert.Equal(clockHz, mapping.ClockHz);
+        var profile = new MachineProfile(profileId, mapping.Cpu, mapping.ClockHz, [], [], []);
+        var hardware = mapping.Pc386! with { CmosDirectory = AtTestSupport.TempCmosDirectory() };
+        Assert.True(hardware.VgaAdapter);
         var built = Pc386Machine.Create(
             profile,
             File.ReadAllBytes(LocalBochs386RomFactAttribute.Path!),
             hardware,
-            vgaRom is null ? null : File.ReadAllBytes(vgaRom));
+            File.ReadAllBytes(vgaRom));
         var bus = Assert.IsType<AtBus>(built.Machine.Bus);
 
         ((FloppyDriveSet)built.Devices["floppy"]).Drives[0].Insert(image, writable: false);
@@ -75,7 +92,7 @@ public sealed class Pc486RealBiosTests(ITestOutputHelper output)
             Assert.Contains("CPUID.1 EAX=00000430 EDX=00000001", screen, StringComparison.Ordinal);
     }
 
-    private static string? FindBootFloppy(string file)
+    internal static string? FindBootFloppy(string file)
     {
         for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {

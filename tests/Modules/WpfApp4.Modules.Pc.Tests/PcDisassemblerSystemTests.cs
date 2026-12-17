@@ -6,6 +6,30 @@ namespace WpfApp4.Modules.Pc.Tests;
 public sealed class PcDisassemblerSystemTests
 {
     [Theory]
+    [InlineData("8CE0", "DB $8C,$E0")]
+    [InlineData("8EE8", "DB $8E,$E8")]
+    [InlineData("8EC8", "DB $8E,$C8")]
+    [InlineData("0F01C0", "DB $0F,$01,$C0")]
+    [InlineData("0F01F8", "DB $0F,$01,$F8")]
+    [InlineData("0F00F0", "DB $0F,$00,$F0")]
+    public void InstructionsInvalidOn286KeepFollowingInstruction(string code, string expected)
+    {
+        byte[] bytes = [.. Convert.FromHexString(code), 0xF4];
+        string listing = Pc8086Disassembler.Disassemble(0, 2, address => bytes[address], is80286: true);
+        Assert.Contains(expected, listing, StringComparison.Ordinal);
+        Assert.Contains("HLT", listing, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("8CE0", "MOV AX,FS")]
+    [InlineData("8EE8", "MOV GS,AX")]
+    public void SegmentRegistersAreAvailableOn386(string code, string expected)
+    {
+        byte[] bytes = Convert.FromHexString(code);
+        Assert.Contains(expected, Pc386Disassembler.Disassemble(0, 1, address => bytes[address]), StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("0F06", "CLTS")]
     [InlineData("0F00D0", "LLDT AX")]
     [InlineData("0F011E3412", "LIDT [$1234]")]
