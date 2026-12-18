@@ -1447,7 +1447,7 @@
         "Brak cyklowego modelu przebiegu composite NTSC.",
         "Nagrywanie kasety WAV jest niezależne od PCM głośnika nagrywanego przez IWavRecordingSession.",
         "Wspólny widok ma proporcje 4:3 i scanlines, ale ustawienia wymagają weryfikacji zrzutem UI przez MCP.",
-        "Warunkowe testy boot Disk II 16- i 13-sektorowego używają lokalnych ROM-ów i obrazów. SAVE/LOAD gościa wymaga dalszej weryfikacji.",
+        "Warunkowe testy Disk II 13/16 uruchamiają syntetyczny sektor przez rzeczywiste PROM-y. Apple II Plus sprawdza PR#1 i IN#2 z lokalnymi ROM-ami oraz jawną konfiguracją ACIA. Pełny rozruch DOS, SAVE/LOAD i automatyczna inicjalizacja SSC wymagają weryfikacji.",
         "Karta Parallel Printer przyjmuje bajty bezpośrednio, ale PR#1 wymaga lokalnego PROM-u 341-0019; weryfikacja UI/MCP czeka na ponowne uruchomienie aplikacji.",
         "Super Serial Card w slocie 2 i 6551 są testowane w Release; ROM 341-0065 nie został dostarczony, więc PR#2/IN#2 nie są sprawdzone. Live runtime MCP i widok panelu serialowego pozostają do weryfikacji.",
         "Karta Silentype w slocie 1 mapuje lokalny ROM 2 KiB przez C800 i współdzieli właściciela z SSC slot 2. Interfejs sygnałowy i mechanika są niezaimplementowane, guest PR#1/IN#1 i runtime MCP pozostają niezweryfikowane."

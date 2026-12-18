@@ -44,7 +44,8 @@ Opcjonalna `Apple2LanguageCard` udostępnia 16 KiB RAM z dwoma bankami `$D000–
 - [x] Karta drukarki równoległej w slocie 1, latch `$C090`, wymuszony STROBE `$C092`, hostowy FX-80, zapis surowych bajtów i eksport stron; PR#1 pozostaje niedostępne bez lokalnego PROM-u 341-0019
 - [x] Super Serial Card w slocie 2, 6551 pod `$C0A8–$C0AB`, baud/framing oraz wspólny hostowy port serial; opcjonalny lokalny ROM 2 KiB mapuje `$C800–$CFFF` i jest zwalniany przez `$CFFF`
 - [x] Osobna karta Silentype w slocie 1, lokalny ROM 2 KiB oraz wspólne C800 z SSC slot 2; brak przechwytywania protokołu drukarki i modelu mechaniki
-- [ ] Uruchomienie DOS oraz guest `SAVE`/`LOAD` z legalnego obrazu nie zostało sprawdzone, bo lokalny obraz testowy nie był dostępny
+- [x] Warunkowe testy uruchamiają kod z syntetycznego sektora przez rzeczywiste PROM-y Disk II 13- i 16-sektorowe. Pełny rozruch DOS i guest `SAVE`/`LOAD` pozostają niezweryfikowane.
+- [x] Warunkowe testy Apple II Plus sprawdzają `PR#1` z PROM-em Parallel Printer i `IN#2` z ROM-em SSC oraz jawną konfiguracją ACIA. Automatyczna inicjalizacja SSC pozostaje niezweryfikowana.
 
 ## Luki
 
@@ -63,7 +64,7 @@ Opcjonalna `Apple2LanguageCard` udostępnia 16 KiB RAM z dwoma bankami `$D000–
 | Karta, zwykle slot 6 | Disk II i dwa napędy 5,25 cala | Odczyt i zapis obrazów 16-sektorowych oraz starszych 13-sektorowych; uruchamianie systemu wymaga obrazu DOS | Para PROM 341-0027/0028 obsługuje `.do`/`.dsk` DOS order i `.po` ProDOS order, dokładnie 140 KiB, z kodowaniem 6-and-2. Para PROM 341-0009/0010 obsługuje `.d13` DOS 3.2 raw order, dokładnie 116 480 B, z osobnym kodowaniem 5-and-3 i geometrią 35 × 13. Nie deklarujemy `.nib` ani WOZ |
 | Karta, slot 0 | Language Card 16 KiB | Rozszerzenie pamięci dla programów wymagających dodatkowego RAM | Jest zaimplementowana jako opcjonalna karta |
 | Karta, slot 1 | Apple Parallel Printer card | Centronics oraz ogólne 8-bitowe wyjście równoległe | FX-80 i zapis wydruku są dostępne przez latch `$C090` oraz STROBE `$C092`. PROM 341-0019 nie jest dołączony, więc ROM karty i `PR#1` nie działają bez lokalnego firmware. |
-| Karta, slot 2 | Apple Super Serial Card | Modem i komunikacja z terminalem | Rejestry 6551, IRQ procesora i port serial dostępne po włożeniu karty; ROM 341-0065 można wskazać lokalnie. Brak pliku ROM w workspace oznacza, że firmware `PR#2`/`IN#2` pozostaje niedostępne. |
+| Karta, slot 2 | Apple Super Serial Card | Modem i komunikacja z terminalem | Rejestry 6551, IRQ procesora i port serial dostępne po włożeniu karty; ROM 341-0065 można wskazać lokalnie. Warunkowy test `IN#2` na Apple II Plus używa lokalnego ROM-u i jawnej konfiguracji ACIA. Automatyczna inicjalizacja pozostaje niezweryfikowana. |
 | Karta, slot 1 | Apple Silentype interface | Dedykowany synchroniczny interfejs do drukarki termicznej Silentype | Osobny slot 1 i lokalny 2 KiB ROM `341-0039-00` mapowany przez wspólną szynę C800. Manual potwierdza inicjalizację `PR#1` i `IN#1`, lecz emulator nie odtwarza sygnałów dedykowanego kabla ani mechaniki i nie tworzy hostowego wydruku. |
 | Opcjonalne | Apple Programmer's Aid #1, ROM `$D000` | Dodatkowe narzędzia programistyczne, nie wymagane do Integer BASIC ani DOS | Obsługiwany jest lokalny ROM 2 KiB z pierwszeństwem aktywnego RAM Language Card |
 
