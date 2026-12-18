@@ -35,6 +35,7 @@ public sealed class MsxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<MsxFr
     private long _frameCycle;
     private int _nextLine; // następna linia obszaru aktywnego (0–191) do narysowania w bieżącej klatce
     private long _ayRemainder;
+    private int _portAdvanced;
     private long _frameVersion;
     private short _lastSample;
     // Pins 6/7 float high and pin 8 is low until software drives them through PSG port B (R15).
@@ -128,6 +129,7 @@ public sealed class MsxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<MsxFr
 
     public void Reset()
     {
+        _portAdvanced = 0;
         Memory.Reset();
         Vdp.Reset();
         Vdp2?.Reset();
@@ -154,10 +156,13 @@ public sealed class MsxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<MsxFr
 
     public void RestoreState(MsxBusStateSnapshot snapshot)
     {
+        _portAdvanced = 0;
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentOutOfRangeException.ThrowIfNegative(snapshot.FrameCycle);
         ArgumentOutOfRangeException.ThrowIfNegative(snapshot.NextLine);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(snapshot.NextLine, Vdp2 is null ? 192 : MsxModel.LinesPerFrame);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(snapshot.NextLine, Vdp2 is null ? 192 : Vdp2.FrameLines);
+        if (Vdp2 is not null && snapshot.FrameCycle >= (long)Vdp2.FrameLines * MsxModel.CyclesPerLine)
+            throw new InvalidDataException("Invalid MSX2 frame cycle.");
         ArgumentOutOfRangeException.ThrowIfNegative(snapshot.AyRemainder);
 
         _ppi.Reset();
@@ -186,10 +191,28 @@ public sealed class MsxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<MsxFr
         _cpu?.SetIrq(Vdp2?.IntPending ?? Vdp.IntPending);
     }
 
-    /// <summary>T-stany Z80: klawiatura, FDC, AY (co 2 T), licznik ramki (render linia po linii, F po linii 191, zawinięcie co 59 736 T), na końcu linia IRQ.</summary>
+    // perf-reviewed 2026-12-18: Release 20k MSX2 steps, best of 5, port sync off/on 14.20/14.52 ms.
+    internal void SynchronizePortAccess(int tState)
+    {
+        // The runtime advances the whole instruction after Step; deduct this prefix then.
+        ArgumentOutOfRangeException.ThrowIfLessThan(tState, _portAdvanced);
+        int elapsed = tState - _portAdvanced;
+        AdvanceDevices(elapsed);
+        _portAdvanced = tState;
+    }
+
+    /// <summary>T-stany Z80: klawiatura, FDC, AY, raster i IRQ.</summary>
     public void Advance(long cycles)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(cycles);
+        ArgumentOutOfRangeException.ThrowIfLessThan(cycles, _portAdvanced);
+        cycles -= _portAdvanced;
+        _portAdvanced = 0;
+        AdvanceDevices(cycles);
+    }
+
+    private void AdvanceDevices(long cycles)
+    {
         if (cycles == 0) return;
         Keyboard.Advance(cycles);
         Disk?.Advance(cycles);
@@ -199,16 +222,22 @@ public sealed class MsxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<MsxFr
 
         if (Vdp2 is not null)
         {
-            Vdp2.Advance(cycles);
-            _frameCycle += cycles;
-            while (_frameCycle >= (_nextLine + 1) * MsxModel.CyclesPerLine)
+            while (cycles > 0)
             {
-                if (_nextLine < Vdp2.ScreenHeight) Vdp2.RenderLine(_renderFrame, _nextLine);
-                Vdp2.Scanline(_nextLine);
-                _nextLine++;
-                if (_nextLine == MsxModel.LinesPerFrame)
+                int lines = Vdp2.FrameLines;
+                long frameLength = (long)lines * MsxModel.CyclesPerLine;
+                long advance = Math.Min(cycles, frameLength - _frameCycle);
+                Vdp2.Advance(advance);
+                _frameCycle += advance;
+                cycles -= advance;
+                while (_nextLine < lines && _frameCycle >= (_nextLine + 1) * MsxModel.CyclesPerLine)
                 {
-                    _frameCycle -= MsxModel.CyclesPerFrame;
+                    if (_nextLine < Vdp2.ScreenHeight) Vdp2.RenderLine(_renderFrame, _nextLine);
+                    Vdp2.Scanline(_nextLine++);
+                }
+                if (_frameCycle == frameLength)
+                {
+                    _frameCycle = 0;
                     _nextLine = 0;
                     lock (_frameLock) { _renderFrame.CopyTo(_frame, 0); _frameVersion++; }
                 }

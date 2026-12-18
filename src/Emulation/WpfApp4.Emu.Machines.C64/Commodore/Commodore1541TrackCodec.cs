@@ -20,14 +20,15 @@ public static class Commodore1541TrackCodec
         _ => throw new ArgumentOutOfRangeException(nameof(track))
     };
 
-    public static byte[] EncodeTrack(D64Image image, int track)
+    public static byte[] EncodeTrack(D64Image image, int track) => EncodeTrack(image, track, track, image.DiskId);
+
+    internal static byte[] EncodeTrack(D64Image image, int track, int logicalTrack, (byte Id1, byte Id2) diskId)
     {
         ArgumentNullException.ThrowIfNull(image);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(track, image.Tracks);
 
         var geometry = GetGeometry(track);
         var trackData = new byte[geometry.BytesPerRevolution];
-        var diskId = image.DiskId;
         var gapBytes = geometry.BytesPerRevolution - (geometry.Sectors * EncodedSectorLength);
         var gapPerSector = gapBytes / geometry.Sectors;
         var extraGapBytes = gapBytes % geometry.Sectors;
@@ -39,9 +40,9 @@ public static class Commodore1541TrackCodec
         {
             Fill(trackData, ref offset, 0xFF, SyncLength);
             header[0] = 0x08;
-            header[1] = (byte)(sector ^ track ^ diskId.Id2 ^ diskId.Id1);
+            header[1] = (byte)(sector ^ logicalTrack ^ diskId.Id2 ^ diskId.Id1);
             header[2] = (byte)sector;
-            header[3] = (byte)track;
+            header[3] = (byte)logicalTrack;
             header[4] = diskId.Id2;
             header[5] = diskId.Id1;
             header[6] = 0x0F;
@@ -75,7 +76,9 @@ public static class Commodore1541TrackCodec
     public static byte[][] DecodeTrack(ReadOnlySpan<byte> trackData, int track)
         => DecodeTrack(trackData, track, validateGapBytes: true);
 
-    public static byte[][] DecodeTrackSectors(ReadOnlySpan<byte> trackData, int track)
+    public static byte[][] DecodeTrackSectors(ReadOnlySpan<byte> trackData, int track) => DecodeTrackSectors(trackData, track, track);
+
+    internal static byte[][] DecodeTrackSectors(ReadOnlySpan<byte> trackData, int track, int logicalTrack)
     {
         var geometry = GetGeometry(track);
         if (trackData.Length != geometry.BytesPerRevolution)
@@ -98,7 +101,7 @@ public static class Commodore1541TrackCodec
             {
                 var header = Commodore1541Gcr.Decode(ReadGcrBytes(trackData, blockStart, 10), 8);
                 var headerChecksum = (byte)(header[2] ^ header[3] ^ header[4] ^ header[5]);
-                if (header[0] == 0x08 && header[1] == headerChecksum && header[3] == track
+                if (header[0] == 0x08 && header[1] == headerChecksum && header[3] == logicalTrack
                     && header[2] < sectors.Length && header[6] == 0x0F && header[7] == 0x0F)
                 {
                     currentSector = header[2];

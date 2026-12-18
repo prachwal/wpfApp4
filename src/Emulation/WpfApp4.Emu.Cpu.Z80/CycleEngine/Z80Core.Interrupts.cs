@@ -66,6 +66,7 @@ public sealed partial class Z80Core
 
     private void BeginInterrupt(InterruptKind kind)
     {
+        _instructionWaits = 0;
         _interruptKind = kind;
         _interruptActive = true;
         _interruptElapsed = 0;

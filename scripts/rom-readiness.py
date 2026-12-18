@@ -36,6 +36,7 @@ FIRMWARE = [
     ('c128', 'c128/basic.rom', [32 * 1024], USER, 'C128 BASIC ROM; personal dump'),
     ('c128', 'c128/system.rom', [16 * 1024], USER, 'C128 system ROM; personal dump'),
     ('c128', 'c128/chargen.rom', [8 * 1024], USER, 'C128 character ROM; personal dump'),
+    ('c128', 'c128/1571.rom', [32 * 1024], USER, 'Optional 1571 drive ROM for physical disk emulation; personal dump'),
     ('c128', 'c64/c64-basic.bin', [8 * 1024], USER, 'C64 BASIC ROM for C128 C64 mode; personal dump'),
     ('c128', 'c64/c64-kernal.bin', [8 * 1024], USER, 'C64 KERNAL ROM for C128 C64 mode; personal dump'),
     ('macintosh', 'macintosh/mac-512k.rom', [64 * 1024], USER, 'Mac 512K ROM; personal dump'),

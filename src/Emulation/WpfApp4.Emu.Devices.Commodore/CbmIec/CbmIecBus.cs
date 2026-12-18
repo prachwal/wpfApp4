@@ -36,6 +36,48 @@ public sealed class CbmIecBus : IDevice
     public string Name => "CBM IEC bus";
     public event Action? LinesChanged;
 
+    public sealed record EndpointState(bool ClockReleased, bool DataReleased);
+    public sealed record BusState(int Transfer, int? Listener, int? Talker, byte ListenSecondary, byte TalkSecondary,
+        bool ListenOpenCommand, bool HostAtnLow, bool HostClockLow, bool HostDataLow, bool DeviceClockLow,
+        bool DeviceDataLow, bool LineLevelMode, int InputBits, int EoiProbe, int EoiPulse, byte Incoming,
+        int OutputBit, int OutputPhase, int TalkerAcknowledge, int FinalClockPulse, bool AwaitingOutputStart,
+        bool AwaitingEoiAcknowledge, bool IncomingAckPending, byte Outgoing, EndpointState[] Endpoints);
+
+    public BusState CaptureState() => new((int)_transfer, _listener?.PrimaryAddress, _talker?.PrimaryAddress,
+        _listenSecondary, _talkSecondary, _listenOpenCommand, _hostAtnLow, _hostClockLow, _hostDataLow,
+        _deviceClockLow, _deviceDataLow, _lineLevelMode, _inputBits, _eoiProbe, _eoiPulse, _incoming,
+        _outputBit, _outputPhase, _talkerAcknowledge, _finalClockPulse, _awaitingOutputStart,
+        _awaitingEoiAcknowledge, _incomingAckPending, _outgoing,
+        _lineEndpoints.Select(endpoint => new EndpointState(endpoint.ClockReleased, endpoint.DataReleased)).ToArray());
+
+    public void ValidateState(BusState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (!Enum.IsDefined((Transfer)state.Transfer) || state.LineLevelMode != _lineLevelMode
+            || state.Endpoints.Length != _lineEndpoints.Count || state.InputBits is < 0 or > 7
+            || state.OutputBit is < -1 or > 7 || state.EoiProbe < 0 || state.EoiPulse < 0
+            || state.OutputPhase < 0 || state.TalkerAcknowledge < 0 || state.FinalClockPulse < 0
+            || (state.Listener is int listener && Find(listener) is null) || (state.Talker is int talker && Find(talker) is null))
+            throw new ArgumentException("IEC state does not match the attached devices.", nameof(state));
+    }
+
+    public void RestoreState(BusState state)
+    {
+        ValidateState(state);
+        _transfer = (Transfer)state.Transfer;
+        _listener = state.Listener is int listener ? Find(listener) : null;
+        _talker = state.Talker is int talker ? Find(talker) : null;
+        _listenSecondary = state.ListenSecondary; _talkSecondary = state.TalkSecondary; _listenOpenCommand = state.ListenOpenCommand;
+        _hostAtnLow = state.HostAtnLow; _hostClockLow = state.HostClockLow; _hostDataLow = state.HostDataLow;
+        _deviceClockLow = state.DeviceClockLow; _deviceDataLow = state.DeviceDataLow;
+        _inputBits = state.InputBits; _eoiProbe = state.EoiProbe; _eoiPulse = state.EoiPulse; _incoming = state.Incoming;
+        _outputBit = state.OutputBit; _outputPhase = state.OutputPhase; _talkerAcknowledge = state.TalkerAcknowledge;
+        _finalClockPulse = state.FinalClockPulse; _awaitingOutputStart = state.AwaitingOutputStart;
+        _awaitingEoiAcknowledge = state.AwaitingEoiAcknowledge; _incomingAckPending = state.IncomingAckPending; _outgoing = state.Outgoing;
+        for (int i = 0; i < _lineEndpoints.Count; i++)
+            _lineEndpoints[i].SetLevels(state.Endpoints[i].ClockReleased, state.Endpoints[i].DataReleased);
+    }
+
     public void Advance(long cycles) => AdvanceBus(cycles);
 
     public void Reset()
@@ -90,6 +132,20 @@ public sealed class CbmIecBus : IDevice
         var endpoint = new CbmIecLineEndpoint(this);
         _lineEndpoints.Add(endpoint);
         return endpoint;
+    }
+
+    public void DisconnectLineEndpoint(CbmIecLineEndpoint endpoint)
+    {
+        var before = CaptureLines();
+        if (!_lineEndpoints.Remove(endpoint)) return;
+        NotifyLinesChanged(before);
+    }
+
+    public void DisableLineLevelMode()
+    {
+        if (_lineEndpoints.Count != 0) throw new InvalidOperationException("Physical IEC devices are still connected.");
+        _lineLevelMode = false;
+        Reset();
     }
 
     internal void SetEndpointLines(CbmIecLineEndpoint endpoint, bool clockReleased, bool dataReleased)

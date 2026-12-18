@@ -24,7 +24,9 @@ public static class MsxMachine
         var disk = diskRom is null ? null : new MsxDiskInterface();
         printer ??= new MsxPrinter();
         var bus = new MsxBus(memory, keyboard, disk, printer);
-        var core = new MsxCpuCore(new CpuZ80(bus, bus), bus);
+        var cpu = new CpuZ80(bus, bus) { M1Wait = true };
+        if (bus.Vdp2 is not null) cpu.PortAccessStarting = bus.SynchronizePortAccess;
+        var core = new MsxCpuCore(cpu, bus);
         bus.AttachCpu(core);
         var machine = new Machine(core, bus, [bus], new MachineTiming(MsxModel.ClockHz), continueWhenHalted: true);
         machine.Reset();
@@ -44,7 +46,7 @@ public static class MsxMachine
         return new BuiltMachine(machine, devices);
     }
 
-    /// <summary>Z80 bez stanu WAIT M1 (CPU ~8% za szybki, patrz docs/emulation/msx1-import.md §4); przed krokiem odbiera impuls /RESET z portu kartridża.</summary>
+    /// <summary>Z80 ze stanem WAIT M1; przed krokiem odbiera impuls /RESET z portu kartridża.</summary>
     private sealed class MsxCpuCore(CpuZ80 cpu, MsxBus bus) : IDebuggableCpu, IInterruptible
     {
         private long _totalCycles;

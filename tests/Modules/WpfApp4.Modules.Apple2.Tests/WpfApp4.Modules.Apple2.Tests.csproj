@@ -12,6 +12,8 @@
     <PackageReference Include="coverlet.collector" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="..\..\..\tools\diagnostics\apple2\NTSC-PATTERN.bas" Link="NTSC-PATTERN.bas" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\tools\diagnostics\apple2\SILENTYPE-PATTERN.bas" Link="SILENTYPE-PATTERN.bas" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="..\..\..\src\WpfApp4.Abstractions\WpfApp4.Abstractions.csproj" />
     <ProjectReference Include="..\..\..\src\Modules\WpfApp4.Modules.Apple2\WpfApp4.Modules.Apple2.csproj" />
   </ItemGroup>

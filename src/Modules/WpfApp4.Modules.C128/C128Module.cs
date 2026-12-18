@@ -14,7 +14,8 @@ public sealed class C128Module : MachineModuleBase
             typeof(C128EmulatorSession), typeof(C128ViewModel),
             typeof(IEmulatorRuntimeController), typeof(IEmulatorProfileSelector),
             typeof(IEmulatorStateController), typeof(IEmulatorDebuggerController),
-            typeof(IEmulatorCaptureController), typeof(IEmulatorVideoConnection), typeof(IEmulatorJoystickController))
+            typeof(IEmulatorCaptureController), typeof(IEmulatorVideoConnection), typeof(IEmulatorJoystickController),
+            typeof(IEmulatorOnScreenKeyboard), typeof(IEmulatorCartridgeController))
     {
     }
 

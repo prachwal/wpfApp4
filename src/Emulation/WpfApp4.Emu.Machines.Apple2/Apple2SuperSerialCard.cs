@@ -18,6 +18,9 @@ public sealed class Apple2SuperSerialCard : IApple2ExpansionCard
             throw new ArgumentException("Super Serial Card firmware must be 2 KiB.", nameof(rom));
         _rom = rom?.ToArray();
         Acia = new Mos6551(endpoint, Apple2Machine.ClockHz);
+        // Hardware reset clears the command register. SSC firmware uses zero
+        // to detect the first initialization (Rockwell R6551 data sheet).
+        Acia.Write(2, 0);
     }
 
     public Mos6551 Acia { get; }
@@ -25,25 +28,21 @@ public sealed class Apple2SuperSerialCard : IApple2ExpansionCard
     public bool HasSlotRom => _rom is not null;
     public bool HasExpansionRom => _rom is not null;
 
-    public byte ReadIo(uint offset) => (offset & 0x0F) switch
+    public byte ReadIo(uint offset) => (offset & 8) != 0 ? Acia.Read(offset & 3) : ReadDips(offset);
+
+    private static byte ReadDips(uint offset)
     {
-        0x01 or 0x02 => 0xFF,
-        0x08 => Acia.Read(0),
-        0x09 => Acia.Read(1),
-        0x0A => Acia.Read(2),
-        0x0B => Acia.Read(3),
-        _ => 0xFF,
-    };
+        // Communications mode, 9600 baud, 8N1. The two DIP banks share
+        // address lines and are ANDed when both are selected (MAME a2ssc).
+        int value = 0xFF;
+        if ((offset & 2) == 0) value &= 0xEC;
+        if ((offset & 1) == 0) value &= 0x53;
+        return (byte)value;
+    }
 
     public void WriteIo(uint offset, byte value)
     {
-        switch (offset & 0x0F)
-        {
-            case 0x08: Acia.Write(0, value); break;
-            case 0x09: Acia.Write(1, value); break;
-            case 0x0A: Acia.Write(2, value); break;
-            case 0x0B: Acia.Write(3, value); break;
-        }
+        if ((offset & 8) != 0) Acia.Write(offset & 3, value);
     }
 
     public byte ReadRom(uint offset) => _rom is null ? (byte)0xFF : _rom[0x700 + (offset & 0xFF)];
@@ -51,11 +50,14 @@ public sealed class Apple2SuperSerialCard : IApple2ExpansionCard
     public byte ReadExpansionRom(uint offset)
     {
         if (_rom is null) return 0xFF;
-        offset &= 0x7FF;
-        return _rom[offset < 0x700 ? offset : 0x500 + offset - 0x700];
+        return _rom[offset & 0x7FF];
     }
 
     public void WriteExpansion(uint offset, byte value) { }
-    public void Reset() => Acia.Reset();
+    public void Reset()
+    {
+        Acia.Reset();
+        Acia.Write(2, 0);
+    }
     public void Advance(long cycles) => Acia.Advance(cycles);
 }

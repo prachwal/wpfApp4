@@ -8,6 +8,29 @@ public sealed class C128PerformanceTests(ITestOutputHelper output)
 {
     [Fact]
     [Trait("Category", "Performance")]
+    public void VdcRender_BestOfFive_AllocatesNothing()
+    {
+        var vdc = new C128Vdc(0x10000);
+        vdc.Select(1); vdc.WriteData(80);
+        vdc.Select(28); vdc.WriteData(0x10);
+        vdc.Select(9); vdc.WriteData(7);
+        vdc.Select(25); vdc.WriteData(0x40);
+        byte[] frame = new byte[C128Vdc.Width * C128Vdc.Height];
+        for (int i = 0; i < 3; i++) vdc.Render(frame);
+        long bestTicks = long.MaxValue, bestBytes = long.MaxValue;
+        for (int pass = 0; pass < 5; pass++)
+        {
+            long start = Stopwatch.GetTimestamp(), before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 20; i++) vdc.Render(frame);
+            bestBytes = Math.Min(bestBytes, GC.GetAllocatedBytesForCurrentThread() - before);
+            bestTicks = Math.Min(bestTicks, Stopwatch.GetTimestamp() - start);
+        }
+        output.WriteLine($"20 VDC frames: {bestTicks * 1000.0 / Stopwatch.Frequency:F2} ms, {bestBytes} B.");
+        Assert.Equal(0, bestBytes);
+    }
+
+    [Fact]
+    [Trait("Category", "Performance")]
     public void Z80Loop_BestOfFive_ReportsTimeAndLimitsFrameAllocations()
     {
         byte[] system = new byte[0x4000];

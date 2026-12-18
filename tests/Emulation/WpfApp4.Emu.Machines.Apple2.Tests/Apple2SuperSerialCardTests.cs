@@ -18,12 +18,15 @@ public sealed class Apple2SuperSerialCardTests
 
         Assert.Equal(silentypeRom[0], bus.Read(0xC100));
         Assert.Equal(silentypeRom[0], bus.Read(0xC800));
-        Assert.Equal(silentypeRom[0x7FF], bus.Read(0xCFFF));
+        bus.Write(0xCFFF, 0x37);
+        Assert.Equal(0xFF, bus.Read(0xC800));
+        Assert.Equal(silentypeRom[0], bus.Read(0xC100));
+        Assert.Equal(0x37, bus.Read(0xCFFF));
         Assert.Equal(0xFF, bus.Read(0xC800));
 
         Assert.Equal(serialRom[0x700], bus.Read(0xC200));
         Assert.Equal(serialRom[0], bus.Read(0xC800));
-        Assert.Equal(serialRom[0x5FF], bus.Read(0xCFFF));
+        Assert.Equal(serialRom[0x7FF], bus.Read(0xCFFF));
         Assert.Equal(0xFF, bus.Read(0xC800));
     }
 
@@ -31,6 +34,84 @@ public sealed class Apple2SuperSerialCardTests
     public void SilentypeRejectsNonTwoKilobyteFirmware()
     {
         Assert.Throws<ArgumentException>(() => new Apple2SilentypeCard(new byte[256]));
+    }
+
+    [Fact]
+    public void SilentypeBufferIsWritableOnlyInItsWindowAndSurvivesSnapshot()
+    {
+        Apple2ExpansionBus expansions = new();
+        expansions.Insert(1, new Apple2SilentypeCard(new byte[Apple2SilentypeCard.RomLength]));
+        Apple2Bus bus = new(new byte[Apple2Bus.RomLength], expansions);
+        _ = bus.Read(0xC100);
+        bus.Write(0xCEFF, 0x12);
+        bus.Write(0xCF32, 0xA5);
+        Assert.Equal(0, bus.Read(0xCEFF));
+        Assert.Equal(0xA5, bus.Read(0xCF32));
+        bus.Write(0xC091, 0x2C);
+        Assert.Equal(0, bus.Read(0xCF32));
+        bus.Write(0xC091, 0x0C);
+        Assert.Equal(0xA5, bus.Read(0xCF32));
+        Apple2BusState state = bus.CaptureState();
+        bus.Write(0xCF32, 0x11);
+        bus.RestoreState(state);
+        Assert.Equal(0xA5, bus.Read(0xCF32));
+        _ = bus.Read(0xCFFF);
+        Assert.Equal(0xFF, bus.Read(0xCF32));
+    }
+
+    [Fact]
+    public void SilentypeHeatingAndCoolingFollowElapsedCyclesAcrossRestore()
+    {
+        static void Send(Apple2SilentypeCard target, ushort word)
+        {
+            target.WriteIo(1, 0);
+            for (int bit = 15; bit >= 0; bit--) target.WriteIo(1, (byte)(2 | ((word >> bit) & 1)));
+            target.WriteIo(1, 0x10);
+        }
+        Apple2SilentypeCard card = new(new byte[Apple2SilentypeCard.RomLength]);
+        Send(card, 0x0200);
+        card.Advance(180);
+        Apple2SilentypeCard restored = new(new byte[Apple2SilentypeCard.RomLength]);
+        restored.RestoreState(card.CaptureState());
+        foreach (Apple2SilentypeCard device in new[] { card, restored })
+        {
+            Send(device, 0);
+            double heated = 180 * (1_000_000.0 / Apple2Machine.ClockHz) / 350;
+            Assert.Equal(heated, device.CaptureState().Temperatures[0], 10);
+            device.Advance(50);
+            Send(device, 0);
+            double cooled = heated - 50 * (1_000_000.0 / Apple2Machine.ClockHz) / 200;
+            Assert.Equal(cooled, device.CaptureState().Temperatures[0], 10);
+        }
+    }
+
+    [Fact]
+    public void SilentypeShiftsHeadBitsMovesAndRestoresPaper()
+    {
+        Apple2SilentypeCard card = new(new byte[Apple2SilentypeCard.RomLength]);
+        card.RestoreState(card.CaptureState() with { X = 0 });
+        Assert.Equal(0x80, card.ReadIo(4));
+        static void Send(Apple2SilentypeCard target, ushort word)
+        {
+            target.WriteIo(1, 0);
+            for (int bit = 15; bit >= 0; bit--)
+                target.WriteIo(1, (byte)(2 | ((word >> bit) & 1)));
+            target.WriteIo(1, 0x10);
+        }
+        Send(card, 0x0203);
+        card.Advance(400);
+        Send(card, 0x0209);
+        Assert.Equal(0, card.ReadIo(4));
+        Assert.Equal(1, card.PageCount);
+        Apple2SilentypeState saved = card.CaptureState();
+        Assert.Equal(1, saved.X);
+        Assert.Contains((byte)8, Assert.Single(saved.Pages));
+        Assert.Single(card.RenderPrintout());
+        card.ClearPrintout();
+        card.Reset();
+        card.RestoreState(saved);
+        Assert.Equal(0, card.ReadIo(4));
+        Assert.Single(card.RenderPrintout());
     }
 
     [Fact]
@@ -45,8 +126,8 @@ public sealed class Apple2SuperSerialCardTests
         Assert.Equal(rom[0x700], bus.Read(0xC200));
         Assert.Equal(rom[0], bus.Read(0xC800));
         Assert.Equal(rom[0x6FF], bus.Read(0xCEFF));
-        Assert.Equal(rom[0x500], bus.Read(0xCF00));
-        Assert.Equal(rom[0x5FF], bus.Read(0xCFFF));
+        Assert.Equal(rom[0x700], bus.Read(0xCF00));
+        Assert.Equal(rom[0x7FF], bus.Read(0xCFFF));
         Assert.Equal(-1, bus.SelectedSlot);
         Assert.Equal(0xFF, bus.Read(0xC800));
     }
@@ -112,7 +193,7 @@ public sealed class Apple2SuperSerialCardTests
     {
         Apple2SuperSerialCard card = new(new SerialHostEndpoint());
 
-        Assert.Equal(0x02, card.ReadIo(0x0A));
+        Assert.Equal(0x00, card.ReadIo(0x0A));
         card.WriteIo(0x0B, 0x1E);
         Assert.Equal(9_600, card.Acia.ChipSettings?.Baud);
         card.WriteIo(0x0A, 0x0B);
@@ -123,6 +204,21 @@ public sealed class Apple2SuperSerialCardTests
         card.Advance(Apple2Machine.ClockHz / 10);
 
         Assert.Equal(0x5A, card.ReadIo(0x08));
+    }
+
+    [Fact]
+    public void DipBanksAndAciaRegistersFollowAddressLines()
+    {
+        Apple2SuperSerialCard card = new(new SerialHostEndpoint());
+        Assert.Equal(0xEC, card.ReadIo(1));
+        Assert.Equal(0x53, card.ReadIo(2));
+        Assert.Equal(0x40, card.ReadIo(0));
+        Assert.Equal(0xFF, card.ReadIo(3));
+        card.WriteIo(0x0F, 0x1E);
+        Assert.Equal(0x1E, card.ReadIo(0x0B));
+        card.Reset();
+        Assert.Equal(0, card.ReadIo(0x0A));
+        Assert.Equal(0, card.ReadIo(0x0B));
     }
 
     [Fact]

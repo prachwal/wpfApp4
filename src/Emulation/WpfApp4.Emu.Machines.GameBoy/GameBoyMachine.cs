@@ -11,10 +11,12 @@ public sealed class GameBoyMachine : IMachineFrameDisplay<GameBoyFrame>, IStereo
 {
     private long _totalTCycles;
 
-    public GameBoyMachine(byte[]? cartridgeImage = null, int sampleRate = 44_100, bool isCgb = false)
+    public GameBoyMachine(byte[]? cartridgeImage = null, int sampleRate = 44_100, bool isCgb = false, bool cgbRevisionC = false)
     {
-        Bus = new GameBoyBus(cartridgeImage is null ? null : new GameBoyCartridge(cartridgeImage), sampleRate, isCgb);
-        Cpu = new Lr35902Cpu(Bus, Bus.AdvanceTCycles);
+        bool dmgCompatibility = isCgb && cartridgeImage is { Length: > 0x143 } && (cartridgeImage[0x143] & 0x80) == 0;
+        Bus = new GameBoyBus(cartridgeImage is null ? null : new GameBoyCartridge(cartridgeImage), sampleRate, isCgb, dmgCompatibility, cgbRevisionC);
+        Cpu = new Lr35902Cpu(Bus, Bus.AdvanceTCycles, isDmg: !isCgb,
+            cgbRevisionC: cgbRevisionC, doubleSpeed: isCgb ? () => Bus.DoubleSpeed : null);
         Reset();
     }
 

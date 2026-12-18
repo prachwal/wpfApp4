@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using WpfApp4.Emu.Devices.Tms9918;
 using WpfApp4.Emu.Devices.V9938;
+using WpfApp4.Emu.Cpu.Z80;
 using Xunit.Abstractions;
 
 namespace WpfApp4.Emu.Machines.Msx.Tests;
@@ -33,6 +34,59 @@ public sealed class Msx2BootTests
 {
     private readonly ITestOutputHelper _output;
     public Msx2BootTests(ITestOutputHelper output) => _output = output;
+
+    [Fact]
+    [Trait("Category", "Performance")]
+    public void MeasureVramSlotAccess()
+    {
+        var vdp = new V9938();
+        vdp.Write(1, 6); vdp.Write(1, 0x80);
+        vdp.Write(1, 0x40); vdp.Write(1, 0x81);
+        static void Run(V9938 device)
+        {
+            for (int i = 0; i < 100_000; i++) { device.Write(0, (byte)i); device.Advance(10); }
+        }
+        Run(vdp);
+        long best = long.MaxValue, bytes = long.MaxValue;
+        for (int i = 0; i < 5; i++)
+        {
+            long allocated = GC.GetAllocatedBytesForCurrentThread(), start = Stopwatch.GetTimestamp();
+            Run(vdp);
+            best = Math.Min(best, Stopwatch.GetTimestamp() - start);
+            bytes = Math.Min(bytes, GC.GetAllocatedBytesForCurrentThread() - allocated);
+        }
+        _output.WriteLine($"V9938 100k accesses: {Stopwatch.GetElapsedTime(0, best).TotalMilliseconds:F2} ms / {bytes} B");
+        Assert.Equal(0, bytes);
+    }
+
+    [Fact]
+    [Trait("Category", "Performance")]
+    public void MeasurePortSynchronization()
+    {
+        static void Run(bool synchronize, bool m1Wait)
+        {
+            byte[] bios = new byte[0x8000];
+            byte[] program = [0xD3, 0x98, 0xC3, 0x00, 0x00]; // OUT (98h),A; JP 0
+            program.CopyTo(bios, 0);
+            var bus = new MsxBus(new MsxMemory(bios, msx2: true, subRom: new byte[0x4000]),
+                new MsxKeyboard(MsxKeyboard.ForBios(bios)));
+            var cpu = new CpuZ80(bus, bus) { M1Wait = m1Wait };
+            if (synchronize) cpu.PortAccessStarting = bus.SynchronizePortAccess;
+            for (int i = 0; i < 20_000; i++) bus.Advance(cpu.Step().Cycles);
+        }
+        Run(false, false); Run(true, false); Run(true, true);
+        long baseline = long.MaxValue, synchronized = long.MaxValue, waited = long.MaxValue;
+        for (int i = 0; i < 5; i++)
+        {
+            long start = Stopwatch.GetTimestamp(); Run(false, false);
+            baseline = Math.Min(baseline, Stopwatch.GetTimestamp() - start);
+            start = Stopwatch.GetTimestamp(); Run(true, false);
+            synchronized = Math.Min(synchronized, Stopwatch.GetTimestamp() - start);
+            start = Stopwatch.GetTimestamp(); Run(true, true);
+            waited = Math.Min(waited, Stopwatch.GetTimestamp() - start);
+        }
+        _output.WriteLine($"MSX2 20k steps, sync off/on/M1: {Stopwatch.GetElapsedTime(0, baseline).TotalMilliseconds:F2} / {Stopwatch.GetElapsedTime(0, synchronized).TotalMilliseconds:F2} / {Stopwatch.GetElapsedTime(0, waited).TotalMilliseconds:F2} ms");
+    }
 
     [Fact]
     public void SyntheticBios_ProgramsMapperAndVdpThroughMachinePorts()

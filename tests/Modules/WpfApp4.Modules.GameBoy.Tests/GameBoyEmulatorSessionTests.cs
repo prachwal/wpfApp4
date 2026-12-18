@@ -36,6 +36,7 @@ public sealed class GameBoyEmulatorSessionTests
         using var session = new GameBoyEmulatorSession(new TestLocalization());
         string romPath = Path.Combine(Path.GetTempPath(), $"gameboy-cgb-{Guid.NewGuid():N}.gbc");
         byte[] rom = new byte[0x8000];
+        rom[0x143] = 0x80;
         // LD ($FF70),A? First LD A,$03; LDH ($70),A; LD A,$42; LD ($D000),A; JR -2
         byte[] program = [0x3E, 0x03, 0xE0, 0x70, 0x3E, 0x42, 0xEA, 0x00, 0xD0, 0x18, 0xFE];
         Array.Copy(program, 0, rom, 0x0100, program.Length);

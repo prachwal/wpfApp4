@@ -1,14 +1,16 @@
 using System.IO;
+using System.Diagnostics;
 using System.Reflection;
 using System.Text.Json;
 using WpfApp4.Emu.Machines.Apple2;
 using WpfApp4.Emu.Abstractions.Serial;
 using WpfApp4.Modules.Apple2.Services;
 using WpfApp4.RasterDisplay.Glyphs;
+using Xunit.Abstractions;
 
 namespace WpfApp4.Modules.Apple2.Tests;
 
-public sealed class Apple2EmulatorSessionTests
+public sealed class Apple2EmulatorSessionTests(ITestOutputHelper output)
 {
     private static readonly byte[] PrinterTestBytes = [0x41, 0x0D, 0x0A, 0x0C];
     private const uint LoresMagenta = 0xFFDD0033;
@@ -21,6 +23,76 @@ public sealed class Apple2EmulatorSessionTests
     private const uint HiResGreen = 0xFF68E043;
     private const uint HiResBlue = 0xFF4BB8F1;
     private const uint HiResOrange = 0xFFE6792E;
+
+    [Fact]
+    public void NtscFrameRenderAllocatesNoMemory()
+    {
+        using Apple2EmulatorSession session = new();
+        byte[] screen = new byte[8192];
+        for (int i = 0; i < screen.Length; i++) screen[i] = (byte)((i * 73 + 0x55) & 255);
+        session.WriteMemory(0x2000, screen);
+        session.WriteMemory(0xC050, [0]);
+        session.WriteMemory(0xC057, [0]);
+        session.StepFrame();
+        session.StepFrame();
+        uint[] frame = new uint[session.FrameWidth * session.FrameHeight];
+        long version = -1;
+        Assert.True(session.TryRender(ref version, frame));
+        long best = long.MaxValue;
+        for (int pass = 0; pass < 5; pass++)
+        {
+            long allocated = GC.GetAllocatedBytesForCurrentThread();
+            long start = Stopwatch.GetTimestamp();
+            for (int i = 0; i < 10; i++)
+            {
+                version = -1;
+                session.TryRender(ref version, frame);
+            }
+            long elapsed = Stopwatch.GetTimestamp() - start;
+            Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - allocated);
+            best = Math.Min(best, elapsed);
+        }
+        output.WriteLine($"NTSC HGR best-of-five: {Stopwatch.GetElapsedTime(0, best).TotalMilliseconds:F3} ms / 10 frames, 0 B allocated.");
+    }
+
+    [Fact]
+    public void CompletedHiResFrameUsesNtscCarrierPhase()
+    {
+        using Apple2EmulatorSession session = new();
+        session.WriteMemory(0x2000, [0x81]);
+        session.WriteMemory(0xC050, [0]);
+        session.WriteMemory(0xC057, [0]);
+        session.StepFrame();
+        session.StepFrame();
+        uint[] frame = new uint[session.FrameWidth * session.FrameHeight];
+        long version = -1;
+        Assert.True(session.TryRender(ref version, frame));
+        uint pixel = frame[0];
+        Assert.True((pixel & 255) > ((pixel >> 8) & 255));
+        Assert.True(((pixel >> 8) & 255) > ((pixel >> 16) & 255));
+        Assert.Equal(HiResBlack, frame[20]);
+    }
+
+    [Fact]
+    public void MixedSwitchWithinScanlineRendersTextOnlyInItsColumns()
+    {
+        using Apple2EmulatorSession session = new();
+        FieldInfo field = typeof(Apple2EmulatorSession).GetField("_machine", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        Apple2Machine machine = (Apple2Machine)field.GetValue(session)!;
+        long cycle = 0;
+        machine.Bus.SetCycleSource(() => cycle);
+        session.WriteMemory(0x0400 + 0x250 + 11, [0xA0]);
+        session.WriteMemory(0xC050, [0]); session.WriteMemory(0xC057, [0]);
+        cycle = 65 * 160 + 35; session.WriteMemory(0xC053, [0]);
+        cycle = 65 * 160 + 45; session.WriteMemory(0xC052, [0]);
+        cycle = 65 * 262 - 1;
+        uint[] frame = new uint[session.FrameWidth * session.FrameHeight];
+        long version = -1;
+        Assert.True(session.TryRender(ref version, frame));
+        Assert.Equal(HiResBlack, frame[160 * session.FrameWidth + 10 * 7]);
+        Assert.Equal(0xFF17191Cu, frame[160 * session.FrameWidth + 11 * 7]);
+        Assert.Equal(HiResBlack, frame[160 * session.FrameWidth + 21 * 7]);
+    }
 
     [Fact]
     public void DiagnosticFirmwareStartsAndTypesAKey()
@@ -452,6 +524,7 @@ public sealed class Apple2EmulatorSessionTests
             session.InsertDisk(path);
             card.ReadIo(0x09);
             card.ReadIo(0x0F);
+            card.WriteIo(0x0D, 0xD5);
             card.ReadIo(0x0C);
             card.Advance(4);
             Assert.True(session.DiskDrives[0].UnsavedChanges);

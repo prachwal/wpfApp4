@@ -7,6 +7,66 @@ namespace WpfApp4.Emu.Tests.Machines;
 public sealed class C64IecDeviceTests
 {
     [Fact]
+    public void DirectChannelAndKeyboardResumeFromSerializedState()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"cbm-state-{Guid.NewGuid():N}.d64");
+        try
+        {
+            D64Image.CreateBlank().Save(path);
+            var drive = new C64DiskDrive();
+            drive.Insert(path, writable: false);
+            OpenForRead(drive, 8, "#");
+            SendCommand(drive, "U1:8 0 18 0");
+            drive.OpenForHostRead(8, openCommand: false);
+            Assert.True(drive.TryRead(out _));
+            var saved = System.Text.Json.JsonSerializer.Deserialize<C64DiskDrive.DriveState>(
+                System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(drive.CaptureState()))!;
+            Assert.True(drive.TryRead(out byte expected));
+            drive.RestoreState(saved);
+            Assert.True(drive.TryRead(out byte actual));
+            Assert.Equal(expected, actual);
+            File.AppendAllText(path, "changed");
+            Assert.Throws<ArgumentException>(() => drive.RestoreState(saved));
+
+            var keyboard = new C64Keyboard();
+            Assert.True(keyboard.TryEnqueueText("ABC"u8));
+            keyboard.Advance(256);
+            keyboard.SetKey(2, 3, true);
+            var keys = keyboard.CaptureState();
+            keyboard.Reset();
+            keyboard.RestoreState(keys);
+            Assert.Equal(keys.Pending, keyboard.CaptureState().Pending);
+            Assert.Equal(keys.Held, keyboard.CaptureState().Held);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void DirectChannelReadsSectorsAndHonorsBufferPointer()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"cbm-iec-block-{Guid.NewGuid():N}.d64");
+        try
+        {
+            var image = D64Image.CreateBlank();
+            image.Save(path);
+            var drive = new C64DiskDrive();
+            drive.Insert(path, writable: false);
+            OpenForRead(drive, 8, "#");
+            SendCommand(drive, "U1:8 0 18 0");
+            AssertStatus(drive, "00, OK,00,00\r");
+            Assert.Equal(image.ReadSector(18, 0), ReadAll(drive, 8));
+            SendCommand(drive, "B-P:8 254");
+            Assert.Equal(image.ReadSector(18, 0)[254..], ReadAll(drive, 8));
+            SendCommand(drive, "U1:8 0 36 0");
+            AssertStatus(drive, "66, ILLEGAL TRACK OR SECTOR,36,00\r");
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void CommandChannelRunsScratchRenameCopyValidateInitializeAndNew()
     {
         var path = Path.Combine(Path.GetTempPath(), $"cbm-iec-dos-{Guid.NewGuid():N}.d64");

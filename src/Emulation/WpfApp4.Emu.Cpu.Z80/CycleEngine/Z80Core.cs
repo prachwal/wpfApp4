@@ -149,6 +149,18 @@ public sealed partial class Z80Core : ICpuCore<Z80State>, IInterruptLines
 
     public long Cycles => _cycles;
 
+    private int _instructionWaits, _m1WaitRemaining;
+
+    /// <summary>Insert one WAIT state per opcode fetch, as on a standard MSX.</summary>
+    public bool M1Wait { get; set; }
+
+    internal int InstructionTState => _elapsedTStates + _instructionWaits;
+
+    private void StartM1Wait()
+    {
+        if (M1Wait) { _instructionWaits++; _m1WaitRemaining = 1; }
+    }
+
     public ushort InstructionPc { get; private set; }
 
     public byte Opcode => _opcode;
@@ -180,6 +192,7 @@ public sealed partial class Z80Core : ICpuCore<Z80State>, IInterruptLines
         _jammed = false;
         _halted = false;
         _cycles = 0;
+        _instructionWaits = _m1WaitRemaining = 0;
         _elapsedTStates = 0;
         _instructionTStates = 0;
         _machineCycle = MachineCycle.OpcodeFetch;
@@ -220,6 +233,7 @@ public sealed partial class Z80Core : ICpuCore<Z80State>, IInterruptLines
 
         _resetHoldTStates = 0;
         _resetApplied = false;
+        _instructionWaits = 0;
         SampleNmiEdge();
 
         if (_halted)
@@ -229,11 +243,12 @@ public sealed partial class Z80Core : ICpuCore<Z80State>, IInterruptLines
                 return FinishInterruptSlow();
             }
 
-            _cycles += 4;
+            int haltCycles = M1Wait ? 5 : 4;
+            _cycles += haltCycles;
             _bus.Read((ushort)(_state.PC - 1));
             _state.R = (byte)((_state.R + 1) & 0x7F);
             _refreshAddress = (ushort)((_state.I << 8) | _state.R);
-            return 4;
+            return haltCycles;
         }
 
         if (TryBeginInterrupt())
@@ -249,6 +264,7 @@ public sealed partial class Z80Core : ICpuCore<Z80State>, IInterruptLines
         _refreshAddress = (ushort)((_state.I << 8) | _state.R);
 
         byte opcode = OpcodeFetchObserver is null ? _bus.Read(_state.PC) : ReadObservedOpcode(_state.PC);
+        _instructionWaits = M1Wait ? 1 : 0;
         _state.PC++;
         _opcode = opcode;
         _state.R = (byte)((_state.R + 1) & 0x7F);
@@ -258,9 +274,9 @@ public sealed partial class Z80Core : ICpuCore<Z80State>, IInterruptLines
             int tStates = GetInstructionTStates(opcode);
             if (tStates == 4)
             {
-                _cycles += 4;
+                _cycles += 4 + _instructionWaits;
                 CompleteInstruction();
-                return 4;
+                return 4 + _instructionWaits;
             }
 
             _cbOpcode = 0;
@@ -273,6 +289,7 @@ public sealed partial class Z80Core : ICpuCore<Z80State>, IInterruptLines
         }
         else
         {
+            if (M1Wait) _instructionWaits++;
             _cbOpcode = 0;
             _edOpcode = 0;
             _cbPrefixActive = opcode == 0xCB;
@@ -326,8 +343,8 @@ public sealed partial class Z80Core : ICpuCore<Z80State>, IInterruptLines
 
         RunMachineCyclesFast();
         CompleteInstruction();
-        _cycles += _instructionTStates;
-        return _instructionTStates;
+        _cycles += _instructionTStates + _instructionWaits;
+        return _instructionTStates + _instructionWaits;
     }
 
     private byte ReadObservedOpcode(ushort address)
@@ -368,14 +385,16 @@ public sealed partial class Z80Core : ICpuCore<Z80State>, IInterruptLines
                     _elapsedTStates++;
                     break;
                 case MachineCycle.PortRead:
+                    _elapsedTStates += 2;
                     _cycleReadValue = _ports.Input(_portAddress);
-                    _elapsedTStates += 3;
+                    _elapsedTStates++;
                     CompletePortCycle(input: true);
                     _elapsedTStates++;
                     break;
                 case MachineCycle.PortWrite:
+                    _elapsedTStates += 2;
                     _ports.Output(_portAddress, _cycleWriteValue);
-                    _elapsedTStates += 3;
+                    _elapsedTStates++;
                     CompletePortCycle(input: false);
                     _elapsedTStates++;
                     break;
@@ -428,7 +447,7 @@ public sealed partial class Z80Core : ICpuCore<Z80State>, IInterruptLines
         }
         while (Pending > 0);
 
-        while (_halted && _cycles - start < 4)
+        while (_halted && (_haltTState != 0 || _m1WaitRemaining != 0))
         {
             Tick();
         }
@@ -480,6 +499,13 @@ public sealed partial class Z80Core : ICpuCore<Z80State>, IInterruptLines
 
         SampleNmiEdge();
 
+        if (_m1WaitRemaining != 0)
+        {
+            _m1WaitRemaining--;
+            if (TrackPins) { LastData = null; LastPins = "r-m-"; }
+            return;
+        }
+
         if (_jammed)
         {
             return;
@@ -530,6 +556,7 @@ public sealed partial class Z80Core : ICpuCore<Z80State>, IInterruptLines
 
     private void BeginInstruction()
     {
+        _instructionWaits = 0;
         InstructionPc = _state.PC;
         _opcode = 0;
         _cbOpcode = 0;
@@ -559,6 +586,7 @@ public sealed partial class Z80Core : ICpuCore<Z80State>, IInterruptLines
                 break;
             case 1:
                 _opcode = OpcodeFetchObserver is null ? _bus.Read(_state.PC) : ReadObservedOpcode(_state.PC);
+                StartM1Wait();
                 _state.PC++;
                 _cbPrefixActive = _opcode == 0xCB;
                 _edPrefixActive = _opcode == 0xED;

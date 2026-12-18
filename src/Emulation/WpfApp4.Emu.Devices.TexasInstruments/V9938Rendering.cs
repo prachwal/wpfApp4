@@ -69,9 +69,9 @@ public sealed partial class V9938
         int glyphWidth = text ? 6 : 8;
         int scale = mode == 9 ? 1 : 2;
         int left = (FrameWidth - columns * glyphWidth * scale) / 2;
-        int name = (_reg[2] & 0x7F) << 10;
+        int name = (_reg[2] & (mode == 9 ? 0x7C : 0x7F)) << 10;
         int pattern = (_reg[4] & 0x3F) << 11;
-        int colorTable = (_reg[3] << 6) | (_reg[10] << 14);
+        int colorTable = ((_reg[3] & (mode == 9 ? 0xF8 : 0xFF)) << 6) | (_reg[10] << 14);
         int rowIndex = (y >> 3) * columns;
         for (int x = 0; x < columns * glyphWidth; x++)
         {
@@ -83,7 +83,7 @@ public sealed partial class V9938
                 color = (glyph & (0x80 >> (x % 6))) != 0 ? _reg[7] >> 4 : _reg[7] & 15;
                 if (mode == 9)
                 {
-                    int blink = Fetch(colorTable + rowIndex + x / 6);
+                    int blink = Fetch((colorTable & ~0x1FF) + (y >> 3) * 10 + (x / 6) / 8);
                     if ((blink & (0x80 >> ((x / 6) & 7))) != 0 && _blinkOn)
                         color = (glyph & (0x80 >> (x % 6))) != 0 ? _reg[12] >> 4 : _reg[12] & 15;
                 }
@@ -104,7 +104,7 @@ public sealed partial class V9938
                 int colors = Fetch(c + (graphic2 ? y & 7 : 0));
                 color = (glyph & (0x80 >> (x & 7))) != 0 ? colors >> 4 : colors & 15;
             }
-            if (color == 0) color = _reg[7] & 15;
+            if (color == 0 && (_reg[8] & 0x20) == 0) color = _reg[7] & 15;
             row.Slice(left + x * scale, scale).Fill(Color(color));
         }
     }

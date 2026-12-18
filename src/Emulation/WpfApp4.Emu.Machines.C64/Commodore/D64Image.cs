@@ -51,6 +51,8 @@ public sealed class D64Image
     /// <summary>True, gdy obraz zmieniono od ostatniego <see cref="Save"/>.</summary>
     public bool IsDirty { get; private set; }
 
+    internal void RestoreDirtyFlag(bool dirty) => IsDirty = dirty;
+
     /// <summary>Zwraca kopię surowych bajtów obrazu D64.</summary>
     public byte[] ToBytes() => [.. _data];
 

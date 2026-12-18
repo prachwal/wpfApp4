@@ -6,6 +6,7 @@ using WpfApp4.Emu.Chips.C64.VicII;
 using WpfApp4.Emu.Cpu.Mos6502;
 using WpfApp4.Emu.Cpu.Z80;
 using WpfApp4.Emu.Devices.Cia;
+using WpfApp4.Emu.Devices.Cassette;
 using WpfApp4.Emu.Devices.Serial;
 using WpfApp4.Emu.Devices.Sid;
 using WpfApp4.Emu.Machines.Commodore;
@@ -13,7 +14,7 @@ using WpfApp4.Emu.Machines.Commodore;
 namespace WpfApp4.Emu.Machines.C128;
 
 /// <summary>Commodore 128 with a shared bus, two processors, VIC-IIe, VDC, CIA and SID.</summary>
-public sealed class C128Machine : IC64HostMemory, ICiaPortInputSource, IAudioStreamSource, IJoystickInput
+public sealed class C128Machine : IC64HostMemory, ICiaPortInputSource, IAudioStreamSource, IJoystickInput, IDisposable
 {
     public const int ClockHz = 985248;
     private readonly Cpu6502 _mos;
@@ -26,19 +27,25 @@ public sealed class C128Machine : IC64HostMemory, ICiaPortInputSource, IAudioStr
     private readonly C64DiskDrive _disk = new();
     private readonly byte[] _color = new byte[0x800];
     private readonly JoystickButtons[] _joysticks = new JoystickButtons[2];
+    private readonly long[] _extendedKeyUntil = new long[24];
     private readonly C128CpuHost _cpuHost;
     private readonly C64CycleHost _host;
     private readonly C64VicIIPalRasterScheduler _raster;
     private readonly C64VicIILiveFrameCapture _capture;
     private C64VicIIFrame? _frame;
     private long _cycles;
-    private bool _runningZ80, _fast;
+    private int _z80HalfCycle;
+    private byte _extendedScan = 0xFF;
+    private bool _runningZ80, _fast, _mosStarted;
 
-    public C128Machine(C128Roms roms)
+    public C128Machine(C128Roms roms, byte[]? driveRom = null)
     {
         Bus = new(roms);
         Vdc = new();
         _mos = new(Bus);
+        Cassette = new(() => (Bus.ProcessorPins & 0x20) == 0, level => _cia1.SetFlagPin(level),
+            () => (Bus.ProcessorPins & 8) != 0, ClockHz);
+        Bus.Cassette = Cassette;
         _z80 = new(new Z80Bus(Bus), Bus);
         _cpuHost = new(_mos, () => !_runningZ80);
         _host = new(_cpuHost, this);
@@ -58,6 +65,7 @@ public sealed class C128Machine : IC64HostMemory, ICiaPortInputSource, IAudioStr
             _iec.SetHostData((pins & 0x20) == 0);
         };
         _iec.Attach(_disk);
+        if (driveRom is not null) PhysicalDrive = new(driveRom, _cia1, _iec, Bus);
         Reset();
     }
 
@@ -65,12 +73,25 @@ public sealed class C128Machine : IC64HostMemory, ICiaPortInputSource, IAudioStr
     public C128Vdc Vdc { get; }
     public C64Keyboard Keyboard => _keyboard;
     public C64DiskDrive Disk => _disk;
+    public C128PhysicalDrive? PhysicalDrive { get; }
+    public CassetteDeck Cassette { get; }
     public bool Display80 { get => Bus.ColumnKey80; set => Bus.ColumnKey80 = value; }
     public bool Z80Active => _runningZ80;
     public IDebuggableCpu ActiveCpu => _runningZ80 ? _z80 : _mos;
     public int SampleRate => _sid.SampleRate;
     public int ReadSamples(Span<short> destination) => _sid.ReadSamples(destination);
     public int JoystickPorts => 2;
+    public void SetExtendedKey(C128ExtendedKey key, bool pressed)
+    {
+        if (!Enum.IsDefined(key)) throw new ArgumentOutOfRangeException(nameof(key));
+        _extendedKeyUntil[(int)key] = pressed ? long.MaxValue : 0;
+    }
+
+    public void PressExtendedKey(C128ExtendedKey key)
+    {
+        if (!Enum.IsDefined(key)) throw new ArgumentOutOfRangeException(nameof(key));
+        _extendedKeyUntil[(int)key] = _cycles + 100_000;
+    }
     public void SetJoystick(int port, JoystickButtons buttons)
     {
         if (port is < 1 or > 2) throw new ArgumentOutOfRangeException(nameof(port));
@@ -85,10 +106,15 @@ public sealed class C128Machine : IC64HostMemory, ICiaPortInputSource, IAudioStr
     {
         Bus.Reset(clearRam);
         _runningZ80 = true;
+        _mosStarted = false;
         _fast = false;
         _cycles = 0;
+        _z80HalfCycle = 0;
+        _extendedScan = 0xFF;
+        Array.Clear(_extendedKeyUntil);
         Array.Clear(_color);
-        _cia1.Reset(); _cia2.Reset(); _vic.Reset(); _sid.Reset(); _keyboard.Reset(); _disk.Reset(); _iec.Reset();
+        _cia1.Reset(); _cia2.Reset(); _vic.Reset(); _sid.Reset(); _keyboard.Reset(); _disk.Reset(); _iec.Reset(); Cassette.Reset();
+        PhysicalDrive?.Reset();
         _mos.Reset(); _z80.Reset();
         _raster.Bank = 0;
         _capture.Restart();
@@ -99,7 +125,7 @@ public sealed class C128Machine : IC64HostMemory, ICiaPortInputSource, IAudioStr
     /// <summary>Runs one instruction. CPU ownership changes only at an instruction boundary.</summary>
     public CpuStepResult Step()
     {
-        if (!_runningZ80 && Bus.C64Mode && _mos.InstructionBoundary)
+        if (PhysicalDrive is null && !_runningZ80 && Bus.C64Mode && _mos.InstructionBoundary)
         {
             if ((_mos.ProgramCounter == _disk.Entry && _disk.TryLoad(_mos, Bus))
                 || (_mos.ProgramCounter == _disk.SaveEntryAddress && _disk.TrySave(_mos, Bus)))
@@ -112,7 +138,10 @@ public sealed class C128Machine : IC64HostMemory, ICiaPortInputSource, IAudioStr
         if (_runningZ80)
         {
             var result = _z80.Step();
-            cycles = Math.Max(1, (result.Cycles + 1) / 2);
+            // Preserve the half 1 MHz tick from odd Z80 T-state counts across instructions.
+            int halfCycles = result.Cycles + _z80HalfCycle;
+            cycles = Math.Max(1, halfCycles / 2);
+            _z80HalfCycle = halfCycles & 1;
             for (int i = 0; i < cycles; i++) TickDevices();
         }
         else
@@ -126,10 +155,17 @@ public sealed class C128Machine : IC64HostMemory, ICiaPortInputSource, IAudioStr
             while (!_mos.InstructionBoundary && !_mos.Halted);
         }
         _runningZ80 = Bus.Z80Selected;
+        // The 8502 first leaves reset after the Z80 has installed the RAM reset vector.
+        if (!_runningZ80 && !_mosStarted)
+        {
+            _mos.Reset();
+            _mosStarted = true;
+        }
         return new(cycles, false);
     }
 
-    // perf-reviewed 2026-12-17: shared VIC capture publishes at frame boundaries; Release measured 136.41 ms and 360 bytes per 20k Z80 steps.
+    // perf-reviewed 2026-12-18: Release 20k Z80 steps, best of five: 136.97 ms -> 145.35 ms, 360 B each.
+    // The optional 1571 advances only when its ROM is supplied.
     private void TickDevices()
     {
         var result = _raster.Tick();
@@ -137,8 +173,9 @@ public sealed class C128Machine : IC64HostMemory, ICiaPortInputSource, IAudioStr
         _host.SetIrqSource(C64InterruptSource.Vic, _vic.IrqAsserted);
         _z80.SetIrq(_cia1.IrqAsserted || _vic.IrqAsserted);
         _iec.AdvanceBus(1);
+        PhysicalDrive?.Advance();
         _cia2.PortAInput = (byte)(0x3F | (_iec.ClockReleased ? 0x40 : 0) | (_iec.DataReleased ? 0x80 : 0));
-        _sid.Tick(); Vdc.Advance(1);
+        _sid.Tick(); Vdc.Advance(1); Cassette.Advance(1);
         _capture.Observe(result);
         _frame = _capture.LatestFrame;
         _cycles++;
@@ -163,10 +200,11 @@ public sealed class C128Machine : IC64HostMemory, ICiaPortInputSource, IAudioStr
         {
             for (int col = 0; col < columns; col++)
             {
-                int address = start + row * columns + col;
+                int address = start + row * (Display80 ? Vdc.ScreenRowStride : columns) + col;
                 byte code = Display80 ? Vdc.ReadVideoRam(address) : Bus.ReadVic(_raster.Bank, (ushort)(address & 0x3FFF));
                 int glyph = code & 0x7F;
-                text.Append(glyph < 32 ? (char)(glyph + 64) : glyph < 64 ? (char)glyph : ' ');
+                // Native screen codes use 1–26 for A–Z; CP/M also writes ASCII letters.
+                text.Append(glyph < 32 ? (char)(glyph + 64) : glyph < 127 ? (char)glyph : ' ');
             }
             if (row < 24) text.AppendLine();
         }
@@ -179,12 +217,14 @@ public sealed class C128Machine : IC64HostMemory, ICiaPortInputSource, IAudioStr
 
     public C128MachineState Capture() => new(1, Bus.Capture(), Vdc.Capture(), _mos.Capture(), _z80.Capture(),
         _cia1.CaptureState(), _cia2.CaptureState(), _raster.CaptureState(), _host.CaptureState(), _sid.CaptureState(),
-        (byte[])_color.Clone(), _cycles, _runningZ80, _fast, Display80);
+        (byte[])_color.Clone(), _cycles, _runningZ80, _fast, Display80, _mosStarted,
+        _keyboard.CaptureState(), _disk.CaptureState(), _iec.CaptureState(), (JoystickButtons[])_joysticks.Clone(), _cpuHost.NmiHigh,
+        Cassette.CaptureState(), _extendedScan, (long[])_extendedKeyUntil.Clone(), _z80HalfCycle, PhysicalDrive?.Capture());
 
     public void Restore(C128MachineState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        if (state.Version != 1 || state.Color.Length != _color.Length || state.Cycles < 0
+        if (state.Version != 1 || state.Color.Length != _color.Length || state.Cycles < 0 || state.Z80HalfCycle is < 0 or > 1
             || state.Bus.Ram.Length != 0x20000 || state.Bus.Mmu.Length != 12
             || state.Vdc.Ram.Length != 0x4000 || state.Vdc.Registers.Length != 37
             || state.Mos.CpuName != _mos.Name || state.Z80.CpuName != _z80.Name
@@ -193,29 +233,68 @@ public sealed class C128Machine : IC64HostMemory, ICiaPortInputSource, IAudioStr
         _raster.ValidateState(state.Vic);
         _host.ValidateState(state.Host);
         _cia1.ValidateState(state.Cia1); _cia2.ValidateState(state.Cia2); _sid.ValidateState(state.Sid);
+        if (state.Joysticks is not null && state.Joysticks.Length != _joysticks.Length)
+            throw new ArgumentException("Invalid joystick state.", nameof(state));
+        if (state.ExtendedKeyUntil is not null && (state.ExtendedKeyUntil.Length != 24 || Array.Exists(state.ExtendedKeyUntil, static value => value < 0)))
+            throw new ArgumentException("Invalid extended keyboard state.", nameof(state));
+        if (state.Disk is not null) _disk.ValidateState(state.Disk);
+        if (state.Iec is not null) _iec.ValidateState(state.Iec);
+        if (state.Cassette is not null) Cassette.ValidateState(state.Cassette);
+        if ((state.PhysicalDrive is null) != (PhysicalDrive is null))
+            throw new ArgumentException("C128 drive configuration differs from the saved state.", nameof(state));
+        if (state.PhysicalDrive is not null) PhysicalDrive!.Validate(state.PhysicalDrive);
         Bus.Restore(state.Bus); Vdc.Restore(state.Vdc);
         _mos.Restore(state.Mos); _z80.Restore(state.Z80);
         _cia1.RestoreState(state.Cia1); _cia2.RestoreState(state.Cia2);
         _raster.RestoreState(state.Vic); _host.RestoreState(state.Host); _sid.RestoreState(state.Sid);
         state.Color.CopyTo(_color, 0);
         _cycles = state.Cycles; _runningZ80 = state.RunningZ80; _fast = state.Fast; Display80 = state.Display80;
+        _mosStarted = state.MosStarted;
+        _z80HalfCycle = state.Z80HalfCycle;
+        if (state.Keyboard is not null) _keyboard.RestoreState(state.Keyboard);
+        if (state.Disk is not null) _disk.RestoreState(state.Disk);
+        if (state.Iec is not null) _iec.RestoreState(state.Iec);
+        if (state.PhysicalDrive is not null) PhysicalDrive!.Restore(state.PhysicalDrive);
+        if (state.Joysticks is not null) state.Joysticks.CopyTo(_joysticks, 0);
+        _cpuHost.NmiHigh = state.NmiHigh ?? true;
+        if (state.Cassette is not null) Cassette.RestoreState(state.Cassette);
+        _extendedScan = state.ExtendedScan ?? 0xFF;
+        if (state.ExtendedKeyUntil is not null) state.ExtendedKeyUntil.CopyTo(_extendedKeyUntil, 0); else Array.Clear(_extendedKeyUntil);
         _capture.Restart(); _frame = null;
+    }
+
+    public void Dispose()
+    {
+        PhysicalDrive?.Dispose();
+        if (PhysicalDrive is not null) _iec.DisableLineLevelMode();
     }
 
     public void Sample(byte portAPins, byte portBPins, out byte portAInput, out byte portBInput)
     {
         portAInput = (byte)(_keyboard.ReadRows(portBPins) & ~(int)_joysticks[1]);
         portBInput = (byte)(_keyboard.ReadColumns(portAPins) & ~(int)_joysticks[0]);
+        if (!Bus.C64Mode && (_extendedScan & 7) != 7)
+        {
+            for (int column = 0; column < 3; column++)
+            {
+                if ((_extendedScan & (1 << column)) != 0) continue;
+                for (int row = 0; row < 8; row++)
+                    if (_extendedKeyUntil[column * 8 + row] > _cycles) portBInput &= (byte)~(1 << row);
+            }
+        }
     }
 
     private byte ReadIo(ushort address) => address switch
     {
+        >= 0xD000 and <= 0xD03F when !Bus.C64Mode && (address & 0x3F) == 0x2F => (byte)(_extendedScan | 0xF8),
         >= 0xD000 and <= 0xD03F when !Bus.C64Mode && (address & 0x3F) == 0x30 => (byte)(0xFE | (_fast ? 1 : 0)),
         >= 0xD000 and <= 0xD3FF => _vic.Read((ushort)(address & 0x3F)),
         >= 0xD400 and <= 0xD4FF => _sid.Read((uint)address),
         >= 0xD500 and <= 0xD7FF when Bus.C64Mode => _sid.Read((uint)address),
         >= 0xD600 and <= 0xD6FF when !Bus.C64Mode => (address & 1) == 0 ? Vdc.ReadStatus() : Vdc.ReadData(),
         >= 0xD800 and <= 0xDBFF => (byte)(0xF0 | _color[ColorAddress(address)]),
+        // A held CPU read must not acknowledge the interrupt before the CPU resumes.
+        >= 0xDC00 and <= 0xDCFF when (address & 15) == 13 && _cpuHost.StalledRead => 0,
         >= 0xDC00 and <= 0xDCFF => _cia1.Read((ushort)(address & 15)),
         >= 0xDD00 and <= 0xDDFF => _cia2.Read((ushort)(address & 15)),
         _ => 0xFF
@@ -227,6 +306,7 @@ public sealed class C128Machine : IC64HostMemory, ICiaPortInputSource, IAudioStr
         {
             case >= 0xD000 and <= 0xD3FF:
                 if (!Bus.C64Mode && (address & 0x3F) == 0x30) _fast = (value & 1) != 0;
+                else if (!Bus.C64Mode && (address & 0x3F) == 0x2F) _extendedScan = value;
                 else _vic.Write((ushort)(address & 0x3F), value);
                 break;
             case >= 0xD400 and <= 0xD4FF: _sid.Write((uint)address, value); break;
@@ -251,13 +331,25 @@ public sealed class C128Machine : IC64HostMemory, ICiaPortInputSource, IAudioStr
     private sealed class C128CpuHost(Cpu6502 cpu, Func<bool> enabled) : IC64HostCpu
     {
         private bool _nmiHigh = true;
+        public bool StalledRead { get; private set; }
+        public bool NmiHigh { get => _nmiHigh; set => _nmiHigh = value; }
         public ushort ProgramCounter => (ushort)cpu.ProgramCounter;
         public Mos6502BusTransfer? LastBusTransfer { get; private set; }
         public Mos6502TickResult Tick(bool rdyHigh, bool aecHigh)
         {
             if (!enabled()) { LastBusTransfer = null; return Mos6502TickResult.Advanced; }
+            // VIC owns the bus while AEC is low. A stalled CPU must not read CIA's
+            // interrupt register during those slots and clear its serial flag.
+            if (!aecHigh)
+            {
+                cpu.ClockRdyStall();
+                LastBusTransfer = null;
+                return Mos6502TickResult.Advanced;
+            }
             cpu.Rdy = rdyHigh;
+            StalledRead = !rdyHigh;
             var cycle = cpu.Tick();
+            StalledRead = false;
             LastBusTransfer = new((ushort)cycle.Address, cycle.IsWrite, cycle.Value, Mos6502TickResult.Advanced);
             return cpu.Halted ? Mos6502TickResult.Halted : Mos6502TickResult.Advanced;
         }
@@ -268,4 +360,8 @@ public sealed class C128Machine : IC64HostMemory, ICiaPortInputSource, IAudioStr
 
 public sealed record C128MachineState(int Version, C128BusState Bus, C128VdcState Vdc, CpuSnapshot Mos, CpuSnapshot Z80,
     Cia6526State Cia1, Cia6526State Cia2, C64VicIIState Vic, C64CycleHostState Host, Mos6581SidState Sid,
-    byte[] Color, long Cycles, bool RunningZ80, bool Fast, bool Display80);
+    byte[] Color, long Cycles, bool RunningZ80, bool Fast, bool Display80, bool MosStarted = true,
+    C64Keyboard.KeyboardState? Keyboard = null, C64DiskDrive.DriveState? Disk = null, CbmIecBus.BusState? Iec = null,
+    JoystickButtons[]? Joysticks = null, bool? NmiHigh = null, CassetteDeckState? Cassette = null,
+    byte? ExtendedScan = null, long[]? ExtendedKeyUntil = null, int Z80HalfCycle = 0,
+    C128PhysicalDriveState? PhysicalDrive = null);

@@ -6,7 +6,8 @@ public sealed record Apple2BusState(byte[] Ram, byte Keyboard, bool KeyboardStro
     bool MixedMode, bool Page2, bool HiRes, Apple2LanguageCardState? LanguageCard,
     byte[]? Paddles = null, bool[]? Annunciators = null, bool[]? Buttons = null,
     long PaddleCycles = 0, long ElapsedCycles = 0, byte[]? LatchedPaddles = null, bool PaddleTriggered = false,
-    long[]? PaddleTriggerCycles = null, bool[]? PaddleTimerTriggered = null, Apple2Disk2CardState? Disk2 = null);
+    long[]? PaddleTriggerCycles = null, bool[]? PaddleTimerTriggered = null, Apple2Disk2CardState? Disk2 = null,
+    Apple2SilentypeState? Silentype = null, Apple2VideoScannerState? VideoScanner = null);
 
 /// <summary>48 KiB Apple II memory, motherboard I/O, video switches and expansion slots.</summary>
 public sealed class Apple2Bus : IBus
@@ -35,6 +36,7 @@ public sealed class Apple2Bus : IBus
     private readonly bool[] _paddleTimerTriggered = new bool[4];
     private long _elapsedCycles;
     private Func<long>? _cycleSource;
+    private Apple2VideoScanner? _videoScanner;
 
     public Apple2Bus(byte[] rom, Apple2ExpansionBus? expansions = null, Action<long>? speakerClick = null,
         Apple2CassetteInterface? cassette = null, byte[]? programmerAidRom = null, byte[]? extendedRom = null)
@@ -69,10 +71,33 @@ public sealed class Apple2Bus : IBus
 
     public byte[] CopyRam() => _ram.ToArray();
 
-    public Apple2BusState CaptureState() => new(_ram.ToArray(), _keyboard, _keyboardStrobe, _textMode,
+    public Apple2BusState CaptureState()
+    {
+        SynchronizeVideo();
+        return new(_ram.ToArray(), _keyboard, _keyboardStrobe, _textMode,
         _mixedMode, _page2, _hiRes, GetLanguageCard()?.CaptureState(), _paddles.ToArray(), _annunciators.ToArray(),
         _buttons.ToArray(), 0, CurrentCycles, _latchedPaddles.ToArray(), false,
-        _paddleTriggerCycles.ToArray(), _paddleTimerTriggered.ToArray(), GetDisk2Card()?.CaptureState());
+        _paddleTriggerCycles.ToArray(), _paddleTimerTriggered.ToArray(), GetDisk2Card()?.CaptureState(),
+        Expansions.FindCard<Apple2SilentypeCard>()?.CaptureState(), _videoScanner?.Capture());
+    }
+
+    public bool TryCopyScannedHiRes(Span<byte> destination)
+    {
+        return TryCopyScannedHiRes(destination, out bool mixed) && !mixed;
+    }
+
+    public bool TryCopyScannedHiRes(Span<byte> destination, out bool mixed)
+    {
+        SynchronizeVideo();
+        mixed = false;
+        return _videoScanner?.CopyCompleted(destination, out mixed) == true;
+    }
+
+    public bool TryCopyScannedHiRes(Span<byte> destination, Span<byte> textMask)
+    {
+        SynchronizeVideo();
+        return _videoScanner?.CopyCompleted(destination, textMask) == true;
+    }
 
     public void RestoreState(Apple2BusState state)
     {
@@ -80,6 +105,15 @@ public sealed class Apple2Bus : IBus
         RestoreRam(state.Ram);
         if (state.LanguageCard is { } cardState) GetLanguageCard()!.RestoreState(cardState);
         if (state.Disk2 is { } disk2State) GetDisk2Card()!.RestoreState(disk2State);
+        if (state.Silentype is { } silentypeState)
+            Expansions.FindCard<Apple2SilentypeCard>()!.RestoreState(silentypeState);
+        else Expansions.FindCard<Apple2SilentypeCard>()?.Reset();
+        _videoScanner = null;
+        if (state.VideoScanner is { } video)
+        {
+            _videoScanner = new();
+            _videoScanner.Restore(video);
+        }
         _keyboard = state.Keyboard;
         _keyboardStrobe = state.KeyboardStrobe;
         _textMode = state.TextMode;
@@ -124,6 +158,16 @@ public sealed class Apple2Bus : IBus
             throw new ArgumentException("Language Card configuration does not match the saved state.", nameof(state));
         if ((state.Disk2 is null) != (GetDisk2Card() is null))
             throw new ArgumentException("Disk II configuration does not match the saved state.", nameof(state));
+        if (state.Silentype is { } silentype)
+        {
+            if (Expansions.FindCard<Apple2SilentypeCard>() is null)
+                throw new ArgumentException("Silentype configuration does not match the saved state.", nameof(state));
+            Apple2SilentypeCard.ValidateState(silentype);
+        }
+        if (state.VideoScanner is { } video &&
+            (video.Current is not { Length: Apple2VideoScanner.BytesPerLine * Apple2VideoScanner.Lines }
+             || video.Completed is not { Length: Apple2VideoScanner.BytesPerLine * Apple2VideoScanner.Lines } || video.NextCycle < 0))
+            throw new ArgumentException("Invalid Apple II video scanner state.", nameof(state));
         if (state.LanguageCard is { } savedCard) Apple2LanguageCard.ValidateState(savedCard);
         if (state.Disk2 is { } disk2State) GetDisk2Card()!.ValidateStateCompatibility(disk2State);
     }
@@ -176,7 +220,12 @@ public sealed class Apple2Bus : IBus
     public void Write(uint address, byte value)
     {
         address &= 0xFFFF;
-        if (address < RamLength) { _ram[address] = value; return; }
+        if (address < RamLength)
+        {
+            if (address is >= 0x0400 and < 0x0C00 or >= 0x2000 and < 0x6000) SynchronizeVideo();
+            _ram[address] = value;
+            return;
+        }
         if (address is >= 0xC080 and <= 0xC0FF || address is >= 0xC100 and <= 0xCFFF) { Expansions.Write(address, value); return; }
         if (address is >= 0xC020 and <= 0xC02F) { _cassette.ToggleOutput(); return; }
         if (address is >= 0xC030 and <= 0xC03F) { _speakerClick?.Invoke(CurrentCycles); return; }
@@ -193,6 +242,7 @@ public sealed class Apple2Bus : IBus
         _hiRes = false;
         Array.Clear(_annunciators);
         _elapsedCycles = 0;
+        _videoScanner = null;
         Array.Clear(_paddleTriggerCycles);
         Array.Clear(_paddleTimerTriggered);
         Expansions.Reset();
@@ -219,6 +269,7 @@ public sealed class Apple2Bus : IBus
 
     private void SetVideoSwitch(int index)
     {
+        SynchronizeVideo();
         switch (index)
         {
             case 0: _textMode = false; break;
@@ -230,7 +281,14 @@ public sealed class Apple2Bus : IBus
             case 6: _hiRes = false; break;
             case 7: _hiRes = true; break;
         }
+        if (!_textMode && _hiRes && _videoScanner is null)
+        {
+            _videoScanner = new();
+            _videoScanner.Start(CurrentCycles);
+        }
     }
+
+    private void SynchronizeVideo() => _videoScanner?.Synchronize(CurrentCycles, _ram, !_textMode && _hiRes, _page2, _mixedMode);
 
     private byte PaddleRead(int index) => _paddleTimerTriggered[index]
         && CurrentCycles - _paddleTriggerCycles[index] < _latchedPaddles[index] * 11L

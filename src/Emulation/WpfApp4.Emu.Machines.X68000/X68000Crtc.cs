@@ -23,6 +23,7 @@ public sealed class X68000Crtc
     private int _lines;
     private int _verticalBegin;
     private int _verticalEnd;
+    private int _rasterLine;
 
     public X68000Crtc(ushort[] registers, byte[] tvram, Mfp68901 mfp, int cpuHz)
     {
@@ -40,7 +41,7 @@ public sealed class X68000Crtc
         int mode = _registers[20] & 31;
         int divisorTwice = mode switch { 0 => 16, 0x16 => 4, 0x10 => 12, 0x11 or 0x15 => 6, 0x19 => 3, _ => 8 };
         _pixelHz = ((mode & 16) != 0 ? 69_551_990L : 38_863_630L) * 2 / divisorTwice;
-        bool interlace = (_registers[20] & 0x0C) == 0x0C ||
+        bool interlace = (_registers[20] & 0x08) != 0 ||
             ((_registers[20] & 0x0C) == 4 && (mode & 16) == 0);
         int multiplier = interlace ? 2 : 1;
         _lineLength = Math.Max(1, ((_registers[0] & 0xFF) + 1) * 8) * (long)_cpuHz;
@@ -49,7 +50,11 @@ public sealed class X68000Crtc
         _pinSample = Math.Min(_lineLength, 2L * _cpuHz);
         _lines = Math.Max(1, ((_registers[4] & 0x3FF) + 1) * multiplier);
         _verticalBegin = ((_registers[6] & 0x3FF) + 1) * multiplier;
-        _verticalEnd = ((_registers[7] & 0x3FF) + 1) * multiplier;
+        // MAME's VINAS timing uses the final display line plus one, or plus
+        // two during graphics double scan. Interlaced raster numbers span two lines.
+        bool doubleScan = (mode & 0x1E) == 0x10;
+        _verticalEnd = (_registers[7] & 0x3FF) * multiplier + (doubleScan ? 2 : 1);
+        _rasterLine = (_registers[9] & 0x3FF) * multiplier;
         if (_phase >= _lineLength) _phase = 0;
         if (_line >= _lines) _line = 0;
         FindNextEvent();
@@ -118,7 +123,7 @@ public sealed class X68000Crtc
         bool verticalDisplay = _line >= _verticalBegin && _line < _verticalEnd;
         // V-DISP remains asserted from horizontal position 2 until the next vertical boundary.
         if (_phase < _pinSample) verticalDisplay = _line > _verticalBegin && _line <= _verticalEnd;
-        bool raster = horizontalDisplay && _line == (_registers[9] & 0x3FF);
+        bool raster = horizontalDisplay && _line == _rasterLine;
         byte pins = (byte)(_mfp.GpipInput & ~0xD0);
         if (!verticalDisplay) pins |= 0x10;
         if (!raster) pins |= 0x40;

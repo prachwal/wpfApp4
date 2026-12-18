@@ -36,7 +36,7 @@ public sealed class X68000BusTests
     }
 
     [Fact]
-    public void ResetOverlayWriteReachesUnderlyingRamAndGvramAliasesShare512K()
+    public void ResetOverlayWriteReachesUnderlyingRamAndGvramPagesSharePackedWords()
     {
         X68000Bus bus = CreateBus();
         bus.WriteByte(0x100, 0xA5, M68kFunctionCode.SupervisorData);
@@ -44,8 +44,12 @@ public sealed class X68000BusTests
         _ = bus.ReadByte(0xFF0000, M68kFunctionCode.SupervisorProgram);
         Assert.Equal(0xA5, bus.ReadByte(0x100, M68kFunctionCode.UserData));
 
-        bus.WriteByte(0xC00010, 0x7B, M68kFunctionCode.SupervisorData);
-        Assert.Equal(0x7B, bus.ReadByte(0xD80010, M68kFunctionCode.SupervisorData));
+        bus.WriteByte(0xC00011, 0x0B, M68kFunctionCode.SupervisorData);
+        bus.WriteByte(0xD80011, 0x07, M68kFunctionCode.SupervisorData);
+        Assert.Equal(0x0B, bus.ReadByte(0xC00011, M68kFunctionCode.SupervisorData));
+        Assert.Equal(0x07, bus.ReadByte(0xD80011, M68kFunctionCode.SupervisorData));
+        Assert.Equal(0x70, bus.Gvram[0x10]);
+        Assert.Equal(0x0B, bus.Gvram[0x11]);
         bus.WriteByte(0x01000000, 0xCC, M68kFunctionCode.SupervisorData);
         Assert.Equal(0xCC, bus.ReadByte(0, M68kFunctionCode.SupervisorData));
     }
@@ -249,7 +253,16 @@ public sealed class X68000BusTests
         Assert.Equal(0x1234, bus.ReadWordBigEndian(0xE80000, M68kFunctionCode.SupervisorData));
         Assert.Equal(0xABCD, bus.ReadWordBigEndian(0xE8002E, M68kFunctionCode.SupervisorData));
         for (int register = 1; register < 23; register++)
-            Assert.Equal((ushort)(0x5000 + register), bus.ReadWordBigEndian(0xE80000 + (uint)(register * 2), M68kFunctionCode.SupervisorData));
+        {
+            int expected = register switch
+            {
+                9 => 0,
+                >= 10 and <= 13 => (0x5000 + register) & 0x03FF,
+                >= 14 and <= 19 => (0x5000 + register) & 0x01FF,
+                _ => 0x5000 + register
+            };
+            Assert.Equal(expected, bus.ReadWordBigEndian(0xE80000 + (uint)(register * 2), M68kFunctionCode.SupervisorData));
+        }
         Assert.Equal(0x12, bus.ReadByte(0xE80000, M68kFunctionCode.SupervisorData));
         Assert.Equal(0x34, bus.ReadByte(0xE80001, M68kFunctionCode.SupervisorData));
 

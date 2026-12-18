@@ -25,7 +25,7 @@ public sealed partial class X68000ViewModel : RasterMachineViewModel, IEmulatorS
         : base(session, settings, localization, "x68000", "Nav_X68000", "697284", fullscreenService)
     {
         _session = session; _settings = settings;
-        _audioPlayer = new WinMmPcmPlayer(session.ReadAudioSamples, X68000Opm.SampleRate, "X68000-Audio");
+        _audioPlayer = new WinMmPcmPlayer(session.ReadStereoSamples, X68000Opm.SampleRate, "X68000-Audio", 2);
         _settings.SettingsChanged += OnSettingsChanged;
         UpdateAudioSettings(_settings.Current);
         if (gamepadInputService is not null)

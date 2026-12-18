@@ -1,5 +1,7 @@
 namespace WpfApp4.Emu.Machines.Commodore;
 
+public sealed record Commodore1541TrackState(byte[] Data, byte SpeedZone, byte[]? PackedSpeedZones, int BitPosition, bool Modified);
+
 /// <summary>A rotating raw 1541 track with one speed zone per bitcell.</summary>
 public sealed class Commodore1541Track
 {
@@ -28,6 +30,18 @@ public sealed class Commodore1541Track
     public int BitPosition { get; private set; }
     public bool IsModified { get; private set; }
     public byte? ConstantSpeedZone => _packedSpeedZones is null ? _constantSpeedZone : null;
+
+    internal Commodore1541TrackState CaptureState() => new((byte[])_data.Clone(), _constantSpeedZone,
+        _packedSpeedZones?.ToArray(), BitPosition, IsModified);
+
+    internal static Commodore1541Track RestoreState(Commodore1541TrackState state)
+    {
+        Commodore1541Track track = new(state.Data, state.SpeedZone, state.PackedSpeedZones);
+        if (state.BitPosition < 0 || state.BitPosition >= track.BitLength) throw new InvalidDataException("Invalid track position.");
+        track.BitPosition = state.BitPosition;
+        track.IsModified = state.Modified;
+        return track;
+    }
 
     public bool ReadBit()
     {

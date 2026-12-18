@@ -4,6 +4,54 @@ namespace WpfApp4.Emu.Tests.Machines.GameBoy;
 
 public sealed class GameBoyMachineTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void BootHandoverLeavesExpandedLogoAndTrademarkInVram(bool isCgb)
+    {
+        var rom = CreateRom();
+        rom[0x104] = 0xA5;
+        var machine = new GameBoyMachine(rom, isCgb: isCgb);
+        var bus = machine.Bus;
+        Assert.Equal(0xCC, bus.Read(0x8010));
+        Assert.Equal(0x00, bus.Read(0x8011));
+        Assert.Equal(0xCC, bus.Read(0x8012));
+        Assert.Equal(0x33, bus.Read(0x8014));
+        Assert.Equal(0x3C, bus.Read(0x8190));
+        Assert.Equal(0x42, bus.Read(0x8192));
+        Assert.Equal(0, bus.Read(0x8193));
+        if (!isCgb)
+        {
+            Assert.Equal(1, bus.Read(0x9904));
+            Assert.Equal(12, bus.Read(0x990F));
+            Assert.Equal(25, bus.Read(0x9910));
+            Assert.Equal(13, bus.Read(0x9924));
+            Assert.Equal(24, bus.Read(0x992F));
+        }
+        bus.Write(0xFF40, 0);
+        bus.Write(0x8010, 0);
+        machine.Reset();
+        Assert.Equal(0xCC, bus.Read(0x8010));
+    }
+
+    [Fact]
+    public void CgbSelectsDmgCompatibilityFromCartridgeHeader()
+    {
+        var rom = CreateRom();
+        rom[0x143] = 0;
+        var machine = new GameBoyMachine(rom, isCgb: true);
+        Assert.True(machine.Bus.Ppu.DmgCompatibility);
+        machine.Bus.Write(0xFF4F, 1);
+        machine.Bus.Write(0xFF70, 5);
+        Assert.Equal(0xFF, machine.Bus.Read(0xFF4F));
+        Assert.Equal(0xFF, machine.Bus.Read(0xFF70));
+        Assert.Equal(0, machine.Bus.Ppu.VramBank);
+        Assert.Equal(1, machine.Bus.WramBank);
+
+        rom[0x143] = 0x80;
+        Assert.False(new GameBoyMachine(rom, isCgb: true).Bus.Ppu.DmgCompatibility);
+    }
+
     [Fact]
     public void CpuExecutesCartridgeProgramAndTicksMachineDevices()
     {
@@ -290,6 +338,7 @@ public sealed class GameBoyMachineTests
     private static byte[] CreateRom()
     {
         var rom = new byte[0x8000];
+        rom[0x143] = 0x80;
         rom[0x147] = 0;
         rom[0x148] = 0;
         rom[0x149] = 0;

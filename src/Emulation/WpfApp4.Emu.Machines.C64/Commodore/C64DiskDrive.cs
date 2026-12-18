@@ -18,6 +18,7 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
     {
         public string Name = string.Empty;
         public bool Writable;
+        public bool Direct;
         public D64Image.FileType Type = D64Image.FileType.Seq;
         public bool Replace; // OPEN z "@": zapis zastepuje istniejacy plik
         public byte[] Data = [];
@@ -97,6 +98,62 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
     public bool DataAvailable => _iecSecondary == 15 ? _iecStatusPosition < _iecStatus.Length :
         _iecChannels.TryGetValue(_iecSecondary, out var channel) && channel.Position < channel.Data.Length;
     private int _iecStatusPosition;
+
+    public sealed record ChannelState(byte Number, string Name, bool Writable, bool Direct, D64Image.FileType Type,
+        bool Replace, byte[] Data, byte[] Written, bool Overflowed, int Position, D64Image.Entry? Entry);
+    public sealed record DriveState(string? Path, string? Name, string? FileHash, bool Writable, byte[]? Image,
+        bool ImageDirty, ChannelState[] Channels, byte[] NameBuffer, byte[] WriteBuffer, byte[] CommandBuffer,
+        byte[] Status, int StatusPosition, byte Secondary, bool CollectingName, bool CollectingData, bool CollectingCommand);
+
+    public DriveState CaptureState()
+    {
+        if (_g64Image is not null) throw new NotSupportedException("G64 drive state is unavailable.");
+        return new(_imagePath, ImageName, FileHash(_imagePath), _writable, _image?.ToBytes(), _image?.IsDirty ?? false,
+            _iecChannels.Select(pair => new ChannelState(pair.Key, pair.Value.Name, pair.Value.Writable, pair.Value.Direct,
+                pair.Value.Type, pair.Value.Replace, [.. pair.Value.Data], [.. pair.Value.Written], pair.Value.Overflowed,
+                pair.Value.Position, pair.Value.Entry)).ToArray(), [.. _iecName], [.. _iecWriteData], [.. _iecCommand],
+            [.. _iecStatus], _iecStatusPosition, _iecSecondary, _iecCollectingName, _iecCollectingData, _iecCollectingCommand);
+    }
+
+    private static string? FileHash(string? path) => path is null ? null
+        : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)));
+
+    public void ValidateState(DriveState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (_g64Image is not null || state.Path != _imagePath || state.Name != ImageName || state.Writable != _writable
+            || state.FileHash != FileHash(_imagePath) || (state.Image is null) != (_image is null)
+            || state.StatusPosition < 0 || state.StatusPosition > state.Status.Length
+            || state.Channels.Select(channel => channel.Number).Distinct().Count() != state.Channels.Length
+            || state.Channels.Any(channel => channel.Position < 0 || channel.Position > channel.Data.Length))
+            throw new ArgumentException("Drive state does not match the mounted media.", nameof(state));
+        if (state.Image is not null) _ = new D64Image(state.Image);
+    }
+
+    public void RestoreState(DriveState state)
+    {
+        ValidateState(state);
+        if (state.Image is not null)
+        {
+            _image = new D64Image([.. state.Image]);
+            _image.RestoreDirtyFlag(state.ImageDirty);
+            ImageChanged?.Invoke(_image);
+        }
+        _iecChannels.Clear();
+        foreach (var channel in state.Channels)
+        {
+            var restored = new IecChannel { Name = channel.Name, Writable = channel.Writable, Direct = channel.Direct,
+                Type = channel.Type, Replace = channel.Replace, Data = [.. channel.Data], Overflowed = channel.Overflowed,
+                Position = channel.Position, Entry = channel.Entry };
+            restored.Written.AddRange(channel.Written);
+            _iecChannels.Add(channel.Number, restored);
+        }
+        _iecName.Clear(); _iecName.AddRange(state.NameBuffer);
+        _iecWriteData.Clear(); _iecWriteData.AddRange(state.WriteBuffer);
+        _iecCommand.Clear(); _iecCommand.AddRange(state.CommandBuffer);
+        _iecStatus = [.. state.Status]; _iecStatusPosition = state.StatusPosition; _iecSecondary = state.Secondary;
+        _iecCollectingName = state.CollectingName; _iecCollectingData = state.CollectingData; _iecCollectingCommand = state.CollectingCommand;
+    }
     public DriveActivity Activity => Stopwatch.GetTimestamp() < Interlocked.Read(ref _activityUntil)
         ? (DriveActivity)Volatile.Read(ref _activityKind)
         : DriveActivity.Idle;
@@ -252,7 +309,7 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
             if (_iecStatusPosition == _iecStatus.Length) _iecStatusPosition = 0;
             return;
         }
-        if (_image is null || !_iecChannels.TryGetValue(secondaryAddress, out var channel) || channel.Writable) return;
+        if (_image is null || !_iecChannels.TryGetValue(secondaryAddress, out var channel) || channel.Writable || channel.Direct) return;
         channel.Position = 0;
     }
 
@@ -274,7 +331,15 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
         }
         if (_iecCollectingData && _iecChannels.TryGetValue(_iecSecondary, out var channel))
         {
-            if (channel.Writable)
+            if (channel.Direct)
+            {
+                foreach (byte value in _iecWriteData)
+                {
+                    channel.Data[channel.Position & 255] = value;
+                    channel.Position = (channel.Position + 1) & 255;
+                }
+            }
+            else if (channel.Writable)
             {
                 // The buffer never holds more than the disk can store: the overflow is DISK FULL now, not at CLOSE.
                 if (channel.Overflowed || channel.Written.Count + _iecWriteData.Count > (_image?.MaxFileBytes ?? 0)) { channel.Overflowed = true; SetIecStatus(72, "DISK FULL"); }
@@ -290,6 +355,13 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
         _iecName.Clear();
         _iecChannels.Remove(_iecSecondary); // a new OPEN replaces the channel: an unclosed write buffer is dropped, never written
         SetIecStatus(0, "OK"); // jak w 1541: wynik OPEN zastepuje blad poprzedniej komendy; galezie bledow nizej ustawiaja wlasny
+        // A direct-access file exposes a 256-byte drive buffer to U1 and B-P.
+        if (parts[0].StartsWith('#'))
+        {
+            if (_image is null) { SetIecStatus(74, "DRIVE NOT READY"); return; }
+            _iecChannels[_iecSecondary] = new IecChannel { Direct = true, Data = new byte[256] };
+            return;
+        }
         var typeLetter = parts.Length > 1 ? parts[1].ToUpperInvariant() : string.Empty;
         var typeGiven = typeLetter.Length > 0;
         var type = typeLetter switch
@@ -384,6 +456,14 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
     private void ExecuteIecCommand(string command)
     {
         if (command.Length == 0) { SetIecStatus(30, "SYNTAX ERROR"); return; }
+        // 1541 User's Guide, U1 and B-P direct-access commands.
+        // https://www.manualslib.com/manual/841909/Commodore-1541.html?page=40
+        if (command.StartsWith("U1", StringComparison.OrdinalIgnoreCase) || command.StartsWith("UA", StringComparison.OrdinalIgnoreCase)
+            || command.StartsWith("B-P", StringComparison.OrdinalIgnoreCase))
+        {
+            ExecuteBufferCommand(command);
+            return;
+        }
         var action = char.ToUpperInvariant(command[0]);
         var argument = command[1..];
         if (argument.Length >= 2 && argument[0] is >= '0' and <= '9' && argument[1] == ':') argument = argument[2..];
@@ -441,6 +521,28 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
         catch (FileNotFoundException) { SetIecStatus(62, "FILE NOT FOUND"); }
         catch (IOException) { SetIecStatus(63, "FILE EXISTS"); }
         catch (UnauthorizedAccessException) { SetIecStatus(26, "WRITE PROTECT ON"); }
+    }
+
+    private void ExecuteBufferCommand(string command)
+    {
+        string[] fields = command.Split([':', ',', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+        bool pointer = fields[0].Equals("B-P", StringComparison.OrdinalIgnoreCase);
+        if (fields.Length != (pointer ? 3 : 5) || !byte.TryParse(fields[1], out byte channelNumber)
+            || (pointer ? !byte.TryParse(fields[2], out _) : !int.TryParse(fields[2], out _)
+                || !int.TryParse(fields[3], out _) || !int.TryParse(fields[4], out _)))
+        { SetIecStatus(30, "SYNTAX ERROR"); return; }
+        if (!_iecChannels.TryGetValue(channelNumber, out var channel) || !channel.Direct)
+        { SetIecStatus(70, "NO CHANNEL"); return; }
+        if (pointer) { channel.Position = byte.Parse(fields[2], System.Globalization.CultureInfo.InvariantCulture); SetIecStatus(0, "OK"); return; }
+        int drive = int.Parse(fields[2], System.Globalization.CultureInfo.InvariantCulture);
+        int track = int.Parse(fields[3], System.Globalization.CultureInfo.InvariantCulture);
+        int sector = int.Parse(fields[4], System.Globalization.CultureInfo.InvariantCulture);
+        if (_image is not { } image) { SetIecStatus(74, "DRIVE NOT READY"); return; }
+        if (drive != 0 || track < 1 || track > image.Tracks || sector < 0 || sector >= D64Image.SectorsIn(track))
+        { SetIecStatus(66, "ILLEGAL TRACK OR SECTOR", Math.Clamp(track, 0, 99)); return; }
+        channel.Data = image.ReadSector(track, sector);
+        channel.Position = 0;
+        SetIecStatus(0, "OK");
     }
 
     private static byte ParseRecordLength(string value)

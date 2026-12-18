@@ -3662,4 +3662,7 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="C128_GamepadPort" xml:space="preserve"><value>Port gamepada</value></data>
   <data name="C128_Video40" xml:space="preserve"><value>40 kolumn (VIC-IIe)</value></data>
   <data name="C128_Video80" xml:space="preserve"><value>80 kolumn (VDC)</value></data>
+  <data name="C128_DiskFilter" xml:space="preserve"><value>Dyskietki Commodore (*.d64;*.d71;*.prg)|*.d64;*.d71;*.prg|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="C128_CartridgeFilter" xml:space="preserve"><value>Kartridże C128 (*.crt)|*.crt|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="C128_TapeSaveFilter" xml:space="preserve"><value>Kasety Commodore (*.tap)|*.tap</value></data>
 </root>

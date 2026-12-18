@@ -12,8 +12,11 @@
     <ProjectReference Include="..\WpfApp4.Emu.Cpu.Z80\WpfApp4.Emu.Cpu.Z80.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Devices.Ay\WpfApp4.Emu.Devices.Ay.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Devices.Commodore\WpfApp4.Emu.Devices.Commodore.csproj" />
-    <ProjectReference Include="..\WpfApp4.Emu.Devices.MosTechnology\WpfApp4.Emu.Devices.MosTechnology.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Devices.Network\WpfApp4.Emu.Devices.Network.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Devices.Printers\WpfApp4.Emu.Devices.Printers.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Machines.C64\WpfApp4.Emu.Machines.C64.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="Silentype-NOTICE.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -2,10 +2,10 @@ using System.Buffers.Binary;
 
 namespace WpfApp4.Emu.Machines.ZxSpectrum;
 
-/// <summary>Expands a SINCLAIR SCL archive into a read-only TR-DOS disk.</summary>
+/// <summary>Converts between SINCLAIR SCL archives and TR-DOS disks.</summary>
 public static class ZxSclImage
 {
-    public static ZxTrdImage Load(ReadOnlySpan<byte> image)
+    public static ZxTrdImage Load(ReadOnlySpan<byte> image, bool writable = false)
     {
         if (image.Length < 9 || !image[..8].SequenceEqual("SINCLAIR"u8))
             throw new InvalidDataException("Not an SCL archive.");
@@ -47,6 +47,48 @@ public static class ZxSclImage
         BinaryPrimitives.WriteUInt16LittleEndian(info[0xE5..], (ushort)(2560 - logicalSector));
         info[0xE7] = 0x10;
         "SCL     "u8.CopyTo(info[0xF5..]);
-        return ZxTrdImage.Load(disk);
+        return ZxTrdImage.Load(disk, writable);
+    }
+
+    public static byte[] Save(ZxTrdImage disk)
+    {
+        ArgumentNullException.ThrowIfNull(disk);
+        byte[] image = disk.ToImage();
+        int count = 0;
+        int sectors = 0;
+        for (int i = 0; i < 128; i++)
+        {
+            ReadOnlySpan<byte> entry = image.AsSpan(i * 16, 16);
+            if (entry[0] == 0) break;
+            if (entry[0] == 1) continue; // deleted file
+            int start = entry[15] * 16 + entry[14];
+            if (entry[14] >= 16 || start < 16 || (start + entry[13]) * 256 > image.Length)
+                throw new InvalidDataException("Invalid TR-DOS file extent.");
+            count++;
+            sectors += entry[13];
+        }
+        if (sectors > 2544) throw new InvalidDataException("Too many SCL data sectors.");
+
+        byte[] archive = new byte[9 + count * 14 + sectors * 256 + 4];
+        "SINCLAIR"u8.CopyTo(archive);
+        archive[8] = (byte)count;
+        int directory = 9;
+        int data = 9 + count * 14;
+        for (int i = 0; i < 128; i++)
+        {
+            ReadOnlySpan<byte> entry = image.AsSpan(i * 16, 16);
+            if (entry[0] == 0) break;
+            if (entry[0] == 1) continue;
+            entry[..14].CopyTo(archive.AsSpan(directory));
+            int start = (entry[15] * 16 + entry[14]) * 256;
+            int length = entry[13] * 256;
+            image.AsSpan(start, length).CopyTo(archive.AsSpan(data));
+            directory += 14;
+            data += length;
+        }
+        uint sum = 0;
+        foreach (byte value in archive.AsSpan(0, data)) sum += value;
+        BinaryPrimitives.WriteUInt32LittleEndian(archive.AsSpan(data), sum);
+        return archive;
     }
 }

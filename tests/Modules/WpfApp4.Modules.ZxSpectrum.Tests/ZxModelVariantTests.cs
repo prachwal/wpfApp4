@@ -54,6 +54,22 @@ public sealed class ZxModelVariantTests(ITestOutputHelper output)
         Assert.Equal(0x5A, bus.Read(0x0000));
     }
 
+    [ZxRomFact("zx-spectrum-plus2.rom")]
+    public void Plus2Rom_BootsToMenu_AndStarts128Basic()
+    {
+        ZxInterface1Tests.Spectrum spectrum = new(File.ReadAllBytes(FindRom("zx-spectrum-plus2.rom")!), "zxplus2", fontOffset: 0x4000 + 0x3D00);
+        spectrum.RunFrames(300);
+        string menu = spectrum.ReadScreen();
+        output.WriteLine(menu);
+        Assert.Contains("128 BASIC", menu, StringComparison.Ordinal);
+        spectrum.Chord("CAPS", "6"); // select 128 BASIC
+        spectrum.Chord("ENTER");
+        spectrum.RunFrames(100);
+        string basic = spectrum.ReadScreen();
+        Assert.Contains("128 BASIC", basic, StringComparison.Ordinal);
+        Assert.DoesNotContain("Tape Loader", basic, StringComparison.Ordinal);
+    }
+
     [ZxRomTheory("zx-spectrum.rom")]
     [InlineData("zx16", "zx-spectrum.rom", 0x7FFF)]
     [InlineData("zx48", "zx-spectrum.rom", 0xFFFF)]

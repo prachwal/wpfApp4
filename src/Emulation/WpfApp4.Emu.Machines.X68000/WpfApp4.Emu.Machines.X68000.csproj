@@ -6,4 +6,7 @@
     <ProjectReference Include="..\WpfApp4.Emu.Cpu.M68000\WpfApp4.Emu.Cpu.M68000.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Devices.Floppy\WpfApp4.Emu.Devices.Floppy.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Update="Ymfm-NOTICE.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

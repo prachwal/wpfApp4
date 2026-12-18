@@ -85,6 +85,16 @@ public sealed class Wd1793 : IPortMapped, IFloppyController
         _pendingMedia.Clear();
     }
     public bool Drq => (_status & DataRequest) != 0;
+    /// <summary>Physical, zero-based track of the selected drive head.</summary>
+    public int HeadTrack => _headTracks[_drive];
+
+    /// <summary>Synchronizes a head moved by an external stepper controller.</summary>
+    public void SetHeadTrack(int track)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(track);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(track, byte.MaxValue);
+        _headTracks[_drive] = track;
+    }
     public bool MotorOn
     {
         get => _motorOn;

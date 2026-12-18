@@ -2,7 +2,8 @@ namespace WpfApp4.Emu.Devices.V9938;
 
 public sealed record V9938State(byte[] Vram, byte[] Registers, byte[] Status, ushort[] Palette,
     int Address, byte Latch, bool ControlPending, bool PalettePending, byte PaletteLatch, byte ReadAhead,
-    V9938CommandState Command, int Scanline, int BlinkFrames = 0, bool BlinkOn = false);
+    V9938CommandState Command, int Scanline, int BlinkFrames = 0, bool BlinkOn = false,
+    V9938VramTimingState? VramTiming = null);
 
 public sealed record V9938CommandState(int Code, int Operation, int Sx, int Sy, int Dx, int Dy,
     int Nx, int Ny, int X, int Y, int Tx, int Ty, int Error, bool MajorY, bool Ready, int CycleRemainder);
@@ -44,11 +45,12 @@ public sealed partial class V9938
         _blinkFrames = 0;
         _blinkOn = false;
         ResetCommand();
+        ResetVramTiming();
     }
 
     public V9938State CaptureState() => new((byte[])Vram.Clone(), (byte[])_reg.Clone(), (byte[])_status.Clone(),
         (ushort[])_palette.Clone(), _address, _latch, _controlPending, _palettePending, _paletteLatch,
-        _readAhead, CaptureCommand(), _scanline, _blinkFrames, _blinkOn);
+        _readAhead, CaptureCommand(), _scanline, _blinkFrames, _blinkOn, CaptureVramTiming());
 
     public void RestoreState(V9938State state)
     {
@@ -72,6 +74,7 @@ public sealed partial class V9938
         _blinkFrames = state.BlinkFrames;
         _blinkOn = state.BlinkOn;
         RestoreCommand(state.Command);
+        RestoreVramTiming(state.VramTiming);
     }
 
     // Graphics 6 and 7 interleave the two 64 KiB banks on the low address bit.
@@ -80,7 +83,9 @@ public sealed partial class V9938
 
     private void IncrementAddress()
     {
-        _address = (_address + 1) & 0x1FFFF;
+        // Legacy MSX1 modes wrap within the selected 16 KiB page.
+        int next = _address + 1;
+        _address = (Mode & 0x18) != 0 ? next & 0x1FFFF : (_address & 0x1C000) | (next & 0x3FFF);
         _reg[14] = (byte)(_address >> 14);
     }
 
@@ -90,8 +95,7 @@ public sealed partial class V9938
         if ((port & 3) == 0)
         {
             byte value = _readAhead;
-            _readAhead = Vram[Physical(_address)];
-            IncrementAddress();
+            RequestCpuVram(1);
             return value;
         }
         if ((port & 3) != 1) return 0xFF;
@@ -110,9 +114,8 @@ public sealed partial class V9938
         {
             case 0:
                 _controlPending = false;
-                Vram[Physical(_address)] = value;
+                RequestCpuVram(2, value);
                 _readAhead = value;
-                IncrementAddress();
                 break;
             case 1:
                 if (!_controlPending) { _latch = value; _controlPending = true; break; }
@@ -122,10 +125,7 @@ public sealed partial class V9938
                 {
                     _address = ((_reg[14] & 7) << 14) | ((value & 0x3F) << 8) | _latch;
                     if ((value & 0x40) == 0)
-                    {
-                        _readAhead = Vram[Physical(_address)];
-                        IncrementAddress();
-                    }
+                        RequestCpuVram(1);
                 }
                 break;
             case 2:
@@ -172,5 +172,5 @@ public sealed partial class V9938
         if (line < ScreenHeight && ((line + _reg[23]) & 255) == _reg[19]) _status[1] |= 1;
     }
 
-    public void Advance(long cycles) => AdvanceCommand(cycles);
+    public void Advance(long cycles) => AdvanceVram(cycles);
 }

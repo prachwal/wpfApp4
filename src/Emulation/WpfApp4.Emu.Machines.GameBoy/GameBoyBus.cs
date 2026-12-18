@@ -38,7 +38,7 @@ public sealed class GameBoyBus : IBus
     private int _hdmaBlocksRemaining;
     private bool _hdmaActive;
 
-    public GameBoyBus(GameBoyCartridge? cartridge = null, int sampleRate = 44_100, bool isCgb = false)
+    public GameBoyBus(GameBoyCartridge? cartridge = null, int sampleRate = 44_100, bool isCgb = false, bool dmgCompatibility = false, bool cgbRevisionC = false)
     {
         _isCgb = isCgb;
         _workRam = new byte[isCgb ? 0x8000 : 0x2000];
@@ -47,7 +47,7 @@ public sealed class GameBoyBus : IBus
         Timer = new GameBoyTimer(Interrupts);
         Joypad = new GameBoyJoypad(Interrupts);
         Serial = new GameBoySerial(Interrupts);
-        Ppu = new GameBoyPpu(isCgb);
+        Ppu = new GameBoyPpu(isCgb, dmgCompatibility, cgbRevisionC);
         Apu = new GameBoyApu(sampleRate);
     }
 
@@ -80,6 +80,7 @@ public sealed class GameBoyBus : IBus
 
     public byte Read(ushort address)
     {
+        if (Ppu.DmgCompatibility && IsColorRegister(address)) return 0xFF;
         if (DmaBlocks(address)) return 0xFF;
         return ReadMapped(address);
     }
@@ -92,6 +93,7 @@ public sealed class GameBoyBus : IBus
 
     public void Write(ushort address, byte value)
     {
+        if (Ppu.DmgCompatibility && IsColorRegister(address)) return;
         if (DmaBlocks(address)) return;
         switch (address)
         {
@@ -182,6 +184,9 @@ public sealed class GameBoyBus : IBus
         }
     }
 
+    private static bool IsColorRegister(ushort address) =>
+        address is 0xFF4D or 0xFF4F or >= 0xFF51 and <= 0xFF55 or >= 0xFF68 and <= 0xFF6C or 0xFF70;
+
     public bool TryPerformSpeedSwitch()
     {
         if (!_isCgb || !_prepareSpeedSwitch) return false;
@@ -264,8 +269,44 @@ public sealed class GameBoyBus : IBus
         Apu.WriteRegister(0xFF26, 0x80);
         Apu.WriteRegister(0xFF25, 0xF3);
         Apu.WriteRegister(0xFF24, 0x77);
+        if (Cartridge is not null) InitializeBootVideoMemory(Cartridge);
         Ppu.WriteRegister(0x47, 0xFC);
         Ppu.WriteRegister(0x40, 0x91);
+    }
+
+    // The boot ROM expands the cartridge logo into VRAM and leaves the trademark tile there.
+    // https://github.com/knightsc/ab5ebda52045b87fa1772f5824717ddf
+    private void InitializeBootVideoMemory(GameBoyCartridge cartridge)
+    {
+        int destination = 0x8010;
+        for (int address = 0x0104; address < 0x0134; address++)
+        {
+            byte logo = cartridge.Read((ushort)address);
+            for (int shift = 4; shift >= 0; shift -= 4)
+            {
+                int nibble = (logo >> shift) & 15;
+                byte expanded = 0;
+                for (int bit = 0; bit < 4; bit++)
+                    if ((nibble & (8 >> bit)) != 0) expanded |= (byte)(3 << (6 - bit * 2));
+                Ppu.WriteVram((ushort)destination, expanded);
+                Ppu.WriteVram((ushort)(destination + 2), expanded);
+                destination += 4;
+            }
+        }
+
+        ReadOnlySpan<byte> trademark = [0x3C, 0x42, 0xB9, 0xA5, 0xB9, 0xA5, 0x42, 0x3C];
+        for (int row = 0; row < trademark.Length; row++)
+            Ppu.WriteVram((ushort)(0x8190 + row * 2), trademark[row]);
+
+        if (!_isCgb)
+        {
+            for (int tile = 1; tile <= 12; tile++)
+            {
+                Ppu.WriteVram((ushort)(0x9903 + tile), (byte)tile);
+                Ppu.WriteVram((ushort)(0x9923 + tile), (byte)(tile + 12));
+            }
+            Ppu.WriteVram(0x9910, 0x19);
+        }
     }
 
     public GameBoyBusSnapshot CaptureState() => new((byte[])_workRam.Clone(), (byte[])_highRam.Clone(), Ppu.CaptureState(),

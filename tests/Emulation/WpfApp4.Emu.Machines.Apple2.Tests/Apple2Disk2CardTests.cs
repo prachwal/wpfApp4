@@ -75,6 +75,28 @@ public sealed class Apple2Disk2CardTests
     }
 
     [Fact]
+    public void ConsecutiveWritesStayOnByteBoundariesAcrossStateRestore()
+    {
+        Apple2Disk2Card card = new(new byte[Apple2Disk2Card.PromSize], new byte[Apple2Disk2Card.PromSize]);
+        card.SetTrack(0, 0, [0, 0, 0, 0]);
+        card.SetWriteProtected(0, false);
+        card.ReadIo(9);
+        card.ReadIo(15);
+        card.WriteIo(13, 0xD5);
+        card.ReadIo(12);
+        card.Advance(28);
+        Apple2Disk2CardState state = card.CaptureState();
+
+        card.WriteIo(13, 0xAA);
+        card.ReadIo(12);
+        Assert.Equal(0xAA, card.CopyTrack(0, 0)![1]);
+        card.RestoreState(state);
+        card.WriteIo(13, 0xAA);
+        card.ReadIo(12);
+        Assert.Equal(0xAA, card.CopyTrack(0, 0)![1]);
+    }
+
+    [Fact]
     public void P6LowOpcodesClearTheShiftRegister()
     {
         byte[] p6 = new byte[Apple2Disk2Card.PromSize];

@@ -17,6 +17,7 @@ public sealed partial class Z80Core
                 break;
             case 1:
                 _cbOpcode = _bus.Read(_state.PC);
+                StartM1Wait();
                 _state.PC++;
                 _instructionTStates = GetCbInstructionTStates(_cbOpcode);
                 if (TrackPins)
@@ -80,6 +81,7 @@ public sealed partial class Z80Core
                 break;
             case 1:
                 _edOpcode = _bus.Read(_state.PC);
+                StartM1Wait();
                 _state.PC++;
                 _instructionTStates = GetEdInstructionTStates(_edOpcode);
                 if (TrackPins)

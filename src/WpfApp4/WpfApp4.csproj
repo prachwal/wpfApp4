@@ -419,4 +419,26 @@
           Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
   </Target>
 
+  <ItemGroup>
+    <_C128LocalRom Include="..\..\roms\c128\*.rom">
+      <RomDirectory>c128</RomDirectory>
+    </_C128LocalRom>
+    <_C128LocalRom Include="..\..\roms\c64\c64-basic.bin" Condition="Exists('..\..\roms\c64\c64-basic.bin')">
+      <RomDirectory>c64</RomDirectory>
+    </_C128LocalRom>
+    <_C128LocalRom Include="..\..\roms\c64\c64-kernal.bin" Condition="Exists('..\..\roms\c64\c64-kernal.bin')">
+      <RomDirectory>c64</RomDirectory>
+    </_C128LocalRom>
+  </ItemGroup>
+
+  <Target Name="CopyLocalC128Roms" AfterTargets="Build;Publish" Condition="'@(_C128LocalRom)' != ''">
+    <Copy SourceFiles="@(_C128LocalRom)"
+          DestinationFiles="@(_C128LocalRom->'$(OutDir)roms\%(RomDirectory)\%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_C128LocalRom)"
+          DestinationFiles="@(_C128LocalRom->'$(PublishDir)roms\%(RomDirectory)\%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true"
+          Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
+  </Target>
+
 </Project>

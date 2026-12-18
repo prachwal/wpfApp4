@@ -29,6 +29,56 @@ public sealed class C64Keyboard : IDevice, IConsoleEndpoint, IConsoleBreakEndpoi
 
     private readonly record struct HostKey(int Row, int Column, bool Shift = false);
 
+    public sealed record KeyState(int Row, int Column, bool Shift);
+    public sealed record KeyboardState(KeyState[] Pending, bool[] Keys, bool[] Held, int Row, int Column,
+        bool Shift, long PressCycles, long ReleaseCycles, long EscapeCycles, byte EscapeState,
+        int EscapeParameter, KeyState PendingEscapeKey);
+
+    public KeyboardState CaptureState()
+    {
+        lock (_advanceGate)
+        lock (_gate)
+        {
+            static bool[] Flatten(bool[,] matrix)
+            {
+                var result = new bool[64];
+                for (int row = 0; row < 8; row++)
+                    for (int column = 0; column < 8; column++) result[row * 8 + column] = matrix[row, column];
+                return result;
+            }
+            return new(_pending.Select(key => new KeyState(key.Row, key.Column, key.Shift)).ToArray(), Flatten(_keys), Flatten(_held),
+                _pressedRow, _pressedColumn, _pressedShift, _pressCyclesRemaining, _releaseGapCycles, _escapeCyclesRemaining,
+                _escapeState, _escapeParameter, new(_pendingEscapeKey.Row, _pendingEscapeKey.Column, _pendingEscapeKey.Shift));
+        }
+    }
+
+    public void RestoreState(KeyboardState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        static bool ValidKey(KeyState key) => key.Row is >= 0 and < 8 && key.Column is >= 0 and < 8;
+        if (state.Keys.Length != 64 || state.Held.Length != 64 || state.Pending.Length > Capacity
+            || state.Pending.Any(key => !ValidKey(key)) || !ValidKey(state.PendingEscapeKey)
+            || !((state.Row == -1 && state.Column == -1) || (state.Row is >= 0 and < 8 && state.Column is >= 0 and < 8))
+            || state.PressCycles < 0 || state.ReleaseCycles < 0 || state.EscapeCycles < 0 || state.EscapeState > 5)
+            throw new ArgumentException("Invalid keyboard state.", nameof(state));
+        TaskCompletionSource? waiter;
+        lock (_advanceGate)
+        lock (_gate)
+        {
+            _pending.Clear();
+            foreach (var key in state.Pending) _pending.Enqueue(new(key.Row, key.Column, key.Shift));
+            for (int row = 0; row < 8; row++)
+                for (int column = 0; column < 8; column++)
+                { _keys[row, column] = state.Keys[row * 8 + column]; _held[row, column] = state.Held[row * 8 + column]; }
+            _pressedRow = state.Row; _pressedColumn = state.Column; _pressedShift = state.Shift;
+            _pressCyclesRemaining = state.PressCycles; _releaseGapCycles = state.ReleaseCycles;
+            _escapeCyclesRemaining = state.EscapeCycles; _escapeState = state.EscapeState; _escapeParameter = state.EscapeParameter;
+            _pendingEscapeKey = new(state.PendingEscapeKey.Row, state.PendingEscapeKey.Column, state.PendingEscapeKey.Shift);
+            waiter = _spaceWaiter; _spaceWaiter = null;
+        }
+        waiter?.TrySetResult();
+    }
+
     public string Name => "C64 keyboard";
 
     /// <summary>Zmiana stanu klawisza RESTORE (true = wcisniety); maszyna podaje to na linie NMI.</summary>

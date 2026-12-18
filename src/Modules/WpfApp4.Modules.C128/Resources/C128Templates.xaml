@@ -24,6 +24,41 @@
             InsertButtonText="{Binding Loc[C128_Insert]}" EjectButtonText="{Binding Loc[C128_Eject]}"
             InsertAutomationId="C128InsertDisk" EjectAutomationId="C128EjectDisk" />
       </Border>
+      <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12">
+        <StackPanel>
+          <controls:DriveTile Face="Cassette" Caption="{Binding Loc[Cbm_TapeHeader]}"
+              MediaText="{Binding TapeName}" HasMedia="{Binding HasTape}" ShowWritableCheckBox="False"
+              InsertCommand="{Binding BrowseTapeCommand}" EjectCommand="{Binding EjectTapeCommand}"
+              InsertButtonText="{Binding Loc[Cbm_InsertTapeButton]}" EjectButtonText="{Binding Loc[Emulator_EjectButton]}" />
+          <WrapPanel>
+            <Button Content="{Binding Loc[Cbm_TapePlayButton]}" Command="{Binding ControlTapeCommand}" CommandParameter="play" Margin="0,4,4,0" />
+            <Button Content="{Binding Loc[Cbm_TapeRecordButton]}" Command="{Binding ControlTapeCommand}" CommandParameter="record" Margin="0,4,4,0" />
+            <Button Content="{Binding Loc[Cbm_TapeStopButton]}" Command="{Binding ControlTapeCommand}" CommandParameter="stop" Margin="0,4,4,0" />
+            <Button Content="{Binding Loc[Cbm_TapeRewindButton]}" Command="{Binding ControlTapeCommand}" CommandParameter="rewind" Margin="0,4,4,0" />
+            <Button Content="{Binding Loc[Cbm_NewTapeButton]}" Command="{Binding NewTapeCommand}" Margin="0,4,4,0" />
+            <Button Content="{Binding Loc[Emulator_EjectButton]}" Command="{Binding ControlTapeCommand}" CommandParameter="eject" Margin="0,4,4,0" />
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+      <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12">
+        <controls:DriveTile Face="Cartridge" Caption="{Binding Loc[Emulator_CartridgeTitle]}"
+            MediaText="{Binding CartridgeName}" HasMedia="{Binding IsCartridgeInserted}" ShowWritableCheckBox="False"
+            InsertCommand="{Binding BrowseCartridgeCommand}" EjectCommand="{Binding EjectMountedCartridgeCommand}"
+            InsertButtonText="{Binding Loc[Emulator_LoadButton]}" EjectButtonText="{Binding Loc[Emulator_EjectButton]}" />
+      </Border>
+      <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12">
+        <Expander Header="{Binding Loc[Emulator_KeyboardInputLabel]}" IsExpanded="{Binding IsOnScreenKeyboardVisible, Mode=TwoWay}">
+          <ItemsControl ItemsSource="{Binding OnScreenKeyIds}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Button Content="{Binding}" Margin="0,4,4,0" Padding="6,3" CommandParameter="{Binding}"
+                    Command="{Binding DataContext.PressExtendedKeyCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Expander>
+      </Border>
     </StackPanel>
   </DataTemplate>
   <DataTemplate DataType="{x:Type vm:C128ViewModel}">

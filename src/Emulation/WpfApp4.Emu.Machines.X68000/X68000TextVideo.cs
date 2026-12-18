@@ -3,7 +3,7 @@ namespace WpfApp4.Emu.Machines.X68000;
 /// <summary>Partial four-plane TVRAM renderer with CRTC windows for 768x512 and progressive 512x512 modes.</summary>
 public sealed class X68000TextVideo
 {
-    // perf-reviewed 2026-12-09: default/full-frame Release benchmark 5.521 -> best 5.510 ms / 1024x1024, 0 B (post repeats 5.510–5.717 ms); active-window path is not covered.
+    // perf-reviewed 2026-12-18: default/full-frame Release best-of-five 6.113 -> 5.765 ms / 1024x1024, 0 B; active-window composition is not covered.
     public static void Render(X68000Bus bus, Span<uint> argb)
     {
         ArgumentNullException.ThrowIfNull(bus);
@@ -33,6 +33,7 @@ public sealed class X68000TextVideo
                     argb[frameRow + x] = ToArgb(palette[index]);
                 }
             }
+            bus.SpriteVideo.Composite(bus, argb);
             return;
         }
 
@@ -52,25 +53,26 @@ public sealed class X68000TextVideo
                 argb[frameRow + x] = ToArgb(palette[index]);
             }
         }
+        bus.SpriteVideo.Composite(bus, argb);
     }
 
-    private static bool TryGetActiveWindow(ReadOnlySpan<ushort> crtc, out int left, out int top, out int width, out int height)
+    internal static bool TryGetActiveWindow(ReadOnlySpan<ushort> crtc, out int left, out int top, out int width, out int height)
     {
         ushort mode = crtc[20];
         int horizontalSize = mode & 0x03;
-        if ((mode & 0x1C) != 0x14 || horizontalSize is not (1 or 2))
+        if ((mode & 0x10) == 0 || horizontalSize == 3)
         {
             left = top = width = height = 0;
             return false;
         }
 
-        int modeWidth = horizontalSize == 1 ? 512 : 768;
+        int modeWidth = (horizontalSize + 1) * 256;
         left = crtc[2] * 8 + 1;
         top = crtc[6] + 1;
         int right = crtc[3] * 8;
         int bottom = crtc[7];
         width = Math.Min(modeWidth, right - left + 1);
-        height = Math.Min(512, bottom - top + 1);
+        height = Math.Min((mode & 0x0C) == 0 ? 256 : 512, bottom - top + 1);
         if (left < 0 || left >= X68000Profile.Width || top < 0 || top >= X68000Profile.Height || width <= 0 || height <= 0)
         {
             left = top = width = height = 0;
@@ -81,7 +83,7 @@ public sealed class X68000TextVideo
         return true;
     }
 
-    private static uint ToArgb(ushort grbi)
+    internal static uint ToArgb(ushort grbi)
     {
         uint intensity = (uint)(grbi & 1);
         uint g = (uint)((grbi >> 11) & 0x1F) * 2 + intensity;

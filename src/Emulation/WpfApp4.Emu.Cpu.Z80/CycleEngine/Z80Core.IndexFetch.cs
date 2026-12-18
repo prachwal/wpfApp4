@@ -49,6 +49,7 @@ public sealed partial class Z80Core
                 break;
             case 1:
                 _opcode = _bus.Read(_state.PC);
+                StartM1Wait();
                 _state.PC++;
                 _instructionTStates = GetInstructionTStates(_opcode) + 4;
                 if (_opcode == 0xCB)

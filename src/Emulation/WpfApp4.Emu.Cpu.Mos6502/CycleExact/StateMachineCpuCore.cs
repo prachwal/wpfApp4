@@ -555,6 +555,7 @@ public sealed partial class StateMachineCpuCore
 
     internal ushort NextCycleAddress => _phase switch
     {
+        Phase.Access when _entry.Mode == AddressingMode.Immediate => _state.PC,
         Phase.IndexInternal => _lo,
         Phase.DummyRead => _entry.Kind == OpKind.Jump
             ? (ushort)(_state.PC - 2)

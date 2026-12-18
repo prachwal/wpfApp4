@@ -241,7 +241,7 @@ public sealed class X68000ModuleTests
         {
             Assert.True(capture.StartWavRecording(path));
             short[] samples = new short[32];
-            Assert.Equal(samples.Length, session.ReadAudioSamples(samples));
+            Assert.Equal(samples.Length / 2, session.ReadStereoSamples(samples));
             Assert.Contains(samples, sample => sample != 0);
             Assert.True(capture.IsRecordingWav);
             Assert.Equal(path, capture.StopWavRecording());
@@ -249,6 +249,7 @@ public sealed class X68000ModuleTests
 
             byte[] wave = File.ReadAllBytes(path);
             Assert.Equal("RIFF", System.Text.Encoding.ASCII.GetString(wave, 0, 4));
+            Assert.Equal((short)2, BitConverter.ToInt16(wave, 22));
             Assert.Equal(36 + samples.Length * sizeof(short), BitConverter.ToInt32(wave, 4));
             Assert.Equal(samples.Length * sizeof(short), BitConverter.ToInt32(wave, 40));
             Assert.Equal(samples[0], BitConverter.ToInt16(wave, 44));

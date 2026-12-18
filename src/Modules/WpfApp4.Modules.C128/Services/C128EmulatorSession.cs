@@ -22,6 +22,7 @@ public sealed class C128EmulatorSession : IRasterMachineSession, IMediaHolder, I
     private readonly Func<C128Roms?> _readRoms;
     private C128Machine? _machine;
     private string? _diskPath;
+    private string? _cartridgePath;
     private bool _display80;
     private long _cycles;
     private byte[] _indices = [];
@@ -76,7 +77,7 @@ public sealed class C128EmulatorSession : IRasterMachineSession, IMediaHolder, I
             C128Roms? roms = _readRoms();
             HasValidRoms = roms is not null;
             if (roms is null) return false;
-            _machine = new(roms) { Display80 = _display80 };
+            _machine = new(roms, ReadLocalRom("c128", "1571.rom", 0x8000)) { Display80 = _display80 };
             return true;
         }
     }
@@ -138,6 +139,19 @@ public sealed class C128EmulatorSession : IRasterMachineSession, IMediaHolder, I
         if (port is < 1 or > 2) return false;
         lock (_sync) _joysticks[port - 1] = buttons;
         return true;
+    }
+
+    public bool PressExtendedKey(string keyId)
+    {
+        lock (_sync)
+        {
+            if (!EnsureInitialized()) return false;
+            if (string.Equals(keyId, "CapsLock", StringComparison.OrdinalIgnoreCase))
+            { _machine!.Bus.CapsLock = !_machine.Bus.CapsLock; return true; }
+            if (!Enum.TryParse(keyId, true, out C128ExtendedKey key) || !Enum.IsDefined(key)) return false;
+            _machine!.PressExtendedKey(key);
+            return true;
+        }
     }
 
     public void StepInstruction()
@@ -255,8 +269,111 @@ public sealed class C128EmulatorSession : IRasterMachineSession, IMediaHolder, I
     {
         get
         {
-            lock (_sync) return _diskPath is { } path && _machine?.Disk.HasDisk == true
-                ? [new("disk8", _machine.Disk.ImagePath ?? path, _machine.Disk.IsWritable)] : [];
+            lock (_sync)
+            {
+                List<MediaUse> media = [];
+                if (_machine?.PhysicalDrive is { HasDisk: true, Path: { } physicalPath } physical)
+                    media.Add(new("disk8", physicalPath, physical.Writable));
+                else if (_diskPath is { } path && _machine?.Disk.HasDisk == true)
+                    media.Add(new("disk8", _machine.Disk.ImagePath ?? path, _machine.Disk.IsWritable));
+                if (_machine?.Cassette.ImagePath is { } tape)
+                    media.Add(new("tape", tape, _machine.Cassette.IsWritable));
+                if (_cartridgePath is { } cart) media.Add(new("cartridge", cart, false));
+                return media;
+            }
+        }
+    }
+
+    public bool LoadTape(string path)
+    {
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            try
+            {
+                if (!EnsureInitialized()) return false;
+                string full = Path.GetFullPath(path);
+                if (!File.Exists(full)) return false;
+                bool writable = !new FileInfo(full).IsReadOnly;
+                MediaLocks.Claim(this, "tape", full, writable);
+                _machine!.Cassette.Insert(full, writable);
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException or UnauthorizedAccessException) { return false; }
+        }
+    }
+
+    public bool CreateTape(string path)
+    {
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            try
+            {
+                if (!EnsureInitialized()) return false;
+                string full = Path.GetFullPath(path);
+                if (!string.Equals(Path.GetExtension(full), ".tap", StringComparison.OrdinalIgnoreCase) || File.Exists(full)) return false;
+                MediaLocks.Claim(this, "tape", full, writable: true);
+                _machine!.Cassette.Insert(full, writable: true);
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException or UnauthorizedAccessException) { return false; }
+        }
+    }
+
+    public bool TapeControl(string action)
+    {
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            if (_machine?.Cassette.HasTape != true) return false;
+            try
+            {
+                switch (action.ToUpperInvariant())
+                {
+                    case "PLAY": _machine.Cassette.Play(); break;
+                    case "RECORD": _machine.Cassette.Record(); break;
+                    case "STOP": _machine.Cassette.Stop(); break;
+                    case "REWIND": _machine.Cassette.Rewind(); break;
+                    case "EJECT": _machine.Cassette.Eject(); break;
+                    default: return false;
+                }
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException) { return false; }
+        }
+    }
+
+    public bool IsCartridgeInserted { get { lock (_sync) return _cartridgePath is not null; } }
+
+    public bool InsertCartridge(string path)
+    {
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            try
+            {
+                if (!EnsureInitialized()) return false;
+                string full = Path.GetFullPath(path);
+                MediaLocks.Claim(this, "cartridge", full, writable: false);
+                C128Cartridge cart = C128Cartridge.Parse(File.ReadAllBytes(full));
+                _machine!.Bus.Cartridge = cart;
+                _cartridgePath = full;
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException or UnauthorizedAccessException) { return false; }
+        }
+    }
+
+    public bool EjectCartridge()
+    {
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            if (_cartridgePath is null || _machine is null) return false;
+            _machine.Bus.Cartridge = null;
+            _cartridgePath = null;
+            return true;
         }
     }
 
@@ -269,9 +386,10 @@ public sealed class C128EmulatorSession : IRasterMachineSession, IMediaHolder, I
             {
                 if (!EnsureInitialized()) return false;
                 string full = Path.GetFullPath(path);
-                bool writable = !new FileInfo(full).IsReadOnly;
+                bool writable = !new FileInfo(full).IsReadOnly && !string.Equals(Path.GetExtension(full), ".prg", StringComparison.OrdinalIgnoreCase);
                 MediaLocks.Claim(this, "disk8", full, writable);
-                _machine!.Disk.Insert(full, writable);
+                if (_machine!.PhysicalDrive is { } physical) physical.Insert(full, writable);
+                else _machine.Disk.Insert(full, writable);
                 _diskPath = full;
                 return true;
             }
@@ -284,8 +402,12 @@ public sealed class C128EmulatorSession : IRasterMachineSession, IMediaHolder, I
         lock (MediaLocks.Sync)
         lock (_sync)
         {
-            if (_machine is null || !_machine.Disk.HasDisk) return false;
-            _machine.Disk.Eject();
+            if (_machine is null || !(_machine.PhysicalDrive?.HasDisk ?? _machine.Disk.HasDisk)) return false;
+            try
+            {
+                if (_machine.PhysicalDrive is { } physical) physical.Eject(); else _machine.Disk.Eject();
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException) { return false; }
             _diskPath = null;
             return true;
         }
@@ -296,28 +418,29 @@ public sealed class C128EmulatorSession : IRasterMachineSession, IMediaHolder, I
         _wav.Dispose();
         lock (MediaLocks.Sync)
         {
-            lock (_sync) _machine?.Disk.Eject();
+            lock (_sync) { _machine?.Disk.Eject(); _machine?.Dispose(); _machine?.Cassette.Eject(); }
             MediaLocks.Unregister(this);
         }
     }
 
+    private static byte[]? ReadLocalRom(string folder, string file, int size)
+    {
+        string? dir = AppContext.BaseDirectory;
+        for (int i = 0; i < 8 && dir is not null; i++, dir = Directory.GetParent(dir)?.FullName)
+        {
+            string path = Path.Combine(dir, "roms", folder, file);
+            if (!File.Exists(path) || new FileInfo(path).Length != size) continue;
+            try { return File.ReadAllBytes(path); }
+            catch (IOException) { return null; }
+        }
+        return null;
+    }
+
     private static C128Roms? ReadLocalRoms()
     {
-        static byte[]? Read(string folder, string file, int size)
-        {
-            string? dir = AppContext.BaseDirectory;
-            for (int i = 0; i < 8 && dir is not null; i++, dir = Directory.GetParent(dir)?.FullName)
-            {
-                string path = Path.Combine(dir, "roms", folder, file);
-                if (!File.Exists(path) || new FileInfo(path).Length != size) continue;
-                try { return File.ReadAllBytes(path); }
-                catch (IOException) { return null; }
-            }
-            return null;
-        }
-        byte[]? basic = Read("c128", "basic.rom", 0x8000), system = Read("c128", "system.rom", 0x4000),
-            character = Read("c128", "chargen.rom", 0x2000), c64Basic = Read("c64", "c64-basic.bin", 0x2000),
-            c64Kernal = Read("c64", "c64-kernal.bin", 0x2000);
+        byte[]? basic = ReadLocalRom("c128", "basic.rom", 0x8000), system = ReadLocalRom("c128", "system.rom", 0x4000),
+            character = ReadLocalRom("c128", "chargen.rom", 0x2000), c64Basic = ReadLocalRom("c64", "c64-basic.bin", 0x2000),
+            c64Kernal = ReadLocalRom("c64", "c64-kernal.bin", 0x2000);
         return basic is null || system is null || character is null || c64Basic is null || c64Kernal is null
             ? null : new(basic, system, character, c64Basic, c64Kernal);
     }

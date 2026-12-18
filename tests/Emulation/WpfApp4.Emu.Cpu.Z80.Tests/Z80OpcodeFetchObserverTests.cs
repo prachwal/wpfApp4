@@ -55,6 +55,25 @@ public sealed class Z80OpcodeFetchObserverTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void M1WaitCountsOpcodeFetchesAndHalt(bool tStatePath)
+    {
+        LoggingBus bus = new();
+        byte[] program = [0x00, 0x3E, 1, 0xCB, 0x00, 0xED, 0x44, 0xDD, 0x21, 0x34, 0x12,
+            0xDD, 0xCB, 0, 0x46, 0x76];
+        program.CopyTo(bus.Ram, 0);
+        CpuZ80 cpu = CreateCpu(bus, tStatePath);
+        cpu.M1Wait = true;
+        int[] expected = [5, 8, 10, 10, 16, 22, 5, 5];
+        foreach (int cycles in expected) Assert.Equal(cycles, cpu.Step().Cycles);
+        Assert.Equal(expected.Sum(), cpu.TotalCycles);
+        cpu.SetRegister("IFF1", 1); cpu.SetInterruptMode(1); cpu.SetIrq(true);
+        Assert.Equal(13, cpu.Step().Cycles);
+        Assert.Equal(0x0038u, cpu.ProgramCounter);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void Observer_SeesOnlyTheFirstOpcodeFetchOfEachInstruction(bool tStatePath)
     {
         LoggingBus bus = new();

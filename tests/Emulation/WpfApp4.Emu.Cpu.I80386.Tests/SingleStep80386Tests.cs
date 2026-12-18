@@ -482,7 +482,12 @@ public sealed class SingleStep80386Tests
     }
 
     [SingleStep80386Fact]
-    public void SingleStepTests_ShouldMatchFinalRegistersAndMemory_ForEveryOpcode()
+    public void SingleStepTests_ShouldMatchFinalRegistersAndMemory_ForEveryOpcode() => RunCorpus(Cpu80386Model.I80386DX);
+
+    [SingleStep80386Fact]
+    public void Shared386Instructions_ShouldMatchHardwareVectorsOn486() => RunCorpus(Cpu80386Model.I80486DX);
+
+    private static void RunCorpus(Cpu80386Model model)
     {
         var root = Sst386Vectors.Locate()!;
         var revocationPath = Sst386Vectors.LocateList("80386-revocation_list.txt")
@@ -500,7 +505,7 @@ public sealed class SingleStep80386Tests
         var full = Environment.GetEnvironmentVariable("EMU_FULL_CONFORMANCE") == "1";
         var random = new Random(0x386);
         var bus = new TestBus();
-        var cpu = new Cpu80386(bus, new TestPorts());
+        var cpu = new Cpu80386(bus, new TestPorts(), model);
         var coverage = new SortedDictionary<string, (int Passed, int Failed, int SkipUndefinedSib, int SkipErrata, int SkipRevoked)>(StringComparer.Ordinal);
         var eflagsMasks = new SortedDictionary<string, SortedSet<uint>>(StringComparer.Ordinal);
         var failures = new SortedDictionary<string, string>(StringComparer.Ordinal);
@@ -581,9 +586,9 @@ public sealed class SingleStep80386Tests
         }
         var report = string.Join(Environment.NewLine, reportLines.Skip(1));
         var reportPath = Environment.GetEnvironmentVariable("EMU_80386_COVERAGE_CSV");
-        if (full && !string.IsNullOrWhiteSpace(reportPath))
+        if (full && model == Cpu80386Model.I80386DX && !string.IsNullOrWhiteSpace(reportPath))
             File.WriteAllLines(reportPath, reportLines, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-        Console.WriteLine($"SingleStepTests/80386 v1.0.0, real mode, {(full ? "full corpus" : "up to 5 samples per file")}; seed=0x386; vectors={vectorCount}; CHECKED={coverage.Values.Sum(value => value.Passed + value.Failed)}; PASS={coverage.Values.Sum(value => value.Passed)}; FAIL={coverage.Values.Sum(value => value.Failed)}; SKIP undefined SIB={undefinedSibSkipped}; SKIP 386EX IDIV errata={errataSkipped}; SKIP revoked={revokedSkipped}; SKIP files={skippedFiles} (FPU opcodes D8-DF).\n{report}");
+        Console.WriteLine($"SingleStepTests/80386 v1.0.0, {model}, real mode, {(full ? "full corpus" : "up to 5 samples per file")}; seed=0x386; vectors={vectorCount}; CHECKED={coverage.Values.Sum(value => value.Passed + value.Failed)}; PASS={coverage.Values.Sum(value => value.Passed)}; FAIL={coverage.Values.Sum(value => value.Failed)}; SKIP undefined SIB={undefinedSibSkipped}; SKIP 386EX IDIV errata={errataSkipped}; SKIP revoked={revokedSkipped}; SKIP files={skippedFiles} (FPU opcodes D8-DF).\n{report}");
         var failedOpcodes = string.Join(", ", coverage.Where(pair => pair.Value.Failed > 0)
             .OrderByDescending(pair => pair.Value.Failed)
             .Take(60)
@@ -604,7 +609,10 @@ public sealed class SingleStep80386Tests
         foreach (var pair in vector.Initial.Registers.Where(pair => pair.Key < 14))
             cpu.SetRegister(RegisterName(pair.Key), pair.Value);
         foreach (var pair in vector.Initial.Registers.Where(pair => pair.Key >= 14))
-            cpu.SetRegister(RegisterName(pair.Key), pair.Value);
+            // The 386EX corpus has no alignment-check flag. Keep it disabled when
+            // replaying shared instructions on the 486 model.
+            cpu.SetRegister(RegisterName(pair.Key), cpu.Model != Cpu80386Model.I80386DX && pair.Key == 31
+                ? pair.Value & ~0x40000u : pair.Value);
 
         var codeAddress = (unchecked((uint)cpu.GetRegister("CS") << 4) + unchecked((uint)cpu.GetRegister("EIP"))) & 0xFFFFFF;
         for (var index = 0; index < vector.Bytes.Length; index++) bus.Write(codeAddress + (uint)index, vector.Bytes[index]);

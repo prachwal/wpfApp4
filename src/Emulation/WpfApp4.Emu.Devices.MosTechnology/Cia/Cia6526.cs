@@ -567,6 +567,9 @@ public sealed class Cia6526 : IMemoryMapped
         NotifyIrqLineChanged(before);
     }
 
+    /// <summary>Synchronizuje poziom CNT po przełączeniu połączenia, bez generowania zbocza.</summary>
+    public void SynchronizeCntPin(bool high) => _cntPinHigh = high;
+
     /// <summary>Podaje poziom wejścia FLAG; opadające zbocze stawia bit 4 ICR.</summary>
     /// <param name="high"><see langword="true"/> dla poziomu wysokiego.</param>
     /// <remarks>

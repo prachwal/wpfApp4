@@ -8,7 +8,8 @@ public sealed record X68000BusSnapshot(byte[] Ram, byte[] Sram, byte[] Gvram, by
     bool IplOverlay, bool BusError, byte[]? Mfp = null, Scc8530Snapshot? Scc = null, bool SramWriteEnabled = false,
     byte[]? KeyboardBytes = null, int KeyboardIndex = 0, long KeyboardCycleRemainder = 0, bool KeyboardTransmitEnabled = false, bool KeyboardEnabled = false,
     ushort[]? CrtcRegisters = null, byte[]? Joysticks = null, byte PpiControl = 0x92, byte PpiPortC = 0x0B, X68000RtcState? Rtc = null,
-    X68000OpmSnapshot? Opm = null, X68000CrtcState? Crtc = null, X68000StorageState? Storage = null, X68000AdpcmState? Adpcm = null);
+    X68000OpmSnapshot? Opm = null, X68000CrtcState? Crtc = null, X68000StorageState? Storage = null, X68000AdpcmState? Adpcm = null,
+    X68000SpriteState? Sprite = null);
 
 /// <summary>Verified CZ-600C memory subset. Function code is accepted but no unverified privilege policy is invented.</summary>
 public sealed class X68000Bus : IM68kBus, IDevice
@@ -34,7 +35,8 @@ public sealed class X68000Bus : IM68kBus, IDevice
     private readonly byte[] _sram = new byte[X68000Profile.SramBytes];
     private readonly byte[] _gvram = new byte[X68000Profile.GvramBytes];
     private readonly byte[] _tvram = new byte[X68000Profile.TvramBytes];
-    private readonly ushort[] _textPalette = new ushort[16];
+    private readonly ushort[] _textPalette = new ushort[256];
+    private readonly X68000SpriteVideo _spriteVideo = new();
     private readonly ushort[] _crtcRegisters = new ushort[24];
     private readonly byte[] _joysticks = [0xFF, 0xFF];
     private readonly Mfp68901 _mfp;
@@ -90,6 +92,7 @@ public sealed class X68000Bus : IM68kBus, IDevice
     public byte[] Gvram => _gvram;
     public byte[] Tvram => _tvram;
     public ReadOnlySpan<ushort> TextPalette => _textPalette;
+    public X68000SpriteVideo SpriteVideo => _spriteVideo;
     public ReadOnlySpan<ushort> CrtcRegisters => _crtcRegisters;
     public bool IplOverlayEnabled => _overlay;
     public ReadOnlySpan<byte> CgRom => _cgRom;
@@ -102,11 +105,20 @@ public sealed class X68000Bus : IM68kBus, IDevice
         address &= AddressMask;
         if (_overlay && address < 0x0001_0000) return _iplRom[0x1_0000 + (int)address];
         if (address < (uint)_ram.Length) return _ram[(int)address];
-        if (address is >= GvramBase and < 0x00E0_0000) return _gvram[(int)((address - GvramBase) & (X68000Profile.GvramBytes - 1))];
+        if (address is >= GvramBase and < 0x00E0_0000) return ReadGraphicsByte(address - GvramBase);
         if (address is >= TvramBase and < 0x00E8_0000) return _tvram[(int)(address - TvramBase)];
+        if ((address is >= 0xEB0000 and < 0xEC0000 or >= 0xE82000 and < 0xE82200 or >= 0xE82400 and < 0xE83E00)
+            && _spriteVideo.TryRead(address, out byte videoByte)) return videoByte;
         if (address is >= CrtcBase and < CrtcBase + 0x30)
         {
-            ushort register = _crtcRegisters[(address - CrtcBase) >> 1];
+            int index = (int)((address - CrtcBase) >> 1);
+            ushort register = index switch
+            {
+                9 => 0,
+                >= 10 and <= 13 => (ushort)(_crtcRegisters[index] & 0x03FF),
+                >= 14 and <= 19 => (ushort)(_crtcRegisters[index] & 0x01FF),
+                _ => _crtcRegisters[index]
+            };
             return (address & 1) == 0 ? (byte)(register >> 8) : (byte)register;
         }
         if (address is CrtcBase + 0x480 or CrtcBase + 0x481)
@@ -139,7 +151,7 @@ public sealed class X68000Bus : IM68kBus, IDevice
                 _ => 0xFF
             };
         }
-        if (address is >= TextPaletteBase and < TextPaletteBase + 32)
+        if (address is >= TextPaletteBase and < TextPaletteBase + 512)
         {
             ushort color = _textPalette[(address - TextPaletteBase) >> 1];
             return (address & 1) == 0 ? (byte)(color >> 8) : (byte)color;
@@ -159,8 +171,10 @@ public sealed class X68000Bus : IM68kBus, IDevice
     {
         address &= AddressMask;
         if (address < (uint)_ram.Length) { _ram[(int)address] = value; return; }
-        if (address is >= GvramBase and < 0x00E0_0000) { _gvram[(int)((address - GvramBase) & (X68000Profile.GvramBytes - 1))] = value; return; }
+        if (address is >= GvramBase and < 0x00E0_0000) { WriteGraphicsByte(address - GvramBase, value); return; }
         if (address is >= TvramBase and < 0x00E8_0000) { _crtc.WriteTextByte((int)(address - TvramBase), value); return; }
+        if ((address is >= 0xEB0000 and < 0xEC0000 or >= 0xE82000 and < 0xE82200 or >= 0xE82400 and < 0xE83E00)
+            && _spriteVideo.TryWrite(address, value)) return;
         if (address is >= CrtcBase and < CrtcBase + 0x30)
         {
             int register = (int)((address - CrtcBase) >> 1);
@@ -222,7 +236,7 @@ public sealed class X68000Bus : IM68kBus, IDevice
             UpdateInterruptLevel();
             return;
         }
-        if (address is >= TextPaletteBase and < TextPaletteBase + 32)
+        if (address is >= TextPaletteBase and < TextPaletteBase + 512)
         {
             int index = (int)((address - TextPaletteBase) >> 1); ushort prior = _textPalette[index];
             _textPalette[index] = (address & 1) == 0 ? (ushort)((prior & 0x00FF) | (value << 8)) : (ushort)((prior & 0xFF00) | value);
@@ -235,6 +249,40 @@ public sealed class X68000Bus : IM68kBus, IDevice
             if (_sramWriteEnabled) _sram[(int)(address - SramBase)] = value;
             return;
         }
+    }
+
+    private byte ReadGraphicsByte(uint offset)
+    {
+        int mode = _crtcRegisters[20];
+        if ((mode & 0x0800) != 0) return offset < 0x80000 ? _gvram[(int)offset] : (byte)0xFF;
+        int page = (int)(offset >> 19);
+        int index = (int)(offset & 0x7FFFF);
+        int depth = (mode >> 8) & 3;
+        if (depth == 3) return page == 0 ? _gvram[index] : (byte)0xFF;
+        if (depth == 2 || page >= (depth == 1 ? 2 : 4)) return 0xFF;
+        if ((index & 1) == 0) return 0;
+        int word = (_gvram[index - 1] << 8) | _gvram[index];
+        return (byte)(depth == 1 ? (word >> (page * 8)) & 0xFF : (word >> (page * 4)) & 15);
+    }
+
+    private void WriteGraphicsByte(uint offset, byte value)
+    {
+        int mode = _crtcRegisters[20];
+        if ((mode & 0x0800) != 0)
+        {
+            if (offset < 0x80000) _gvram[(int)offset] = value;
+            return;
+        }
+        int page = (int)(offset >> 19);
+        int index = (int)(offset & 0x7FFFF);
+        int depth = (mode >> 8) & 3;
+        if (depth == 3) { if (page == 0) _gvram[index] = value; return; }
+        if (depth == 2 || page >= (depth == 1 ? 2 : 4) || (index & 1) == 0) return;
+        if (depth == 1) { _gvram[index - page] = value; return; }
+        int shift = page * 4;
+        int target = index - (shift >= 8 ? 1 : 0);
+        int bits = shift & 7;
+        _gvram[target] = (byte)((_gvram[target] & ~(15 << bits)) | ((value & 15) << bits));
     }
 
     public ushort ReadWordBigEndian(uint address, M68kFunctionCode functionCode)
@@ -308,6 +356,22 @@ public sealed class X68000Bus : IM68kBus, IDevice
         }
         return total;
     }
+
+    public int ReadStereoSamples(Span<short> interleaved)
+    {
+        Span<short> adpcm = stackalloc short[512];
+        int total = 0;
+        while (total < interleaved.Length / 2)
+        {
+            int count = _opm.ReadStereoSamples(interleaved.Slice(total * 2, Math.Min(512, interleaved.Length - total * 2)));
+            if (count == 0) break;
+            int available = _adpcm.ReadStereoSamples(adpcm[..(count * 2)]);
+            for (int i = 0; i < available * 2; i++)
+                interleaved[total * 2 + i] = (short)Math.Clamp(interleaved[total * 2 + i] + adpcm[i], short.MinValue, short.MaxValue);
+            total += count;
+        }
+        return total;
+    }
     private void SyncOpmIrq()
     {
         byte pins = _opm.Irq ? (byte)(_mfp.GpipInput & ~8) : (byte)(_mfp.GpipInput | 8);
@@ -322,16 +386,17 @@ public sealed class X68000Bus : IM68kBus, IDevice
     }
     public bool ConsumeBusError() { bool pending = _busError; _busError = false; return pending; }
 
-    public void Reset() { _overlay = true; _busError = false; _sramWriteEnabled = false; _keyboardBytes = []; _keyboardIndex = 0; _keyboardCycleRemainder = 0; _keyboardTransmitEnabled = false; _keyboardEnabled = false; Array.Fill(_joysticks, (byte)0xFF); _ppiControl = 0x92; _ppiPortC = 0x0B; _rtc.Reset(); _opm.Reset(); _storage.Reset(); _adpcm.Reset(); _adpcm.Configure(_ppiPortC, _opm.AdpcmHalfClock); ResetCrtcRegisters(); _mfp.Reset(); _mfp.GpipInput = (byte)(_mfp.GpipInput & ~4); _crtc.Reset(); _scc.Reset(); UpdateInterruptLevel(); }
-    public X68000BusSnapshot Capture() => new((byte[])_ram.Clone(), (byte[])_sram.Clone(), (byte[])_gvram.Clone(), (byte[])_tvram.Clone(), (ushort[])_textPalette.Clone(), _overlay, _busError, _mfp.CaptureState(), _scc.Capture(), _sramWriteEnabled, (byte[])_keyboardBytes.Clone(), _keyboardIndex, _keyboardCycleRemainder, _keyboardTransmitEnabled, _keyboardEnabled, (ushort[])_crtcRegisters.Clone(), (byte[])_joysticks.Clone(), _ppiControl, _ppiPortC, _rtc.Capture(), _opm.Capture(), _crtc.Capture(), _storage.Capture(), _adpcm.Capture());
+    public void Reset() { _overlay = true; _busError = false; _sramWriteEnabled = false; _keyboardBytes = []; _keyboardIndex = 0; _keyboardCycleRemainder = 0; _keyboardTransmitEnabled = false; _keyboardEnabled = false; Array.Fill(_joysticks, (byte)0xFF); _ppiControl = 0x92; _ppiPortC = 0x0B; _rtc.Reset(); _opm.Reset(); _storage.Reset(); _adpcm.Reset(); _adpcm.Configure(_ppiPortC, _opm.AdpcmHalfClock); ResetCrtcRegisters(); _spriteVideo.Reset(); _mfp.Reset(); _mfp.GpipInput = (byte)(_mfp.GpipInput & ~4); _crtc.Reset(); _scc.Reset(); UpdateInterruptLevel(); }
+    public X68000BusSnapshot Capture() => new((byte[])_ram.Clone(), (byte[])_sram.Clone(), (byte[])_gvram.Clone(), (byte[])_tvram.Clone(), (ushort[])_textPalette.Clone(), _overlay, _busError, _mfp.CaptureState(), _scc.Capture(), _sramWriteEnabled, (byte[])_keyboardBytes.Clone(), _keyboardIndex, _keyboardCycleRemainder, _keyboardTransmitEnabled, _keyboardEnabled, (ushort[])_crtcRegisters.Clone(), (byte[])_joysticks.Clone(), _ppiControl, _ppiPortC, _rtc.Capture(), _opm.Capture(), _crtc.Capture(), _storage.Capture(), _adpcm.Capture(), _spriteVideo.Capture());
     public void Restore(X68000BusSnapshot snapshot)
     {
-        if (snapshot.Ram.Length != _ram.Length || snapshot.Sram.Length != _sram.Length || snapshot.Gvram.Length != _gvram.Length || snapshot.Tvram.Length != _tvram.Length || snapshot.TextPalette.Length != _textPalette.Length || snapshot.CrtcRegisters is { Length: not 24 } || snapshot.Joysticks is { Length: not 2 })
+        if (snapshot.Ram.Length != _ram.Length || snapshot.Sram.Length != _sram.Length || snapshot.Gvram.Length != _gvram.Length || snapshot.Tvram.Length != _tvram.Length || snapshot.TextPalette.Length is not (16 or 256) || snapshot.CrtcRegisters is { Length: not 24 } || snapshot.Joysticks is { Length: not 2 })
             throw new ArgumentException("Invalid X68000 bus snapshot.", nameof(snapshot));
         byte[] keyboardBytes = snapshot.KeyboardBytes ?? [];
         if (snapshot.KeyboardIndex < 0 || snapshot.KeyboardIndex > keyboardBytes.Length || snapshot.KeyboardCycleRemainder < 0 || snapshot.KeyboardCycleRemainder >= (long)_cpuClockHz * 10)
             throw new ArgumentException("Invalid X68000 keyboard snapshot.", nameof(snapshot));
-        snapshot.Ram.CopyTo(_ram, 0); snapshot.Sram.CopyTo(_sram, 0); snapshot.Gvram.CopyTo(_gvram, 0); snapshot.Tvram.CopyTo(_tvram, 0); snapshot.TextPalette.CopyTo(_textPalette, 0);
+        snapshot.Ram.CopyTo(_ram, 0); snapshot.Sram.CopyTo(_sram, 0); snapshot.Gvram.CopyTo(_gvram, 0); snapshot.Tvram.CopyTo(_tvram, 0); Array.Clear(_textPalette); snapshot.TextPalette.CopyTo(_textPalette, 0);
+        _spriteVideo.Restore(snapshot.Sprite);
         if (snapshot.CrtcRegisters is null) ResetCrtcRegisters(); // Snapshots written before X3 had no CRTC state.
         else snapshot.CrtcRegisters.CopyTo(_crtcRegisters, 0);
         _crtc.Reset();
@@ -341,6 +406,7 @@ public sealed class X68000Bus : IM68kBus, IDevice
         if (snapshot.Rtc is null) _rtc.Reset(); else _rtc.Restore(snapshot.Rtc);
         if (snapshot.Opm is null) _opm.Reset(); else _opm.Restore(snapshot.Opm);
         if (snapshot.Storage is null) _storage.Reset(); else _storage.Restore(snapshot.Storage);
+        _adpcm.Configure(_ppiPortC, _opm.AdpcmHalfClock);
         if (snapshot.Adpcm is null) _adpcm.Reset(); else _adpcm.Restore(snapshot.Adpcm);
         _adpcm.Configure(_ppiPortC, _opm.AdpcmHalfClock);
         if (snapshot.Mfp is not null) _mfp.RestoreState(snapshot.Mfp); else _mfp.Reset();

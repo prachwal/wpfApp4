@@ -27,7 +27,7 @@ public enum MonitorScalingMode
 }
 
 /// <summary>
-/// Machine-agnostic contract for capturing PNG screenshots and recording 16-bit mono PCM WAV audio.
+/// Machine-agnostic contract for capturing PNG screenshots and recording 16-bit PCM WAV audio.
 /// </summary>
 public interface IEmulatorCaptureController
 {

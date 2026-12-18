@@ -38,6 +38,10 @@ public sealed class CpuZ80 : IDebuggableCpu, IInterruptible, IMemoryBus, CycleEn
     public uint ProgramCounter => _core.State.PC;
     public ushort MemPtr => _core.State.WZ;
     public bool TrackPins { get => _core.TrackPins; set => _core.TrackPins = value; }
+    /// <summary>Insert the standard MSX wait state on each M1 opcode fetch.</summary>
+    public bool M1Wait { get => _core.M1Wait; set => _core.M1Wait = value; }
+    /// <summary>Synchronizes a peripheral to the T-state of a port access within the current instruction.</summary>
+    public Action<int>? PortAccessStarting { get; set; }
     public IZ80OpcodeFetchObserver? OpcodeFetchObserver { get => _core.OpcodeFetchObserver; set => _core.OpcodeFetchObserver = value; }
     public IReadOnlyList<RegisterValue> Registers { get { UpdateRegisters(); return _registers; } }
     public void SetInterruptMode(int mode)
@@ -92,10 +96,18 @@ public sealed class CpuZ80 : IDebuggableCpu, IInterruptible, IMemoryBus, CycleEn
     void IMemoryBus.Write(ushort address, byte value) => _bus.Write(address, value);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    byte CycleEngine.IPortBus.Input(ushort port) => _ports.In(port);
+    byte CycleEngine.IPortBus.Input(ushort port)
+    {
+        PortAccessStarting?.Invoke(_core.InstructionTState);
+        return _ports.In(port);
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    void CycleEngine.IPortBus.Output(ushort port, byte value) => _ports.Out(port, value);
+    void CycleEngine.IPortBus.Output(ushort port, byte value)
+    {
+        PortAccessStarting?.Invoke(_core.InstructionTState);
+        _ports.Out(port, value);
+    }
 
     public CpuSnapshot Capture()
     {

@@ -16,5 +16,6 @@ public sealed partial class Z80Core
         _state = state;
         _halted = halted;
         _cycles = cycles;
+        _instructionWaits = _m1WaitRemaining = 0;
     }
 }

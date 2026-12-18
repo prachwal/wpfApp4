@@ -22,14 +22,22 @@ public sealed class GameBoyMachinePerformanceTests(ITestOutputHelper output)
         for (var i = 0; i < 10_000; i++) machine.StepInstruction();
 
         var best = TimeSpan.MaxValue;
+        long bestAllocated = 0;
         for (var run = 0; run < 3; run++)
         {
-            var stopwatch = Stopwatch.StartNew();
+            var stopwatch = new Stopwatch();
+            long allocated = GC.GetAllocatedBytesForCurrentThread();
+            stopwatch.Start();
             for (var i = 0; i < instructionCount; i++) machine.StepInstruction();
             stopwatch.Stop();
-            if (stopwatch.Elapsed < best) best = stopwatch.Elapsed;
+            allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+            if (stopwatch.Elapsed < best)
+            {
+                best = stopwatch.Elapsed;
+                bestAllocated = allocated;
+            }
         }
 
-        output.WriteLine($"1 mln instrukcji Game Boy z taktowaniem urządzeń: best-of-3 = {best.TotalMilliseconds:F1} ms.");
+        output.WriteLine($"1 mln instrukcji Game Boy z taktowaniem urządzeń: best-of-3 = {best.TotalMilliseconds:F1} ms, {bestAllocated} B.");
     }
 }

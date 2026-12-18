@@ -131,7 +131,109 @@ public sealed class Lr35902CpuTests
     }
 
     [Fact]
-    public void Cycle_Callback_Advances_Devices_Before_Each_Bus_Access_And_Idle_Cycle()
+    public void Stack_Accesses_Follow_Internal_Wait_Cycles()
+    {
+        var bus = new FlatBus();
+        int elapsed = 0;
+        var cpu = new Lr35902Cpu(bus, cycles => elapsed += cycles);
+        cpu.Reset();
+        Put(bus, 0xC5, 0xCD, 0x10, 0x01); // PUSH BC; CALL $0110
+        var writes = new List<int>();
+        bus.OnWrite = address => { if (address is 0xFFFC or 0xFFFD or 0xFFFA or 0xFFFB) writes.Add(elapsed); };
+        Assert.Equal(16, cpu.Step().Cycles);
+        Assert.Equal(24, cpu.Step().Cycles);
+        Assert.Equal([12, 16, 36, 40], writes);
+    }
+
+    [Fact]
+    public void Interrupt_Writes_Stack_After_Two_Wait_Cycles()
+    {
+        var bus = new FlatBus();
+        int elapsed = 0;
+        var cpu = new Lr35902Cpu(bus, cycles => elapsed += cycles);
+        cpu.Reset();
+        Put(bus, 0xFB, 0x00);
+        cpu.Step(); cpu.Step();
+        bus.Memory[0xFFFF] = 1; bus.Memory[0xFF0F] = 1;
+        elapsed = 0;
+        var writes = new List<int>();
+        bus.OnWrite = address => { if (address is 0xFFFC or 0xFFFD) writes.Add(elapsed); };
+        Assert.Equal(20, cpu.Step().Cycles);
+        Assert.Equal([12, 16], writes);
+        Assert.Equal(20, elapsed);
+    }
+
+    [Fact]
+    public void DmgPpuWritesUseRegisterSpecificBusPhases()
+    {
+        static List<(int Cycle, byte Value)> Trace(byte register)
+        {
+            FlatBus bus = new();
+            int elapsed = 0;
+            Lr35902Cpu cpu = new(bus, cycles => elapsed += cycles, isDmg: true);
+            cpu.Reset();
+            Put(bus, 0x3E, 0x12, 0xE0, register); // LD A,$12; LDH ($FF00+n),A
+            bus.Memory[0xFF00 + register] = 0xE4;
+            List<(int, byte)> writes = [];
+            bus.OnWriteValue = (address, value) =>
+            {
+                if (address == 0xFF00u + register) writes.Add((elapsed, value));
+            };
+            cpu.Step();
+            cpu.Step();
+            Assert.Equal(20, elapsed);
+            return writes;
+        }
+
+        Assert.Equal((16, (byte)0x12), Assert.Single(Trace(0x40)));
+        Assert.Equal((16, (byte)0x12), Assert.Single(Trace(0x42)));
+        Assert.Equal((17, (byte)0x12), Assert.Single(Trace(0x43)));
+        Assert.Collection(Trace(0x47),
+            write => Assert.Equal((13, (byte)0xF6), write),
+            write => Assert.Equal((14, (byte)0x12), write));
+    }
+
+    [Fact]
+    public void CgbPaletteWritesRespectRevisionAndSpeed()
+    {
+        static int WriteCycle(bool revisionC, bool doubleSpeed)
+        {
+            FlatBus bus = new();
+            int elapsed = 0, writeCycle = -1;
+            Lr35902Cpu cpu = new(bus, cycles => elapsed += cycles,
+                cgbRevisionC: revisionC, doubleSpeed: () => doubleSpeed);
+            cpu.Reset();
+            Put(bus, 0x3E, 0x12, 0xE0, 0x47);
+            bus.OnWrite = address => { if (address == 0xFF47) writeCycle = elapsed; };
+            cpu.Step();
+            cpu.Step();
+            Assert.Equal(20, elapsed);
+            return writeCycle;
+        }
+
+        Assert.Equal(14, WriteCycle(revisionC: true, doubleSpeed: false));
+        Assert.Equal(13, WriteCycle(revisionC: false, doubleSpeed: false));
+        Assert.Equal(16, WriteCycle(revisionC: false, doubleSpeed: true));
+    }
+
+    [Fact]
+    public void ReadsOccurAtTheStartOfTheirMachineCycles()
+    {
+        FlatBus bus = new();
+        int elapsed = 0;
+        Lr35902Cpu cpu = new(bus, cycles => elapsed += cycles);
+        cpu.Reset();
+        Put(bus, 0x3E, 0x55, 0xEA, 0x00, 0xC0);
+        List<int> reads = [];
+        bus.OnRead = address => { if (address is >= 0x100 and <= 0x104) reads.Add(elapsed); };
+        cpu.Step();
+        cpu.Step();
+        Assert.Equal([0, 4, 8, 12, 16], reads);
+        Assert.Equal(24, elapsed);
+    }
+
+    [Fact]
+    public void CycleCallbackAdvancesDevicesForAllInstructionCycles()
     {
         var bus = new FlatBus();
         var advanced = 0;
@@ -159,7 +261,19 @@ public sealed class Lr35902CpuTests
     private sealed class FlatBus : IBus
     {
         public byte[] Memory { get; } = new byte[65536];
-        public byte Read(uint address) => Memory[address & 0xFFFF];
-        public void Write(uint address, byte value) => Memory[address & 0xFFFF] = value;
+        public Action<uint>? OnWrite { get; set; }
+        public Action<uint>? OnRead { get; set; }
+        public Action<uint, byte>? OnWriteValue { get; set; }
+        public byte Read(uint address)
+        {
+            OnRead?.Invoke(address);
+            return Memory[address & 0xFFFF];
+        }
+        public void Write(uint address, byte value)
+        {
+            OnWrite?.Invoke(address);
+            OnWriteValue?.Invoke(address, value);
+            Memory[address & 0xFFFF] = value;
+        }
     }
 }

@@ -117,6 +117,68 @@ public sealed class Cpu80486InstructionTests
     }
 
     [Fact]
+    public void Xadd_Byte_ShouldMatchArithmeticForEveryOperandPair()
+    {
+        var (cpu, _) = Create(Cpu80386Model.I80486DX, [0x0F, 0xC0, 0xD8]); // XADD AL,BL
+        for (int a = 0; a < 256; a++)
+        for (int b = 0; b < 256; b++)
+        {
+            cpu.SetRegister("EIP", 0x100);
+            cpu.SetRegister("EAX", (uint)(0x123400 | a));
+            cpu.SetRegister("EBX", (uint)(0x567800 | b));
+            cpu.Step();
+            int sum = (a + b) & 255;
+            int flags = (a + b > 255 ? 1 : 0)
+                | ((System.Numerics.BitOperations.PopCount((uint)sum) & 1) == 0 ? 4 : 0)
+                | ((a & 15) + (b & 15) > 15 ? 16 : 0)
+                | (sum == 0 ? 64 : 0) | (sum & 128)
+                | (((~(a ^ b) & (a ^ sum)) & 128) != 0 ? 0x800 : 0);
+            Assert.Equal((uint)(0x123400 | sum), cpu.GetRegister("EAX"));
+            Assert.Equal((uint)(0x567800 | a), cpu.GetRegister("EBX"));
+            Assert.Equal((uint)flags, cpu.GetRegister("EFLAGS") & 0x8D5);
+        }
+    }
+
+    [Fact]
+    public void Cmpxchg_Byte_ShouldMatchComparisonForEveryOperandPair()
+    {
+        var (cpu, _) = Create(Cpu80386Model.I80486DX, [0x0F, 0xB0, 0xCB]); // CMPXCHG BL,CL
+        for (int a = 0; a < 256; a++)
+        for (int b = 0; b < 256; b++)
+        {
+            cpu.SetRegister("EIP", 0x100);
+            cpu.SetRegister("EAX", (uint)(0x123400 | a));
+            cpu.SetRegister("EBX", (uint)(0x567800 | b));
+            cpu.SetRegister("ECX", 0x9A);
+            cpu.Step();
+            int difference = (a - b) & 255;
+            int flags = (a < b ? 1 : 0)
+                | ((System.Numerics.BitOperations.PopCount((uint)difference) & 1) == 0 ? 4 : 0)
+                | (((a ^ b ^ difference) & 16) != 0 ? 16 : 0)
+                | (difference == 0 ? 64 : 0) | (difference & 128)
+                | ((((a ^ b) & (a ^ difference)) & 128) != 0 ? 0x800 : 0);
+            Assert.Equal((uint)(0x123400 | (a == b ? a : b)), cpu.GetRegister("EAX"));
+            Assert.Equal((uint)(0x567800 | (a == b ? 0x9A : b)), cpu.GetRegister("EBX"));
+            Assert.Equal((uint)flags, cpu.GetRegister("EFLAGS") & 0x8D5);
+        }
+    }
+
+    [Fact]
+    public void Cmpxchg_Mismatch_ShouldIssueMemoryWriteWithOriginalValue()
+    {
+        var (cpu, bus) = Create(Cpu80386Model.I80486DX, [0xF0, 0x0F, 0xB0, 0x0F]); // LOCK CMPXCHG [BX],CL
+        cpu.SetRegister("BX", 0x200);
+        cpu.SetRegister("EAX", 3);
+        cpu.SetRegister("ECX", 9);
+        bus.Put(0x200, 7u);
+        cpu.Step();
+        Assert.Equal(1, bus.WritesTo0200);
+        Assert.Equal(7u, bus.Get(0x200));
+        Assert.Equal(7u, cpu.GetRegister("EAX"));
+        Assert.Equal(0u, cpu.GetRegister("EFLAGS") & 0x40);
+    }
+
+    [Fact]
     public void Xadd_LockMemory_ShouldUpdateMemoryAndSourceRegister()
     {
         var (cpu, bus) = Create(Cpu80386Model.I80486DX, [0xF0, 0x66, 0x0F, 0xC1, 0x08]); // LOCK XADD [BX+SI],ECX
@@ -418,7 +480,12 @@ public sealed class Cpu80486InstructionTests
     {
         private readonly byte[] _memory = new byte[0x100000];
         public byte Read(uint address) => _memory[address & 0xFFFFF];
-        public void Write(uint address, byte value) => _memory[address & 0xFFFFF] = value;
+        public int WritesTo0200 { get; private set; }
+        public void Write(uint address, byte value)
+        {
+            if (address == 0x200) WritesTo0200++;
+            _memory[address & 0xFFFFF] = value;
+        }
         public void Put(uint address, byte[] bytes) { for (var index = 0; index < bytes.Length; index++) _memory[address + (uint)index] = bytes[index]; }
         public void Put(uint address, uint value) { for (var index = 0; index < 4; index++) _memory[address + (uint)index] = (byte)(value >> (index * 8)); }
         public uint Get(uint address) => (uint)(_memory[address] | (_memory[address + 1] << 8) | (_memory[address + 2] << 16) | (_memory[address + 3] << 24));

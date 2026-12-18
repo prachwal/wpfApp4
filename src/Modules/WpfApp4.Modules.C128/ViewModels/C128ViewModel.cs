@@ -4,13 +4,15 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Machines.C128;
 using WpfApp4.Modules.C128.Services;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.C128.ViewModels;
 
-public sealed partial class C128ViewModel : RasterMachineViewModel, IEmulatorVideoConnection, IEmulatorJoystickController
+public sealed partial class C128ViewModel : RasterMachineViewModel, IEmulatorVideoConnection, IEmulatorJoystickController,
+    IEmulatorOnScreenKeyboard, IEmulatorCartridgeController
 {
     private readonly C128EmulatorSession _session;
     private readonly WinMmPcmPlayer _audio;
@@ -54,6 +56,57 @@ public sealed partial class C128ViewModel : RasterMachineViewModel, IEmulatorVid
     public sealed record VideoChoice(string Id, string Label);
     public IReadOnlyList<VideoChoice> VideoChoices { get; }
     public IReadOnlyList<int> JoystickPorts { get; } = [1, 2];
+    public IReadOnlyList<string> OnScreenKeyIds { get; } = [.. Enum.GetNames<C128ExtendedKey>(), "CapsLock"];
+    [ObservableProperty]
+    public partial bool IsOnScreenKeyboardVisible { get; set; } = true;
+
+    public bool PressOnScreenKey(string keyId) => _session.PressExtendedKey(keyId);
+
+    [RelayCommand]
+    private void PressExtendedKey(string keyId) => _ = PressOnScreenKey(keyId);
+
+    public bool IsCartridgeInserted => _session.IsCartridgeInserted;
+    [ObservableProperty]
+    public partial string CartridgeName { get; set; } = string.Empty;
+    [ObservableProperty]
+    public partial bool HasTape { get; set; }
+    [ObservableProperty]
+    public partial string TapeName { get; set; } = string.Empty;
+
+    public bool InsertCartridge(string filePath) { bool ok = _session.InsertCartridge(filePath); Refresh(); return ok; }
+    public bool EjectCartridge() { bool ok = _session.EjectCartridge(); Refresh(); return ok; }
+    public override bool LoadTape(string filePath) { bool ok = _session.LoadTape(filePath); Refresh(); return ok; }
+    public override bool TapeControl(string action) { bool ok = _session.TapeControl(action); Refresh(); return ok; }
+
+    [RelayCommand]
+    private void BrowseCartridge()
+    {
+        OpenFileDialog dialog = new() { Title = Loc.GetString("Emulator_CartridgeBrowseTitle"), Filter = Loc.GetString("C128_CartridgeFilter") };
+        if (FileDialogs.Show(dialog)) _ = InsertCartridge(dialog.FileName);
+    }
+
+    [RelayCommand]
+    private void EjectMountedCartridge() => _ = EjectCartridge();
+
+    [RelayCommand]
+    private void BrowseTape()
+    {
+        OpenFileDialog dialog = new() { Title = Loc.GetString("Cbm_InsertTapeButton"), Filter = Loc.GetString("Cbm_TapeFilter") };
+        if (FileDialogs.Show(dialog)) _ = LoadTape(dialog.FileName);
+    }
+
+    [RelayCommand]
+    private void NewTape()
+    {
+        SaveFileDialog dialog = new() { Title = Loc.GetString("Cbm_NewTapeButton"), Filter = Loc.GetString("C128_TapeSaveFilter"), DefaultExt = ".tap", OverwritePrompt = false };
+        if (FileDialogs.Show(dialog)) { _ = _session.CreateTape(dialog.FileName); Refresh(); }
+    }
+
+    [RelayCommand]
+    private void ControlTape(string action) => _ = TapeControl(action);
+
+    [RelayCommand]
+    private void EjectTape() => _ = TapeControl("eject");
     public int GamepadPort
     {
         get => _session.HostJoystickPort;
@@ -110,8 +163,15 @@ public sealed partial class C128ViewModel : RasterMachineViewModel, IEmulatorVid
     private void Refresh()
     {
         var media = _session.MediaInUse;
-        HasDisk = media.Count != 0;
-        DiskName = HasDisk ? Path.GetFileName(media[0].Path) : Loc.GetString("C128_NoDisk");
+        var disk = media.FirstOrDefault(item => item.Slot == "disk8");
+        var tape = media.FirstOrDefault(item => item.Slot == "tape");
+        var cart = media.FirstOrDefault(item => item.Slot == "cartridge");
+        HasDisk = disk.Path is not null;
+        DiskName = disk.Path is { } diskPath ? Path.GetFileName(diskPath) : Loc.GetString("C128_NoDisk");
+        HasTape = tape.Path is not null;
+        TapeName = tape.Path is { } tapePath ? Path.GetFileName(tapePath) : Loc.GetString("Cbm_NoTape");
+        CartridgeName = cart.Path is null ? Loc.GetString("Emulator_NoCartridge") : Path.GetFileName(cart.Path);
+        if (_cartridgeInserted != IsCartridgeInserted) { _cartridgeInserted = IsCartridgeInserted; OnPropertyChanged(nameof(IsCartridgeInserted)); }
         string cpu = _session.CpuArchitecture;
         if (_cpuName != cpu)
         {
@@ -122,13 +182,15 @@ public sealed partial class C128ViewModel : RasterMachineViewModel, IEmulatorVid
         OnPropertyChanged(nameof(SelectedVideoConnection));
     }
 
+    private bool _cartridgeInserted;
+
     [RelayCommand]
     private void BrowseDisk()
     {
         OpenFileDialog dialog = new()
         {
             Title = Loc.GetString("C128_Insert"),
-            Filter = "Commodore disks (*.d64;*.prg)|*.d64;*.prg|All files (*.*)|*.*",
+            Filter = Loc.GetString("C128_DiskFilter"),
             InitialDirectory = SampleDirectoryLocator.Resolve("c64") ?? string.Empty
         };
         if (FileDialogs.Show(dialog)) _ = InsertDisk(dialog.FileName);

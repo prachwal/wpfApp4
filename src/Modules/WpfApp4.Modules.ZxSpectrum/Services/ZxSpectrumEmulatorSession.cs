@@ -1053,11 +1053,11 @@ public sealed partial class ZxSpectrumEmulatorSession : IMediaHolder, IDisposabl
             try
             {
                 bool scl = string.Equals(Path.GetExtension(filePath), ".scl", StringComparison.OrdinalIgnoreCase);
-                bool writable = bus.BetaDisk is not null && !scl && !new FileInfo(filePath).IsReadOnly;
+                bool writable = bus.BetaDisk is not null && !new FileInfo(filePath).IsReadOnly;
                 MediaLocks.Claim(this, $"disk-{driveIndex}", filePath, writable);
                 if (!TryFlushTrdUnsafe(driveIndex)) return false;
                 byte[] bytes = File.ReadAllBytes(filePath);
-                ZxTrdImage? trd = bus.BetaDisk is not null ? scl ? ZxSclImage.Load(bytes) : ZxTrdImage.Load(bytes, writable) : null;
+                ZxTrdImage? trd = bus.BetaDisk is not null ? scl ? ZxSclImage.Load(bytes, writable) : ZxTrdImage.Load(bytes, writable) : null;
                 MediaFileVersion? version = writable ? MediaFileVersion.Of(filePath) : null;
                 if (bus.BetaDisk is { } beta)
                 {
@@ -1134,7 +1134,7 @@ public sealed partial class ZxSpectrumEmulatorSession : IMediaHolder, IDisposabl
         {
             MediaFileVersion version = _trdVersions[drive]!;
             string target = version.PathToWrite(path);
-            WriteImageAtomically(target, image.ToImage(), overwrite: true);
+            WriteImageAtomically(target, SerializeTrDosImage(path, image), overwrite: true);
             version.Wrote(path, target);
             _floppyPaths[drive] = target;
             if (drive == 0) MountedDiskPath = target;
@@ -1147,6 +1147,9 @@ public sealed partial class ZxSpectrumEmulatorSession : IMediaHolder, IDisposabl
             return false;
         }
     }
+
+    private static byte[] SerializeTrDosImage(string path, ZxTrdImage image) =>
+        string.Equals(Path.GetExtension(path), ".scl", StringComparison.OrdinalIgnoreCase) ? ZxSclImage.Save(image) : image.ToImage();
 
     private void FlushTrdBeforeResetUnsafe()
     {
@@ -1166,7 +1169,8 @@ public sealed partial class ZxSpectrumEmulatorSession : IMediaHolder, IDisposabl
                 {
                     string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WpfApp4", "recovery");
                     _ = Directory.CreateDirectory(folder);
-                    WriteImageAtomically(FreeRecoveryPath(folder, Path.GetFileName(_floppyPaths[i])!, DateTime.Now), image.ToImage(), overwrite: false);
+                    string path = _floppyPaths[i]!;
+                    WriteImageAtomically(FreeRecoveryPath(folder, Path.GetFileName(path), DateTime.Now), SerializeTrDosImage(path, image), overwrite: false);
                     image.MarkSaved();
                 }
                 catch (Exception ex) when (IsFileError(ex))

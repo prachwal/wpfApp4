@@ -1134,6 +1134,21 @@ public sealed class CycleSteppedTests
     }
 
     [Fact]
+    public void Rdy_ImmediateOperandDoesNotRepeatPreviousDeviceRead()
+    {
+        var bus = CreateBus(0xAD, 0x0D, 0xDC, 0x29, 0x08);
+        bus.Poke(0xDC0D, 0x09);
+        var cpu = new Cpu6502(bus);
+        cpu.Step();
+        cpu.Tick(); // AND opcode
+        cpu.Rdy = false;
+        cpu.Tick().Should().Be(new BusCycle(0x0204, 0x08, false));
+        cpu.Rdy = true;
+        cpu.Tick();
+        cpu.GetRegister("A").Should().Be(0x08);
+    }
+
+    [Fact]
     public void Rdy_ShouldStallReadsButNotWrites()
     {
         var readBus = CreateBus(0xA9, 0x42);

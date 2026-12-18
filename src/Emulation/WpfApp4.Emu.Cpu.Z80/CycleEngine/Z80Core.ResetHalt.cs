@@ -46,6 +46,7 @@ public sealed partial class Z80Core
         _pendingNmi = false;
         _ldAiRiCompleted = false;
         _haltTState = 0;
+        _instructionWaits = _m1WaitRemaining = 0;
         _im0InstructionActive = false;
         _im0IndexCbNeedsAcknowledge = false;
         _im0IndexCbAwaitingOpcode = false;
@@ -66,6 +67,7 @@ public sealed partial class Z80Core
         switch (_haltTState)
         {
             case 0:
+                _instructionWaits = 0;
                 if (TrackPins)
                 {
                     LastAddress = haltAddress;
@@ -75,6 +77,7 @@ public sealed partial class Z80Core
                 break;
             case 1:
                 _bus.Read(haltAddress);
+                StartM1Wait();
                 if (TrackPins)
                 {
                     LastAddress = haltAddress;

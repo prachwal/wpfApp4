@@ -34,8 +34,8 @@ Zaznaczenie potwierdza, że element został ujęty w modelu projektu. Nie potwie
 
 Poniższe wpisy pochodzą z inwentarza platformy. Obejmują braki, wyjątki oraz opis już działających funkcji z ich ograniczeniami.
 
-- Microdrive: UI i MCP obsługują jeden napęd. Natywny `.zxstate` obejmuje ROM, położenie głowic i zawartość kartridży. Zapis `.sna` przy aktywnym ROM-ie IF1 jest odrzucany. +2 niezweryfikowany.
-- Pentagon: UI/MCP obsługuje napęd A. `.trd` zapisuje zmiany przy wysunięciu lub zamknięciu, jeśli plik jest zapisywalny. `.scl` jest montowany tylko do odczytu jako obraz TR-DOS.
+- Microdrive: UI i MCP obsługują jeden napęd. Natywny `.zxstate` obejmuje stan stronicowania ROM-u, głowic, transmisji i zawartości kartridży. Zapis `.sna` przy aktywnym ROM-ie IF1 jest odrzucany. Lokalny ROM +2 jest testowany przez menu i uruchomienie 128 BASIC.
+- Pentagon: UI/MCP obsługuje napęd A. Zapisywalne `.trd` i `.scl` zachowują zmiany przy wysunięciu lub zamknięciu. Zapis `.scl` obejmuje pliki katalogu i ich sektory, pomija usunięte pliki i odtwarza sumę kontrolną. Sektory poza plikami nie są przechowywane w archiwum.
 - Timex: hi-res 512 px uśredniany do 256 px; brak kartridży DOCK (.dck) i snapshotów .z80 Timexa.
 - Spectranet (16K/48K/+/128K, nie z Interface 1): TCP klient i UDP, bez nasłuchu, DHCP i ping; zmiany flash tylko w pamięci; z poleceń BASIC karty sprawdzone %connect z PRINT # i INPUT #; TNFS niesprawdzony.
 - ZX Printer jest dostępna tylko na 16K/48K/+; wolny bieg używa przybliżonej prędkości i nie ma jeszcze porównania z drukarką fizyczną ani referencyjnym emulatorem. Zgodność pozostałych modeli nie została potwierdzona.

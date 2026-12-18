@@ -52,6 +52,8 @@ public sealed class Apple2SilentypeRomTraceTests
         foreach (var operation in card.IoOperations.Take(160)) _output.WriteLine(operation);
         Assert.True(card.RomReads > 0);
         Assert.Contains(0x24Cu, card.ExpansionReadOffsets);
+        Assert.True(card.BufferWrites > 0);
+        Assert.True(card.BufferReads > 0);
     }
 
     private static int Type(Apple2Machine apple2, string input)
@@ -73,14 +75,26 @@ public sealed class Apple2SilentypeRomTraceTests
         public List<string> IoOperations { get; } = [];
         public HashSet<uint> ExpansionReadOffsets { get; } = [];
         public int RomReads { get; private set; }
+        public int BufferWrites { get; private set; }
+        public int BufferReads { get; private set; }
         public string Name => "Trace Silentype";
         public bool HasSlotRom => true;
         public bool HasExpansionRom => true;
         public byte ReadIo(uint offset) { IoOperations.Add($"R {offset:X1}"); return _card.ReadIo(offset); }
         public void WriteIo(uint offset, byte value) { IoOperations.Add($"W {offset:X1}={value:X2}"); _card.WriteIo(offset, value); }
         public byte ReadRom(uint offset) { RomReads++; return _card.ReadRom(offset); }
-        public byte ReadExpansionRom(uint offset) { RomReads++; ExpansionReadOffsets.Add(offset); return _card.ReadExpansionRom(offset); }
-        public void WriteExpansion(uint offset, byte value) => _card.WriteExpansion(offset, value);
+        public byte ReadExpansionRom(uint offset)
+        {
+            RomReads++;
+            ExpansionReadOffsets.Add(offset);
+            if (offset >= 0x700) BufferReads++;
+            return _card.ReadExpansionRom(offset);
+        }
+        public void WriteExpansion(uint offset, byte value)
+        {
+            if (offset >= 0x700) BufferWrites++;
+            _card.WriteExpansion(offset, value);
+        }
         public void Reset() => _card.Reset();
         public void Advance(long cycles) => _card.Advance(cycles);
     }
