@@ -3693,4 +3693,9 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="BbcMicro_NoCartridge" xml:space="preserve"><value>Brak bocznego ROM-u</value></data>
   <data name="BbcMicro_ProfileB" xml:space="preserve"><value>BBC Micro Model B (32 KB RAM)</value></data>
   <data name="BbcMicro_ProfileA" xml:space="preserve"><value>BBC Micro Model A (16 KB RAM)</value></data>
+  <data name="Nav_Oric" xml:space="preserve"><value>Tangerine Oric</value></data>
+  <data name="Oric_InputLabel" xml:space="preserve"><value>Klawiatura i kontroler</value></data>
+  <data name="Oric_NoCartridge" xml:space="preserve"><value>Brak niestandardowego ROM-u</value></data>
+  <data name="Oric_ProfileAtmos" xml:space="preserve"><value>Oric Atmos (48 KB RAM)</value></data>
+  <data name="Oric_ProfileOric1" xml:space="preserve"><value>Oric-1 (16 KB RAM)</value></data>
 </root>

@@ -99,6 +99,7 @@
       <_EinsteinDeps Include="..\Modules\WpfApp4.Modules.Einstein\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_MtxDeps Include="..\Modules\WpfApp4.Modules.Mtx\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_BbcMicroDeps Include="..\Modules\WpfApp4.Modules.BbcMicro\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
+      <_OricDeps Include="..\Modules\WpfApp4.Modules.Oric\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_PcDeps Include="..\Modules\WpfApp4.Modules.Pc\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_PcDeps Include="..\Modules\WpfApp4.Modules.Pc\bin\$(Configuration)\$(TargetFramework)\Iced.dll" />
       <_C128Deps Include="..\Modules\WpfApp4.Modules.C128\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
@@ -220,6 +221,9 @@
           SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_BbcMicroDeps)"
           DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.BbcMicro\"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_OricDeps)"
+          DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Oric\"
           SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_PcDeps)"
           DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Pc\"
@@ -385,6 +389,10 @@
           Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
     <Copy SourceFiles="@(_BbcMicroDeps)"
           DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.BbcMicro\"
+          SkipUnchangedFiles="true"
+          Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
+    <Copy SourceFiles="@(_OricDeps)"
+          DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.Oric\"
           SkipUnchangedFiles="true"
           Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
     <Copy SourceFiles="@(_PcDeps)"

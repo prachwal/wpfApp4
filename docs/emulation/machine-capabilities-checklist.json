@@ -2097,6 +2097,46 @@
         "cpuRamDebugger": "implemented"
       },
       "platformSpecificTodo": []
+    },
+    {
+      "machineId": "oric",
+      "displayName": "Tangerine Oric",
+      "module": "WpfApp4.Modules.Oric",
+      "cpu": "MOS 6502 (1.0 MHz)",
+      "video": "Oric ULA (240x224)",
+      "audio": "AY-3-8912 PSG",
+      "models": [
+        "oric-atmos",
+        "oric-1"
+      ],
+      "mediaFormats": [
+        ".tap",
+        ".dsk",
+        ".rom"
+      ],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "implemented",
+        "keyboardAndCommandBar": "implemented",
+        "gamepadJoystickMapping": "implemented",
+        "winMmAudioWithUserSettings": "implemented",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "implemented",
+        "monochromePhosphorFilter": "implemented",
+        "crtColorAdjustments": "implemented",
+        "saveStatesF5F9": "implemented",
+        "cpuRamDebugger": "implemented"
+      },
+      "platformSpecificTodo": []
     }
   ],
   "futureMachinesFromWpfApp": [

@@ -120,7 +120,7 @@ public sealed class MachineInstancesTests
     {
         using ServiceProvider provider = BuildProvider(new MemorySettings());
         MachineInstances machines = provider.GetRequiredService<MachineInstances>();
-        Assert.Equal(44, machines.Available.Count);
+        Assert.Equal(45, machines.Available.Count);
 
         foreach (ModuleNavigationDescriptor type in machines.Available)
         {

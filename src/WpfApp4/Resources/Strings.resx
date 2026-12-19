@@ -3697,4 +3697,9 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="BbcMicro_NoCartridge" xml:space="preserve"><value>No sideways ROM inserted</value></data>
   <data name="BbcMicro_ProfileB" xml:space="preserve"><value>BBC Micro Model B (32KB RAM)</value></data>
   <data name="BbcMicro_ProfileA" xml:space="preserve"><value>BBC Micro Model A (16KB RAM)</value></data>
+  <data name="Nav_Oric" xml:space="preserve"><value>Tangerine Oric</value></data>
+  <data name="Oric_InputLabel" xml:space="preserve"><value>Keyboard &amp; controller input</value></data>
+  <data name="Oric_NoCartridge" xml:space="preserve"><value>No custom ROM inserted</value></data>
+  <data name="Oric_ProfileAtmos" xml:space="preserve"><value>Oric Atmos (48KB RAM)</value></data>
+  <data name="Oric_ProfileOric1" xml:space="preserve"><value>Oric-1 (16KB RAM)</value></data>
 </root>
