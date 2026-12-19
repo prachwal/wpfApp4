@@ -3688,4 +3688,9 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Atom_EjectCartridge" xml:space="preserve"><value>Wysuń</value></data>
   <data name="Atom_CartridgeBrowseTitle" xml:space="preserve"><value>Wczytaj ROM / program Acorn Atom</value></data>
   <data name="Atom_CartridgeFilter" xml:space="preserve"><value>ROM / program Atom (*.rom;*.bin;*.atm)|*.rom;*.bin;*.atm|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="Nav_BbcMicro" xml:space="preserve"><value>Acorn BBC Micro</value></data>
+  <data name="BbcMicro_InputLabel" xml:space="preserve"><value>Klawiatura i kontroler</value></data>
+  <data name="BbcMicro_NoCartridge" xml:space="preserve"><value>Brak bocznego ROM-u</value></data>
+  <data name="BbcMicro_ProfileB" xml:space="preserve"><value>BBC Micro Model B (32 KB RAM)</value></data>
+  <data name="BbcMicro_ProfileA" xml:space="preserve"><value>BBC Micro Model A (16 KB RAM)</value></data>
 </root>

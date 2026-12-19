@@ -1,0 +1,588 @@
+using System.IO;
+using System.Text.Json;
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Debugging;
+using WpfApp4.Emu.Cpu.Mos6502;
+using WpfApp4.Emu.Devices.Fdc;
+using WpfApp4.Emu.Machines.BbcMicro;
+using WpfApp4.Services;
+
+namespace WpfApp4.Modules.BbcMicro.Services;
+
+public sealed record BbcMicroSaveState(
+    int Version,
+    string ProfileId,
+    long TotalCycles,
+    BbcMicroSnapshot Machine,
+    string? CartridgePath,
+    byte[]? CartridgeImage);
+
+public sealed class BbcMicroEmulatorSession : IRasterMachineSession, IMachineDebugSession, IMediaHolder, IWavRecordingSession, IEmulatorProfileSelector, IDisposable
+{
+    private const int SaveStateVersion = 1;
+    private const int FrameRate = BbcMicroBus.FrameRate;
+
+    private readonly Lock _sync = new();
+    private readonly HashSet<uint> _breakpoints = [];
+    private readonly WavStreamRecorder _wavRecorder = new();
+    private readonly JoystickButtons[] _remoteButtons = new JoystickButtons[2];
+    private readonly JoystickButtons[] _gamepadButtons = new JoystickButtons[2];
+    private readonly string?[] _diskPaths = new string?[2];
+    private readonly IDiskImage?[] _disks = new IDiskImage?[2];
+
+    private BbcMicroMachine _machine;
+    private byte[]? _cartridgeImage;
+    private string? _cartridgePath;
+    private long _frameVersion;
+    private bool _disposed;
+    private string _currentProfile = BbcMicroMachine.ProfileBbcB;
+
+    public BbcMicroEmulatorSession(ILocalizationService localization)
+    {
+        ArgumentNullException.ThrowIfNull(localization);
+        Profiles =
+        [
+            new(BbcMicroMachine.ProfileBbcB, localization.GetString("BbcMicro_ProfileB")),
+            new(BbcMicroMachine.ProfileBbcA, localization.GetString("BbcMicro_ProfileA"))
+        ];
+        _machine = CreateMachine(_currentProfile, _cartridgeImage);
+        MediaLocks.Register(this);
+    }
+
+    public int FrameWidth => BbcVideoUla.FrameWidth;
+    public int FrameHeight => BbcVideoUla.FrameHeight;
+    public int FramesPerSecond => FrameRate;
+    public int ClockHz => BbcMicroBus.ClockHz;
+    public string CpuArchitecture => "MOS 6502";
+    public uint MaximumDebugAddress => 0xFFFF;
+    public CpuMonitorDefinition? MonitorDefinition => Mos6502Monitor.Instance;
+    internal Func<JoystickButtons>? HostGamepad { get; set; }
+    public long TotalCycles { get { lock (_sync) return _machine.Machine.TotalCpuCycles; } }
+    public bool BreakpointHit { get; private set; }
+    public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
+    public IReadOnlyList<string> AvailableProfileIds { get; } = [BbcMicroMachine.ProfileBbcB, BbcMicroMachine.ProfileBbcA];
+    public string SelectedProfileId { get { lock (_sync) return _currentProfile; } }
+    public bool IsCartridgeInserted { get { lock (_sync) return _cartridgeImage is not null; } }
+    public string? CartridgePath { get { lock (_sync) return _cartridgePath; } }
+    public string? LastError { get; private set; }
+    public int AudioSampleRate { get { lock (_sync) return _machine.SampleRate; } }
+    public bool IsRecordingWav => _wavRecorder.IsRecording;
+
+    public IReadOnlyList<MediaUse> MediaInUse
+    {
+        get
+        {
+            lock (_sync)
+            {
+                List<MediaUse> uses = [];
+                if (_cartridgePath is not null)
+                {
+                    uses.Add(new("cartridge", _cartridgePath, false));
+                }
+                for (int i = 0; i < _diskPaths.Length; i++)
+                {
+                    if (_diskPaths[i] is { } diskPath)
+                    {
+                        uses.Add(new($"drive{i}", diskPath, _disks[i]?.IsWritable ?? false));
+                    }
+                }
+                return uses;
+            }
+        }
+    }
+
+    public bool SelectProfile(string profileId)
+    {
+        string? normalized = profileId switch
+        {
+            _ when string.Equals(profileId, BbcMicroMachine.ProfileBbcB, StringComparison.OrdinalIgnoreCase) => BbcMicroMachine.ProfileBbcB,
+            _ when string.Equals(profileId, BbcMicroMachine.ProfileBbcA, StringComparison.OrdinalIgnoreCase) => BbcMicroMachine.ProfileBbcA,
+            _ => null
+        };
+        if (normalized is null)
+        {
+            return false;
+        }
+
+        lock (_sync)
+        {
+            _currentProfile = normalized;
+            _machine = CreateMachine(_currentProfile, _cartridgeImage);
+            ReattachDisksUnsafe();
+            ApplyInputsUnsafe();
+            _frameVersion++;
+            BreakpointHit = false;
+        }
+        StateChanged?.Invoke();
+        return true;
+    }
+
+    public void PowerCycle()
+    {
+        lock (_sync)
+        {
+            _machine = CreateMachine(_currentProfile, _cartridgeImage);
+            ReattachDisksUnsafe();
+            ApplyInputsUnsafe();
+            _frameVersion++;
+            BreakpointHit = false;
+        }
+    }
+
+    public void Reset()
+    {
+        lock (_sync)
+        {
+            _machine.Reset();
+            ApplyInputsUnsafe();
+            _frameVersion++;
+            BreakpointHit = false;
+        }
+    }
+
+    public bool StepFrame()
+    {
+        JoystickButtons gamepad = HostGamepad?.Invoke() ?? JoystickButtons.None;
+        lock (_sync)
+        {
+            _gamepadButtons[0] = gamepad;
+            ApplyInputsUnsafe();
+            BreakpointHit = false;
+
+            if (_breakpoints.Count == 0)
+            {
+                _ = _machine.Machine.Run(BbcMicroBus.CyclesPerFrame, CancellationToken.None);
+            }
+            else
+            {
+                long cycles = 0;
+                while (cycles < BbcMicroBus.CyclesPerFrame)
+                {
+                    long step = _machine.Machine.RunInstruction();
+                    if (step <= 0)
+                    {
+                        break;
+                    }
+
+                    cycles += step;
+                    if (_breakpoints.Contains(_machine.Machine.Cpu.ProgramCounter))
+                    {
+                        BreakpointHit = true;
+                        break;
+                    }
+                }
+            }
+
+            _frameVersion++;
+            return BreakpointHit;
+        }
+    }
+
+    public void StepInstruction()
+    {
+        lock (_sync)
+        {
+            _ = _machine.Machine.RunInstruction();
+            _frameVersion++;
+        }
+    }
+
+    public bool TypeText(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        lock (_sync)
+        {
+            return _machine.TypeText(text);
+        }
+    }
+
+    public string ReadScreenText()
+    {
+        lock (_sync)
+        {
+            return _machine.ReadScreenText();
+        }
+    }
+
+    public bool TryRender(ref long lastVersion, Span<uint> bgra)
+    {
+        lock (_sync)
+        {
+            long currentVersion = _frameVersion;
+            if (currentVersion == lastVersion)
+            {
+                return false;
+            }
+
+            _ = _machine.CopyFrameTo(bgra);
+            lastVersion = currentVersion;
+            return true;
+        }
+    }
+
+    public byte[] SaveState()
+    {
+        lock (_sync)
+        {
+            BbcMicroSaveState state = new(
+                SaveStateVersion,
+                _currentProfile,
+                TotalCycles,
+                _machine.Capture(),
+                _cartridgePath,
+                _cartridgeImage is null ? null : (byte[])_cartridgeImage.Clone());
+            return JsonSerializer.SerializeToUtf8Bytes(state);
+        }
+    }
+
+    public void LoadState(byte[] data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        try
+        {
+            BbcMicroSaveState? state = JsonSerializer.Deserialize<BbcMicroSaveState>(data);
+            if (state is { Version: SaveStateVersion, Machine: not null })
+            {
+                string profile = string.Equals(state.ProfileId, BbcMicroMachine.ProfileBbcA, StringComparison.OrdinalIgnoreCase)
+                    ? BbcMicroMachine.ProfileBbcA
+                    : BbcMicroMachine.ProfileBbcB;
+
+                lock (MediaLocks.Sync)
+                lock (_sync)
+                {
+                    if (state.CartridgePath is not null)
+                    {
+                        MediaLocks.Claim(this, "cartridge", state.CartridgePath, false);
+                    }
+
+                    _currentProfile = profile;
+                    _cartridgePath = state.CartridgePath;
+                    _cartridgeImage = state.CartridgeImage;
+                    _machine = CreateMachine(_currentProfile, _cartridgeImage);
+                    _machine.Restore(state.Machine);
+                    ReattachDisksUnsafe();
+                    ApplyInputsUnsafe();
+                    _frameVersion++;
+                    BreakpointHit = false;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            LastError = ex.Message;
+        }
+    }
+
+    public bool InsertCartridge(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
+        try
+        {
+            string fullPath = Path.GetFullPath(path);
+            if (!File.Exists(fullPath))
+            {
+                return false;
+            }
+
+            byte[] data = File.ReadAllBytes(fullPath);
+            lock (MediaLocks.Sync)
+            lock (_sync)
+            {
+                MediaLocks.Claim(this, "cartridge", fullPath, false);
+                _cartridgeImage = data;
+                _cartridgePath = fullPath;
+                _machine = CreateMachine(_currentProfile, data);
+                ReattachDisksUnsafe();
+                ApplyInputsUnsafe();
+                LastError = null;
+                _frameVersion++;
+                BreakpointHit = false;
+            }
+            StateChanged?.Invoke();
+            return true;
+        }
+        catch (MediaInUseException)
+        {
+            LastError = MediaInUseException.MessageKey;
+            return false;
+        }
+        catch (Exception ex)
+        {
+            LastError = ex.Message;
+            return false;
+        }
+    }
+
+    public bool EjectCartridge()
+    {
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            _cartridgeImage = null;
+            _cartridgePath = null;
+            _machine = CreateMachine(_currentProfile, null);
+            ReattachDisksUnsafe();
+            ApplyInputsUnsafe();
+            LastError = null;
+            _frameVersion++;
+            BreakpointHit = false;
+        }
+        StateChanged?.Invoke();
+        return true;
+    }
+
+    public bool InsertDisk(string path, int driveIndex = 0)
+    {
+        if (driveIndex is < 0 or > 1 || string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
+        try
+        {
+            string fullPath = Path.GetFullPath(path);
+            if (!File.Exists(fullPath))
+            {
+                return false;
+            }
+
+            long length = new FileInfo(fullPath).Length;
+            string ext = Path.GetExtension(fullPath);
+            bool doubleSided = ext.Equals(".dsd", StringComparison.OrdinalIgnoreCase);
+            DiskGeometry geometry = ResolveDiskGeometry(length, doubleSided);
+            RawDiskImage image = RawDiskImage.Open(fullPath, geometry, writable: false);
+
+            lock (MediaLocks.Sync)
+            lock (_sync)
+            {
+                MediaLocks.Claim(this, $"drive{driveIndex}", fullPath, false);
+                _disks[driveIndex] = image;
+                _diskPaths[driveIndex] = fullPath;
+                _machine.InsertDisk(driveIndex, image);
+                LastError = null;
+            }
+            StateChanged?.Invoke();
+            return true;
+        }
+        catch (MediaInUseException)
+        {
+            LastError = MediaInUseException.MessageKey;
+            return false;
+        }
+        catch (Exception ex)
+        {
+            LastError = ex.Message;
+            return false;
+        }
+    }
+
+    public bool EjectDisk(int driveIndex = 0)
+    {
+        if (driveIndex is < 0 or > 1)
+        {
+            return false;
+        }
+
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            _disks[driveIndex] = null;
+            _diskPaths[driveIndex] = null;
+            _machine.EjectDisk(driveIndex);
+            LastError = null;
+        }
+        StateChanged?.Invoke();
+        return true;
+    }
+
+    private static DiskGeometry ResolveDiskGeometry(long fileLength, bool doubleSided)
+    {
+        int sides = doubleSided ? 2 : 1;
+        int bytesPerTrack = sides * 10 * 256;
+        int tracks = (int)(fileLength / bytesPerTrack);
+        if (tracks is not (40 or 80) && fileLength % bytesPerTrack == 0 && tracks > 0)
+        {
+            return new DiskGeometry(tracks, sides, 10, 256, FirstSector: 0);
+        }
+        return new DiskGeometry(tracks == 40 ? 40 : 80, sides, 10, 256, FirstSector: 0);
+    }
+
+    public void SetJoystick(int port, JoystickButtons buttons)
+    {
+        lock (_sync)
+        {
+            if (port is 1 or 2)
+            {
+                _remoteButtons[port - 1] = buttons;
+                ApplyInputsUnsafe();
+            }
+        }
+    }
+
+    public void SetKey(string keyName, bool pressed)
+    {
+        lock (_sync)
+        {
+            _machine.SetKey(keyName, pressed);
+        }
+    }
+
+    private void ApplyInputsUnsafe()
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            JoystickButtons combined = _remoteButtons[i] | _gamepadButtons[i];
+            _machine.SetJoystick(i + 1, combined);
+        }
+    }
+
+    private void ReattachDisksUnsafe()
+    {
+        for (int i = 0; i < _disks.Length; i++)
+        {
+            if (_disks[i] is { } disk)
+            {
+                _machine.InsertDisk(i, disk);
+            }
+        }
+    }
+
+    private static BbcMicroMachine CreateMachine(string profile, byte[]? sidewaysRom)
+    {
+        byte[]? osRom = TryLoadLocalRom("os12.rom") ?? TryLoadLocalRom("os.rom");
+        byte[]? basicRom = TryLoadLocalRom("basic2.rom") ?? TryLoadLocalRom("basic.rom");
+        return BbcMicroMachine.Create(osRom: osRom, basicRom: basicRom, sidewaysRom: sidewaysRom, profile: profile);
+    }
+
+    private static byte[]? TryLoadLocalRom(string fileName)
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "roms", "bbcmicro", fileName);
+        return File.Exists(path) ? File.ReadAllBytes(path) : null;
+    }
+
+    public int ReadAudioSamples(Span<short> destination)
+    {
+        lock (_sync)
+        {
+            int read = _machine.ReadSamples(destination);
+            if (_wavRecorder.IsRecording && read > 0)
+            {
+                _wavRecorder.WriteSamples(destination[..read]);
+            }
+            return read;
+        }
+    }
+
+    public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
+    {
+        lock (_sync)
+        {
+            IReadOnlyList<RegisterValue> regs = _machine.Cpu.Registers;
+            List<CpuRegisterSnapshot> snapshots = new(regs.Count);
+            foreach (RegisterValue r in regs)
+            {
+                snapshots.Add(new CpuRegisterSnapshot(r.Name, unchecked((uint)r.Value), r.Bits));
+            }
+            return snapshots;
+        }
+    }
+
+    public byte[] ReadMemory(uint address, int length)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(length);
+        if (length == 0)
+        {
+            return [];
+        }
+
+        byte[] buffer = new byte[length];
+        lock (_sync)
+        {
+            for (int i = 0; i < length; i++)
+            {
+                buffer[i] = _machine.Bus.Peek(unchecked((ushort)(address + i)));
+            }
+        }
+        return buffer;
+    }
+
+    public string DisassembleAt(uint address, int instructionCount)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(instructionCount);
+        if (instructionCount == 0)
+        {
+            return string.Empty;
+        }
+
+        lock (_sync)
+        {
+            HashSet<ushort> bps = [.. _breakpoints.Select(static bp => (ushort)bp)];
+            return Disassembler6502.Disassemble(
+                (ushort)address,
+                instructionCount,
+                _machine.Bus.Peek,
+                (ushort)_machine.Machine.Cpu.ProgramCounter,
+                bps);
+        }
+    }
+
+    public bool ToggleBreakpoint(uint address)
+    {
+        if (address > 0xFFFF)
+        {
+            return false;
+        }
+
+        lock (_sync)
+        {
+            if (!_breakpoints.Add(address))
+            {
+                _ = _breakpoints.Remove(address);
+                return false;
+            }
+            return true;
+        }
+    }
+
+    public void ClearBreakpoints()
+    {
+        lock (_sync)
+        {
+            _breakpoints.Clear();
+        }
+    }
+
+    public IReadOnlyList<uint> GetBreakpoints()
+    {
+        lock (_sync)
+        {
+            return [.. _breakpoints.Order()];
+        }
+    }
+
+    public void StartWavRecording(string filePath) => _wavRecorder.Start(filePath, AudioSampleRate, 1);
+    public string? StopWavRecording() => _wavRecorder.Stop();
+
+    public event Action? StateChanged;
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            MediaLocks.Unregister(this);
+            _disposed = true;
+        }
+
+        _wavRecorder.Dispose();
+    }
+}

@@ -46,6 +46,7 @@
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Einstein/WpfApp4.Emu.Machines.Einstein.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.SordM5/WpfApp4.Emu.Machines.SordM5.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Mtx/WpfApp4.Emu.Machines.Mtx.csproj" />
+    <Project Path="src/Emulation/WpfApp4.Emu.Machines.BbcMicro/WpfApp4.Emu.Machines.BbcMicro.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Svi/WpfApp4.Emu.Machines.Svi.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Trs80/WpfApp4.Emu.Machines.Trs80.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Vic20/WpfApp4.Emu.Machines.Vic20.csproj" />
@@ -105,6 +106,7 @@
     <Project Path="src/Modules/WpfApp4.Modules.Einstein/WpfApp4.Modules.Einstein.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.SordM5/WpfApp4.Modules.SordM5.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Mtx/WpfApp4.Modules.Mtx.csproj" />
+    <Project Path="src/Modules/WpfApp4.Modules.BbcMicro/WpfApp4.Modules.BbcMicro.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.AtariSt/WpfApp4.Modules.AtariSt.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.MegaDrive/WpfApp4.Modules.MegaDrive.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.CosmacVip/WpfApp4.Modules.CosmacVip.csproj" />
@@ -127,8 +129,10 @@
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.Einstein.Tests/WpfApp4.Emu.Machines.Einstein.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.SordM5.Tests/WpfApp4.Emu.Machines.SordM5.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.Mtx.Tests/WpfApp4.Emu.Machines.Mtx.Tests.csproj" />
+    <Project Path="tests/Emulation/WpfApp4.Emu.Machines.BbcMicro.Tests/WpfApp4.Emu.Machines.BbcMicro.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Einstein.Tests/WpfApp4.Modules.Einstein.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.SordM5.Tests/WpfApp4.Modules.SordM5.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Mtx.Tests/WpfApp4.Modules.Mtx.Tests.csproj" />
+    <Project Path="tests/Modules/WpfApp4.Modules.BbcMicro.Tests/WpfApp4.Modules.BbcMicro.Tests.csproj" />
   </Folder>
 </Solution>

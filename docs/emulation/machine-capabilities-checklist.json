@@ -2031,7 +2031,7 @@
       "mediaFormats": [
         ".rom",
         ".bin",
-      	".atm"
+        ".atm"
       ],
       "checklist": {
         "powerOnOff": "implemented",
@@ -2043,6 +2043,47 @@
         "crtScanlinesAndAspect4x3": "implemented",
         "keyboardAndCommandBar": "implemented",
         "gamepadJoystickMapping": "n/a",
+        "winMmAudioWithUserSettings": "implemented",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "implemented",
+        "monochromePhosphorFilter": "implemented",
+        "crtColorAdjustments": "implemented",
+        "saveStatesF5F9": "implemented",
+        "cpuRamDebugger": "implemented"
+      },
+      "platformSpecificTodo": []
+    },
+    {
+      "machineId": "bbcmicro",
+      "displayName": "Acorn BBC Micro",
+      "module": "WpfApp4.Modules.BbcMicro",
+      "cpu": "MOS 6502 (2.0 MHz)",
+      "video": "CRTC 6545 + Video ULA",
+      "audio": "SN76489 PSG",
+      "models": [
+        "bbc-b",
+        "bbc-a"
+      ],
+      "mediaFormats": [
+        ".rom",
+        ".bin",
+        ".ssd",
+        ".dsd"
+      ],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "implemented",
+        "keyboardAndCommandBar": "implemented",
+        "gamepadJoystickMapping": "implemented",
         "winMmAudioWithUserSettings": "implemented",
         "mcpIntegration": "implemented",
         "localizationPlAndEn": "implemented",

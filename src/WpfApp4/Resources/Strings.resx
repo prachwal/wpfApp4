@@ -3692,4 +3692,9 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Atom_EjectCartridge" xml:space="preserve"><value>Eject</value></data>
   <data name="Atom_CartridgeBrowseTitle" xml:space="preserve"><value>Load Acorn Atom ROM / program</value></data>
   <data name="Atom_CartridgeFilter" xml:space="preserve"><value>Atom ROM / program (*.rom;*.bin;*.atm)|*.rom;*.bin;*.atm|All files (*.*)|*.*</value></data>
+  <data name="Nav_BbcMicro" xml:space="preserve"><value>Acorn BBC Micro</value></data>
+  <data name="BbcMicro_InputLabel" xml:space="preserve"><value>Keyboard &amp; controller input</value></data>
+  <data name="BbcMicro_NoCartridge" xml:space="preserve"><value>No sideways ROM inserted</value></data>
+  <data name="BbcMicro_ProfileB" xml:space="preserve"><value>BBC Micro Model B (32KB RAM)</value></data>
+  <data name="BbcMicro_ProfileA" xml:space="preserve"><value>BBC Micro Model A (16KB RAM)</value></data>
 </root>
