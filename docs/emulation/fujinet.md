@@ -139,17 +139,20 @@ Program: `fujinet.exe` z pakietu 2602.2 (poniżej; SHA-256 pakietu sprawdzone), 
 - **Etap 4 (poziom B):** ten sam program `N:`, ale z własną procedurą SIO na rejestrach POKEY i PIA (odpytywanie IRQST przy wyłączonych przerwaniach IRQ), zamiast `SIOV`. Cztery operacje dały status 1, w tym otwarcie z 256-bajtową ramką danych; 21 bajtów zgodnych, bez ponowień ramki i bez przekroczeń czasu. FujiNet-PC zalogował prędkość emulatora 19040. Program był tymczasowy i nie jest częścią repozytorium. Szybkiego SIO (prędkości powyżej 19200) nie sprawdzono.
 - **Niesprawdzone:** zapis na dyskach FujiNet, hosty TNFS w internecie, pozostałe protokoły `N:`, drukarka, modem, CP/M i inne profile Atari.
 
-## Porównanie z Fujibench [D]
+## Porównanie startu FujiNet z Atari800 [D]
 
-[Fujibench](https://fujibench.com/) udostępnia w przeglądarce scenariusz startu przez symulowany FujiNet na SIO
-([dokumentacja projektu](https://github.com/carrierprincess/fujibench#readme)). To niezależna implementacja:
-Fujibench symuluje urządzenie lokalnie, a WpfApp4 komunikuje się z osobnym FujiNet-PC przez NetSIO.
+Wcześniejszy scenariusz przeglądarkowy [Fujibench](https://fujibench.com/) używał symulowanego urządzenia
+FujiNet na SIO. W dniu 2026-12-18 nie można było otworzyć strony, a repozytorium projektu zwracało 404.
+To historyczny punkt odniesienia, nie warunek wykonania testu.
 
-Proponowane porównanie: w obu środowiskach wybrać Atari 800XL NTSC, zanotować wersje ROM-u systemowego
-oraz CONFIG i wykonać zimny start. Sprawdzić, czy oba dochodzą do działającego ekranu CONFIG zamiast do
-`READY` lub błędu rozruchu. Jeśli oba pozwalają zamontować ten sam testowy ATR, porównać wynik odczytu
-znanego sektora z D1:. Testu porównawczego jeszcze nie wykonano. Sprawdza on zachowanie widoczne dla programu,
-a nie czasy sygnałów SIO, szybkość transmisji ani zgodność z fizycznym FujiNet.
+Alternatywa: [Atari800 7.3.1](https://github.com/atari800/atari800/releases/tag/ATARI800_7_3_1) w kompilacji
+z obsługą NetSIO (`-netsio`, domyślnie UDP 9997). Uruchomić Atari800 i WpfApp4 po kolei, z tą samą wersją
+i konfiguracją FujiNet-PC oraz tym samym ROM-em Atari 800XL i trybem NTSC. W obu próbach zacząć z pustymi
+napędami, wykonać zimny start i sprawdzić, czy pojawia się ekran CONFIG zamiast `READY` lub błędu rozruchu.
+Potem zamontować ten sam testowy ATR tylko do odczytu w D1: i porównać status oraz bajty znanego sektora.
+
+Testu porównawczego jeszcze nie wykonano. Sprawdza on zachowanie widoczne dla programu przy tym samym
+FujiNet-PC, a nie czasy sygnałów SIO ani zgodność z fizycznym FujiNet.
 
 ## Uzupełnienie przed implementacją
 
