@@ -222,10 +222,6 @@ public sealed class SviEmulatorSession : IRasterMachineSession, IMediaHolder, IW
         }
     }
 
-    public void Start() { }
-    public void Pause() { }
-    public void Stop() { }
-
     public bool InsertCartridge(string path)
     {
         try
@@ -365,7 +361,6 @@ public sealed class SviEmulatorSession : IRasterMachineSession, IMediaHolder, IW
     public void StartWavRecording(string filePath) => _wavRecorder.Start(filePath, AudioSampleRate, 1);
     public string? StopWavRecording() => _wavRecorder.Stop();
 
-    public event Action? FrameRendered;
     public event Action? StateChanged;
 
     public void Dispose()

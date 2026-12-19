@@ -1,6 +1,10 @@
-<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Border x:Key="MtxBadge" Width="24" Height="24" CornerRadius="4" Background="#1A1A1A">
-        <TextBlock Text="MTX" Foreground="#FF6600" FontSize="10" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-    </Border>
-</ResourceDictionary>
+<Viewbox xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Memotech MTX: sleek dark aluminum shell with MTX badge. -->
+  <Border Width="32" Height="32" CornerRadius="6" BorderThickness="1" BorderBrush="#59808080" Background="#212529">
+    <Canvas Width="30" Height="30">
+      <TextBlock Canvas.Top="4" Width="30" TextAlignment="Center" FontFamily="Bahnschrift, Segoe UI" FontWeight="Bold" FontSize="10" Foreground="#F8F9FA" Text="MTX" />
+      <Rectangle Canvas.Left="4" Canvas.Top="21" Width="22" Height="3" Fill="#495057" />
+    </Canvas>
+  </Border>
+</Viewbox>
