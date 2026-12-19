@@ -65,6 +65,7 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
     private readonly HashSet<ushort> _breakpoints = [];
     private byte[]? _hiResBytes;
     private byte[]? _hiResTextMask;
+    private byte[]? _hiResPreviousBits;
     private readonly Apple2CassetteInterface _cassette = new();
     private readonly SerialHostEndpoint _serialEndpoint = new();
     private Apple2SuperSerialCard? _superSerialCard;
@@ -1670,7 +1671,8 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
                 byte[] hiResBytes = _hiResBytes ??= new byte[RasterHeight * HiResBytesPerRow];
                 int hiresPageAddress = bus.Page2 ? 0x4000 : 0x2000;
                 byte[] textMask = _hiResTextMask ??= new byte[RasterHeight * HiResBytesPerRow];
-                bool scanned = bus.TryCopyScannedHiRes(hiResBytes, textMask);
+                byte[] previousBits = _hiResPreviousBits ??= new byte[RasterHeight];
+                bool scanned = bus.TryCopyScannedHiRes(hiResBytes, textMask, previousBits);
                 scannedHiRes = scanned;
                 if (!scanned)
                     for (int row = 0; row < graphicsRows; row++)
@@ -1689,7 +1691,7 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
         }
         if (hiRes && scannedHiRes)
         {
-            RenderNtscHiRes(_hiResBytes!, _hiResTextMask!, bgra);
+            RenderNtscHiRes(_hiResBytes!, _hiResTextMask!, _hiResPreviousBits!, bgra);
             RenderScannedText(_hiResBytes!, _hiResTextMask!, bgra);
             return true;
         }
@@ -1724,7 +1726,8 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
 
     // The active signal is decoded with a narrow-band NTSC chroma filter.
     // perf-reviewed 2026-12-18: Release 10 frames, best of 5, 25.282 -> 24.453 ms, 0 B.
-    private static void RenderNtscHiRes(ReadOnlySpan<byte> bytes, ReadOnlySpan<byte> textMask, Span<uint> bgra)
+    private static void RenderNtscHiRes(ReadOnlySpan<byte> bytes, ReadOnlySpan<byte> textMask,
+        ReadOnlySpan<byte> previousBits, Span<uint> bgra)
     {
         Span<byte> graphics = stackalloc byte[HiResBytesPerRow];
         for (int line = 0; line < RasterHeight; line++)
@@ -1738,9 +1741,9 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
                 row.CopyTo(graphics);
                 for (int column = 0; column < graphics.Length; column++)
                     if (mask[column] != 0) graphics[column] = 0;
-                Apple2NtscSignal.DecodeHiResLine(graphics, bgra.Slice(line * RasterWidth, RasterWidth), HiResArtifactPalette);
+                Apple2NtscSignal.DecodeHiResLine(graphics, bgra.Slice(line * RasterWidth, RasterWidth), HiResArtifactPalette, previousBits[line] != 0);
             }
-            else Apple2NtscSignal.DecodeHiResLine(row, bgra.Slice(line * RasterWidth, RasterWidth), HiResArtifactPalette);
+            else Apple2NtscSignal.DecodeHiResLine(row, bgra.Slice(line * RasterWidth, RasterWidth), HiResArtifactPalette, previousBits[line] != 0);
         }
     }
 

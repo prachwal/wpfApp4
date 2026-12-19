@@ -18,6 +18,23 @@ Porównanie dopasowuje wzmocnienie i offset oraz sprawdza przesunięcia od −4 
 
 Model fazy i opóźnienia bitu 7 opisuje [The Apple II Circuit Description](https://www.applefritter.com/files/2023/10/26/W.%20Gayler%20-%20The%20Apple%20II%20Circuit%20Description.pdf#page=131).
 
+## Pomiar synchronizacji
+
+Zapisz ciągły przebieg kompozytowy obejmujący co najmniej trzy ramki jako
+CSV `time,level`. Czas podaj w sekundach, poziom w jednostkach oscyloskopu.
+Zachowaj synchronizację pionową i poziomą. Próg ustaw pomiędzy poziomem
+synchronizacji a czernią, na przykład dla progu 0,25 V
+
+```powershell
+python tools/diagnostics/apple2/ntsc_capture.py sync capture.csv --threshold 0.25
+```
+
+Narzędzie mierzy okres linii, szerokość impulsu poziomego i liczbę linii
+między grupami impulsów pionowych. Porównuje okres z zegarem 14,31818 MHz
+i 910 taktami na linię. [Opis układu](https://mirrors.apple2.org.za/ftp.apple.asimov.net/documentation/hardware/machines/The%20Apple%20II%20Circuit%20Description.pdf)
+podaje 262 linie i cztery linie synchronizacji pionowej. Szum przy progu
+może tworzyć dodatkowe zbocza. Sprawdź przebieg źródłowy przed interpretacją.
+
 ## Dopasowanie filtru odbiornika
 
 Zapisz z wyjścia odbiornika próbki chrominancji jako CSV `line,pixel,i,q`. Wymagane są 192 linie po 280 pikseli, numerowane od zera. Osie I/Q muszą być zgodne z fazą burstu używaną przez dekoder. Zachowaj też pomiar odpowiedzi odbiornika i ustawienia toru pomiarowego.
@@ -26,11 +43,18 @@ Zapisz z wyjścia odbiornika próbki chrominancji jako CSV `line,pixel,i,q`. Wym
 python tools/diagnostics/apple2/ntsc_capture.py fit-receiver C:\\captures\\apple2\\receiver.csv
 ```
 
-Narzędzie porównuje symetryczne filtry dwumianowe rzędów 2–20, dopasowując osobno wzmocnienie i offset obu osi. Podaje rząd o najmniejszym błędzie RMS i jego częstotliwość −3 dB. Model dekodera używa obecnie rzędu 12. Wynik wymaga sprawdzenia na rzeczywistym odbiorniku, szczególnie gdy jego odpowiedź jest niesymetryczna.
+Narzędzie porównuje symetryczne filtry dwumianowe rzędów 2–20, dopasowując osobno wzmocnienie i offset obu osi. Podaje rząd o najmniejszym błędzie RMS i jego częstotliwość −3 dB. Model dekodera używa obecnie rzędu 11 (12 współczynników), z przesunięciem o pół piksela wynikającym z położenia próbek. Dopasowanie zachowuje to samo wyrównanie. Wynik wymaga sprawdzenia na rzeczywistym odbiorniku, szczególnie gdy jego odpowiedź jest niesymetryczna.
 
 Testy narzędzia uruchamia `python -B -m unittest discover -s tools/diagnostics/apple2`. Test z ROM-em Apple II Plus sprawdza listing w emulatorze.
 
 ## Silentype
+
+Model odczytu interfejsu udostępnia zegar i dane szeregowe przez D6/D7 po
+wybraniu A1. D7 zależy od bitu 8 zatrzasku równoległego. Opis dekodowania
+pochodzi z [analizy interfejsu](https://forums.bannister.org/ubbthreads.php?Number=119517&ubb=showflat).
+Model ogranicza też czas grzania do około 10 ms zgodnie z
+[relacją Andy’ego Hertzfelda](https://www.folklore.org/What_Hath_Woz_Wrought.html).
+Przebieg elektryczny i parametry cieplne wymagają pomiaru sprzętowego.
 
 Wprowadź `SILENTYPE-PATTERN.bas` w Applesoft BASIC. Z kartą Silentype w slocie 1 wybierz `PR#1` i wykonaj `RUN`. Zachowaj wydruk oraz stronę z emulatora. Zanotuj papier, ustawienia i model drukarki.
 

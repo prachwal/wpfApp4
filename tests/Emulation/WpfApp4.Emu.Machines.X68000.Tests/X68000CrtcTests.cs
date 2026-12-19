@@ -1,9 +1,49 @@
+using WpfApp4.Emu.Abstractions.Chips;
 using WpfApp4.Emu.Machines.X68000;
 
 namespace WpfApp4.Emu.Machines.X68000.Tests;
 
 public sealed class X68000CrtcTests
 {
+    [Theory]
+    [InlineData(0x00, 4_857_953, 1, 4)]
+    [InlineData(0x04, 9_715_907, 2, 7)]
+    [InlineData(0x08, 9_715_907, 2, 7)]
+    [InlineData(0x10, 11_591_998, 1, 5)]
+    [InlineData(0x14, 17_387_997, 1, 4)]
+    public void DisplayAndRasterPinsFollowScanlineBoundaries(int mode, int pixelHz, int verticalBegin, int verticalEnd)
+    {
+        // One CPU cycle per pixel makes the MAME h-begin, h-end and V-DISP
+        // sampling positions directly observable without rounding to CPU cycles.
+        ushort[] registers = new ushort[24];
+        registers[0] = 7; registers[2] = 1; registers[3] = 5;
+        registers[4] = 7; registers[6] = 0; registers[7] = 3;
+        registers[9] = 2; registers[20] = (ushort)mode;
+        Mfp68901 mfp = new(pixelHz);
+        X68000Crtc crtc = new(registers, new byte[0x80000], mfp, pixelHz);
+        int multiplier = verticalBegin;
+        for (int line = 0; line < 8 * multiplier; line++)
+        {
+            CheckPins(line, 0, line > verticalBegin && line <= verticalEnd);
+            crtc.Advance(2);
+            CheckPins(line, 2, line >= verticalBegin && line < verticalEnd);
+            crtc.Advance(7);
+            CheckPins(line, 9, line >= verticalBegin && line < verticalEnd);
+            crtc.Advance(31);
+            CheckPins(line, 40, line >= verticalBegin && line < verticalEnd);
+            crtc.Advance(24);
+        }
+
+        void CheckPins(int line, int phase, bool verticalDisplay)
+        {
+            bool horizontalDisplay = phase >= 9 && phase < 40;
+            bool raster = horizontalDisplay && line == 2 * multiplier;
+            int expected = (verticalDisplay ? 0 : 0x10) | (raster ? 0 : 0x40) |
+                (horizontalDisplay ? 0 : 0x80);
+            Assert.Equal(expected, mfp.GpipInput & 0xD0);
+        }
+    }
+
     [Theory]
     [InlineData(9, 0x0000)]
     [InlineData(10, 0x03FF)]

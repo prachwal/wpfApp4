@@ -10,14 +10,25 @@ MEMORY_OPS = {3: b"\x66\x0f\xc1\x1e", 4: b"\x66\x0f\xb1\x1e",
               7: b"\x0f\xc1\x1e", 8: b"\x0f\xb1\x1e",
               11: b"\x0f\xc0\x1e", 12: b"\x0f\xb0\x1e"}
 WIDTH_OPS = {32: (0, 1, 2, 3, 4), 16: (5, 6, 7, 8), 8: (9, 10, 11, 12)}
+ALIAS_OPS = {32: (13, 14, 15, 16, 17), 16: (18, 19, 20, 21, 22),
+             8: (23, 24, 25, 26, 27, 28)}
+REGISTER_OPS.update({
+    13: b"\x66\x0f\xc1\xc0", 14: b"\x66\x0f\xc1\xc3",  # XADD EAX,EAX / EBX,EAX
+    15: b"\x66\x0f\xb1\xd8", 16: b"\x66\x0f\xb1\xc3", 17: b"\x66\x0f\xb1\xc0",
+    18: b"\x0f\xc1\xc0", 19: b"\x0f\xc1\xc3", 20: b"\x0f\xb1\xd8",
+    21: b"\x0f\xb1\xc3", 22: b"\x0f\xb1\xc0",
+    23: b"\x0f\xc0\xe0", 24: b"\x0f\xc0\xc4", 25: b"\x0f\xc0\xc0",
+    26: b"\x0f\xb0\xc4", 27: b"\x0f\xb0\xe0", 28: b"\x0f\xb0\xe4",
+})
 VALUES = (0, 1, 0x7fffffff, 0x80000000, 0xffffffff, 0x12345678)
 RECORD_SIZE = 32
 
 
-def build(width=32, protected=False, paging=False, page_fault=False):
+def build(width=32, protected=False, paging=False, page_fault=False, page_fault_read=False, aliases=False, identify=False):
+    page_fault = page_fault or page_fault_read
     paging = paging or page_fault
     protected = protected or paging
-    cases = [(op, a, b, c) for op in WIDTH_OPS[width] for a in VALUES for b in VALUES
+    cases = [(op, a, b, c) for op in (ALIAS_OPS if aliases else WIDTH_OPS)[width] for a in VALUES for b in VALUES
              for c in (0, 0xffffffff)]
     data = bytearray(b"I486V1" + struct.pack("<H", len(cases)))
     for op, a, b, c in cases:
@@ -110,6 +121,19 @@ def build(width=32, protected=False, paging=False, page_fault=False):
                 address(("pf_record", 24))
                 code.extend(b"\x83\x0c\x9e\x02\x0f\x01\x3f\xc6\x07\x5a\x8a\x07\x67\xa2")
                 address(("pf_record", 25))  # Enable writes, invalidate, retry
+                if page_fault_read:
+                    # Preserve the write-fault record before testing a non-present page.
+                    code.extend(b"\x56\x57\xbe")
+                    wide_relocations.append((len(code), ("pf_record", 0)))
+                    code.extend(bytes(4) + b"\xbf")
+                    wide_relocations.append((len(code), ("saved_pf_record", 0)))
+                    code.extend(bytes(4) + b"\xb9\x1a\0\0\0\xf3\xa4\x5f\x5e")
+                    code.extend(b"\x67\xc7\x06")
+                    address(("pf_record", 20))
+                    code.extend(bytes(4))
+                    code.extend(b"\x83\x24\x9e\xfe\x0f\x01\x3f")  # Clear PTE.P, INVLPG
+                    code.extend(b"\x8a\x47\x00")  # Read [EDI+0]; handler skips three bytes
+                    code.extend(b"\x83\x0c\x9e\x01\x0f\x01\x3f")  # Restore PTE.P
 
     for index, (op, a, b, c) in enumerate(cases):
         code.extend((b"\x68" if protected else b"\x66\x68")
@@ -169,9 +193,34 @@ def build(width=32, protected=False, paging=False, page_fault=False):
         code.extend(b"\x9d")  # Restore interrupt flag
 
     failures = []
+    if identify:
+        # Toggle EFLAGS.ID before executing CPUID; early 486s lack the instruction.
+        code.extend(bytes.fromhex("66 9c 66 58 66 89 c1 66 35 00 00 20 00 66 50 66 9d "
+                                  "66 9c 66 58 66 31 c8 66 51 66 9d 66 a9 00 00 20 00 74 00"))
+        no_cpuid = len(code) - 1
+        code.extend(bytes.fromhex("66 31 c0 0f a2 66 c7 06"))
+        address(("id_record", 8))
+        code.extend(bytes.fromhex("01 00 00 00 66 89 1e"))
+        address(("id_record", 12))  # EBX, EDX, ECX form the vendor string
+        code.extend(bytes.fromhex("66 89 16"))
+        address(("id_record", 16))
+        code.extend(bytes.fromhex("66 89 0e"))
+        address(("id_record", 20))
+        code.extend(bytes.fromhex("66 83 f8 01 72 00"))
+        no_leaf_one = len(code) - 1
+        code.extend(bytes.fromhex("66 b8 01 00 00 00 0f a2 66 a3"))
+        address(("id_record", 24))
+        code.extend(bytes.fromhex("66 89 16"))
+        address(("id_record", 28))
+        for position in (no_cpuid, no_leaf_one):
+            code[position] = len(code) - position - 1
     outputs = [("name", "data", len(data))]
+    if identify:
+        outputs.append(("id_name", "id_record", 32))
     if page_fault:
-        outputs.append(("pf_name", "pf_record", 26))
+        outputs.append(("pf_name", "saved_pf_record" if page_fault_read else "pf_record", 26))
+    if page_fault_read:
+        outputs.append(("pn_name", "pf_record", 26))
     for name, buffer, length in outputs:
         code.extend(b"\xb4\x3c\x31\xc9\xba")  # Create output file
         address((name, 0))
@@ -235,6 +284,17 @@ def build(width=32, protected=False, paging=False, page_fault=False):
             extra.extend(b"I486PF.DAT\0")
             starts["pf_record"] = starts["gdt"] + len(extra)
             extra.extend(b"I486PF" + struct.pack("<H", 1) + bytes(18))
+            if page_fault_read:
+                starts["saved_pf_record"] = starts["gdt"] + len(extra)
+                extra.extend(bytes(26))
+                starts["pn_name"] = starts["gdt"] + len(extra)
+                extra.extend(b"I486PN.DAT\0")
+    if identify:
+        end = starts["scratch"] + 4 + len(extra)
+        starts["id_name"] = end
+        extra.extend(b"I486ID.DAT\0")
+        starts["id_record"] = end + len(b"I486ID.DAT\0")
+        extra.extend(b"I486ID" + struct.pack("<H", 1) + bytes(24))
     starts.update(labels)
     for position, (target, offset) in relocations:
         struct.pack_into("<H", code, position, starts[target] + offset)
@@ -253,5 +313,8 @@ if __name__ == "__main__":
     parser.add_argument("--protected", action="store_true", help="run cases in a 32-bit protected code segment")
     parser.add_argument("--paging", action="store_true", help="run protected cases with identity paging")
     parser.add_argument("--page-fault", action="store_true", help="also capture a supervisor write-protection page fault")
+    parser.add_argument("--page-fault-read", action="store_true", help="also capture a non-present page read")
+    parser.add_argument("--aliases", action="store_true", help="capture overlapping register operands")
+    parser.add_argument("--identify", action="store_true", help="also save CPU identification to I486ID.DAT")
     args = parser.parse_args()
-    args.output.write_bytes(build(args.width, args.protected, args.paging, args.page_fault))
+    args.output.write_bytes(build(args.width, args.protected, args.paging, args.page_fault, args.page_fault_read, args.aliases, args.identify))

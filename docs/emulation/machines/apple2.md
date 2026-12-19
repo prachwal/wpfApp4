@@ -72,6 +72,14 @@ Pierwszy Apple II miał kasetę i port Game I/O jako elementy płyty głównej, 
 
 Dekoder hi-res filtruje chrominancję symetrycznym filtrem dwumianowym. Przy częstotliwości pikseli 7,159 MHz pasmo −3 dB wynosi około 0,55 MHz. Testy obejmują przejście barw, czerń i biel oraz brak alokacji podczas renderowania. Jest to przybliżenie wąskopasmowego odbiornika NTSC opisowanego w [literaturze technicznej](https://www.sciencedirect.com/topics/engineering/analog-video-signal). Odpowiedź konkretnego monitora i synchronizacja nadal wymagają pomiaru sprzętowego.
 
+Skaner zapamiętuje bit 6 bajtu pobranego przed lewą krawędzią linii. Dekoder uwzględnia go przy opóźnieniu pierwszego bajtu przez D7, zgodnie z opisem [układu Apple II, rys. 8-29](https://mirrors.apple2.org.za/ftp.apple.asimov.net/documentation/hardware/machines/The%20Apple%20II%20Circuit%20Description.pdf#page=131). Testy obejmują adresy pobrania i odtworzenie stanu skanera.
+
+Model Silentype śledzi czas ciągłego grzania każdego z siedmiu elementów.
+[Pierwszy programista firmware](https://www.folklore.org/What_Hath_Woz_Wrought.html)
+opisuje odcięcie po około 10 ms. Ponowny zapis włączonego elementu zachowuje
+licznik. Wyłączenie elementu zeruje go. Migawka przechowuje liczniki osobno.
+Dokładna odpowiedź cieplna papieru pozostaje przybliżona.
+
 ## Źródła projektu
 
 - [Apple II Reference Manual](https://apple2history.org/dl/Apple_II_Redbook.pdf)

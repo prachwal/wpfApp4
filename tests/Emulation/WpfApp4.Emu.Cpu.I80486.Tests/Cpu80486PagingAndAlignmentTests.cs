@@ -5,6 +5,61 @@ namespace WpfApp4.Emu.Cpu.I80486.Tests;
 
 public sealed class Cpu80486PagingAndAlignmentTests
 {
+    [Theory]
+    [InlineData(0x83, 0x06)] // ADD
+    [InlineData(0x83, 0x0E)] // OR
+    [InlineData(0x01, 0x06)] // ADD register
+    [InlineData(0xF7, 0x1E)] // NEG
+    [InlineData(0xFF, 0x06)] // INC
+    [InlineData(0xFF, 0x0E)] // DEC
+    public void ReadModifyWriteFault_ShouldPreserveFlags(int opcode, int modrm)
+    {
+        var (cpu, bus) = Create(Cpu80386Model.I80486DX);
+        cpu.State.CR3 = 0x1000;
+        cpu.State.CR0 = 0x80010011;
+        cpu.State.CS = 8;
+        cpu.State.CsCache = new(8, 0, 0xFFFFF, 0x9B, false, false, true);
+        cpu.State.DsCache = new(0, 0, 0xFFFFF, 0x93, true, false, true);
+        cpu.State.RawEflags = 0x8D7;
+        bus.Put(0x1000, 0x2007);
+        bus.Put(0x2000, 0x7007);
+        bus.Put(0x2008, 0x9005);
+        // Redundant prefixes force the slow decoder.
+        byte[] instruction = [0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, (byte)opcode, (byte)modrm, 0x00, 0x20];
+        bus.Put(0x7100, instruction);
+        if (opcode == 0x83) bus.Write(0x710C, 1);
+        bus.Put(0x9000, 0);
+
+        cpu.Step();
+
+        cpu.LastFaultVector.Should().Be(14);
+        Assert.Equal(0x2000u, cpu.State.CR2);
+        Assert.Equal(0x8D5u, cpu.State.RawEflags & 0x8D5);
+        Assert.Equal((byte)0, bus.Read(0x9000));
+    }
+
+    [Theory]
+    [InlineData(3, 7, false, 5)]
+    [InlineData(7, 3, false, 5)]
+    [InlineData(5, 7, true, 7)]
+    [InlineData(7, 5, true, 7)]
+    [InlineData(7, 6, false, 4)]
+    [InlineData(7, 6, true, 6)]
+    public void UserPageAccess_ShouldReportPermissionsFromBothLevels(int directoryFlags, int tableFlags, bool write, int error)
+    {
+        var (cpu, bus) = Create(Cpu80386Model.I80486DX);
+        EnablePaging(cpu, wp: true);
+        EnableAlignmentCheck(cpu, virtual8086: false, cpl: 3);
+        bus.Put(0x1000, 0x2000u | (uint)directoryFlags);
+        bus.Put(0x2004, 0x5000u | (uint)tableFlags);
+
+        var fault = Assert.Throws<Cpu80386FaultException>(() => cpu.TranslateLinearAddress(0x1234, write));
+
+        Assert.Equal(14, fault.Vector);
+        Assert.Equal((uint)error, fault.ErrorCode);
+        Assert.Equal(0x1234u, cpu.State.CR2);
+    }
+
     [Fact]
     public void Cr0Wp_ShouldProtectSupervisorWriteOnPageWalk()
     {

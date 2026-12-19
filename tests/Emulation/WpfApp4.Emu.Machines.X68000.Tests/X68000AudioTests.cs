@@ -5,6 +5,23 @@ namespace WpfApp4.Emu.Machines.X68000.Tests;
 public sealed class X68000AudioTests
 {
     [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 16)]
+    [InlineData(2, 8)]
+    [InlineData(3, 24)]
+    public void OpmKeyOnBitsSelectTheCorrespondingRegisterBank(int keyBit, int bankOffset)
+    {
+        X68000Opm opm = new();
+        opm.WriteAddress(0x08);
+        opm.WriteData((byte)((8 << keyBit) | 5));
+        var state = opm.Capture();
+        for (int bank = 0; bank < 4; bank++)
+            Assert.Equal(bank * 8 == bankOffset ? 1 : 0, state.EnvelopeStages![5 + bank * 8]);
+        opm.WriteData(5);
+        Assert.Equal(4, opm.Capture().EnvelopeStages![5 + bankOffset]);
+    }
+
+    [Theory]
     [InlineData(0x07, false, false)]
     [InlineData(0x47, true, false)]
     [InlineData(0x87, false, true)]

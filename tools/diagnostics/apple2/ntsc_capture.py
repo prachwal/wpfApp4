@@ -3,9 +3,63 @@ import argparse
 import csv
 import math
 from pathlib import Path
+from statistics import median
 
 LINES = 192
 SAMPLES = 560
+LINE_SECONDS = 910 / 14_318_180
+
+
+def analyze_sync(samples, threshold):
+    """Measure sync pulses in a continuous, time-stamped composite capture."""
+    pulses = []
+    start = previous_time = previous_level = None
+    for time, level in samples:
+        if not (math.isfinite(time) and math.isfinite(level)):
+            raise ValueError("Non-finite sync sample")
+        if previous_time is not None:
+            if time <= previous_time:
+                raise ValueError("Sample times must increase")
+            falling = previous_level >= threshold > level
+            rising = previous_level < threshold <= level
+            if falling or rising:
+                edge = previous_time + (time - previous_time) * (threshold - previous_level) / (level - previous_level)
+                if falling:
+                    start = edge
+                elif start is not None:
+                    pulses.append((start, edge - start))
+                    start = None
+        previous_time, previous_level = time, level
+    horizontal = [start for start, width in pulses if 2e-6 <= width <= 8e-6]
+    widths = [width for _, width in pulses if 2e-6 <= width <= 8e-6]
+    periods = [b - a for a, b in zip(horizontal, horizontal[1:]) if 50e-6 <= b - a <= 75e-6]
+    if not periods:
+        raise ValueError("No consecutive horizontal sync pulses found")
+    period = median(periods)
+    vertical = [start for start, width in pulses if width > 12e-6]
+    groups = []
+    for pulse in vertical:
+        if not groups or pulse - groups[-1][-1] > 2 * period:
+            groups.append([])
+        groups[-1].append(pulse)
+    frames = [b[0] - a[0] for a, b in zip(groups, groups[1:])]
+    return {
+        "horizontal_pulses": len(horizontal),
+        "line_seconds": period,
+        "sync_seconds": median(widths),
+        "vertical_groups": len(groups),
+        "frame_lines": [round(frame / period) for frame in frames],
+    }
+
+
+def sync_capture(path, threshold):
+    with path.open(newline="", encoding="ascii") as capture:
+        rows = csv.DictReader(capture)
+        result = analyze_sync(((float(row["time"]), float(row["level"])) for row in rows), threshold)
+    print(f"Horizontal pulses: {result['horizontal_pulses']}; line: {result['line_seconds'] * 1e6:.4f} us; "
+          f"sync: {result['sync_seconds'] * 1e6:.4f} us")
+    print(f"Line error: {(result['line_seconds'] - LINE_SECONDS) * 1e9:.2f} ns; "
+          f"vertical groups: {result['vertical_groups']}; lines/frame: {result['frame_lines']}")
 
 
 def pattern():
@@ -48,7 +102,7 @@ def chroma(row):
 
 def filter_chroma(values, order):
     weights = [math.comb(order, k) for k in range(order + 1)]
-    radius = order // 2
+    radius = (order + 1) // 2
     scale = 2 ** order
     return [sum(values[x + k - radius] * weight for k, weight in enumerate(weights)
                 if 0 <= x + k - radius < len(values)) / scale for x in range(len(values))]
@@ -69,7 +123,7 @@ def fit_receiver(path):
         raise ValueError("Receiver capture must contain all 192 lines and 280 pixels per line")
     raw = [chroma(row) for row in pattern()]
     fits = []
-    for order in range(2, 22, 2):
+    for order in range(2, 21):
         filtered = [[filter_chroma(axis, order) for axis in band] for band in raw]
         error = 0
         for axis in range(2):
@@ -166,13 +220,18 @@ def main():
     commands.add_parser("generate").add_argument("directory", type=Path)
     commands.add_parser("compare").add_argument("capture", type=Path)
     commands.add_parser("fit-receiver").add_argument("capture", type=Path)
+    sync = commands.add_parser("sync")
+    sync.add_argument("capture", type=Path)
+    sync.add_argument("--threshold", type=float, required=True, help="Sync threshold in capture voltage units")
     args = parser.parse_args()
     if args.command == "generate":
         generate(args.directory)
     elif args.command == "compare":
         compare(args.capture)
-    else:
+    elif args.command == "fit-receiver":
         fit_receiver(args.capture)
+    else:
+        sync_capture(args.capture, args.threshold)
 
 
 if __name__ == "__main__":

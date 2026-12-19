@@ -5,6 +5,36 @@ namespace WpfApp4.Emu.Machines.C128.Tests;
 public sealed class C128Tests
 {
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void VdcVerticalSmoothScrollAdvancesSourceScanlines(bool bitmap)
+    {
+        C128Vdc vdc = new();
+        void Write(byte register, byte value) { WaitForVdc(vdc); vdc.Select(register); vdc.WriteData(value); }
+        void Store(int address, byte value)
+        {
+            Write(18, (byte)(address >> 8)); Write(19, (byte)address); Write(31, value);
+        }
+        Write(1, 1); Write(9, 1); Write(26, 0x10); Write(25, bitmap ? (byte)0xC0 : (byte)0);
+        if (bitmap)
+        {
+            Write(20, 8);
+            Store(0, 0x80); Store(1, 0x40); Store(0x0800, 3); Store(0x0801, 5);
+        }
+        else
+        {
+            Write(12, 4); Write(28, 0x20);
+            Store(0x0400, 1); Store(0x0401, 2);
+            Store(0x2011, 0x80); Store(0x2020, 0x40);
+        }
+        Write(24, 1);
+        byte[] frame = new byte[C128Vdc.Width * C128Vdc.Height];
+        vdc.Render(frame);
+        Assert.Equal(bitmap ? 3 : 1, (int)frame[0]); Assert.Equal(0, (int)frame[1]);
+        Assert.Equal(0, (int)frame[C128Vdc.Width]); Assert.Equal(bitmap ? 5 : 1, (int)frame[C128Vdc.Width + 1]);
+    }
+
+    [Theory]
     [InlineData(false, false, 1, 0)]
     [InlineData(false, true, 0, 1)]
     [InlineData(true, false, 3, 5)]
@@ -52,6 +82,24 @@ public sealed class C128Tests
     private static void WaitForVdc(C128Vdc vdc)
     {
         while ((vdc.ReadStatus() & 0x80) == 0) vdc.Advance(1);
+    }
+
+    [Fact]
+    public void VdcReadsThePrefetchedByteAndRestoresTheLatch()
+    {
+        C128Vdc vdc = new();
+        void Write(byte register, byte value) { WaitForVdc(vdc); vdc.Select(register); vdc.WriteData(value); }
+        Write(18, 0); Write(19, 0xFF); Write(31, 0xA5); Write(31, 0x5A);
+        Write(18, 0); Write(19, 0xFF);
+        C128VdcState state = vdc.Capture();
+        state.Ram[0xFF] = 0x11;
+        state.Ram[0x100] = 0x22;
+        C128Vdc restored = new();
+        restored.Restore(state);
+        restored.Select(31);
+        Assert.Equal(0xA5, restored.ReadData());
+        Assert.Equal(0x22, restored.ReadData());
+        Assert.Equal(0, restored.ReadData());
     }
 
     [Theory]

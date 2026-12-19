@@ -1,8 +1,9 @@
 using WpfApp4.Emu.Machines.C128;
+using Xunit.Abstractions;
 
 namespace WpfApp4.Emu.Machines.C128.Tests;
 
-public sealed class C128RealRomTests
+public sealed class C128RealRomTests(ITestOutputHelper output)
 {
     internal static string? Find(string folder, string name, int size)
     {
@@ -38,6 +39,36 @@ public sealed class C128RealRomTests
         return false;
     }
 
+    [C128VdcPublicProbeFact]
+    public void PublicVdcProgramsDistinguishReadyPolling()
+    {
+        string directory = Environment.GetEnvironmentVariable("WPFAPP_C128_VDC_TEST_DIR")!;
+        foreach (bool poll in new[] { true, false })
+        {
+            byte[] prg = File.ReadAllBytes(Path.Combine(directory, poll ? "vdctest1.prg" : "vdctest2.prg"));
+            Assert.Equal(0x1C01, prg[0] | (prg[1] << 8));
+            using var machine = new C128Machine(ReadRoms()!);
+            Assert.True(RunUntil(machine, () => machine.ReadScreenText().Contains("READY.", StringComparison.Ordinal)));
+            foreach (var (register, value) in new (byte, byte)[] { (0, 126), (4, 39), (9, 7), (6, 25) })
+            {
+                machine.Vdc.Select(register);
+                machine.Vdc.WriteData(value);
+            }
+            machine.Vdc.Advance(20_000);
+            machine.Bus.LoadRam(0x1C01, prg.AsSpan(2));
+            Assert.True(machine.Keyboard.TryEnqueueText("SYS 7181\r"u8));
+            Assert.True(RunUntil(machine, () => machine.ReadScreenText().Split("READY.", StringSplitOptions.None).Length >= 3,
+                100_000_000), machine.ReadScreenText());
+            int written = Enumerable.Range(0, 2048).Count(address => machine.Vdc.ReadVideoRam(address) == 0x66);
+            if (poll) Assert.Equal(2048, written);
+            else
+            {
+                output.WriteLine($"Unpolled VDC writes: {written}/2048");
+                Assert.InRange(written, 1, 2047);
+            }
+        }
+    }
+
     [C128BlockProbeFact]
     public void BlockReadyProbeRunsOnTheEmulatedVdc()
     {
@@ -61,6 +92,43 @@ public sealed class C128RealRomTests
         for (int i = 0; i < counts.Length; i++) Assert.InRange(ReadResult(i), (byte)0, (byte)160);
         Assert.True(ReadResult(15) > ReadResult(0));
         Assert.True(ReadResult(31) > ReadResult(15));
+    }
+
+    [C128BlockCyclesProbeFact]
+    public void BlockCyclesProbeMeasuresBothSleds()
+    {
+        byte[] prg = File.ReadAllBytes(Environment.GetEnvironmentVariable("WPFAPP_C128_BLOCK_CYCLES_PROBE")!);
+        using var machine = new C128Machine(ReadRoms()!);
+        Assert.True(RunUntil(machine, () => machine.ReadScreenText().Contains("READY.", StringComparison.Ordinal)));
+        machine.Bus.LoadRam(0x1C01, prg.AsSpan(2));
+        Assert.True(machine.Keyboard.TryEnqueueText("SYS 7424\r"u8));
+        Assert.True(RunUntil(machine, () => machine.ActiveCpu.GetRegister("PC") is >= 0x1D00 and < 0x22A5));
+        Assert.True(RunUntil(machine, () => machine.ReadScreenText().Contains("SYS 7424", StringComparison.Ordinal)
+            && machine.ReadScreenText().Split("READY.", StringSplitOptions.None).Length >= 3, 150_000_000), machine.ReadScreenText());
+        ReadOnlySpan<byte> counts = [1, 4, 7, 8, 9, 15, 16, 17, 23, 24, 25, 31, 32, 64, 128, 0,
+            1, 4, 7, 8, 9, 15, 16, 17, 23, 24, 25, 31, 32, 64, 128, 0];
+        int table = prg.AsSpan(2).IndexOf(counts);
+        Assert.True(table >= 0);
+        int results = 0x1C01 + table + counts.Length;
+        int Cycles(int index)
+        {
+            byte even = machine.Bus.Read8502((ushort)(results + index));
+            byte odd = machine.Bus.Read8502((ushort)(results + index + 32));
+            Assert.InRange(even, (byte)0, (byte)160);
+            Assert.InRange(odd, (byte)0, (byte)160);
+            if (even > 2 && odd > 0) Assert.InRange(even - odd, 1, 2);
+            return Math.Min(even * 2, odd * 2 + 3);
+        }
+        for (int i = 0; i < 32; i++)
+        {
+            int count = counts[i % 16] == 0 ? 256 : counts[i % 16];
+            int busy = (count * (i < 16 ? 66 : 120) + 99) / 100;
+            Assert.Equal(Math.Max(0, busy - 12), Cycles(i));
+        }
+        string? output = Environment.GetEnvironmentVariable("WPFAPP_C128_BLOCK_CYCLES_OUTPUT");
+        if (output is not null)
+            File.WriteAllText(output, string.Join(" ", Enumerable.Range(0, 64)
+                .Select(i => machine.Bus.Read8502((ushort)(results + i)).ToString("X2", System.Globalization.CultureInfo.InvariantCulture))));
     }
 
     [C128CountProbeFact]
@@ -87,6 +155,47 @@ public sealed class C128RealRomTests
             Assert.Equal(0x3000 + length, destination);
             Assert.Equal(0x2800 + (i >= 8 ? length : 0), source);
         }
+    }
+
+    [C128WriteSweepFact]
+    public void WriteSweepReportsWhetherBusyWritesReachedVram()
+    {
+        byte[] prg = File.ReadAllBytes(Environment.GetEnvironmentVariable("WPFAPP_C128_WRITE_SWEEP")!);
+        using var machine = new C128Machine(ReadRoms()!);
+        Assert.True(RunUntil(machine, () => machine.ReadScreenText().Contains("READY.", StringComparison.Ordinal)));
+        // Keep the VDC in the display period throughout the sweep.
+        C128Vdc vdc = machine.Vdc;
+        vdc.Select(0); vdc.WriteData(126);
+        vdc.Select(22); vdc.WriteData(0x70);
+        vdc.Select(4); vdc.WriteData(126);
+        vdc.Select(9); vdc.WriteData(7);
+        vdc.Select(6); vdc.WriteData(127);
+        vdc.Advance(100_000);
+        Assert.Equal(0, vdc.ReadStatus() & 0x20);
+        machine.Bus.LoadRam(0x1C01, prg.AsSpan(2));
+        Assert.True(machine.Keyboard.TryEnqueueText("SYS 7424\r"u8));
+        Assert.True(RunUntil(machine, () => machine.ReadScreenText().Contains("SYS 7424", StringComparison.Ordinal)
+            && machine.ReadScreenText().Split("READY.", StringSplitOptions.None).Length >= 3, 100_000_000), machine.ReadScreenText());
+        int signature = prg.AsSpan(2).IndexOf("VDCWS"u8);
+        Assert.True(signature >= 0);
+        int results = 0x1C01 + signature + 5;
+        string[] records = new string[17];
+        for (int i = 0; i < 17; i++)
+        {
+            int record = results + i * 4;
+            byte[] bytes = new byte[4];
+            for (int j = 0; j < bytes.Length; j++) bytes[j] = machine.Bus.Read8502((ushort)(record + j));
+            records[i] = Convert.ToHexString(bytes);
+            Assert.Equal(i, machine.Bus.Read8502((ushort)record));
+            byte address = machine.Bus.Read8502((ushort)(record + 2));
+            byte data = machine.Bus.Read8502((ushort)(record + 3));
+            Assert.True(data is 0x5A or 0xA5);
+            Assert.Equal(data == 0xA5 ? 1 : 0, address);
+            if (i == 0) Assert.Equal(0x5A, data);
+            if (i == 16) Assert.Equal(0xA5, data);
+        }
+        string? output = Environment.GetEnvironmentVariable("WPFAPP_C128_WRITE_SWEEP_OUTPUT");
+        if (!string.IsNullOrEmpty(output)) File.WriteAllText(output, string.Join(" ", records));
     }
 
     [C128AccessProbeFact]
@@ -196,6 +305,15 @@ public sealed class C128RealRomTests
     }
 }
 
+public sealed class C128VdcPublicProbeFactAttribute : FactAttribute
+{
+    public C128VdcPublicProbeFactAttribute()
+    {
+        if (C128RealRomTests.ReadRoms() is null || Environment.GetEnvironmentVariable("WPFAPP_C128_VDC_TEST_DIR") is null)
+            Skip = "Local C128/C64 ROMs and WPFAPP_C128_VDC_TEST_DIR are required.";
+    }
+}
+
 public sealed class C128BlockProbeFactAttribute : FactAttribute
 {
     public C128BlockProbeFactAttribute()
@@ -211,6 +329,24 @@ public sealed class C128AccessProbeFactAttribute : FactAttribute
     {
         if (C128RealRomTests.ReadRoms() is null || Environment.GetEnvironmentVariable("WPFAPP_C128_ACCESS_PROBE") is null)
             Skip = "Local C128/C64 ROMs and WPFAPP_C128_ACCESS_PROBE are required.";
+    }
+}
+
+public sealed class C128WriteSweepFactAttribute : FactAttribute
+{
+    public C128WriteSweepFactAttribute()
+    {
+        if (C128RealRomTests.ReadRoms() is null || Environment.GetEnvironmentVariable("WPFAPP_C128_WRITE_SWEEP") is null)
+            Skip = "Local C128/C64 ROMs and WPFAPP_C128_WRITE_SWEEP are required.";
+    }
+}
+
+public sealed class C128BlockCyclesProbeFactAttribute : FactAttribute
+{
+    public C128BlockCyclesProbeFactAttribute()
+    {
+        if (C128RealRomTests.ReadRoms() is null || Environment.GetEnvironmentVariable("WPFAPP_C128_BLOCK_CYCLES_PROBE") is null)
+            Skip = "Local C128/C64 ROMs and WPFAPP_C128_BLOCK_CYCLES_PROBE are required.";
     }
 }
 

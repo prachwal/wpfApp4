@@ -542,8 +542,7 @@ public sealed partial class Cpu80386
                 var width = op is 0x80 or 0x82 ? 8 : wide;
                 var source = op == 0x83 ? unchecked((uint)(sbyte)decoder.ReadByte()) & WidthMask(width) : Immediate(ref decoder, width);
                 if (!TryReadOperand(operand, width, out var left)) return false;
-                var result = Alu(operand.Reg, left, source, width);
-                return operand.Reg == 7 || TryWriteOperand(operand, width, result);
+                return ExecuteAluToOperand(operand, width, operand.Reg, left, source);
             }
             case 0x84: case 0x85:
             {
@@ -663,7 +662,11 @@ public sealed partial class Cpu80386
                 if (operand.Reg <= 1)
                 {
                     if (!TryReadOperand(operand, width, out var val)) return false;
-                    return TryWriteOperand(operand, width, Increment(val, width, operand.Reg == 1));
+                    var decrement = operand.Reg == 1;
+                    var result = (decrement ? unchecked(val - 1) : unchecked(val + 1)) & WidthMask(width);
+                    if (!TryWriteOperand(operand, width, result)) return false;
+                    State.SetLazyIncDec(val, result, (byte)(32 - width), decrement ? LazyFlagOp.Dec : LazyFlagOp.Inc);
+                    return true;
                 }
                 if (op == 0xFF && operand.Reg is 2 or 4 or 6)
                 {
@@ -1001,7 +1004,7 @@ public sealed partial class Cpu80386
                 {
                     case 0 or 1: Alu(4, source, immediate, width); return true;
                     case 2: return TryWriteOperand(operand, width, ~source & WidthMask(width));
-                    case 3: return TryWriteOperand(operand, width, Alu(5, 0, source, width));
+                    case 3: return ExecuteAluToOperand(operand, width, 5, 0, source);
                     case 4: Multiply(source, width, false); return true;
                     case 5: Multiply(source, width, true); return true;
                     case 6: Divide(source, width, false); return true;
@@ -1157,12 +1160,17 @@ public sealed partial class Cpu80386
         if (!TryReadOperand(operand, width, out var memory)) return false;
         var register = ReadRegister(operand.Reg, width);
         var reverse = (opcode & 2) != 0;
-        var aluResult = Alu(operation, reverse ? register : memory, reverse ? memory : register, width);
-        if (operation != 7)
-        {
-            if (reverse) WriteRegister(operand.Reg, width, aluResult);
-            else return TryWriteOperand(operand, width, aluResult);
-        }
+        if (!reverse) return ExecuteAluToOperand(operand, width, operation, memory, register);
+        var aluResult = Alu(operation, register, memory, width);
+        if (operation != 7) WriteRegister(operand.Reg, width, aluResult);
+        return true;
+    }
+
+    private bool ExecuteAluToOperand(Cpu80386RmOperand operand, int width, int operation, uint left, uint right)
+    {
+        var result = ComputeAluValue(operation, left, right, width, out var carry);
+        if (operation != 7 && !TryWriteOperand(operand, width, result)) return false;
+        CommitAluFlags(operation, left, right, result, width, carry);
         return true;
     }
 

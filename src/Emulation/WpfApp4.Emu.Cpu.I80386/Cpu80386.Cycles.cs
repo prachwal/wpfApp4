@@ -62,7 +62,10 @@ public sealed partial class Cpu80386
         {
             if (opcode is >= 0x0FC8 and <= 0x0FCF) return 1;
             if (opcode is 0x0FC0 or 0x0FC1) return (decoder.ModRmByte >> 6) == 3 ? 3 : 4;
-            if (opcode is 0x0FB0 or 0x0FB1) return 6;
+            // Intel486 DX data sheet, table 10.1: cache-hit memory timing is equal/not equal.
+            // https://bitsavers.trailing-edge.com/components/intel/80486/486DX_Data_Sheet_Oct92.pdf#page=153
+            if (opcode is 0x0FB0 or 0x0FB1)
+                return (decoder.ModRmByte >> 6) == 3 ? 6 : State.GetZeroFlag() ? 7 : 10;
             if (opcode == 0x0F08) return 15;
             if (opcode == 0x0F09) return 5;
             if (opcode == 0x0FA2) return 14;

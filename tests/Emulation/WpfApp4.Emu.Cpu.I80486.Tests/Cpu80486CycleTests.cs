@@ -61,6 +61,33 @@ public sealed class Cpu80486CycleTests
         cpuMov.TotalCycles.Should().Be(3);
     }
 
+    [Theory]
+    [InlineData(true, true, 6L)]
+    [InlineData(true, false, 6L)]
+    [InlineData(false, true, 7L)]
+    [InlineData(false, false, 10L)]
+    public void Cmpxchg_ShouldUseIntel486Timing(bool register, bool equal, long cycles)
+    {
+        ReadOnlySpan<int> widths = [8, 16, 32];
+        foreach (int width in widths)
+        {
+            byte modrm = register ? (byte)0xCB : (byte)0x0F;
+            byte[] program = width switch
+            {
+                8 => [0x0F, 0xB0, modrm],
+                16 => [0x0F, 0xB1, modrm],
+                _ => [0x66, 0x0F, 0xB1, modrm]
+            };
+            var (cpu, bus) = Create(program);
+            cpu.SetRegister("EAX", equal ? 7u : 6u);
+            cpu.SetRegister("EBX", register ? 7u : 0x200u);
+            cpu.SetRegister("ECX", 9);
+            bus.Write(0x200, 7);
+            cpu.Step();
+            cpu.TotalCycles.Should().Be(cycles);
+        }
+    }
+
     private static (Cpu80386 Cpu, FlatBus Bus) Create(byte[] program)
     {
         var bus = new FlatBus();

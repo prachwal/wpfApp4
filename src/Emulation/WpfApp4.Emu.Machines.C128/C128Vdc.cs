@@ -8,6 +8,7 @@ public sealed class C128Vdc
     private readonly byte[] _registers = new byte[37];
     private readonly byte[] _ram;
     private byte _index;
+    private byte _readLatch;
     private long _cycles;
     private long _busyUntil;
     private long _rasterCycles, _dotRemainder;
@@ -117,9 +118,12 @@ public sealed class C128Vdc
             };
             return (byte)(_registers[_index] | mask);
         }
-        byte value = ReadVideoRam(UpdateAddress);
+        // R18/R19 and each R31 access prefetch the next byte into the data latch.
+        // https://www.pagetable.com/docs/Commodore%20128%20Programmer%27s%20Reference%20Guide.pdf#page=337
+        byte value = _readLatch;
         _registers[31] = value;
         UpdateAddress++;
+        _readLatch = ReadVideoRam(UpdateAddress);
         MemoryBusy();
         return value;
     }
@@ -135,11 +139,16 @@ public sealed class C128Vdc
         if (_index is 0 or 4 or 5 or 6 or 9 or 22) SyncRaster();
         _registers[_index] = value;
         if (_index == 6 && _cycles == 0) _displayEnabled = (value & 0x7F) != 0;
-        if (_index is 18 or 19) MemoryBusy();
+        if (_index is 18 or 19)
+        {
+            _readLatch = ReadVideoRam(UpdateAddress);
+            MemoryBusy();
+        }
         else if (_index == 31)
         {
             _ram[RamAddress(UpdateAddress)] = value;
             UpdateAddress++;
+            _readLatch = ReadVideoRam(UpdateAddress);
             MemoryBusy();
         }
         else if (_index == 30)
@@ -161,6 +170,7 @@ public sealed class C128Vdc
                 _registers[31] = ReadVideoRam(source - 1);
                 _registers[32] = (byte)(source >> 8); _registers[33] = (byte)source;
             }
+            _readLatch = ReadVideoRam(UpdateAddress);
         }
     }
 
@@ -171,7 +181,9 @@ public sealed class C128Vdc
     }
 
     /// <summary>Renders the standard 80-column text or bitmap display into 4-bit palette indices.</summary>
-    // perf-reviewed 2026-12-18: Release, 20 text frames, best of five: 5.69 -> 5.65 ms, 0 B with stride and reverse.
+    // perf-reviewed 2026-12-19: Release, 20 text frames, best of five: 5.45 -> 5.67 ms, 0 B with vertical scroll.
+    // R24 skips scanlines at the top of the display.
+    // https://www.pagetable.com/docs/Commodore%20128%20Programmer%27s%20Reference%20Guide.pdf#page=338
     public void Render(Span<byte> pixels)
     {
         if (pixels.Length < Width * Height) throw new ArgumentException("VDC frame buffer is too small.", nameof(pixels));
@@ -179,6 +191,7 @@ public sealed class C128Vdc
         int attributes = (_registers[20] << 8) | _registers[21];
         int character = (_registers[28] & 0xE0) << 8;
         int height = (_registers[9] & 0x1F) + 1;
+        int scroll = _registers[24] & 0x1F;
         int stride = ScreenRowStride;
         int columns = Math.Min(80, (int)_registers[1]);
         byte background = (byte)(_registers[26] & 15);
@@ -186,16 +199,18 @@ public sealed class C128Vdc
         bool useAttributes = (_registers[25] & 0x40) != 0;
         for (int y = 0; y < Height; y++)
         {
+            int sourceY = y + scroll;
             if (columns < 80) pixels.Slice(y * Width + columns * 8, Width - columns * 8).Fill(background);
             for (int col = 0; col < columns; col++)
             {
-                int cell = (y / height) * stride + col;
+                int cell = (sourceY / height) * stride + col;
                 byte attr = useAttributes ? ReadVideoRam(attributes + cell) : (byte)(_registers[26] >> 4);
+                // Bitmap scanlines advance independently of the character/attribute row counter.
                 byte bits = bitmap ? ReadVideoRam(screen + y * stride + col)
-                    : ReadVideoRam(character + ((ReadVideoRam(screen + cell) | ((attr & 0x80) << 1)) * (height > 16 ? 32 : 16)) + y % height);
+                    : ReadVideoRam(character + ((ReadVideoRam(screen + cell) | ((attr & 0x80) << 1)) * (height > 16 ? 32 : 16)) + sourceY % height);
                 if (!bitmap)
                 {
-                    if ((attr & 0x20) != 0 && y % height == (_registers[29] & 0x1F)) bits = 0xFF;
+                    if ((attr & 0x20) != 0 && sourceY % height == (_registers[29] & 0x1F)) bits = 0xFF;
                     if ((attr & 0x10) != 0 && (_cycles / 300000 & 1) != 0) bits = 0;
                     if ((attr & 0x40) != 0) bits ^= 0xFF;
                 }
@@ -212,7 +227,7 @@ public sealed class C128Vdc
     {
         SyncRaster();
         return new((byte[])_registers.Clone(), (byte[])_ram.Clone(), _index, _cycles, _busyUntil,
-            new(_dotRemainder, _horizontalDot, _row, _rowRaster, _adjustLine, _displayEnabled));
+            new(_dotRemainder, _horizontalDot, _row, _rowRaster, _adjustLine, _displayEnabled), _readLatch);
     }
     public void Restore(C128VdcState state)
     {
@@ -229,6 +244,7 @@ public sealed class C128Vdc
         _index = state.Index;
         _cycles = state.Cycles;
         _busyUntil = state.BusyUntil;
+        _readLatch = state.ReadLatch ?? ReadVideoRam(UpdateAddress);
         _rasterCycles = _cycles;
         if (state.Raster is { } raster)
         {
@@ -253,4 +269,4 @@ public sealed class C128Vdc
 public sealed record C128VdcRasterState(long DotRemainder, int HorizontalDot, int Row, int RowRaster, int AdjustLine,
     bool DisplayEnabled = false);
 public sealed record C128VdcState(byte[] Registers, byte[] Ram, byte Index, long Cycles, long BusyUntil = 0,
-    C128VdcRasterState? Raster = null);
+    C128VdcRasterState? Raster = null, byte? ReadLatch = null);

@@ -21,9 +21,16 @@ start:  PHP
         LDX #0
 writeloop:
         STX index
-        LDA pattern,X
+writewait:
+        BIT $D600
+        BPL writewait
         LDX #31
-        JSR writereg
+        STX $D600
+        LDX index
+        LDA pattern,X
+        STA $D601
+        LDA $D600
+        STA status
         LDX index
         LDA pattern,X
         JSR record
@@ -35,8 +42,16 @@ writeloop:
         LDA #0
         STA index
 readloop:
+readwait:
+        BIT $D600
+        BPL readwait
         LDX #31
-        JSR readreg
+        STX $D600
+        LDA $D601
+        PHA
+        LDA $D600
+        STA status
+        PLA
         JSR record
         INC index
         LDA index
@@ -89,7 +104,7 @@ address:
         JMP writereg
 record: STA results,Y
         INY
-        LDA $D600
+        LDA status
         STA results,Y
         INY
         LDX #18
@@ -116,5 +131,6 @@ readreg:
 oldhi:  DB 0
 oldlo:  DB 0
 index:  DB 0
+status: DB 0
 pattern: DB $12,$A5,$6C,$E3
 results: DS 32

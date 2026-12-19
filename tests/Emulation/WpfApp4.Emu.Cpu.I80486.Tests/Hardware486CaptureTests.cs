@@ -31,6 +31,15 @@ public sealed class Local486PageFaultFactAttribute : FactAttribute
     }
 }
 
+public sealed class Local486PageReadFactAttribute : FactAttribute
+{
+    public Local486PageReadFactAttribute()
+    {
+        if (Environment.GetEnvironmentVariable("WPFAPP_I486_PN_CAPTURE") is null)
+            Skip = "Set WPFAPP_I486_PN_CAPTURE to I486PN.DAT captured on a physical 486.";
+    }
+}
+
 public sealed class Hardware486CaptureTests
 {
     private static readonly uint[] Inputs = [0, 1, 0x7fffffff, 0x80000000, 0xffffffff, 0x12345678];
@@ -91,10 +100,21 @@ public sealed class Hardware486CaptureTests
     public void ValidatePhysicalPageFaultCapture()
         => ValidatePageFaultRecord(File.ReadAllBytes(Environment.GetEnvironmentVariable("WPFAPP_I486_PF_CAPTURE")!));
 
+    [Local486PageReadFact]
+    public void ValidatePhysicalPageReadCapture()
+        => ValidatePageReadRecord(File.ReadAllBytes(Environment.GetEnvironmentVariable("WPFAPP_I486_PN_CAPTURE")!));
+
     [Local486ProgramFact]
     public void CaptureProgramRunsToDosWrite()
     {
         byte[] program = File.ReadAllBytes(Environment.GetEnvironmentVariable("WPFAPP_I486_PROGRAM")!);
+        RunCaptureProgram(program, Cpu80386Model.I80486DX);
+        if (program.AsSpan().IndexOf("I486ID.DAT\0"u8) >= 0)
+            RunCaptureProgram(program, Cpu80386Model.I80486DX2);
+    }
+
+    private static void RunCaptureProgram(byte[] program, Cpu80386Model model)
+    {
         int dataOffset = program.AsSpan().IndexOf("I486V1"u8);
         Assert.True(dataOffset > 0);
         byte[] initial = program[dataOffset..];
@@ -102,11 +122,13 @@ public sealed class Hardware486CaptureTests
         bool protectedProgram = program.AsSpan().StartsWith(new byte[] { 0x8c, 0xc8, 0x8e, 0xd8 });
         bool pagingProgram = program.AsSpan().IndexOf("I486PG"u8) >= 0;
         int faultRecord = program.AsSpan().IndexOf("I486PF\u0001\0"u8);
+        bool readFaultProgram = program.AsSpan().IndexOf("I486PN.DAT\0"u8) >= 0;
+        bool identify = program.AsSpan().IndexOf("I486ID.DAT\0"u8) >= 0;
         const ushort segment = 0x1200;
         const uint programBase = (uint)segment << 4;
         Bus bus = new();
         for (int i = 0; i < program.Length; i++) bus.Write(programBase + 0x100u + (uint)i, program[i]);
-        Cpu80386 cpu = new(bus, new Ports(), Cpu80386Model.I80486DX);
+        Cpu80386 cpu = new(bus, new Ports(), model);
         cpu.SetRegister("CS", segment); cpu.SetRegister("DS", segment); cpu.SetRegister("SS", segment);
         cpu.SetRegister("SP", 0xfffe); cpu.SetRegister("EIP", 0x100);
         cpu.State.GdtrBase = 0x12345678; cpu.State.GdtrLimit = 0x123;
@@ -150,13 +172,13 @@ public sealed class Hardware486CaptureTests
             if (faultRecord >= 0)
             {
                 uint record = programBase + 0x100u + (uint)faultRecord;
-                Assert.Equal(1, pageFaults);
-                Assert.Equal(3u, Read32(bus, record + 8)); // Present, write, supervisor
+                Assert.Equal(readFaultProgram ? 2 : 1, pageFaults);
+                Assert.Equal(readFaultProgram ? 0u : 3u, Read32(bus, record + 8));
                 uint address = Read32(bus, record + 12), eip = Read32(bus, record + 16);
                 Assert.Equal(0u, address & 0xfff);
                 Assert.InRange(address, programBase, programBase + 0xffff);
-                Assert.Equal(0xc6, bus.Read(programBase + eip));
-                Assert.Equal(0x07, bus.Read(programBase + eip + 1));
+                Assert.Equal(readFaultProgram ? 0x8a : 0xc6, bus.Read(programBase + eip));
+                Assert.Equal(readFaultProgram ? 0x47 : 0x07, bus.Read(programBase + eip + 1));
                 Assert.Equal(1u, Read32(bus, record + 20));
                 Assert.Equal(0, bus.Read(record + 24)); Assert.Equal(0x5a, bus.Read(record + 25));
                 Assert.Equal(0u, cpu.State.CR0 & 0x80010000);
@@ -167,8 +189,40 @@ public sealed class Hardware486CaptureTests
         Replay(captured);
         Dictionary<string, byte[]> files = RunDosOutput(cpu, bus);
         Assert.Equal(captured, files["I486V1.DAT"]);
-        Assert.Equal(faultRecord >= 0 ? 2 : 1, files.Count);
+        Assert.Equal((readFaultProgram ? 3 : faultRecord >= 0 ? 2 : 1) + (identify ? 1 : 0), files.Count);
+        if (identify)
+        {
+            byte[] identity = files["I486ID.DAT"];
+            Assert.Equal(32, identity.Length);
+            Assert.True(identity.AsSpan(0, 6).SequenceEqual("I486ID"u8));
+            if (model == Cpu80386Model.I80486DX2)
+            {
+                Assert.Equal(1u, BinaryPrimitives.ReadUInt32LittleEndian(identity.AsSpan(8)));
+                Assert.True(identity.AsSpan(12, 12).SequenceEqual("GenuineIntel"u8));
+                Assert.Equal(0x430u, BinaryPrimitives.ReadUInt32LittleEndian(identity.AsSpan(24)));
+            }
+            else Assert.True(identity.AsSpan(8).IndexOfAnyExcept((byte)0) < 0);
+        }
         if (faultRecord >= 0) ValidatePageFaultRecord(files["I486PF.DAT"]);
+        if (readFaultProgram)
+        {
+            byte[] data = files["I486PN.DAT"];
+            ValidatePageReadRecord(data);
+            Assert.Equal(files["I486PF.DAT"][12..16], data[12..16]);
+        }
+    }
+
+    private static void ValidatePageReadRecord(byte[] data)
+    {
+        Assert.Equal(26, data.Length);
+        Assert.True(data.AsSpan(0, 8).SequenceEqual("I486PF\u0001\0"u8));
+        Assert.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(8)));
+        uint address = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(12));
+        Assert.Equal(0u, address & 0xfff);
+        Assert.InRange(address, 0x1000u, 0xfffffu);
+        Assert.InRange(BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(16)), 0x100u, 0xffffu);
+        Assert.Equal(1u, BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(20)));
+        Assert.Equal(0, data[24]); Assert.Equal(0x5a, data[25]);
     }
 
     private static void ValidatePageFaultRecord(byte[] data)
@@ -254,6 +308,9 @@ public sealed class Hardware486CaptureTests
             0 => [0, 1, 2, 3, 4],
             5 => [5, 6, 7, 8],
             9 => [9, 10, 11, 12],
+            13 => [13, 14, 15, 16, 17],
+            18 => [18, 19, 20, 21, 22],
+            23 => [23, 24, 25, 26, 27, 28],
             _ => throw new InvalidDataException("Unknown 486 capture width.")
         };
         Assert.Equal(operations.Length * Inputs.Length * Inputs.Length * 2, count);
@@ -289,6 +346,22 @@ public sealed class Hardware486CaptureTests
             10 => [0x0F, 0xB0, 0xCB],
             11 => [0x0F, 0xC0, 0x1E, 0x00, 0x02],
             12 => [0x0F, 0xB0, 0x1E, 0x00, 0x02],
+            13 => [0x66, 0x0F, 0xC1, 0xC0],
+            14 => [0x66, 0x0F, 0xC1, 0xC3],
+            15 => [0x66, 0x0F, 0xB1, 0xD8],
+            16 => [0x66, 0x0F, 0xB1, 0xC3],
+            17 => [0x66, 0x0F, 0xB1, 0xC0],
+            18 => [0x0F, 0xC1, 0xC0],
+            19 => [0x0F, 0xC1, 0xC3],
+            20 => [0x0F, 0xB1, 0xD8],
+            21 => [0x0F, 0xB1, 0xC3],
+            22 => [0x0F, 0xB1, 0xC0],
+            23 => [0x0F, 0xC0, 0xE0],
+            24 => [0x0F, 0xC0, 0xC4],
+            25 => [0x0F, 0xC0, 0xC0],
+            26 => [0x0F, 0xB0, 0xC4],
+            27 => [0x0F, 0xB0, 0xE0],
+            28 => [0x0F, 0xB0, 0xE4],
             _ => throw new InvalidDataException($"Unknown 486 operation {operation}.")
         };
         Bus bus = new();

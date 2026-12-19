@@ -6,6 +6,54 @@ namespace WpfApp4.Emu.Machines.Apple2.Tests;
 
 public sealed class Apple2VideoScannerTests(ITestOutputHelper output)
 {
+    [Theory]
+    [InlineData(0, 0x207F)]
+    [InlineData(8, 0x20FF)]
+    [InlineData(64, 0x2027)]
+    [InlineData(128, 0x204F)]
+    [InlineData(191, 0x3FCF)]
+    public void HiResPreviousByteUsesBlankingAddress(int line, int address)
+    {
+        Assert.Equal(address, Apple2NtscSignal.HiResPreviousByteAddress(line, 0x2000));
+        Assert.Equal(address + 0x2000, Apple2NtscSignal.HiResPreviousByteAddress(line, 0x4000));
+    }
+
+    [Fact]
+    public void NtscLeftHalfDotRequiresBothPreviousBitAndDelay()
+    {
+        byte[] bytes = new byte[40];
+        uint[] pixels = new uint[Apple2NtscSignal.PixelsPerLine];
+        uint[] palette = [0xFFFF0000, 0xFF00FF00, 0xFF0000FF, 0xFFFFFF00];
+        Apple2NtscSignal.DecodeHiResLine(bytes, pixels, palette, previousByteBit6: true);
+        Assert.Equal(0xFF000000u, pixels[0]);
+        bytes[0] = 0x80;
+        Apple2NtscSignal.DecodeHiResLine(bytes, pixels, palette);
+        Assert.Equal(0xFF000000u, pixels[0]);
+        Apple2NtscSignal.DecodeHiResLine(bytes, pixels, palette, previousByteBit6: true);
+        Assert.NotEqual(0xFF000000u, pixels[0]);
+    }
+
+    [Fact]
+    public void ScannerLatchesPreviousByteBeforeVisibleLineAcrossSnapshot()
+    {
+        long cycle = 0;
+        Apple2Bus bus = new(new byte[Apple2Bus.RomLength]);
+        bus.SetCycleSource(() => cycle);
+        bus.Write(0x207F, 0x40);
+        bus.Write(0x2000, 0x80);
+        bus.Write(0xC050, 0); bus.Write(0xC057, 0);
+        cycle = 24;
+        bus.Write(0x207F, 0); // Synchronizes the preceding byte before changing it.
+        Apple2BusState snapshot = bus.CaptureState();
+        cycle = 65 * 262 - 1;
+        byte[] frame = new byte[192 * 40], mask = new byte[192 * 40], previous = new byte[192];
+        Assert.True(bus.TryCopyScannedHiRes(frame, mask, previous));
+        Assert.Equal(0x40, previous[0]);
+        bus.RestoreState(snapshot);
+        Assert.True(bus.TryCopyScannedHiRes(frame, mask, previous));
+        Assert.Equal(0x40, previous[0]);
+    }
+
     [Fact]
     public void NtscDecoderFiltersChromaAcrossAColorTransition()
     {

@@ -76,7 +76,10 @@ public sealed class X68000Opm
             _keyMasks[channel] = mask;
             for (int op = 0; op < 4; op++)
             {
-                int index = channel + op * 8;
+                // Key-on order is M1, C1, M2, C2. Register banks are M1, M2, C1, C2.
+                // https://github.com/aaronsgiles/ymfm/blob/main/src/ymfm_opm.cpp
+                int bank = op == 1 ? 2 : op == 2 ? 1 : op;
+                int index = channel + bank * 8;
                 if ((mask & (1 << op)) != 0 && (prior & (1 << op)) == 0)
                 { _operatorPhases[index] = 0; _envelopes[index] = 1023; _stages[index] = 1; }
                 else if ((mask & (1 << op)) == 0 && (prior & (1 << op)) != 0) _stages[index] = 4;

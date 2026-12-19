@@ -99,6 +99,12 @@ public sealed class Apple2Bus : IBus
         return _videoScanner?.CopyCompleted(destination, textMask) == true;
     }
 
+    public bool TryCopyScannedHiRes(Span<byte> destination, Span<byte> textMask, Span<byte> previousBits)
+    {
+        SynchronizeVideo();
+        return _videoScanner?.CopyCompleted(destination, textMask, previousBits) == true;
+    }
+
     public void RestoreState(Apple2BusState state)
     {
         ValidateState(state);
@@ -166,7 +172,9 @@ public sealed class Apple2Bus : IBus
         }
         if (state.VideoScanner is { } video &&
             (video.Current is not { Length: Apple2VideoScanner.BytesPerLine * Apple2VideoScanner.Lines }
-             || video.Completed is not { Length: Apple2VideoScanner.BytesPerLine * Apple2VideoScanner.Lines } || video.NextCycle < 0))
+             || video.Completed is not { Length: Apple2VideoScanner.BytesPerLine * Apple2VideoScanner.Lines } || video.NextCycle < 0
+             || video.CurrentPreviousBits is { Length: not Apple2VideoScanner.Lines }
+             || video.CompletedPreviousBits is { Length: not Apple2VideoScanner.Lines }))
             throw new ArgumentException("Invalid Apple II video scanner state.", nameof(state));
         if (state.LanguageCard is { } savedCard) Apple2LanguageCard.ValidateState(savedCard);
         if (state.Disk2 is { } disk2State) GetDisk2Card()!.ValidateStateCompatibility(disk2State);

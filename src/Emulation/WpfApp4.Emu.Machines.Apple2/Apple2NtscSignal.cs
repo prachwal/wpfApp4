@@ -10,13 +10,17 @@ public static class Apple2NtscSignal
     // -3 dB point near 0.55 MHz, close to a narrow-band NTSC receiver.
     private static readonly int[] ChromaWeights = [1, 12, 66, 220, 495, 792, 924, 792, 495, 220, 66, 12, 1];
 
-    public static void DecodeHiResLine(ReadOnlySpan<byte> bytes, Span<uint> pixels, ReadOnlySpan<uint> palette)
+    public static void DecodeHiResLine(ReadOnlySpan<byte> bytes, Span<uint> pixels, ReadOnlySpan<uint> palette,
+        bool previousByteBit6 = false)
     {
         if (pixels.Length < PixelsPerLine || palette.Length != 4)
             throw new ArgumentException("An HGR line requires 280 pixels and four artifact colors.");
         Span<byte> padded = stackalloc byte[SamplesPerLine + 4];
         padded.Clear();
         WriteHiResLine(bytes, padded.Slice(2, SamplesPerLine));
+        // The preceding byte's last delayed half-dot survives blanking when
+        // the first visible byte selects the half-dot delay (Apple II Circuit Description, fig. 8-29).
+        if (previousByteBit6 && (bytes[0] & 0x80) != 0) padded[2] = 1;
         Span<int> chromaI = stackalloc int[PixelsPerLine];
         Span<int> chromaQ = stackalloc int[PixelsPerLine];
         Span<int> luma = stackalloc int[PixelsPerLine];
@@ -55,6 +59,9 @@ public static class Apple2NtscSignal
             pixels[x] = color;
         }
     }
+
+    public static int HiResPreviousByteAddress(int line, int pageBase) => pageBase + ((line & 7) << 10)
+        + (((line >> 3) & 7) << 7) + (line >> 6) * 40 + (line < 64 ? 127 : -1);
 
     public static void WriteHiResLine(ReadOnlySpan<byte> bytes, Span<byte> samples)
     {
