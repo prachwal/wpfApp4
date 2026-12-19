@@ -43,6 +43,7 @@
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.MegaDrive/WpfApp4.Emu.Machines.MegaDrive.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Nes/WpfApp4.Emu.Machines.Nes.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.CreatiVision/WpfApp4.Emu.Machines.CreatiVision.csproj" />
+    <Project Path="src/Emulation/WpfApp4.Emu.Machines.SordM5/WpfApp4.Emu.Machines.SordM5.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.GameBoy/WpfApp4.Emu.Machines.GameBoy.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.ColecoVision/WpfApp4.Emu.Machines.ColecoVision.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Sg1000/WpfApp4.Emu.Machines.Sg1000.csproj" />
@@ -140,6 +141,7 @@
     <Project Path="src/Modules/WpfApp4.Modules.Zx80/WpfApp4.Modules.Zx80.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Zx81/WpfApp4.Modules.Zx81.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.CreatiVision/WpfApp4.Modules.CreatiVision.csproj" />
+    <Project Path="src/Modules/WpfApp4.Modules.SordM5/WpfApp4.Modules.SordM5.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Diagnostics/WpfApp4.Modules.Diagnostics.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Emulator/WpfApp4.Modules.Emulator.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Home/WpfApp4.Modules.Home.csproj" />
@@ -190,6 +192,7 @@
     <Project Path="tests/Emulation/WpfApp4.Emu.Devices.Nes.Tests/WpfApp4.Emu.Devices.Nes.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Devices.GameBoy.Tests/WpfApp4.Emu.Devices.GameBoy.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.CreatiVision.Tests/WpfApp4.Emu.Machines.CreatiVision.Tests.csproj" />
+    <Project Path="tests/Emulation/WpfApp4.Emu.Machines.SordM5.Tests/WpfApp4.Emu.Machines.SordM5.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.GameBoy.Tests/WpfApp4.Emu.Machines.GameBoy.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.ColecoVision.Tests/WpfApp4.Emu.Machines.ColecoVision.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.Sg1000.Tests/WpfApp4.Emu.Machines.Sg1000.Tests.csproj" />
@@ -285,6 +288,7 @@
     <Project Path="tests/Modules/WpfApp4.Modules.Zx80.Tests/WpfApp4.Modules.Zx80.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Zx81.Tests/WpfApp4.Modules.Zx81.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.CreatiVision.Tests/WpfApp4.Modules.CreatiVision.Tests.csproj" />
+    <Project Path="tests/Modules/WpfApp4.Modules.SordM5.Tests/WpfApp4.Modules.SordM5.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Diagnostics.Tests/WpfApp4.Modules.Diagnostics.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Emulator.Tests/WpfApp4.Modules.Emulator.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Home.Tests/WpfApp4.Modules.Home.Tests.csproj" />

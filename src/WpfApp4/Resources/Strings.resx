@@ -3434,6 +3434,9 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Nav_CreatiVision" xml:space="preserve">
     <value>VTech CreatiVision</value>
   </data>
+  <data name="Nav_SordM5" xml:space="preserve"><value>Sord M5</value></data>
+  <data name="SordM5_InputLabel" xml:space="preserve"><value>Controller input</value></data>
+  <data name="SordM5_NoCartridge" xml:space="preserve"><value>No cartridge inserted</value></data>
   <data name="Svi_InputLabel" xml:space="preserve"><value>Controller input</value></data>
   <data name="Svi_NoCartridge" xml:space="preserve"><value>No cartridge inserted</value></data>
   <data name="ColecoVision_InputLabel" xml:space="preserve"><value>Controller input</value></data>

@@ -1898,6 +1898,45 @@
       "platformSpecificTodo": []
     },
     {
+      "machineId": "sordm5",
+      "displayName": "Sord M5",
+      "module": "WpfApp4.Modules.SordM5",
+      "cpu": "Zilog Z80 (3.58 MHz)",
+      "video": "TMS9918A VDP",
+      "audio": "SN76489 PSG",
+      "models": [
+        "sordm5",
+        "sordm5-32k"
+      ],
+      "mediaFormats": [
+        ".rom",
+        ".bin"
+      ],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "implemented",
+        "keyboardAndCommandBar": "implemented",
+        "gamepadJoystickMapping": "implemented",
+        "winMmAudioWithUserSettings": "implemented",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "implemented",
+        "monochromePhosphorFilter": "implemented",
+        "crtColorAdjustments": "implemented",
+        "saveStatesF5F9": "implemented",
+        "cpuRamDebugger": "implemented"
+      },
+      "platformSpecificTodo": []
+    },
+    {
       "machineId": "atom",
       "displayName": "Acorn Atom",
       "module": "WpfApp4.Modules.Atom",
