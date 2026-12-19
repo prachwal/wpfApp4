@@ -3428,7 +3428,12 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="GameBoy_ProfileCgb" xml:space="preserve"><value>Game Boy Color (CGB)</value></data>
   <data name="GameBoy_Limitations" xml:space="preserve"><value>Supports DMG and CGB modes (VRAM/WRAM banking, palettes, HDMA, double speed). PPU transfer timing is approximate.</value></data>
   <data name="Nav_ColecoVision" xml:space="preserve"><value>ColecoVision</value></data>
-  <data name="Nav_Svi" xml:space="preserve"><value>Spectravideo SVI</value></data>
+  <data name="Nav_Svi" xml:space="preserve">
+    <value>Spectravideo SVI</value>
+  </data>
+  <data name="Nav_CreatiVision" xml:space="preserve">
+    <value>VTech CreatiVision</value>
+  </data>
   <data name="Svi_InputLabel" xml:space="preserve"><value>Controller input</value></data>
   <data name="Svi_NoCartridge" xml:space="preserve"><value>No cartridge inserted</value></data>
   <data name="ColecoVision_InputLabel" xml:space="preserve"><value>Controller input</value></data>

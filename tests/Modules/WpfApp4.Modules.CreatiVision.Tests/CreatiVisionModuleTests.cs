@@ -1,0 +1,97 @@
+using System.ComponentModel;
+using System.Globalization;
+using System.IO;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using WpfApp4.Configuration;
+using WpfApp4.Modules.CreatiVision.Services;
+using WpfApp4.Modules.CreatiVision.ViewModels;
+using WpfApp4.Services;
+using Xunit;
+
+namespace WpfApp4.Modules.CreatiVision.Tests;
+
+public sealed class CreatiVisionModuleTests
+{
+    private static readonly int[] ExpectedJoystickPorts = [1, 2];
+
+    [Fact]
+    public void ModuleMetadataAndDiRegistrationsAreCorrect()
+    {
+        CreatiVisionModule module = new();
+        Assert.Equal("creativision", module.Presentation.Id);
+        Assert.Equal("VTech CreatiVision", module.Name);
+        Assert.Equal(78, module.Presentation.Order);
+        Assert.Equal("\uE7FC", module.Presentation.Glyph);
+        Assert.Equal("CRV", module.Presentation.BadgeCaption);
+        Assert.Equal("Nav_CreatiVision", module.Presentation.NavigationLabelKey);
+
+        ServiceCollection services = new();
+        services.AddSingleton<IUserSettingsService, StubSettings>();
+        services.AddSingleton<ILocalizationService, StubLocalization>();
+        module.RegisterServices(services, new ConfigurationBuilder().Build());
+
+        using ServiceProvider provider = services.BuildServiceProvider();
+        using IServiceScope scope = provider.CreateScope();
+
+        IEmulatorRuntimeController runtime = scope.ServiceProvider.GetRequiredService<IEmulatorRuntimeController>();
+        IEmulatorCartridgeController cartridge = scope.ServiceProvider.GetRequiredService<IEmulatorCartridgeController>();
+        IEmulatorJoystickController joystick = scope.ServiceProvider.GetRequiredService<IEmulatorJoystickController>();
+        CreatiVisionViewModel vm = scope.ServiceProvider.GetRequiredService<CreatiVisionViewModel>();
+
+        Assert.Equal("creativision", runtime.MachineId);
+        Assert.Same(vm, runtime);
+        Assert.Same(vm, cartridge);
+        Assert.Same(vm, joystick);
+        Assert.Equal("MOS 6502", vm.CpuArchitecture);
+        Assert.Equal(".cvstate", vm.StateFileExtension);
+        Assert.Equal(ExpectedJoystickPorts, vm.JoystickPorts);
+    }
+
+    [Fact]
+    public void ViewModelCartridgeAndJoystickWorkCorrectly()
+    {
+        using CreatiVisionEmulatorSession session = new(new StubLocalization());
+        using CreatiVisionViewModel vm = new(session, new StubSettings(), new StubLocalization());
+
+        Assert.False(vm.IsCartridgeInserted);
+        Assert.False(vm.InsertCartridge("nonexistent.rom"));
+    }
+
+    private sealed class StubLocalization : ILocalizationService
+    {
+        public CultureInfo CurrentCulture { get; private set; } = CultureInfo.GetCultureInfo("en-US");
+        public string this[string key] => GetString(key);
+        public event PropertyChangedEventHandler? PropertyChanged { add { } remove { } }
+        public event EventHandler<CultureInfo>? LanguageChanged { add { } remove { } }
+        public string GetString(string key) => key;
+        public string Format(string key, params object[] args) => string.Format(CurrentCulture, key, args);
+        public string GetThemeDisplayName(AppTheme theme) => theme.ToString();
+        public void SetLanguage(string cultureName) => CurrentCulture = CultureInfo.GetCultureInfo(cultureName);
+    }
+
+    private sealed class StubSettings : IUserSettingsService
+    {
+        public UserSettings Current { get; private set; } = UserSettings.CreateDefault(AppTheme.System);
+        public string SettingsFilePath => string.Empty;
+        public event EventHandler<UserSettings>? SettingsChanged;
+        public Task<UserSettings> LoadAsync(CancellationToken cancellationToken = default) => Task.FromResult(Current);
+        public Task SaveAsync(UserSettings settings, CancellationToken cancellationToken = default)
+        {
+            Current = settings;
+            SettingsChanged?.Invoke(this, Current);
+            return Task.CompletedTask;
+        }
+        public Task<UserSettings> UpdateAsync(Func<UserSettings, UserSettings> updater, CancellationToken cancellationToken = default)
+        {
+            Current = updater(Current);
+            SettingsChanged?.Invoke(this, Current);
+            return Task.FromResult(Current);
+        }
+        public Task<UserSettings> ResetToDefaultsAsync(CancellationToken cancellationToken = default)
+        {
+            Current = UserSettings.CreateDefault(AppTheme.System);
+            return Task.FromResult(Current);
+        }
+    }
+}

@@ -1,0 +1,8 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:vm="clr-namespace:WpfApp4.Modules.CreatiVision.ViewModels"
+                    xmlns:local="clr-namespace:WpfApp4.Modules.CreatiVision.Views">
+    <DataTemplate DataType="{x:Type vm:CreatiVisionViewModel}">
+        <local:CreatiVisionView />
+    </DataTemplate>
+</ResourceDictionary>

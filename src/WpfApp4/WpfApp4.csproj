@@ -94,6 +94,7 @@
       <_Apple2eDeps Include="..\Modules\WpfApp4.Modules.Apple2e\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_CpmDeps Include="..\Modules\WpfApp4.Modules.Cpm\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_Trs80Deps Include="..\Modules\WpfApp4.Modules.Trs80\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
+      <_CreatiVisionDeps Include="..\Modules\WpfApp4.Modules.CreatiVision\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_PcDeps Include="..\Modules\WpfApp4.Modules.Pc\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_PcDeps Include="..\Modules\WpfApp4.Modules.Pc\bin\$(Configuration)\$(TargetFramework)\Iced.dll" />
       <_C128Deps Include="..\Modules\WpfApp4.Modules.C128\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
@@ -200,6 +201,9 @@
           SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_Trs80Deps)"
           DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Trs80\"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_CreatiVisionDeps)"
+          DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.CreatiVision\"
           SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_PcDeps)"
           DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Pc\"
