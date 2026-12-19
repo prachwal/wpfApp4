@@ -20,6 +20,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Fixtures/Cmdcycles/*.MD" LogicalName="Cmdcycles.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\..\src\Emulation\WpfApp4.Emu.Machines.Msx\WpfApp4.Emu.Machines.Msx.csproj" />
   </ItemGroup>
 

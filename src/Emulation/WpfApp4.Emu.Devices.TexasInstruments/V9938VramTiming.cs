@@ -98,8 +98,9 @@ public sealed partial class V9938
         _cpuDelay = CpuRegistrationDelay + CpuLookahead;
     }
 
-    private void CompleteCpuVram(bool late, int nextDelayAtSlot)
+    private void CompleteCpuVram(bool late, int nextDelayAtSlot, bool character)
     {
+        bool characterWrites = character && _cpuOperation == 2 && _nextCpuOperation == 2;
         // The VRAM address counter is sampled and advanced when the slot is served.
         // https://github.com/openMSX/openMSX/blob/master/src/video/VDP.cc
         int address = _cpuAddressAdvanced ? _cpuAddress : Physical(_address);
@@ -108,9 +109,11 @@ public sealed partial class V9938
         if (!_cpuAddressAdvanced) IncrementAddress();
         _cpuOperation = _cpuDelay = 0;
         if (_nextCpuOperation == 0) return;
-        // The request buffer is released one clock before a plain slot or one
-        // clock after a late slot. Earlier requests are lost on the V9938.
-        if (nextDelayAtSlot - CpuLookahead >= (late ? -1 : 1))
+        // Character-mode writes need a wider buffer margin to match VATT direct
+        // writes on a V9938. This is an effective margin, not a measured bus edge.
+        // https://aoineko.org/msxgl/index.php?title=VRAM_access_timing
+        // Bitmap slots release the buffer around the plain or late slot.
+        if (nextDelayAtSlot - CpuLookahead >= (characterWrites ? 16 : late ? -1 : 1))
         {
             _cpuOperation = _nextCpuOperation;
             _cpuDelay = Math.Max(-6, _nextCpuDelay);
@@ -247,7 +250,7 @@ public sealed partial class V9938
                     bool tight = index > 0 && slots[index] - slots[index - 1] == 6;
                     bool late = IsLateCpuSlot(slots, _vramPhase - advance);
                     if (_cpuOperation != 0 && !tight && delayAtSlot <= (late ? -2 : 0))
-                        CompleteCpuVram(late, nextDelayAtSlot);
+                        CompleteCpuVram(late, nextDelayAtSlot, slots == CharacterSlots);
                     // A tight slot in this narrow registration window performs
                     // a dummy read and is unavailable to the command engine.
                     // https://github.com/openMSX/openMSX/blob/master/src/video/VDP.cc

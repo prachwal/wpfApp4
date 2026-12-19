@@ -144,6 +144,15 @@ public sealed class Msx2Tests
     [InlineData(6, 0x40, 0, 16)]
     [InlineData(6, 0x40, 2, 8)]
     [InlineData(6, 0, 2, 7)]
+    [InlineData(8, 0x40, 0, 16)]
+    [InlineData(8, 0x40, 2, 8)]
+    [InlineData(8, 0, 2, 7)]
+    [InlineData(10, 0x40, 0, 16)]
+    [InlineData(10, 0x40, 2, 8)]
+    [InlineData(10, 0, 2, 7)]
+    [InlineData(14, 0x40, 0, 16)]
+    [InlineData(14, 0x40, 2, 8)]
+    [InlineData(14, 0, 2, 7)]
     public void CpuVramUsesTheModeSpecificSlotTable(byte r0, byte r1, byte r8, int cycles)
     {
         var vdp = new V9938();
@@ -245,6 +254,73 @@ public sealed class Msx2Tests
         }
     }
 
+    [Theory]
+    [InlineData("N")]
+    [InlineData("S")]
+    public void CommandsTrackScreen8HardwareReports(string model)
+    {
+        string[] conditions = ["Active display", "No sprites", "No display"];
+        var reports = new Dictionary<byte, int[,]>[3];
+        for (int condition = 0; condition < 3; condition++)
+        {
+            using Stream stream = typeof(Msx2Tests).Assembly.GetManifestResourceStream($"Cmdcycles.{model}-{condition + 1}N8.MD")!;
+            using StreamReader reader = new(stream);
+            reports[condition] = CmdcyclesReport.Parse(reader.ReadToEnd(), 8, conditions[condition]);
+        }
+
+        var failures = new List<string>();
+        int checkedCells = 0;
+        foreach (byte command in reports[0].Keys)
+        for (int height = 1; height <= 8; height++)
+        for (int width = 1; width <= 8; width++)
+        for (int condition = 0; condition < 2; condition++)
+        {
+            int active = reports[condition][command][height - 1, width - 1];
+            int blank = reports[2][command][height - 1, width - 1];
+            if (active == 20 || blank == 20) continue;
+            int emulated = MeasureCommandPenalty(command, width, height, 8, condition == 1);
+            checkedCells++;
+            if (Math.Abs(emulated - (active - blank)) > 12)
+                failures.Add($"{command:X2} {width}x{height} {conditions[condition]}: hardware {active - blank}, emulator {emulated}");
+        }
+        Assert.True(checkedCells > 0);
+        Assert.True(failures.Count == 0, $"{failures.Count}/{checkedCells} differences exceed 12 cycles:\n{string.Join("\n", failures.Take(20))}");
+    }
+
+    [HardwareCmdcyclesFact]
+    public void CommandsTrackHardwareReportsForScreens5To7()
+    {
+        string directory = Environment.GetEnvironmentVariable("WPFAPP_MSX_CMDCYCLES_DIR")!;
+        string[] conditions = ["Active display", "No sprites", "No display"];
+        var failures = new List<string>();
+        int checkedCells = 0, clippedCells = 0;
+        for (int screen = 5; screen <= 7; screen++)
+        {
+            var reports = new Dictionary<byte, int[,]>[3];
+            for (int condition = 0; condition < 3; condition++)
+                reports[condition] = CmdcyclesReport.Parse(
+                    File.ReadAllText(Path.Combine(directory, $"{screen}-{condition + 1}.MD")), screen, conditions[condition]);
+
+            foreach (byte command in reports[0].Keys)
+            for (int height = 1; height <= 8; height++)
+            for (int width = 1; width <= 8; width++)
+            for (int condition = 0; condition < 2; condition++)
+            {
+                int active = reports[condition][command][height - 1, width - 1];
+                int blank = reports[2][command][height - 1, width - 1];
+                // cmdcycles cannot resolve a duration of 20 cycles or less.
+                if (active == 20 || blank == 20) { clippedCells++; continue; }
+                int measured = active - blank;
+                int emulated = MeasureCommandPenalty(command, width, height, screen, condition == 1);
+                checkedCells++;
+                if (Math.Abs(emulated - measured) > 12)
+                    failures.Add($"SCREEN {screen}, {command:X2}, {width}x{height}, {conditions[condition]}: hardware {measured}, emulator {emulated}");
+            }
+        }
+        Assert.True(checkedCells > 0, $"No measurable cells; {clippedCells} clipped.");
+        Assert.True(failures.Count == 0, $"{failures.Count}/{checkedCells} differences exceed 12 cycles ({clippedCells} clipped):\n{string.Join("\n", failures.Take(20))}");
+    }
+
     private static void AssertCommandTiming(byte command, int width, int height, int active, int blank, int tolerance,
         bool spritesOff = false)
     {
@@ -254,6 +330,12 @@ public sealed class Msx2Tests
         // https://github.com/bengalack/cmdcycles/blob/master/data/N-3N8.MD
         // Compare the display penalty to cancel the hardware OUT-to-IN measurement overhead.
         // The internal and hardware measurements can differ by a few CPU cycles.
+        int penalty = MeasureCommandPenalty(command, width, height, 8, spritesOff);
+        Assert.InRange(penalty, active - blank - tolerance, active - blank + tolerance);
+    }
+
+    private static int MeasureCommandPenalty(byte command, int width, int height, int screen, bool spritesOff)
+    {
         int Minimum(bool display)
         {
             var vdp = new V9938();
@@ -261,7 +343,8 @@ public sealed class Msx2Tests
             for (int phase = 0; phase < 228; phase++)
             {
                 vdp.Reset();
-                Register(vdp, 0, 14); Register(vdp, 1, display ? (byte)64 : (byte)0);
+                Register(vdp, 0, screen switch { 5 => 6, 6 => 8, 7 => 10, 8 => 14, _ => throw new ArgumentOutOfRangeException(nameof(screen)) });
+                Register(vdp, 1, display ? (byte)64 : (byte)0);
                 Register(vdp, 8, spritesOff ? (byte)2 : (byte)0);
                 Register(vdp, 15, 2);
                 byte originX = (byte)(256 - width), originY = (byte)(256 - height);
@@ -281,8 +364,7 @@ public sealed class Msx2Tests
             return minimum;
         }
 
-        int penalty = Minimum(true) - Minimum(false);
-        Assert.InRange(penalty, active - blank - tolerance, active - blank + tolerance);
+        return Minimum(true) - Minimum(false);
     }
 
     [Theory]
@@ -458,17 +540,39 @@ public sealed class Msx2Tests
         Assert.Equal(94, vdp.CaptureState().Command.CycleRemainder);
     }
 
-    [Fact]
-    public void CpuVramSkipsTightBitmapSlot()
+    [Theory]
+    [InlineData(6)]
+    [InlineData(8)]
+    [InlineData(10)]
+    [InlineData(14)]
+    public void CpuVramSkipsTightBitmapSlot(byte mode)
     {
         var vdp = new V9938();
-        Register(vdp, 0, 6); Register(vdp, 1, 0x40); Register(vdp, 8, 2);
+        Register(vdp, 0, mode); Register(vdp, 1, 0x40); Register(vdp, 8, 2);
         vdp.Advance(24); // Clock 144; the request cannot use the tight slot at 188.
         vdp.Write(0, 0x42);
         vdp.Advance(10);
         Assert.Equal(0, vdp.Vram[0]);
         vdp.Advance(2); // Slot 214.
         Assert.Equal(0x42, vdp.Vram[0]);
+    }
+
+    [Theory]
+    [InlineData(6, 0x21)]
+    [InlineData(8, 0x21)]
+    [InlineData(10, 0x10010)]
+    [InlineData(14, 0x10010)]
+    public void CpuVramAccessUsesBitmapBankMapping(byte mode, int physicalAddress)
+    {
+        var vdp = new V9938();
+        Register(vdp, 0, mode); Register(vdp, 1, 0x40);
+        vdp.Write(1, 0x21); vdp.Write(1, 0x40);
+        vdp.Write(0, 0xA5);
+        vdp.Advance(40);
+        Assert.Equal(0xA5, vdp.Vram[physicalAddress]);
+        vdp.Write(1, 0x21); vdp.Write(1, 0);
+        vdp.Advance(40);
+        Assert.Equal(0xA5, vdp.Read(0));
     }
 
     [Theory]
@@ -690,7 +794,8 @@ public sealed class Msx2Tests
 
     [Theory]
     [InlineData(7, false)]
-    [InlineData(11, true)]
+    [InlineData(11, false)]
+    [InlineData(17, true)]
     public void ConsecutiveCpuRequestsRespectTheRequestBuffer(int gap, bool accepted)
     {
         var vdp = new V9938();
