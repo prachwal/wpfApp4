@@ -43,6 +43,44 @@ public sealed class TimerTests
     }
 
     [Fact]
+    public void Writes_During_Reload_Use_The_Modulo()
+    {
+        var timer = new GameBoyTimer(new GameBoyInterruptController());
+        timer.Write(0xFF06, 0x42);
+        timer.Write(0xFF05, 0xFF);
+        timer.Write(0xFF07, 0x05);
+        for (int i = 0; i < 20; i++) timer.Tick();
+
+        var restored = new GameBoyTimer(new GameBoyInterruptController());
+        restored.RestoreState(timer.CaptureState());
+        foreach (var device in new[] { timer, restored })
+        {
+            device.Write(0xFF05, 0x77);
+            Assert.Equal(0x42, device.Read(0xFF05));
+            device.Write(0xFF06, 0x63);
+            Assert.Equal(0x63, device.Read(0xFF05));
+            device.Tick();
+            device.Write(0xFF05, 0x77);
+            Assert.Equal(0x77, device.Read(0xFF05));
+        }
+    }
+
+    [Fact]
+    public void Writing_Tima_Before_Reload_Cancels_The_Interrupt()
+    {
+        var interrupts = new GameBoyInterruptController();
+        interrupts.WriteEnable(4);
+        var timer = new GameBoyTimer(interrupts);
+        timer.Write(0xFF05, 0xFF);
+        timer.Write(0xFF07, 0x05);
+        for (int i = 0; i < 19; i++) timer.Tick();
+        timer.Write(0xFF05, 0x77);
+        timer.Tick();
+        Assert.Equal(0x77, timer.Read(0xFF05));
+        Assert.False(interrupts.AnyPending);
+    }
+
+    [Fact]
     public void Writing_Div_Can_Create_Timer_Falling_Edge()
     {
         var timer = new GameBoyTimer(new GameBoyInterruptController());

@@ -59,6 +59,24 @@ public sealed class InterruptCartridgeTests
     }
 
     [Fact]
+    public void Mbc2_DecodesAddressBitEightAcrossBothWriteRanges()
+    {
+        var cartridge = new GameBoyCartridge(CreateRom(8, 0x06, 0));
+        cartridge.Write(0x2100, 3);
+        Assert.Equal(3, cartridge.Read(0x4000));
+        cartridge.Write(0x0100, 5);
+        Assert.Equal(5, cartridge.Read(0x4000));
+        cartridge.Write(0x2000, 0x0A);
+        cartridge.Write(0xA000, 7);
+        Assert.Equal(0xF7, cartridge.Read(0xA000));
+        cartridge.Write(0x3E00, 0);
+        Assert.Equal(0xFF, cartridge.Read(0xA000));
+        Assert.Equal(5, cartridge.Read(0x4000));
+        cartridge.Write(0x0000, 0xFA);
+        Assert.Equal(0xF7, cartridge.Read(0xA000));
+    }
+
+    [Fact]
     public void RejectsTruncatedAndUnsupportedCartridges()
     {
         Assert.Throws<ArgumentException>(() => new GameBoyCartridge(new byte[0x100]));

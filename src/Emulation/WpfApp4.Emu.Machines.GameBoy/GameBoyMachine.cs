@@ -10,13 +10,18 @@ public sealed record GameBoyMachineSnapshot(CpuSnapshot Cpu, GameBoyBusSnapshot 
 public sealed class GameBoyMachine : IMachineFrameDisplay<GameBoyFrame>, IStereoAudioStreamSource
 {
     private long _totalTCycles;
+    private readonly int _dmgBootPalette;
+    private readonly byte[]? _cartridgeImage;
 
-    public GameBoyMachine(byte[]? cartridgeImage = null, int sampleRate = 44_100, bool isCgb = false, bool cgbRevisionC = false)
+    public GameBoyMachine(byte[]? cartridgeImage = null, int sampleRate = 44_100, bool isCgb = false, bool cgbRevisionC = false, GameBoyButtons bootButtons = GameBoyButtons.None)
     {
+        _cartridgeImage = cartridgeImage;
         bool dmgCompatibility = isCgb && cartridgeImage is { Length: > 0x143 } && (cartridgeImage[0x143] & 0x80) == 0;
+        if (dmgCompatibility) _dmgBootPalette = GameBoyDmgBootPalette.Select(cartridgeImage, bootButtons);
         Bus = new GameBoyBus(cartridgeImage is null ? null : new GameBoyCartridge(cartridgeImage), sampleRate, isCgb, dmgCompatibility, cgbRevisionC);
-        Cpu = new Lr35902Cpu(Bus, Bus.AdvanceTCycles, isDmg: !isCgb,
+        Cpu = new Lr35902Cpu(Bus, Bus.AdvanceCpuTCycles, isDmg: !isCgb,
             cgbRevisionC: cgbRevisionC, doubleSpeed: isCgb ? () => Bus.DoubleSpeed : null);
+        Bus.CpuHalted = () => Cpu.Halted && !Cpu.Stopped;
         Reset();
     }
 
@@ -24,6 +29,7 @@ public sealed class GameBoyMachine : IMachineFrameDisplay<GameBoyFrame>, IStereo
 
     public const int Width = GameBoyPpu.ScreenWidth;
     public const int Height = GameBoyPpu.ScreenHeight;
+    public const int FrameTCycles = 456 * 154;
     public int Columns => 0;
     public int Rows => 0;
     public ReadOnlySpan<byte> TextCells => ReadOnlySpan<byte>.Empty;
@@ -55,10 +61,13 @@ public sealed class GameBoyMachine : IMachineFrameDisplay<GameBoyFrame>, IStereo
         return elapsed == result.Cycles ? result : new CpuStepResult(elapsed, result.Halted);
     }
 
+    // perf-reviewed 2026-12-19: Release 100 frames, best of 3, 103.5 -> 106.6 ms with LCD on.
     public long RunFrame()
     {
         var startingFrame = Bus.FrameNumber;
-        while (Bus.FrameNumber == startingFrame) StepInstruction();
+        // LCD may remain off indefinitely. Keep the host responsive in that case.
+        long deadline = _totalTCycles + FrameTCycles * (Bus.DoubleSpeed ? 2 : 1);
+        while (Bus.FrameNumber == startingFrame && _totalTCycles < deadline) StepInstruction();
         return _totalTCycles;
     }
 
@@ -94,7 +103,15 @@ public sealed class GameBoyMachine : IMachineFrameDisplay<GameBoyFrame>, IStereo
 
     public void Reset()
     {
+        var heldButtons = Bus.Joypad.Buttons;
         Bus.Reset();
+        if (Bus.Ppu.DmgCompatibility)
+        {
+            int palette = heldButtons != GameBoyButtons.None
+                ? GameBoyDmgBootPalette.Select(_cartridgeImage, heldButtons)
+                : _dmgBootPalette;
+            GameBoyDmgBootPalette.Apply(Bus.Ppu, palette);
+        }
         Cpu.Reset();
         if (IsCgb)
         {

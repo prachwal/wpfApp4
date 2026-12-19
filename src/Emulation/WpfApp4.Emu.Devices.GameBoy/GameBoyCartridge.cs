@@ -21,6 +21,7 @@ public sealed class GameBoyCartridge
     private readonly byte[] _ram;
     private readonly int _romBanks;
     private readonly byte _type;
+    private readonly bool _mbc1Multicart;
     private bool _ramEnabled;
     private byte _romBankLow = 1;
     private byte _bankHigh;
@@ -55,6 +56,7 @@ public sealed class GameBoyCartridge
         if (image.Length < declaredRomLength) throw new ArgumentException("Obraz ROM jest krótszy niż rozmiar zadeklarowany w nagłówku.", nameof(image));
         _rom = image[..declaredRomLength].ToArray();
         _romBanks = declaredRomLength / 0x4000;
+        _mbc1Multicart = Mapper == GameBoyMapper.Mbc1 && IsMbc1Multicart(_rom);
 
         var declaredRamLength = Mapper == GameBoyMapper.Mbc2 ? 512 : DecodeRamLength(image[0x149]);
         if (declaredRamLength > 128 * 1024) throw new NotSupportedException("Obraz RAM przekracza obsługiwane 128 KiB.");
@@ -85,7 +87,7 @@ public sealed class GameBoyCartridge
     {
         if (address < 0x4000)
         {
-            var bank = Mapper == GameBoyMapper.Mbc1 && _bankMode != 0 ? (_bankHigh << 5) : 0;
+            var bank = Mapper == GameBoyMapper.Mbc1 && _bankMode != 0 ? (_bankHigh << (_mbc1Multicart ? 4 : 5)) : 0;
             return ReadRomBank(bank, address & 0x3FFF);
         }
         if (address < 0x8000)
@@ -105,13 +107,15 @@ public sealed class GameBoyCartridge
 
     public void Write(ushort address, byte value)
     {
+        // MBC2 decodes A8 throughout $0000-$3FFF.
+        if (Mapper == GameBoyMapper.Mbc2 && address < 0x4000)
+        {
+            if ((address & 0x0100) == 0) _ramEnabled = (value & 0x0F) == 0x0A;
+            else _romBankLow = (byte)(value & 0x0F);
+            return;
+        }
         if (address < 0x2000)
         {
-            if (Mapper == GameBoyMapper.Mbc2)
-            {
-                if ((address & 0x0100) == 0) _ramEnabled = (value & 0x0F) == 0x0A;
-                return;
-            }
             if (Mapper != GameBoyMapper.RomOnly) _ramEnabled = (value & 0x0F) == 0x0A;
             return;
         }
@@ -121,9 +125,6 @@ public sealed class GameBoyCartridge
             {
                 case GameBoyMapper.Mbc1:
                     _romBankLow = (byte)(value & 0x1F); // one register across $2000-$3FFF (only MBC5 splits it)
-                    break;
-                case GameBoyMapper.Mbc2:
-                    if ((address & 0x0100) != 0) _romBankLow = (byte)(value & 0x0F);
                     break;
                 case GameBoyMapper.Mbc3:
                     _romBankLow = (byte)(value & 0x7F);
@@ -188,15 +189,34 @@ public sealed class GameBoyCartridge
         var elapsedSeconds = totalTicks / 4_194_304;
         _rtcCycles = totalTicks % 4_194_304;
         if (elapsedSeconds == 0) return;
-        var seconds = _rtcSeconds + elapsedSeconds;
-        _rtcSeconds = (byte)(seconds % 60);
-        var minutes = _rtcMinutes + seconds / 60;
-        _rtcMinutes = (byte)(minutes % 60);
-        var hours = _rtcHours + minutes / 60;
-        _rtcHours = (byte)(hours % 24);
-        var days = _rtcDays + hours / 24;
+        var minutes = AdvanceRtcCounter(ref _rtcSeconds, elapsedSeconds, 60, 63);
+        var hours = AdvanceRtcCounter(ref _rtcMinutes, minutes, 60, 63);
+        var dayCarry = AdvanceRtcCounter(ref _rtcHours, hours, 24, 31);
+        var days = _rtcDays + dayCarry;
         if (days > 511) _rtcCarry = true;
         _rtcDays = (ushort)(days & 0x1FF);
+    }
+
+    // Out-of-range values count to the physical bit limit and wrap without a carry.
+    // https://github.com/aaaaaa123456789/rtc3test/blob/master/tests.md
+    private static long AdvanceRtcCounter(ref byte value, long ticks, int period, int mask)
+    {
+        if (value >= period)
+        {
+            int untilWrap = mask + 1 - value;
+            if (ticks < untilWrap)
+            {
+                value = (byte)(value + ticks);
+                return 0;
+            }
+            ticks -= untilWrap;
+            value = 0;
+        }
+        long carry = ticks / period;
+        int remainder = (int)(ticks % period) + value;
+        if (remainder >= period) { remainder -= period; carry++; }
+        value = (byte)remainder;
+        return carry;
     }
 
     public byte[] CopyRam() => (byte[])_ram.Clone();
@@ -241,8 +261,8 @@ public sealed class GameBoyCartridge
             || state[11] > 1 || state[12] > (HasRumble ? 7 : 15)
             || state[8] > 3 || (Mapper == GameBoyMapper.Mbc1 && state[7] > 0x1F)
             || (Mapper == GameBoyMapper.Mbc2 && state[7] > 0x0F) || (Mapper == GameBoyMapper.Mbc3 && state[7] > 0x7F)
-            || state[14] >= 60 || state[15] >= 60 || state[16] >= 24
-            || state[19] >= 60 || state[20] >= 60 || state[21] >= 24 || (state[24] & 0xFC) != 0 || state[25] != 0)
+            || state[14] > 63 || state[15] > 63 || state[16] > 31
+            || state[19] > 63 || state[20] > 63 || state[21] > 31 || (state[24] & 0xFC) != 0 || state[25] != 0)
             throw new ArgumentException("Nieprawidłowy stan kartridża Game Boy.", nameof(state));
 
         var days = BinaryPrimitives.ReadUInt16LittleEndian(state[17..]);
@@ -297,8 +317,8 @@ public sealed class GameBoyCartridge
     {
         if (!HasBattery || state.Length < BatteryHeaderLength || !HasMagic(state, "GBBT"u8) || state[4] != StateVersion
             || (state[5] & 0xF0) != 0 || state[11] > 3
-            || state[6] >= 60 || state[7] >= 60 || state[8] >= 24
-            || state[12] >= 60 || state[13] >= 60 || state[14] >= 24)
+            || state[6] > 63 || state[7] > 63 || state[8] > 31
+            || state[12] > 63 || state[13] > 63 || state[14] > 31)
             throw new ArgumentException("Nieprawidłowy stan bateryjny kartridża Game Boy.", nameof(state));
         var days = BinaryPrimitives.ReadUInt16LittleEndian(state[9..]);
         var latchedDays = BinaryPrimitives.ReadUInt16LittleEndian(state[15..]);
@@ -321,12 +341,12 @@ public sealed class GameBoyCartridge
     {
         var bank = Mapper switch
         {
-            GameBoyMapper.Mbc1 => (_bankHigh << 5) | (_romBankLow & 0x1F),
+            GameBoyMapper.Mbc1 => (_bankHigh << (_mbc1Multicart ? 4 : 5)) | (_romBankLow & (_mbc1Multicart ? 0x0F : 0x1F)),
             GameBoyMapper.Mbc2 or GameBoyMapper.Mbc3 => _romBankLow,
             GameBoyMapper.Mbc5 => (_mbc5RomHigh << 8) | _romBankLow,
             _ => 1
         };
-        if (Mapper == GameBoyMapper.Mbc1 && (bank & 0x1F) == 0) bank++;
+        if (Mapper == GameBoyMapper.Mbc1 && _romBankLow == 0) bank++;
         if (Mapper == GameBoyMapper.Mbc2 && bank == 0) bank = 1;
         if (Mapper == GameBoyMapper.Mbc3 && (bank & 0x7F) == 0) bank++;
         return bank;
@@ -337,6 +357,18 @@ public sealed class GameBoyCartridge
         if ((_romBanks & (_romBanks - 1)) == 0) bank &= _romBanks - 1;
         if ((uint)bank >= (uint)_romBanks) return 0xFF;
         return _rom[(bank * 0x4000) + offset];
+    }
+
+    // MBC1M boards repeat a valid header at the start of another 256 KiB game.
+    // https://gekkio.fi/files/gb-docs/gbctr.pdf (MBC1 multicarts)
+    private static bool IsMbc1Multicart(ReadOnlySpan<byte> rom)
+    {
+        const int gameOffset = 0x40000;
+        if (rom.Length != 0x100000 || !rom.Slice(0x104, 48).SequenceEqual(rom.Slice(gameOffset + 0x104, 48))
+            || rom[0x104] != 0xCE || rom[0x105] != 0xED) return false;
+        byte checksum = 0;
+        foreach (byte value in rom.Slice(gameOffset + 0x134, 0x19)) checksum = unchecked((byte)(checksum - value - 1));
+        return checksum == rom[gameOffset + 0x14D];
     }
 
     private bool TryRamIndex(ushort address, out int index)
@@ -385,9 +417,9 @@ public sealed class GameBoyCartridge
     {
         switch (register)
         {
-            case 0x08: _rtcSeconds = (byte)(value % 60); break;
-            case 0x09: _rtcMinutes = (byte)(value % 60); break;
-            case 0x0A: _rtcHours = (byte)(value % 24); break;
+            case 0x08: _rtcSeconds = (byte)(value & 0x3F); _rtcCycles = 0; break;
+            case 0x09: _rtcMinutes = (byte)(value & 0x3F); break;
+            case 0x0A: _rtcHours = (byte)(value & 0x1F); break;
             case 0x0B: _rtcDays = (ushort)((_rtcDays & 0x100) | value); break;
             case 0x0C:
                 _rtcDays = (ushort)((_rtcDays & 0xFF) | ((value & 1) << 8));

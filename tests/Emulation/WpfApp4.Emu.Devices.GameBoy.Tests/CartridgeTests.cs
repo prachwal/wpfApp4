@@ -4,6 +4,50 @@ namespace WpfApp4.Emu.Tests.Devices.GameBoy;
 
 public sealed class CartridgeTests
 {
+    [Fact]
+    public void Mbc3_RtcPreservesInvalidRegisterValuesAndWrapsWithoutCarry()
+    {
+        var cartridge = new GameBoyCartridge(CreateRom(2, 0x0F, 0));
+        cartridge.Write(0x0000, 0x0A);
+        cartridge.Write(0x4000, 0x08);
+        cartridge.Write(0xA000, 0xFF);
+        cartridge.Write(0x4000, 0x09);
+        cartridge.Write(0xA000, 0xFF);
+        cartridge.Write(0x4000, 0x0A);
+        cartridge.Write(0xA000, 0xFF);
+        cartridge.Write(0x6000, 0);
+        cartridge.Write(0x6000, 1);
+        Assert.Equal(31, cartridge.Read(0xA000));
+        cartridge.Write(0x4000, 0x09);
+        Assert.Equal(63, cartridge.Read(0xA000));
+        cartridge.Write(0x4000, 0x08);
+        Assert.Equal(63, cartridge.Read(0xA000));
+        cartridge.TickRtc(4_194_304);
+        cartridge.Write(0x6000, 0);
+        cartridge.Write(0x6000, 1);
+        Assert.Equal(0, cartridge.Read(0xA000));
+        cartridge.Write(0x4000, 0x09);
+        Assert.Equal(63, cartridge.Read(0xA000));
+    }
+
+    [Fact]
+    public void Mbc3_WritingSecondsResetsSubsecondCounter()
+    {
+        var cartridge = new GameBoyCartridge(CreateRom(2, 0x0F, 0));
+        cartridge.Write(0x0000, 0x0A);
+        cartridge.TickRtc(3_000_000);
+        cartridge.Write(0x4000, 0x08);
+        cartridge.Write(0xA000, 12);
+        cartridge.TickRtc(2_000_000);
+        cartridge.Write(0x6000, 0);
+        cartridge.Write(0x6000, 1);
+        Assert.Equal(12, cartridge.Read(0xA000));
+        cartridge.TickRtc(2_194_304);
+        cartridge.Write(0x6000, 0);
+        cartridge.Write(0x6000, 1);
+        Assert.Equal(13, cartridge.Read(0xA000));
+    }
+
     [Theory]
     [InlineData(0x08)]
     [InlineData(0x09)]

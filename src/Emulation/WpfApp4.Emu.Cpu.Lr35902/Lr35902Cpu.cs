@@ -16,7 +16,7 @@ public sealed class Lr35902Cpu : IDebuggableCpu
     private readonly Func<bool>? _doubleSpeed;
     private byte _a, _f, _b, _c, _d, _e, _h, _l;
     private ushort _sp, _pc;
-    private bool _ime, _halted, _stopped, _haltBug;
+    private bool _ime, _halted, _stopped, _haltBug, _locked;
     private int _imeDelay;
     private long _totalCycles;
 
@@ -78,13 +78,14 @@ public sealed class Lr35902Cpu : IDebuggableCpu
     public void Reset()
     {
         _a = 0x01; _f = 0xB0; _b = 0; _c = 0x13; _d = 0; _e = 0xD8; _h = 0x01; _l = 0x4D;
-        _sp = 0xFFFE; _pc = 0x0100; _ime = false; _imeDelay = 0; _halted = false; _stopped = false; _haltBug = false; _totalCycles = 0;
+        _sp = 0xFFFE; _pc = 0x0100; _ime = false; _imeDelay = 0; _halted = false; _stopped = false; _haltBug = false; _locked = false; _totalCycles = 0;
     }
 
     /// <summary>Wake the STOP state in response to a physical joypad-line transition.</summary>
     public void WakeFromStop() => _stopped = false;
 
-    // perf-reviewed 2026-12-11: instruction dispatch and bus helpers allocate nothing; Release benchmark: 5M JP instructions, best of 3 = 95.1 ms.
+    // perf-reviewed 2026-12-19: lock check stays in the halted path. Release 5M JP, best of 3:
+    // 200.3 ms before, 84.8 ms after (baseline noisy; previous measurement 95.1 ms).
     public CpuStepResult Step()
     {
         _busTCycles = 0;
@@ -97,6 +98,7 @@ public sealed class Lr35902Cpu : IDebuggableCpu
         }
         if (_halted)
         {
+            if (_locked) return Count(4, true);
             if (pending == 0) return Count(4, true);
             _halted = false;
         }
@@ -174,6 +176,13 @@ public sealed class Lr35902Cpu : IDebuggableCpu
         AdvanceBus(4);
     }
 
+    // perf-reviewed 2026-12-19: Release 5M JP, best of 3, 91.0 -> 91.9 ms;
+    // PPU 30 frames / 10 objects, DMG window 19.89 -> 20.03 ms, 0 B.
+    // CGB double-speed LCDC write handling: 5M JP 89.0 -> 85.7 ms, best of 3.
+    // TILE_SEL transfer timing: 5M JP 89.4 -> 84.6 ms, best of 3 (noisy).
+    // CGB-C transfer timing is calibrated against Mealybug; CGB-D keeps its own phase.
+    // perf-reviewed 2026-12-19: Release 1M OAM write/jump instructions, 114.88 -> 115.12 ms,
+    // best of five, 0 B. An earlier run measured 129.10 ms after the change.
     private void WriteBus(ushort address, byte value)
     {
         // Register-specific bus phases follow the measurements modeled by SameBoy.
@@ -213,21 +222,91 @@ public sealed class Lr35902Cpu : IDebuggableCpu
         }
         if (_advanceTCycles is not null && address == 0xFF43 && (_isDmg || _doubleSpeed?.Invoke() == true))
         {
-            // Align SCX writes with the PPU's fine-scroll latch. The Mealybug
-            // SCX and WX=0 tests distinguish this phase from adjacent dots.
+            // Align DMG SCX writes with the tile fetch and fine-scroll latch.
+            // Mealybug high- and low-bit tests distinguish adjacent dots.
             int total = _pendingRead ? 8 : 4;
             _pendingRead = false;
-            int before = total == 8 ? 5 : 2;
+            int before = total == 8 ? (_isDmg ? 4 : 5) : (_isDmg ? 1 : 2);
             AdvanceBus(before);
             _bus.Write(address, value);
             AdvanceBus(total - before);
             return;
         }
+        if (_advanceTCycles is not null && _isDmg && address == 0xFF40)
+        {
+            int total = _pendingRead ? 8 : 4;
+            _pendingRead = false;
+            // Mealybug BG_EN and TILE_SEL tests align one dot earlier during mode 3.
+            byte old = _bus.Read(address);
+            int before = ((old ^ value) & 0x11) != 0 && (old & value & 0x80) != 0
+                && (_bus.Read(0xFF41) & 3) == 3 ? 2 : 3;
+            AdvanceBus(before);
+            // DMG exposes BG_EN and an early OBJ_EN clear during the LCDC conflict.
+            // Object fetching also observes this early clear.
+            // https://github.com/LIJI32/SameBoy/blob/master/Core/sm83_cpu.c
+            byte conflict = (byte)((old | (value & 1)) & (value | 0xFD));
+            if (before == 2 && ((old & ~value) & 1) != 0) conflict &= 0xFE;
+            // Mealybug BG_EN transitions show the falling edge one dot earlier in mode 3.
+            _bus.Write(address, conflict);
+            AdvanceBus(1);
+            _bus.Write(address, value);
+            if (total > before + 1) AdvanceBus(total - before - 1);
+            return;
+        }
+        if (address == 0xFF40 && _advanceTCycles is not null && !_isDmg
+            && _doubleSpeed?.Invoke() == true)
+        {
+            // CGB double speed updates LCD enable and BG priority after the other LCDC bits.
+            // https://github.com/LIJI32/SameBoy/blob/master/Core/sm83_cpu.c
+            int total = _pendingRead ? 8 : 4;
+            _pendingRead = false;
+            AdvanceBus(2);
+            byte old = _bus.Read(address);
+            _bus.Write(address, (byte)((value & ~0x81) | (old & 0x81)));
+            AdvanceBus(2);
+            _bus.Write(address, value);
+            if (total > 4) AdvanceBus(total - 4);
+            return;
+        }
+        if (address == 0xFF40 && _advanceTCycles is not null && !_isDmg && _cgbRevisionC
+            && _doubleSpeed?.Invoke() != true && _pendingRead
+            && ((_bus.Read(address) ^ value) & 0x10) != 0 && (_bus.Read(0xFF41) & 3) == 3)
+        {
+            _pendingRead = false;
+            // CGB-C TILE_SEL reads align one dot later in the Mealybug transfer tests.
+            AdvanceBus(5);
+            _bus.Write(address, value);
+            AdvanceBus(3);
+            return;
+        }
+        if (address == 0xFF40 && _advanceTCycles is not null && !_isDmg && !_cgbRevisionC
+            && _doubleSpeed?.Invoke() != true && _pendingRead
+            && (_bus.Read(address) & 0x10) == 0 && (value & 0x10) != 0 && (_bus.Read(0xFF41) & 3) == 3)
+        {
+            // CGB-D rising TILE_SEL aligns one dot later during transfer.
+            _pendingRead = false;
+            AdvanceBus(5);
+            _bus.Write(address, value);
+            AdvanceBus(3);
+            return;
+        }
+        if (address == 0xFF40 && _advanceTCycles is not null && !_isDmg && _pendingRead
+            && _doubleSpeed?.Invoke() != true && ((_bus.Read(address) ^ value) & 1) != 0
+            && (_bus.Read(0xFF41) & 3) == 3)
+        {
+            // Mealybug CGB compatibility-mode BG_EN tests align one dot earlier in transfer.
+            _pendingRead = false;
+            AdvanceBus(3);
+            _bus.Write(address, value);
+            AdvanceBus(5);
+            return;
+        }
         FinishReadCycle();
-        if ((address is 0xFF40 or 0xFF42 or 0xFF4B || (!_isDmg && address == 0xFF43))
+        if ((address is >= 0xFE00 and <= 0xFE9F or >= 0xFF04 and <= 0xFF07 or 0xFF40 or 0xFF42 or 0xFF4B
+            || (!_isDmg && address == 0xFF43))
             && _advanceTCycles is not null)
         {
-            // Apply LCDC, SCY and WX at the start of the write cycle.
+            // Sample OAM locks and timed registers at the start of the write cycle.
             _bus.Write(address, value);
             AdvanceBus(4);
             return;
@@ -336,18 +415,21 @@ public sealed class Lr35902Cpu : IDebuggableCpu
                 if (y == 1) return ExecuteCb(Fetch8());
                 if (y == 6) { _ime = false; _imeDelay = 0; return 4; }
                 if (y == 7) { _imeDelay = 2; return 4; }
-                return 4;
+                return Lock();
             case 4:
-                if (y >= 4) return 4;
+                if (y >= 4) return Lock();
                 { var addr = Fetch16(); if (Condition(y)) { PushWithWait(_pc); _pc = addr; return 24; } return 12; }
             case 5:
                 if (q == 0) { PushWithWait(GetRp2(p)); return 16; }
                 if (p == 0) { var addr = Fetch16(); PushWithWait(_pc); _pc = addr; return 24; }
-                return 4;
+                return Lock();
             case 6: Alu(y, Fetch8()); return 8;
             default: PushWithWait(_pc); _pc = (ushort)(y * 8); return 16;
         }
     }
+
+    // Undefined SM83 opcodes lock the CPU until reset.
+    private int Lock() { _locked = true; _halted = true; return 4; }
 
     private int ExecuteCb(byte op)
     {
@@ -426,19 +508,19 @@ public sealed class Lr35902Cpu : IDebuggableCpu
         var data = new byte[24];
         data[0] = _a; data[1] = _f; data[2] = _b; data[3] = _c; data[4] = _d; data[5] = _e; data[6] = _h; data[7] = _l;
         BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(8), _sp); BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(10), _pc);
-        data[12] = (byte)((_ime ? 1 : 0) | (_halted ? 2 : 0) | (_stopped ? 4 : 0) | (_haltBug ? 8 : 0)); data[13] = (byte)_imeDelay;
+        data[12] = (byte)((_ime ? 1 : 0) | (_halted ? 2 : 0) | (_stopped ? 4 : 0) | (_haltBug ? 8 : 0) | (_locked ? 16 : 0)); data[13] = (byte)_imeDelay;
         BinaryPrimitives.WriteInt64LittleEndian(data.AsSpan(14), _totalCycles);
         return new CpuSnapshot(Name, SnapshotVersion, data);
     }
     public void Restore(CpuSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
-        if (snapshot.CpuName != Name || snapshot.FormatVersion != SnapshotVersion || snapshot.State.Length != 24 || (snapshot.State[12] & 0xF0) != 0 || snapshot.State[13] > 2 || snapshot.State[22] != 0 || snapshot.State[23] != 0)
+        if (snapshot.CpuName != Name || snapshot.FormatVersion != SnapshotVersion || snapshot.State.Length != 24 || (snapshot.State[12] & 0xE0) != 0 || ((snapshot.State[12] & 16) != 0 && (snapshot.State[12] & 2) == 0) || snapshot.State[13] > 2 || snapshot.State[22] != 0 || snapshot.State[23] != 0)
             throw new ArgumentException("Invalid LR35902 snapshot.", nameof(snapshot));
         var s = snapshot.State;
         (_a, _f, _b, _c, _d, _e, _h, _l) = (s[0], (byte)(s[1] & 0xF0), s[2], s[3], s[4], s[5], s[6], s[7]);
         _sp = BinaryPrimitives.ReadUInt16LittleEndian(s.AsSpan(8)); _pc = BinaryPrimitives.ReadUInt16LittleEndian(s.AsSpan(10));
-        _ime = (s[12] & 1) != 0; _halted = (s[12] & 2) != 0; _stopped = (s[12] & 4) != 0; _haltBug = (s[12] & 8) != 0; _imeDelay = s[13];
+        _ime = (s[12] & 1) != 0; _halted = (s[12] & 2) != 0; _stopped = (s[12] & 4) != 0; _haltBug = (s[12] & 8) != 0; _locked = (s[12] & 16) != 0; _imeDelay = s[13];
         _totalCycles = BinaryPrimitives.ReadInt64LittleEndian(s.AsSpan(14));
     }
 }

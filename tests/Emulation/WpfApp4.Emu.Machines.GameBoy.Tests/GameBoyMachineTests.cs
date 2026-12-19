@@ -1,9 +1,24 @@
+using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Machines.GameBoy;
 
 namespace WpfApp4.Emu.Tests.Machines.GameBoy;
 
 public sealed class GameBoyMachineTests
 {
+    [Fact]
+    public void RunFrameReturnsWhenProgramKeepsLcdOff()
+    {
+        var rom = CreateRom();
+        rom[0x100] = 0x3E; rom[0x101] = 0; // LD A,0
+        rom[0x102] = 0xE0; rom[0x103] = 0x40; // LDH (LCDC),A
+        rom[0x104] = 0x76; // HALT
+        var machine = new GameBoyMachine(rom);
+        long cycles = machine.RunFrame();
+        Assert.InRange(cycles, GameBoyMachine.FrameTCycles, GameBoyMachine.FrameTCycles + 16L);
+        Assert.Equal(0, machine.Bus.FrameNumber);
+        Assert.True(machine.Cpu.Halted);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -77,6 +92,8 @@ public sealed class GameBoyMachineTests
         machine.Bus.Write(0xFF40, 0); // LCD off, so OAM is readable afterwards
         for (var i = 0; i < 160; i++) machine.Bus.Write((ushort)(0xC000 + i), (byte)i);
         machine.Bus.Write(0xFF46, 0xC0);
+        Assert.Equal(0, machine.Bus.Read(0xC000)); // M1 still precedes the transfer.
+        machine.Bus.AdvanceTCycles(8);
         Assert.Equal(0xFF, machine.Bus.Read(0xC000));
         for (var i = 0; i < 164 * 4; i++) machine.Bus.TickTCycle();
         Assert.False(machine.Bus.DmaActive);
@@ -93,6 +110,7 @@ public sealed class GameBoyMachineTests
         var machine = new GameBoyMachine(rom);
         machine.Bus.Write(0xC000, 0x42);
         machine.Bus.Write(0xFF46, 0x80);
+        machine.Bus.AdvanceTCycles(8);
 
         Assert.Equal(0x5A, machine.Bus.Read(0x0200));
         Assert.Equal(0x42, machine.Bus.Read(0xC000));
@@ -252,7 +270,7 @@ public sealed class GameBoyMachineTests
         machine.Bus.AdvanceTCycles(10_000);
         var timerDelta = (ushort)(machine.Bus.Timer.Divider - timerBefore);
         var dotDelta = (machine.Bus.Ppu.Line * 456 + machine.Bus.Ppu.Dot) - dotBefore;
-        Assert.Equal(5_000, timerDelta);
+        Assert.Equal(10_000, timerDelta);
         Assert.Equal(5_000, dotDelta);
     }
 
@@ -277,6 +295,99 @@ public sealed class GameBoyMachineTests
 
         machine.Bus.Write(0xFF4F, 0x00);
         Assert.Equal(0x00, machine.Bus.Read(0x8100)); // Bank 0 untouched
+    }
+
+    [Fact]
+    public void CgbHdmaPreservesRemainingStallInBusSnapshot()
+    {
+        var source = new GameBoyBus(isCgb: true);
+        source.Write(0xFF40, 0x91);
+        source.Write(0xFF55, 0x80);
+        while (source.Ppu.Mode != 0) source.TickTCycle();
+        Assert.Equal(32, source.CaptureState().HdmaCpuStall);
+        var restored = new GameBoyBus(isCgb: true);
+        restored.RestoreState(source.CaptureState());
+        source.AdvanceTCycles(32);
+        restored.AdvanceTCycles(32);
+        Assert.Equal(0, restored.CaptureState().HdmaCpuStall);
+        Assert.Equal(source.CaptureState().Ppu, restored.CaptureState().Ppu);
+    }
+
+    [Theory]
+    [InlineData(false, 36)]
+    [InlineData(true, 68)]
+    public void CgbHdmaStallsCpuWhilePeripheralsContinue(bool doubleSpeed, int expectedCycles)
+    {
+        var machine = new GameBoyMachine(CreateRom(), isCgb: true);
+        if (doubleSpeed)
+        {
+            machine.Bus.Write(0xFF4D, 1);
+            Assert.True(machine.Bus.TryPerformSpeedSwitch());
+        }
+        machine.Bus.Write(0xFF55, 0x80);
+        while (machine.Bus.Ppu.Mode != 3) machine.StepInstruction();
+        CpuStepResult step;
+        ushort divider;
+        do
+        {
+            divider = machine.Bus.Timer.Divider;
+            step = machine.StepInstruction();
+        } while (step.Cycles <= 4 && machine.Bus.Ppu.Mode == 3);
+        Assert.Equal(expectedCycles, step.Cycles);
+        Assert.Equal(expectedCycles, (ushort)(machine.Bus.Timer.Divider - divider));
+        Assert.False(machine.Bus.HdmaActive);
+        Assert.Equal(machine.TotalTCycles, machine.Bus.TotalTCycles);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SerialAndDividerUseCpuClockAtBothSpeeds(bool doubleSpeed)
+    {
+        var bus = new GameBoyBus(isCgb: true);
+        if (doubleSpeed)
+        {
+            bus.Write(0xFF4D, 1);
+            Assert.True(bus.TryPerformSpeedSwitch());
+        }
+        bus.Write(0xFF02, 0x81);
+        bus.AdvanceTCycles(4095);
+        Assert.True(bus.Serial.TransferActive);
+        bus.AdvanceTCycles(1);
+        Assert.False(bus.Serial.TransferActive);
+        Assert.Equal(4096, bus.Timer.Divider);
+    }
+
+    [Fact]
+    public void CgbHdmaWaitsDuringHaltAndResumesAfterAnEnabledInterrupt()
+    {
+        byte[] rom = CreateRom();
+        rom[0x100] = 0x76; // HALT, then execute NOPs after waking.
+        var machine = new GameBoyMachine(rom, isCgb: true);
+        machine.Bus.Write(0xFFFF, 0);
+        machine.Bus.Write(0xFF0F, 0);
+        for (int i = 0; i < 16; i++) machine.Bus.Write((ushort)(0xC100 + i), (byte)(0x50 + i));
+        machine.Bus.Write(0xFF51, 0xC1); machine.Bus.Write(0xFF52, 0);
+        machine.Bus.Write(0xFF53, 2); machine.Bus.Write(0xFF54, 0);
+        machine.Bus.Write(0xFF55, 0x80);
+        machine.StepInstruction();
+        Assert.True(machine.Cpu.Halted);
+        var restored = new GameBoyMachine(rom, isCgb: true);
+        restored.Restore(machine.Capture());
+        foreach (var current in new[] { machine, restored })
+        {
+            while (current.Bus.Ppu.Line < 1) current.StepInstruction();
+            Assert.True(current.Bus.HdmaActive);
+            Assert.Equal(0, current.Bus.Read(0x8200));
+            current.Bus.Write(0xFFFF, 1);
+            current.Bus.Write(0xFF0F, 1);
+            current.StepInstruction();
+            Assert.False(current.Cpu.Halted);
+            while (current.Bus.Ppu.Line < 2) current.StepInstruction();
+            Assert.False(current.Bus.HdmaActive);
+            Assert.Equal(0x50, current.Bus.Read(0x8200));
+            Assert.Equal(0x5F, current.Bus.Read(0x820F));
+        }
     }
 
     [Fact]
@@ -310,6 +421,32 @@ public sealed class GameBoyMachineTests
 
         machine.Bus.AdvanceTCycles(456);
         Assert.Equal(0x00, machine.Bus.Read(0x8210));
+    }
+
+    [Fact]
+    public void CgbLcdcTileSelectConflictUsesCurrentBusSpeed()
+    {
+        foreach (bool doubleSpeed in new[] { false, true })
+        {
+            var machine = new GameBoyMachine(CreateRom(), isCgb: true);
+            if (doubleSpeed)
+            {
+                machine.Bus.Write(0xFF4D, 1);
+                Assert.True(machine.Bus.TryPerformSpeedSwitch());
+            }
+            machine.Bus.Write(0xFF40, 0x81);
+            byte[] state = machine.Bus.Ppu.CaptureState();
+            int fetch = state.Length - 41;
+            for (int dot = 0; dot < 200 && state[fetch] != 3; dot++)
+            {
+                machine.Bus.Ppu.TickDot();
+                state = machine.Bus.Ppu.CaptureState();
+            }
+            Assert.Equal(3, state[fetch]);
+            machine.Bus.Write(0xFF40, 0x91);
+            state = machine.Bus.Ppu.CaptureState();
+            Assert.Equal(doubleSpeed, (state[fetch + 8] & 16) != 0);
+        }
     }
 
     [Fact]

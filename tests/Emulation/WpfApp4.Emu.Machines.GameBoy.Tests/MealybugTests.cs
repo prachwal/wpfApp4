@@ -64,9 +64,15 @@ public sealed class MealybugTests
                 byte[] rgb = new byte[pixels.Length * 3];
                 for (int i = 0; i < pixels.Length; i++)
                 {
-                    rgb[i * 3] = (byte)(pixels[i] >> 16);
-                    rgb[i * 3 + 1] = (byte)(pixels[i] >> 8);
-                    rgb[i * 3 + 2] = (byte)pixels[i];
+                    uint color = cgbRevisionC.HasValue ? pixels[i] switch
+                    {
+                        0xFF7BFF31 or 0xFFFF8484 => 0xFFADADAD,
+                        0xFF0063C6 or 0xFF943939 => 0xFF525252,
+                        _ => pixels[i]
+                    } : pixels[i];
+                    rgb[i * 3] = (byte)(color >> 16);
+                    rgb[i * 3 + 1] = (byte)(color >> 8);
+                    rgb[i * 3 + 2] = (byte)color;
                 }
                 Assert.Equal(expectedHash, Convert.ToHexString(SHA256.HashData(rgb)));
                 return;

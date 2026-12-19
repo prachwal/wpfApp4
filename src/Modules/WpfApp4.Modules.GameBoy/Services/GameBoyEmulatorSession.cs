@@ -120,7 +120,8 @@ public sealed class GameBoyEmulatorSession : IRasterMachineSession, IMediaHolder
             BreakpointHit = false;
             if (_cartridgeImage is null) return false;
             long start = _machine.Bus.FrameNumber;
-            while (_machine.Bus.FrameNumber == start)
+            long deadline = _machine.TotalTCycles + GameBoyMachine.FrameTCycles * (_machine.Bus.DoubleSpeed ? 2 : 1);
+            while (_machine.Bus.FrameNumber == start && _machine.TotalTCycles < deadline)
             {
                 _machine.StepInstruction();
                 if (_breakpoints.Contains(_machine.Cpu.ProgramCounter)) { BreakpointHit = true; break; }
@@ -229,7 +230,7 @@ public sealed class GameBoyEmulatorSession : IRasterMachineSession, IMediaHolder
             lock (_sync) isCgb = _selectedProfileId == CgbProfileId;
             var machine = new GameBoyMachine(image, isCgb: isCgb);
             var batteryPath = BatteryFileFor(machine.Bus.Cartridge, fullPath);
-            if (batteryPath is not null && File.Exists(batteryPath)) machine.Bus.Cartridge!.LoadBatteryState(File.ReadAllBytes(batteryPath));
+            if (batteryPath is not null && File.Exists(batteryPath)) LoadBattery(machine, batteryPath);
             lock (MediaLocks.Sync)
             lock (_sync)
             {
@@ -261,9 +262,21 @@ public sealed class GameBoyEmulatorSession : IRasterMachineSession, IMediaHolder
     private static GameBoyMachine CreateMachine(byte[]? cartridgeImage, bool isCgb, string? batteryPath)
     {
         var machine = new GameBoyMachine(cartridgeImage, isCgb: isCgb);
-        if (batteryPath is not null && File.Exists(batteryPath))
-            machine.Bus.Cartridge?.LoadBatteryState(File.ReadAllBytes(batteryPath));
+        if (batteryPath is not null && File.Exists(batteryPath)) LoadBattery(machine, batteryPath);
         return machine;
+    }
+
+    private static void LoadBattery(GameBoyMachine machine, string path)
+    {
+        var cartridge = machine.Bus.Cartridge!;
+        cartridge.LoadBatteryState(File.ReadAllBytes(path));
+        if (!cartridge.HasRtc) return;
+        // The cartridge oscillator continues while the emulator is powered off.
+        TimeSpan elapsed = DateTime.UtcNow - File.GetLastWriteTimeUtc(path);
+        if (elapsed <= TimeSpan.Zero) return;
+        long seconds = elapsed.Ticks / TimeSpan.TicksPerSecond;
+        long fraction = elapsed.Ticks % TimeSpan.TicksPerSecond;
+        cartridge.TickRtc(seconds * Clock + fraction * Clock / TimeSpan.TicksPerSecond);
     }
     public void StartWavRecording(string filePath) => _wavRecorder.Start(filePath, _machine.SampleRate, 2);
     public string? StopWavRecording() => _wavRecorder.Stop();

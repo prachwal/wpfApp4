@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.ComponentModel;
 using System.IO;
+using WpfApp4.Emu.Devices.GameBoy;
 using WpfApp4.Modules.GameBoy.Services;
 using WpfApp4.Services;
 
@@ -8,6 +9,67 @@ namespace WpfApp4.Modules.GameBoy.Tests;
 
 public sealed class GameBoyEmulatorSessionTests
 {
+    [Fact]
+    public void StepFrameReturnsWhenCartridgeDisablesLcd()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"gameboy-lcd-{Guid.NewGuid():N}.gb");
+        byte[] rom = new byte[0x8000];
+        byte[] program = [0x3E, 0, 0xE0, 0x40, 0x76];
+        program.CopyTo(rom, 0x100);
+        try
+        {
+            File.WriteAllBytes(path, rom);
+            using var session = new GameBoyEmulatorSession(new TestLocalization());
+            Assert.True(session.InsertCartridge(path));
+            Assert.False(session.StepFrame());
+            Assert.InRange(session.TotalCycles, 70224, 70240);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void BatteryRtc_AdvancesWhilePoweredOffUnlessHalted(bool halted)
+    {
+        string romPath = Path.Combine(Path.GetTempPath(), $"gameboy-rtc-{Guid.NewGuid():N}.gb");
+        string savePath = Path.ChangeExtension(romPath, ".sav");
+        byte[] rom = new byte[0x8000];
+        rom[0x147] = 0x0F;
+        // Enable RTC, select seconds, latch, then copy seconds to WRAM.
+        byte[] program = [0x3E, 0x0A, 0xEA, 0x00, 0x00, 0x3E, 0x08, 0xEA, 0x00, 0x40,
+            0xAF, 0xEA, 0x00, 0x60, 0x3C, 0xEA, 0x00, 0x60, 0xFA, 0x00, 0xA0,
+            0xEA, 0x00, 0xC0, 0x18, 0xFE];
+        program.CopyTo(rom, 0x100);
+        rom[0x147] = 0x0F;
+        var cartridge = new GameBoyCartridge(rom);
+        cartridge.Write(0x0000, 0x0A);
+        cartridge.Write(0x4000, 0x08);
+        cartridge.Write(0xA000, 12);
+        if (halted)
+        {
+            cartridge.Write(0x4000, 0x0C);
+            cartridge.Write(0xA000, 0x40);
+        }
+        try
+        {
+            File.WriteAllBytes(romPath, rom);
+            File.WriteAllBytes(savePath, cartridge.CopyBatteryState());
+            File.SetLastWriteTimeUtc(savePath, DateTime.UtcNow.AddSeconds(-10));
+            using var session = new GameBoyEmulatorSession(new TestLocalization());
+            Assert.True(session.InsertCartridge(romPath));
+            for (int i = 0; i < 10; i++) session.StepInstruction();
+            byte seconds = session.ReadMemory(0xC000, 1)[0];
+            if (halted) Assert.Equal(12, seconds);
+            else Assert.InRange(seconds, (byte)21, (byte)23);
+        }
+        finally
+        {
+            File.Delete(romPath);
+            File.Delete(savePath);
+        }
+    }
+
     [Fact]
     public void Session_Exposes_Dmg_And_Cgb_Profiles_And_Framebuffer()
     {

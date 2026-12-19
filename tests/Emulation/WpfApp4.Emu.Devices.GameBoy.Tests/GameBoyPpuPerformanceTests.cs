@@ -7,10 +7,12 @@ namespace WpfApp4.Emu.Tests.Devices.GameBoy;
 public sealed class GameBoyPpuPerformanceTests(ITestOutputHelper output)
 {
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
     [Trait("Category", "Performance")]
-    public void MeasureThirtyFramesWithTenObjects(bool isCgb)
+    public void MeasureThirtyFramesWithTenObjects(bool isCgb, bool window)
     {
         var ppu = new GameBoyPpu(isCgb: isCgb);
         for (int i = 0; i < 10; i++)
@@ -18,7 +20,8 @@ public sealed class GameBoyPpuPerformanceTests(ITestOutputHelper output)
             ppu.WriteOamDma(i * 4, 16);
             ppu.WriteOamDma(i * 4 + 1, (byte)(8 + i * 12));
         }
-        ppu.WriteRegister(0x40, 0x93);
+        ppu.WriteRegister(0x4B, 7);
+        ppu.WriteRegister(0x40, window ? (byte)0xB3 : (byte)0x93);
         const int dots = GameBoyPpu.DotsPerLine * GameBoyPpu.LinesPerFrame * 30;
         static void Run(GameBoyPpu device)
         {
@@ -36,6 +39,6 @@ public sealed class GameBoyPpuPerformanceTests(ITestOutputHelper output)
             long allocation = GC.GetAllocatedBytesForCurrentThread() - allocated;
             if (elapsed < best) { best = elapsed; bytes = allocation; }
         }
-        output.WriteLine($"30 frames, {(isCgb ? "CGB" : "DMG")}, 10 objects: {Stopwatch.GetElapsedTime(0, best).TotalMilliseconds:F2} ms / {bytes} B");
+        output.WriteLine($"30 frames, {(isCgb ? "CGB" : "DMG")}, 10 objects, window={window}: {Stopwatch.GetElapsedTime(0, best).TotalMilliseconds:F2} ms / {bytes} B");
     }
 }

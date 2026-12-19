@@ -9,7 +9,7 @@ public sealed record GameBoyBusSnapshot(byte[] WorkRam, byte[] HighRam, byte[] P
     bool IsCgb = false, byte WramBank = 0, byte Key1 = 0x7E,
     byte Hdma1 = 0, byte Hdma2 = 0, byte Hdma3 = 0, byte Hdma4 = 0,
     byte HdmaLastStatus = 0xFF, bool HdmaActive = false, int HdmaBlocksRemaining = 0,
-    ushort HdmaSource = 0, ushort HdmaDest = 0x8000);
+    ushort HdmaSource = 0, ushort HdmaDest = 0x8000, int HdmaCpuStall = 0, byte? DmaPendingPage = null);
 
 /// <summary>DMG/CGB memory map and shared peripheral clock.</summary>
 public sealed class GameBoyBus : IBus
@@ -19,9 +19,9 @@ public sealed class GameBoyBus : IBus
     private readonly byte[] _highRam = new byte[0x7F];
     private int _tCyclePhase;
     private int _dmaStartup;
-    private int _dmaCycle;
     private int _dmaIndex;
     private byte _dmaPage;
+    private byte _dmaPendingPage;
     private bool _dmaActive;
     private long _totalTCycles;
     private byte _wramBankReg;
@@ -36,6 +36,7 @@ public sealed class GameBoyBus : IBus
     private ushort _hdmaSource;
     private ushort _hdmaDest = 0x8000;
     private int _hdmaBlocksRemaining;
+    private int _hdmaCpuStall;
     private bool _hdmaActive;
 
     public GameBoyBus(GameBoyCartridge? cartridge = null, int sampleRate = 44_100, bool isCgb = false, bool dmgCompatibility = false, bool cgbRevisionC = false)
@@ -56,6 +57,7 @@ public sealed class GameBoyBus : IBus
     public bool SpeedSwitchArmed => _prepareSpeedSwitch;
     public int WramBank => _wramBankEffective;
     public bool HdmaActive => _hdmaActive;
+    internal Func<bool>? CpuHalted { get; set; }
 
     public GameBoyCartridge? Cartridge { get; }
     public GameBoyInterruptController Interrupts { get; }
@@ -66,7 +68,7 @@ public sealed class GameBoyBus : IBus
     public GameBoyApu Apu { get; }
     public long FrameNumber { get; private set; }
     public long TotalTCycles => _totalTCycles;
-    public bool DmaActive => _dmaActive;
+    public bool DmaActive => _dmaActive || _dmaStartup != 0;
     internal byte[] WorkRam => _workRam;
     internal byte[] HighRam => _highRam;
     internal void RestoreClock(long frameNumber) => FrameNumber = frameNumber;
@@ -136,13 +138,13 @@ public sealed class GameBoyBus : IBus
             case >= 0xFF40 and <= 0xFF4B:
                 if (address == 0xFF46)
                 {
-                    _dmaPage = value;
-                    _dmaStartup = 4;
-                    _dmaCycle = 0;
-                    _dmaIndex = 0;
-                    _dmaActive = true;
+                    // The CPU writes FF46 during its M-cycle. At the next boundary
+                    // the new transfer takes over; the old transfer runs until then.
+                    // https://github.com/Gekkio/mooneye-test-suite/blob/main/acceptance/oam_dma_start.s
+                    _dmaPendingPage = value;
+                    _dmaStartup = 1;
                 }
-                else Ppu.WriteRegister((byte)address, value);
+                else Ppu.WriteRegister((byte)address, value, _doubleSpeed);
                 break;
             case 0xFF4D:
                 if (_isCgb) _prepareSpeedSwitch = (value & 1) != 0;
@@ -197,18 +199,22 @@ public sealed class GameBoyBus : IBus
 
     public void TickTCycle()
     {
+        if (_hdmaCpuStall > 0) _hdmaCpuStall--;
         _totalTCycles++;
+        Timer.Tick();
+        Serial.Tick();
         if (!_doubleSpeed || (_totalTCycles & 1) == 0)
         {
-            Timer.Tick();
-            Serial.Tick();
             Apu.Tick();
             Cartridge?.TickRtc();
             var oldLine = Ppu.Line;
             var oldMode = Ppu.Mode;
             Ppu.TickDot();
             if (oldLine == 153 && Ppu.Line == 0) FrameNumber++;
-            if (_hdmaActive && oldMode != 0 && Ppu.Mode == 0 && Ppu.Line < GameBoyPpu.ScreenHeight)
+            // HBlank DMA waits while the CPU is halted. An enabled interrupt wakes it.
+            // https://github.com/alloncm/MagenTests#vram-dma-hblank-mode
+            if (_hdmaActive && oldMode != 0 && Ppu.Mode == 0 && Ppu.Line < GameBoyPpu.ScreenHeight
+                && (CpuHalted?.Invoke() != true || (Interrupts.ReadEnable() & Interrupts.ReadRequest() & 0x1F) != 0))
                 TransferHdmaBlock();
             if (Ppu.VBlankInterrupt)
             {
@@ -231,6 +237,26 @@ public sealed class GameBoyBus : IBus
         for (var i = 0; i < cycles; i++) TickTCycle();
     }
 
+    // HDMA stops the CPU for 8 normal M-cycles per block. The other
+    // peripherals continue at their usual speed during this interval.
+    // perf-reviewed 2026-12-19: Release 1M JP, 246.0 -> 241.4 ms after
+    // bypassing the stall loop when HDMA is inactive, 0 B; runs vary.
+    // https://gbdev.io/pandocs/CGB_Registers.html#transfer-timings
+    internal void AdvanceCpuTCycles(int cycles)
+    {
+        if (!_hdmaActive && _hdmaCpuStall == 0)
+        {
+            AdvanceTCycles(cycles);
+            return;
+        }
+        for (int i = 0; i < cycles; i++)
+        {
+            while (_hdmaCpuStall > 0) TickTCycle();
+            TickTCycle();
+        }
+        while (_hdmaCpuStall > 0) TickTCycle();
+    }
+
     public void Reset()
     {
         Array.Clear(_workRam);
@@ -241,8 +267,8 @@ public sealed class GameBoyBus : IBus
         Serial.Reset();
         Ppu.Reset();
         Apu.Reset();
-        _tCyclePhase = _dmaStartup = _dmaCycle = _dmaIndex = 0;
-        _dmaPage = 0;
+        _tCyclePhase = _dmaStartup = _dmaIndex = 0;
+        _dmaPage = _dmaPendingPage = 0;
         _dmaActive = false;
         _wramBankReg = 0;
         _wramBankEffective = 1;
@@ -253,6 +279,7 @@ public sealed class GameBoyBus : IBus
         _hdmaSource = 0;
         _hdmaDest = 0x8000;
         _hdmaBlocksRemaining = 0;
+        _hdmaCpuStall = 0;
         _hdmaActive = false;
         FrameNumber = _totalTCycles = 0;
         ApplyBootRomHandover();
@@ -313,7 +340,8 @@ public sealed class GameBoyBus : IBus
         Apu.CaptureState(), Cartridge?.CaptureState(), Interrupts.CaptureState(), Timer.CaptureState(), Joypad.CaptureState(),
         Serial.CaptureState(), _tCyclePhase, _dmaStartup, _dmaIndex, _dmaPage, _dmaActive, FrameNumber, _totalTCycles,
         _isCgb, _wramBankReg, (byte)((_doubleSpeed ? 0x80 : 0) | 0x7E | (_prepareSpeedSwitch ? 1 : 0)),
-        _hdma1, _hdma2, _hdma3, _hdma4, _hdmaLastStatus, _hdmaActive, _hdmaBlocksRemaining, _hdmaSource, _hdmaDest);
+        _hdma1, _hdma2, _hdma3, _hdma4, _hdmaLastStatus, _hdmaActive, _hdmaBlocksRemaining, _hdmaSource, _hdmaDest, _hdmaCpuStall,
+        _dmaStartup != 0 ? _dmaPendingPage : null);
 
     public void RestoreState(GameBoyBusSnapshot state)
     {
@@ -322,7 +350,8 @@ public sealed class GameBoyBus : IBus
             || (state.Cartridge is null) != (Cartridge is null) || state.TCyclePhase is < 0 or > 3
             || state.DmaStartup is < 0 or > 4 || state.DmaIndex is < 0 or > 0xA0
             || state.FrameNumber < 0 || state.TotalTCycles < 0
-            || state.WramBank > 7 || state.HdmaBlocksRemaining is < 0 or > 128)
+            || state.WramBank > 7 || state.HdmaBlocksRemaining is < 0 or > 128
+            || state.HdmaCpuStall is < 0 or > 64)
             throw new ArgumentException("Invalid Game Boy bus state.", nameof(state));
 
         Cartridge?.RestoreState(state.Cartridge!);
@@ -339,6 +368,13 @@ public sealed class GameBoyBus : IBus
         _dmaIndex = state.DmaIndex;
         _dmaPage = state.DmaPage;
         _dmaActive = state.DmaActive;
+        _dmaPendingPage = state.DmaPendingPage ?? state.DmaPage;
+        if (state.DmaPendingPage is null && _dmaStartup > 0)
+        {
+            // Older snapshots stored the pending page as the active page.
+            _dmaStartup = 1;
+            _dmaActive = false;
+        }
         _wramBankReg = state.WramBank;
         _wramBankEffective = _isCgb ? (_wramBankReg == 0 ? 1 : _wramBankReg) : 1;
         _doubleSpeed = _isCgb && (state.Key1 & 0x80) != 0;
@@ -350,6 +386,7 @@ public sealed class GameBoyBus : IBus
         _hdmaLastStatus = state.HdmaLastStatus;
         _hdmaActive = _isCgb && state.HdmaActive;
         _hdmaBlocksRemaining = state.HdmaBlocksRemaining;
+        _hdmaCpuStall = _isCgb ? state.HdmaCpuStall : 0;
         _hdmaSource = state.HdmaSource;
         _hdmaDest = (ushort)(0x8000 | (state.HdmaDest & 0x1FFF));
         FrameNumber = state.FrameNumber;
@@ -427,6 +464,7 @@ public sealed class GameBoyBus : IBus
 
     private void TransferHdmaBlock()
     {
+        _hdmaCpuStall = _doubleSpeed ? 64 : 32;
         for (var i = 0; i < 16; i++)
         {
             Ppu.WriteVramDma(_hdmaDest, ReadDma(_hdmaSource));
@@ -458,14 +496,21 @@ public sealed class GameBoyBus : IBus
         return value;
     }
 
+    // perf-reviewed 2026-12-19: Release 1000 x 648 T, DMA off 28.30 -> 30.21 ms,
+    // on 30.86 -> 31.19 ms, best of five, 0 B. One DMA-on run measured 9.56 ms.
     private void TickDmaMachineCycle()
     {
-        if (!_dmaActive) return;
-        if (_dmaStartup > 0) { _dmaStartup--; return; }
-        if (++_dmaCycle < 1) return;
-        _dmaCycle = 0;
-        var source = (ushort)((_dmaPage << 8) | _dmaIndex);
-        Ppu.WriteOamDma(_dmaIndex, ReadDma(source));
-        if (++_dmaIndex == 0xA0) _dmaActive = false;
+        if (_dmaActive)
+        {
+            var source = (ushort)((_dmaPage << 8) | _dmaIndex);
+            Ppu.WriteOamDma(_dmaIndex, ReadDma(source));
+            if (++_dmaIndex == 0xA0) _dmaActive = false;
+        }
+        if (_dmaStartup > 0 && --_dmaStartup == 0)
+        {
+            _dmaPage = _dmaPendingPage;
+            _dmaIndex = 0;
+            _dmaActive = true;
+        }
     }
 }

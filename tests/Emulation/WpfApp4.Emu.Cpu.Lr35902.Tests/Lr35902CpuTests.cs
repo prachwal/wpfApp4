@@ -5,6 +5,35 @@ namespace WpfApp4.Emu.Tests.Cpu.Lr35902;
 
 public sealed class Lr35902CpuTests
 {
+    [Theory]
+    [InlineData(0xD3)]
+    [InlineData(0xDB)]
+    [InlineData(0xDD)]
+    [InlineData(0xE3)]
+    [InlineData(0xE4)]
+    [InlineData(0xEB)]
+    [InlineData(0xEC)]
+    [InlineData(0xED)]
+    [InlineData(0xF4)]
+    [InlineData(0xFC)]
+    [InlineData(0xFD)]
+    public void UndefinedOpcodeLocksUntilResetEvenAfterInterruptOrRestore(int opcode)
+    {
+        var cpu = Create(out var bus);
+        Put(bus, (byte)opcode, 0x00);
+        Assert.True(cpu.Step().Halted);
+        var snapshot = cpu.Capture();
+        bus.Memory[0xFFFF] = 1;
+        bus.Memory[0xFF0F] = 1;
+        cpu.WakeFromStop();
+        Assert.True(cpu.Step().Halted);
+        cpu.Restore(snapshot);
+        Assert.True(cpu.Step().Halted);
+        Assert.Equal(0x101, cpu.GetRegister("PC"));
+        cpu.Reset();
+        Assert.False(cpu.Halted);
+    }
+
     [Fact]
     public void Reset_Uses_Dmg_PostBoot_Register_State()
     {
@@ -166,13 +195,13 @@ public sealed class Lr35902CpuTests
     [Fact]
     public void DmgPpuWritesUseRegisterSpecificBusPhases()
     {
-        static List<(int Cycle, byte Value)> Trace(byte register)
+        static List<(int Cycle, byte Value)> Trace(byte register, byte value = 0x12)
         {
             FlatBus bus = new();
             int elapsed = 0;
             Lr35902Cpu cpu = new(bus, cycles => elapsed += cycles, isDmg: true);
             cpu.Reset();
-            Put(bus, 0x3E, 0x12, 0xE0, register); // LD A,$12; LDH ($FF00+n),A
+            Put(bus, 0x3E, value, 0xE0, register); // LD A,n; LDH ($FF00+n),A
             bus.Memory[0xFF00 + register] = 0xE4;
             List<(int, byte)> writes = [];
             bus.OnWriteValue = (address, value) =>
@@ -185,9 +214,14 @@ public sealed class Lr35902CpuTests
             return writes;
         }
 
-        Assert.Equal((16, (byte)0x12), Assert.Single(Trace(0x40)));
+        Assert.Collection(Trace(0x40),
+            write => Assert.Equal((15, (byte)0xE4), write),
+            write => Assert.Equal((16, (byte)0x12), write));
+        Assert.Collection(Trace(0x40, 0x13),
+            write => Assert.Equal((15, (byte)0xE5), write),
+            write => Assert.Equal((16, (byte)0x13), write));
         Assert.Equal((16, (byte)0x12), Assert.Single(Trace(0x42)));
-        Assert.Equal((17, (byte)0x12), Assert.Single(Trace(0x43)));
+        Assert.Equal((16, (byte)0x12), Assert.Single(Trace(0x43)));
         Assert.Collection(Trace(0x47),
             write => Assert.Equal((13, (byte)0xF6), write),
             write => Assert.Equal((14, (byte)0x12), write));
@@ -214,6 +248,187 @@ public sealed class Lr35902CpuTests
         Assert.Equal(14, WriteCycle(revisionC: true, doubleSpeed: false));
         Assert.Equal(13, WriteCycle(revisionC: false, doubleSpeed: false));
         Assert.Equal(16, WriteCycle(revisionC: false, doubleSpeed: true));
+    }
+
+    [Fact]
+    public void DmgLcdcConflictClearsObjectEnableBeforeTheFinalWrite()
+    {
+        FlatBus bus = new();
+        int elapsed = 0;
+        Lr35902Cpu cpu = new(bus, cycles => elapsed += cycles, isDmg: true);
+        cpu.Reset();
+        Put(bus, 0x3E, 0x91, 0xE0, 0x40); // LD A,$91; LDH ($40),A
+        bus.Memory[0xFF40] = 0x92;
+        List<(int Cycle, byte Value)> writes = [];
+        bus.OnWriteValue = (address, value) =>
+        {
+            if (address == 0xFF40) writes.Add((elapsed, value));
+        };
+
+        cpu.Step();
+        cpu.Step();
+
+        Assert.Equal(20, elapsed);
+        Assert.Collection(writes,
+            write => Assert.Equal((15, (byte)0x91), write),
+            write => Assert.Equal((16, (byte)0x91), write));
+    }
+
+    [Theory]
+    [InlineData(0x81)] // TILE_SEL
+    [InlineData(0x90)] // BG_EN
+    public void DmgLcdcWriteUsesTransferPhaseTiming(byte value)
+    {
+        static int FinalWriteCycle(byte status, byte value)
+        {
+            FlatBus bus = new();
+            int elapsed = 0, writeCycle = -1;
+            Lr35902Cpu cpu = new(bus, cycles => elapsed += cycles, isDmg: true);
+            cpu.Reset();
+            Put(bus, 0x3E, value, 0xE0, 0x40); // LD A,value; LDH ($40),A
+            bus.Memory[0xFF40] = 0x91;
+            bus.Memory[0xFF41] = status;
+            bus.OnWriteValue = (address, written) =>
+            {
+                if (address == 0xFF40 && written == value) writeCycle = elapsed;
+            };
+            cpu.Step(); cpu.Step();
+            Assert.Equal(20, elapsed);
+            return writeCycle;
+        }
+
+        Assert.Equal(15, FinalWriteCycle(3, value));
+        Assert.Equal(16, FinalWriteCycle(0, value));
+    }
+
+    [Fact]
+    public void DmgBgDisableReachesThePpuEarlyDuringTransfer()
+    {
+        FlatBus bus = new();
+        int elapsed = 0;
+        Lr35902Cpu cpu = new(bus, cycles => elapsed += cycles, isDmg: true);
+        cpu.Reset();
+        Put(bus, 0x3E, 0x80, 0xE0, 0x40); // Clear BG_EN and OBJ_EN.
+        bus.Memory[0xFF40] = 0x93;
+        bus.Memory[0xFF41] = 3;
+        List<(int Cycle, byte Value)> writes = [];
+        bus.OnWriteValue = (address, value) =>
+        {
+            if (address == 0xFF40) writes.Add((elapsed, value));
+        };
+        cpu.Step(); cpu.Step();
+        Assert.Equal(20, elapsed);
+        Assert.Collection(writes,
+            write => Assert.Equal((14, (byte)0x90), write),
+            write => Assert.Equal((15, (byte)0x80), write));
+    }
+
+    [Theory]
+    [InlineData(true, 3, 15)]
+    [InlineData(false, 3, 15)]
+    [InlineData(true, 0, 16)]
+    [InlineData(false, 0, 16)]
+    public void CgbBgEnableWriteUsesTransferPhaseTiming(bool revisionC, byte status, int expected)
+    {
+        FlatBus bus = new();
+        int elapsed = 0, writeCycle = -1;
+        Lr35902Cpu cpu = new(bus, cycles => elapsed += cycles, cgbRevisionC: revisionC);
+        cpu.Reset();
+        Put(bus, 0x3E, 0x90, 0xE0, 0x40);
+        bus.Memory[0xFF40] = 0x91;
+        bus.Memory[0xFF41] = status;
+        bus.OnWriteValue = (address, _) => { if (address == 0xFF40) writeCycle = elapsed; };
+        cpu.Step(); cpu.Step();
+        Assert.Equal(20, elapsed);
+        Assert.Equal(expected, writeCycle);
+    }
+
+    [Fact]
+    public void CgbTileSelectTransferTimingDependsOnRevision()
+    {
+        static int WriteCycle(bool revisionC, byte status, bool rising = false)
+        {
+            FlatBus bus = new();
+            int elapsed = 0, writeCycle = -1;
+            Lr35902Cpu cpu = new(bus, cycles => elapsed += cycles, cgbRevisionC: revisionC);
+            cpu.Reset();
+            Put(bus, 0x3E, rising ? (byte)0x91 : (byte)0x81, 0xE0, 0x40);
+            bus.Memory[0xFF40] = rising ? (byte)0x81 : (byte)0x91; bus.Memory[0xFF41] = status;
+            bus.OnWriteValue = (address, value) => { if (address == 0xFF40) writeCycle = elapsed; };
+            cpu.Step(); cpu.Step();
+            Assert.Equal(20, elapsed);
+            return writeCycle;
+        }
+
+        Assert.Equal(17, WriteCycle(true, 3));
+        Assert.Equal(16, WriteCycle(false, 3));
+        Assert.Equal(17, WriteCycle(false, 3, rising: true));
+        Assert.Equal(16, WriteCycle(true, 0));
+    }
+
+    [Fact]
+    public void CgbDoubleSpeedLcdcWritesEnableBitsTwoCyclesLater()
+    {
+        FlatBus bus = new();
+        int elapsed = 0;
+        Lr35902Cpu cpu = new(bus, cycles => elapsed += cycles, doubleSpeed: () => true);
+        cpu.Reset();
+        Put(bus, 0x3E, 0x20, 0xE0, 0x40); // LD A,$20; LDH ($40),A
+        bus.Memory[0xFF40] = 0x91;
+        List<(int Cycle, byte Value)> writes = [];
+        bus.OnWriteValue = (address, value) =>
+        {
+            if (address == 0xFF40) writes.Add((elapsed, value));
+        };
+
+        cpu.Step();
+        cpu.Step();
+
+        Assert.Equal(20, elapsed);
+        Assert.Collection(writes,
+            write => Assert.Equal((14, (byte)0xA1), write),
+            write => Assert.Equal((16, (byte)0x20), write));
+    }
+
+    [Fact]
+    public void CgbDoubleSpeedLcdcConflictAlsoAppliesAfterAnotherWrite()
+    {
+        FlatBus bus = new();
+        int elapsed = 0;
+        Lr35902Cpu cpu = new(bus, cycles => elapsed += cycles, doubleSpeed: () => true);
+        cpu.Reset();
+        cpu.SetRegister("SP", 0x2091);
+        Put(bus, 0x08, 0x3F, 0xFF); // LD ($FF3F),SP writes LCDC as the second byte.
+        bus.Memory[0xFF40] = 0x91;
+        List<(int Cycle, byte Value)> writes = [];
+        bus.OnWriteValue = (address, value) =>
+        {
+            if (address == 0xFF40) writes.Add((elapsed, value));
+        };
+
+        cpu.Step();
+
+        Assert.Equal(20, elapsed);
+        Assert.Collection(writes,
+            write => Assert.Equal((18, (byte)0xA1), write),
+            write => Assert.Equal((20, (byte)0x20), write));
+    }
+
+    [Fact]
+    public void TimerRegisterWritesOccurAtTheStartOfTheWriteCycle()
+    {
+        FlatBus bus = new();
+        int elapsed = 0;
+        Lr35902Cpu cpu = new(bus, cycles => elapsed += cycles);
+        cpu.Reset();
+        Put(bus, 0xE0, 0x05); // LDH ($05),A
+        int writeCycle = -1;
+        bus.OnWrite = address => { if (address == 0xFF05) writeCycle = elapsed; };
+
+        cpu.Step();
+
+        Assert.Equal(8, writeCycle);
+        Assert.Equal(12, elapsed);
     }
 
     [Fact]

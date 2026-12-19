@@ -60,6 +60,7 @@ public sealed class GameBoyPpu
     private bool _lastObjWindow;
     private bool _windowStarted;
     private int _windowStartX;
+    private int _lcdOffset;
     private int _fineScroll;
     private int _fetchTileX;
     private int _tilePixelsRemaining;
@@ -68,9 +69,16 @@ public sealed class GameBoyPpu
     private int _fetchPhase, _fetchDelay, _fetchPixelOffset, _fetchAddress;
     private byte _fetchLow, _fetchHigh, _fetchAttributes, _fetchTile, _fetchRow;
     private bool _windowFetch, _discardFetch;
+    private bool _suppressWindowInsertion;
+    private bool _wxJustChanged;
     private int _windowDiscard;
     private byte _visibleScy, _scyDelay;
+    private byte _previousMapBits, _mapDelay;
+    private byte _previousScx, _scxDelay;
     private bool _tileSelectGlitch;
+    private bool _tileSelectPending;
+    private bool _tileSelectSkipHigh;
+    private byte _tileSelectData;
     private readonly byte[] _objectLow = new byte[10], _objectHigh = new byte[10];
     private int _objectFetchIndex, _objectFetchPhase, _objectFetchDelay, _objectFetchAddress;
     private ushort _objectFetched;
@@ -78,6 +86,7 @@ public sealed class GameBoyPpu
     private byte _bcps;
     private byte _ocps;
     private bool _objPriorityDmg;
+    private bool _opri;
     private bool _windowUsedThisLine;
     private bool _windowYMatched;
     private bool _statSignal;
@@ -126,12 +135,12 @@ public sealed class GameBoyPpu
     /// <summary>Capture all state needed to resume rendering at the same dot.</summary>
     public byte[] CaptureState()
     {
-        var state = new byte[(IsCgb ? CgbSnapshotLength + 2 : SnapshotLength) + TransferSnapshotLength + FetchSnapshotLength];
+        var state = new byte[(IsCgb ? CgbSnapshotLength + 3 : SnapshotLength) + TransferSnapshotLength + FetchSnapshotLength];
         state[0] = (byte)'G';
         state[1] = (byte)'B';
         state[2] = (byte)'P';
         state[3] = (byte)'P';
-        state[4] = IsCgb ? (byte)9 : (byte)7;
+        state[4] = IsCgb ? (byte)13 : (byte)8;
         BinaryPrimitives.WriteUInt16LittleEndian(state.AsSpan(5), (ushort)_dot);
         state[7] = (byte)_line;
         state[8] = (byte)_mode;
@@ -175,7 +184,9 @@ public sealed class GameBoyPpu
             state[cgbOffset++] = (byte)_vramBank;
             state[cgbOffset++] = _bcps;
             state[cgbOffset++] = _ocps;
-            state[cgbOffset++] = _objPriorityDmg ? (byte)1 : (byte)0;
+            // The upper bits retain the delayed CGB map selection across a save.
+            state[cgbOffset++] = (byte)((_objPriorityDmg ? 1 : 0) | ((_previousMapBits & 8) >> 2)
+                | ((_previousMapBits & 0x40) >> 4) | (_mapDelay << 3) | (_opri ? 32 : 0));
             _bgPaletteRam.CopyTo(state, cgbOffset);
             _objPaletteRam.CopyTo(state, cgbOffset + PaletteRamSize);
         }
@@ -187,7 +198,12 @@ public sealed class GameBoyPpu
         BinaryPrimitives.WriteInt16LittleEndian(transfer[3..], (short)_lastObjTile);
         transfer[5] = _lastObjWindow ? (byte)1 : (byte)0;
         transfer[6] = _windowStarted ? (byte)1 : (byte)0;
-        BinaryPrimitives.WriteInt16LittleEndian(transfer[7..], (short)_windowStartX);
+        if (IsCgb) BinaryPrimitives.WriteInt16LittleEndian(transfer[7..], (short)_windowStartX);
+        else
+        {
+            transfer[7] = (byte)(_windowStartX + 7);
+            transfer[8] = (byte)_lcdOffset;
+        }
         transfer[9] = (byte)_fineScroll;
         transfer[10] = (byte)_fetchTileX;
         transfer[11] = (byte)_tilePixelsRemaining;
@@ -203,7 +219,10 @@ public sealed class GameBoyPpu
         fetch[5] = _fetchLow;
         fetch[6] = _fetchHigh;
         fetch[7] = _fetchAttributes;
-        fetch[8] = (byte)((_windowFetch ? 1 : 0) | (_statWriteDelay << 1) | (_tileSelectGlitch ? 16 : 0));
+        // CGB v12 stores the SCX delay in the spare upper fetch flags.
+        fetch[8] = (byte)((_windowFetch ? 1 : 0) | (_statWriteDelay << 1) | (_tileSelectGlitch ? 16 : 0)
+            | (_scxDelay << 5) | (_suppressWindowInsertion ? 32 : 0)
+            | (_wxJustChanged ? 64 : 0) | (_tileSelectPending ? 128 : 0));
         fetch[9] = (byte)(_objectFetchIndex + 1);
         fetch[10] = (byte)_objectFetchPhase;
         fetch[11] = (byte)_objectFetchDelay;
@@ -212,8 +231,9 @@ public sealed class GameBoyPpu
         _objectLow.CopyTo(fetch[16..]);
         _objectHigh.CopyTo(fetch[26..]);
         fetch[36] = _fetchTile;
-        fetch[37] = (byte)(_fetchRow | (_windowDiscard << 3));
-        if (IsCgb) { state[^2] = _visibleScy; state[^1] = _scyDelay; }
+        fetch[37] = (byte)(_fetchRow | (_windowDiscard << 3) | (_tileSelectSkipHigh ? 128 : 0));
+        // The upper bits of the SCY delay byte retain the previous SCX high bits.
+        if (IsCgb) { state[^3] = _visibleScy; state[^2] = (byte)(_scyDelay | _previousScx); state[^1] = _tileSelectData; }
         return state;
     }
 
@@ -222,7 +242,7 @@ public sealed class GameBoyPpu
     {
         var legacyVersion = IsCgb ? (byte)2 : (byte)1;
         var transferVersion = IsCgb ? (byte)4 : (byte)3;
-        var currentVersion = IsCgb ? (byte)9 : (byte)7;
+        var currentVersion = IsCgb ? (byte)13 : (byte)8;
         var legacyLength = IsCgb ? CgbSnapshotLength : SnapshotLength;
         var legacy = state.Length == legacyLength && state[4] == legacyVersion;
         var oldTransfer = state.Length == legacyLength + TransferSnapshotLength && state[4] == transferVersion;
@@ -230,9 +250,14 @@ public sealed class GameBoyPpu
         var previousAddressTiming = state.Length == legacyLength + TransferSnapshotLength + FetchSnapshotLength + (IsCgb ? 2 : 0)
             && state[4] == (IsCgb ? 7 : 5);
         var previousStatTiming = !IsCgb && state.Length == legacyLength + TransferSnapshotLength + FetchSnapshotLength && state[4] == 6;
+        var previousLcdTiming = !IsCgb && state.Length == legacyLength + TransferSnapshotLength + FetchSnapshotLength && state[4] == 7;
         var previousTileSelect = IsCgb && state.Length == legacyLength + TransferSnapshotLength + FetchSnapshotLength + 2 && state[4] == 8;
-        var current = (state.Length == legacyLength + TransferSnapshotLength + FetchSnapshotLength + (IsCgb ? 2 : 0)
-            && state[4] == currentVersion) || previousFetch || previousAddressTiming || previousStatTiming || previousTileSelect;
+        var previousTileData = IsCgb && state.Length == legacyLength + TransferSnapshotLength + FetchSnapshotLength + 2 && state[4] == 9;
+        var previousMapTiming = IsCgb && state.Length == legacyLength + TransferSnapshotLength + FetchSnapshotLength + 3 && state[4] == 10;
+        var previousScxTiming = IsCgb && state.Length == legacyLength + TransferSnapshotLength + FetchSnapshotLength + 3 && state[4] == 11;
+        var previousOpri = IsCgb && state.Length == legacyLength + TransferSnapshotLength + FetchSnapshotLength + 3 && state[4] == 12;
+        var current = (state.Length == legacyLength + TransferSnapshotLength + FetchSnapshotLength + (IsCgb ? 3 : 0)
+            && state[4] == currentVersion) || previousFetch || previousAddressTiming || previousStatTiming || previousLcdTiming || previousTileSelect || previousTileData || previousMapTiming || previousScxTiming || previousOpri;
         if ((!legacy && !oldTransfer && !current)
             || state[0] != (byte)'G' || state[1] != (byte)'B' || state[2] != (byte)'P' || state[3] != (byte)'P'
             || (!current && state[14] > 0x0F) || state[15] > 10
@@ -245,7 +270,8 @@ public sealed class GameBoyPpu
             var transfer = state.Slice(legacyLength, TransferSnapshotLength);
             if (transfer[0] > 19 || transfer[1] > 11 || transfer[2] > state[15]
                 || transfer[5] > 1 || transfer[6] > 1 || transfer[9] > 7 || transfer[10] > 32
-                || transfer[11] > 8 || transfer[12] > 7)
+                || transfer[11] > 8 || transfer[12] > 7
+                || (!IsCgb && state[4] == 8 && (transfer[7] > 166 || transfer[8] > 160)))
                 throw new ArgumentException("Invalid Game Boy PPU state.", nameof(state));
         }
         if (current)
@@ -253,17 +279,19 @@ public sealed class GameBoyPpu
             var fetch = state[(legacyLength + TransferSnapshotLength)..];
             int address = BinaryPrimitives.ReadUInt16LittleEndian(fetch[3..]);
             int objectAddress = BinaryPrimitives.ReadUInt16LittleEndian(fetch[12..]);
+            int fetchFlags = IsCgb && state[4] >= 12 ? fetch[8] & 31 : !IsCgb ? fetch[8] & ~96 : fetch[8];
             bool mapAddress = !previousFetch && !previousAddressTiming && fetch[0] is 1 or 2;
-            if (fetch[0] > 6 || fetch[1] > 6 || fetch[2] > 7 || ((fetch[8] & ~16) >> 1) > 4
+            if (fetch[0] > 6 || fetch[1] > 6 || fetch[2] > 7 || ((fetchFlags & ~16) >> 1) > 4
+                || (IsCgb && state[4] >= 12 && ((fetch[8] >> 5) & 3) > 2)
                 || ((!IsCgb || previousTileSelect) && (fetch[8] & 16) != 0)
-                || ((IsCgb || previousStatTiming || previousAddressTiming || previousFetch) && fetch[8] > (previousTileSelect || previousAddressTiming || previousFetch ? 1 : 17)) || (fetch[37] >> 3) > 14
+                || ((IsCgb || previousStatTiming || previousAddressTiming || previousFetch) && fetchFlags > (previousTileSelect || previousAddressTiming || previousFetch ? 1 : 17)) || ((fetch[37] & 127) >> 3) > 14
                 || (mapAddress ? address >= VramBankSize : address >= _vram.Length - 1 || (address & 1) != 0)
                 || fetch[9] > state[15] || fetch[10] > 6 || fetch[11] > 5
                 || objectAddress >= _vram.Length - 1 || (objectAddress & 1) != 0
                 || BinaryPrimitives.ReadUInt16LittleEndian(fetch[14..]) >= 1024)
                 throw new ArgumentException("Invalid Game Boy PPU state.", nameof(state));
         }
-        if (IsCgb && !previousFetch && current && state[^1] > 2)
+        if (IsCgb && !previousFetch && current && (previousTileData ? state[^1] : state[^2] & (state[4] >= 12 ? 3 : 255)) > 2)
             throw new ArgumentException("Invalid Game Boy SCY delay.", nameof(state));
 
         var dot = BinaryPrimitives.ReadUInt16LittleEndian(state[5..]);
@@ -273,7 +301,8 @@ public sealed class GameBoyPpu
         var transferEndDot = BinaryPrimitives.ReadUInt16LittleEndian(state[10..]);
         var screenX = BinaryPrimitives.ReadUInt16LittleEndian(state[12..]);
         if (dot >= DotsPerLine || line >= LinesPerFrame || mode > 3
-            || transferEndDot >= DotsPerLine || screenX > ScreenWidth)
+            || transferEndDot >= DotsPerLine || screenX > ScreenWidth
+            || (!IsCgb && state[4] == 8 && state[legacyLength + 8] > screenX))
             throw new ArgumentException("Invalid Game Boy PPU state.", nameof(state));
 
         var spriteOffset = 28 + VramBankSize + _oam.Length + SnapshotFramebufferLength;
@@ -287,14 +316,19 @@ public sealed class GameBoyPpu
         if (IsCgb)
         {
             var metaOffset = SnapshotLength + VramBankSize;
+            int mapState = state[metaOffset + 3] & (state[4] >= 13 ? 0xDF : 0xFF);
             if (state[metaOffset] > 1 || (state[metaOffset + 1] & 0x40) != 0
-                || (state[metaOffset + 2] & 0x40) != 0 || state[metaOffset + 3] > 1)
+                || (state[metaOffset + 2] & 0x40) != 0
+                || (mapState > 1 && (state[4] is not (11 or 12 or 13) || (mapState >> 3) > 2)))
                 throw new ArgumentException("Invalid Game Boy PPU state.", nameof(state));
         }
 
         state.Slice(16, _registers.Length).CopyTo(_registers);
-        _visibleScy = IsCgb && current && !previousFetch ? state[^2] : _registers[2];
-        _scyDelay = IsCgb && current && !previousFetch ? state[^1] : (byte)0;
+        _visibleScy = IsCgb && current && !previousFetch ? (previousTileData || previousTileSelect || previousAddressTiming ? state[^2] : state[^3]) : _registers[2];
+        _scyDelay = IsCgb && current && !previousFetch ? (previousTileData || previousTileSelect || previousAddressTiming ? state[^1] : (byte)(state[^2] & 3)) : (byte)0;
+        _previousScx = IsCgb && state[4] >= 12 ? (byte)(state[^2] & 0xF8) : (byte)0;
+        _scxDelay = IsCgb && state[4] >= 12 ? (byte)((state[legacyLength + TransferSnapshotLength + 8] >> 5) & 3) : (byte)0;
+        _tileSelectData = IsCgb && current && !previousFetch && !previousTileSelect && !previousTileData && !previousAddressTiming ? state[^1] : (byte)0;
         state.Slice(28, VramBankSize).CopyTo(_vram);
         state.Slice(28 + VramBankSize, _oam.Length).CopyTo(_oam);
         var framebufferOffset = 28 + VramBankSize + _oam.Length;
@@ -312,6 +346,7 @@ public sealed class GameBoyPpu
         _statSignal = (flags & 2) != 0;
         _statWriteDelay = 0;
         _tileSelectGlitch = false;
+        _wxJustChanged = false;
         _vblankInterrupt = (flags & 4) != 0;
         _statInterrupt = (flags & 8) != 0;
         _windowYMatched = current ? (flags & 16) != 0 : line >= _registers[10];
@@ -331,7 +366,11 @@ public sealed class GameBoyPpu
             _vramBank = state[cgbOffset++];
             _bcps = state[cgbOffset++];
             _ocps = state[cgbOffset++];
-            _objPriorityDmg = state[cgbOffset++] != 0;
+            byte mapState = state[cgbOffset++];
+            _objPriorityDmg = (mapState & 1) != 0;
+            _opri = state[4] >= 13 ? (mapState & 32) != 0 : _objPriorityDmg;
+            _previousMapBits = (byte)(((mapState & 2) << 2) | ((mapState & 4) << 4));
+            _mapDelay = (byte)((mapState >> 3) & 3);
             state.Slice(cgbOffset, PaletteRamSize).CopyTo(_bgPaletteRam);
             state.Slice(cgbOffset + PaletteRamSize, PaletteRamSize).CopyTo(_objPaletteRam);
             RefreshAllPaletteColors();
@@ -346,7 +385,8 @@ public sealed class GameBoyPpu
             _lastObjTile = BinaryPrimitives.ReadInt16LittleEndian(transfer[3..]);
             _lastObjWindow = transfer[5] != 0;
             _windowStarted = transfer[6] != 0;
-            _windowStartX = BinaryPrimitives.ReadInt16LittleEndian(transfer[7..]);
+            _windowStartX = !IsCgb && state[4] == 8 ? transfer[7] - 7 : BinaryPrimitives.ReadInt16LittleEndian(transfer[7..]);
+            _lcdOffset = !IsCgb && state[4] == 8 ? transfer[8] : 0;
             _fineScroll = transfer[9];
             _fetchTileX = transfer[10];
             _tilePixelsRemaining = transfer[11];
@@ -400,6 +440,10 @@ public sealed class GameBoyPpu
             _windowFetch = (fetch[8] & 1) != 0;
             _statWriteDelay = (byte)((fetch[8] & 15) >> 1);
             _tileSelectGlitch = (fetch[8] & 16) != 0;
+            _tileSelectPending = IsCgb && (fetch[8] & 128) != 0;
+            _tileSelectSkipHigh = IsCgb && (fetch[37] & 128) != 0;
+            _suppressWindowInsertion = !IsCgb && (fetch[8] & 32) != 0;
+            _wxJustChanged = !IsCgb && (fetch[8] & 64) != 0;
             _objectFetchIndex = fetch[9] - 1;
             _objectFetchPhase = fetch[10];
             _objectFetchDelay = fetch[11];
@@ -409,7 +453,7 @@ public sealed class GameBoyPpu
             fetch.Slice(26, 10).CopyTo(_objectHigh);
             _fetchTile = fetch[36];
             _fetchRow = (byte)(fetch[37] & 7);
-            _windowDiscard = fetch[37] >> 3;
+            _windowDiscard = (fetch[37] & 127) >> 3;
             if ((previousFetch || previousAddressTiming) && _fetchPhase == 1) PrepareTileNumber();
         }
         else if (_mode == 3 && _tilePixelsRemaining == 0)
@@ -438,13 +482,18 @@ public sealed class GameBoyPpu
         _bcps = 0;
         _ocps = 0;
         _objPriorityDmg = !ColorMode;
+        _opri = _objPriorityDmg;
         _lineSpriteCount = 0;
         _windowUsedThisLine = false;
         _windowYMatched = false;
         _visibleScy = _scyDelay = 0;
+        _previousMapBits = _mapDelay = _previousScx = _scxDelay = 0;
         _statSignal = false;
         _statWriteDelay = 0;
         _tileSelectGlitch = false;
+        _tileSelectPending = false;
+        _tileSelectSkipHigh = false;
+        _tileSelectData = 0;
         _vblankInterrupt = false;
         _statInterrupt = false;
         if (IsCgb)
@@ -482,10 +531,15 @@ public sealed class GameBoyPpu
     /// <summary>Advance the PPU by one dot.</summary>
     public void TickDot()
     {
+        if (_scxDelay != 0) _scxDelay--;
+        if (_mapDelay != 0) _mapDelay--;
         if (_statWriteDelay != 0 && --_statWriteDelay == 0) UpdateStatSignal();
         if (_scyDelay != 0 && --_scyDelay == 0) _visibleScy = _registers[2];
         if ((_registers[0] & LcdEnable) == 0)
+        {
+            _wxJustChanged = false;
             return;
+        }
 
         if (_line == ScreenHeight && _dot == 3)
         {
@@ -544,6 +598,7 @@ public sealed class GameBoyPpu
                 _tileSelectGlitch = false;
                 if (_screenX == ScreenWidth)
                 {
+                    _tileSelectPending = _tileSelectSkipHigh = false;
                     _mode = 0;
                     _transferEndDot = _dot + 1;
                     UpdateStatSignal();
@@ -551,6 +606,7 @@ public sealed class GameBoyPpu
             }
         }
 
+        _wxJustChanged = false;
         _dot++;
         if (_line == LinesPerFrame - 1 && _dot == 4)
             UpdateStatSignal();
@@ -598,21 +654,53 @@ public sealed class GameBoyPpu
         0x69 when IsCgb => LcdEnabled && _mode == 3 ? (byte)0xFF : _bgPaletteRam[_bcps & 0x3F],
         0x6A when IsCgb => (byte)(_ocps | 0x40),
         0x6B when IsCgb => LcdEnabled && _mode == 3 ? (byte)0xFF : _objPaletteRam[_ocps & 0x3F],
-        0x6C when IsCgb => (byte)(0xFE | (_objPriorityDmg ? 1 : 0)),
+        0x6C when IsCgb => (byte)(0xFE | (_opri ? 1 : 0)),
         _ => 0xFF
     };
 
     /// <summary>Write a PPU register by its low address byte (FF40-FF4B, plus CGB FF4F and FF68-FF6C).</summary>
-    public void WriteRegister(byte address, byte value)
+    public void WriteRegister(byte address, byte value, bool doubleSpeed = false)
     {
         if (address == 0x40)
         {
-            // CGB samples a falling TILE_SEL during a bitplane read differently by revision.
-            if (IsCgb && _mode == 3 && (_registers[0] & ~value & 0x10) != 0
+            // CGB map selection reaches the fetcher one dot after the write.
+            // Mealybug bg_map_change and win_map_change2 distinguish this phase.
+            if (IsCgb && ((_registers[0] ^ value) & 0x48) != 0)
+            {
+                if (_mapDelay == 0) _previousMapBits = _registers[0];
+                _mapDelay = 2;
+            }
+            // CGB-C can expose the tile index on the high-plane fetch after a
+            // falling TILE_SEL edge during high address setup.
+            // https://github.com/duysqubix/rubc/commit/cd9a1c002da6d99d757080a30a971b3cfe7b2623
+            if (ColorMode && CgbRevisionC && !doubleSpeed && _mode == 3
+                && ((_registers[0] & ~value) & 0x10) != 0 && _fetchDelay == 0 && _fetchPhase == 5)
+            {
+                _tileSelectPending = true;
+                _tileSelectSkipHigh = true;
+            }
+            // At normal CGB speed only a falling TILE_SEL edge conflicts with a read.
+            // Double-speed writes can conflict on either edge.
+            // https://github.com/LIJI32/SameBoy/blob/master/Core/sm83_cpu.c
+            if (IsCgb && _mode == 3 && ((_registers[0] ^ value) & 0x10) != 0
+                && (doubleSpeed || (_registers[0] & 0x10) != 0)
                 && _fetchDelay == 0 && _fetchPhase is 3 or 5)
                 _tileSelectGlitch = true;
             var wasEnabled = (_registers[0] & LcdEnable) != 0;
             bool windowWasEnabled = (_registers[0] & WindowEnable) != 0;
+            // Disabling the window during its initial fetch inhibits the DMG insertion glitch.
+            // https://github.com/LIJI32/SameBoy/blob/master/Core/sm83_cpu.c
+            if (!IsCgb && windowWasEnabled && (value & WindowEnable) == 0 && _windowFetch)
+                _suppressWindowInsertion = true;
+            // On DMG, disabling objects aborts an in-progress object fetch.
+            // https://github.com/LIJI32/SameBoy/blob/master/Core/memory.c
+            if (!IsCgb && _objectFetchIndex >= 0 && (_registers[0] & ObjectsEnable) != 0
+                && (value & ObjectsEnable) == 0)
+            {
+                _transferEndDot -= _stallDots;
+                _objectFetchIndex = -1;
+                _objectFetchPhase = _objectFetchDelay = _stallDots = 0;
+            }
             _registers[0] = value;
             // Mealybug's CGB tests in DMG compatibility mode retain the Y condition.
             if (ColorMode && windowWasEnabled && (value & WindowEnable) == 0) _windowYMatched = false;
@@ -627,6 +715,7 @@ public sealed class GameBoyPpu
                 _statSignal = false;
                 _statWriteDelay = 0;
                 _tileSelectGlitch = false;
+                _tileSelectPending = _tileSelectSkipHigh = false;
                 Array.Fill(_framebuffer, Shade(0));
             }
             else if (!wasEnabled && enabled)
@@ -654,14 +743,22 @@ public sealed class GameBoyPpu
             return;
         if (address is 0x42 or 0x43 or 0x45 or 0x47 or 0x48 or 0x49 or 0x4A or 0x4B)
         {
+            if (!IsCgb && address == 0x4B) _wxJustChanged = true;
+            if (IsCgb && address == 0x43 && ((_registers[3] ^ value) & 0xF8) != 0)
+            {
+                // High SCX bits reach the CGB tile address one dot after the write.
+                if (_scxDelay == 0) _previousScx = (byte)(_registers[3] & 0xF8);
+                _scxDelay = 2;
+            }
             if (!IsCgb && address == 0x4B && value != _registers[11] && _windowStarted
-                && _windowStartX < 0 && _screenX == 0 && _stallDots > 0 && _fetchPhase <= 1)
+                && _windowFetch && _stallDots > 0 && _fetchPhase <= 1)
             {
                 // Before the tile number is read, a WX change can cancel the
-                // clipped window fetch. After that read the tile stays queued.
+                // window fetch. After that read the tile stays queued.
                 _windowStarted = _windowUsedThisLine = _windowFetch = false;
-                _windowDiscard = _stallDots = _fetchDelay = _fetchPhase = _fetchTileX = 0;
-                _fetchPixelOffset = _fineScroll;
+                _windowDiscard = _stallDots = _fetchDelay = _fetchPhase = 0;
+                _fetchTileX = ((_screenX + _fineScroll) >> 3) & 31;
+                _fetchPixelOffset = (_screenX + _fineScroll) & 7;
                 PrepareTileNumber();
                 FetchTileNumber();
                 _fetchLow = _vram[FetchTileDataAddress()];
@@ -671,7 +768,9 @@ public sealed class GameBoyPpu
             var index = address - 0x40;
             if (index < _registers.Length)
                 _registers[index] = value;
-            if (address == 0x42 && IsCgb) _scyDelay = 2;
+            // SCY reaches the CGB fetcher after two CPU T-cycles.
+            // https://github.com/mattcurrie/mealybug-tearoom-tests/blob/master/the-comprehensive-game-boy-ppu-documentation.md#scy-ff42
+            if (address == 0x42 && IsCgb) _scyDelay = doubleSpeed ? (byte)1 : (byte)2;
             if (address == 0x45)
                 UpdateStatSignal();
             return;
@@ -716,7 +815,9 @@ public sealed class GameBoyPpu
                 break;
             }
             case 0x6C:
-                _objPriorityDmg = (value & 1) != 0;
+                // After boot OPRI remains writable, but priority stays latched.
+                // https://github.com/gbdev/pandocs/blob/master/src/CGB_Registers.md#ff6c--opri-cgb-mode-only-object-priority-mode
+                _opri = (value & 1) != 0;
                 break;
         }
     }
@@ -813,20 +914,27 @@ public sealed class GameBoyPpu
 
     private void ResetTransfer()
     {
+        _tileSelectPending = _tileSelectSkipHigh = false;
         _startupDots = _stallDots = _nextSprite = _fineScroll = _fetchTileX = 0;
         _tilePixelsRemaining = _tilePixelOffset = 0;
         _fetchPhase = _fetchDelay = _fetchPixelOffset = _fetchAddress = 0;
         _fetchLow = _fetchHigh = _fetchAttributes = _fetchTile = _fetchRow = 0;
         _windowFetch = _discardFetch = false;
+        _suppressWindowInsertion = false;
         _windowDiscard = 0;
         _objectFetchIndex = -1;
         _objectFetchPhase = _objectFetchDelay = _objectFetchAddress = _objectFetched = 0;
         _lastObjTile = short.MinValue;
         _lastObjWindow = _windowStarted = false;
         _windowStartX = 0;
+        _lcdOffset = 0;
         _tileLow = _tileHigh = _tileAttributes = 0;
     }
 
+    // perf-reviewed 2026-12-19: 30 frames / 10 objects, window on, best of 5:
+    // DMG 19.69 -> 19.74 ms, CGB 27.64 -> 27.66 ms; window off 19.72 -> 19.84 /
+    // 20.19 -> 20.41 ms respectively, 0 B. Timings vary between runs.
+    // Release, 30 frames / 10 objects, window on: DMG 21.06 ms, CGB 27.88 ms, 0 B.
     private void TransferDot()
     {
         if (_stallDots > 0)
@@ -839,9 +947,9 @@ public sealed class GameBoyPpu
         }
         if (_startupDots > 0)
         {
-            // Sample SCX during the first visible fetch after the discarded tile.
+            // Sample SCX at the start of the first visible fetch after the discarded tile.
             // https://github.com/mattcurrie/mealybug-tearoom-tests/blob/master/src/ppu/m3_scx_low_3_bits.asm
-            if (!_discardFetch && !_windowFetch && _fetchPhase == (IsCgb ? 0 : 2) && _fetchTileX == (IsCgb ? 0 : 1))
+            if (!_discardFetch && !_windowFetch && _fetchPhase == (IsCgb ? 0 : 1) && _fetchTileX == (IsCgb ? 0 : 1))
                 SampleFineScroll();
             if (_nextSprite < _lineSpriteCount)
             {
@@ -868,7 +976,9 @@ public sealed class GameBoyPpu
         }
         var lcdc = _registers[0];
         if (!_windowStarted && _windowYMatched && (lcdc & WindowEnable) != 0
-            && _registers[11] == _screenX + 7 && TryStartWindow(_screenX)) return;
+            && (_registers[11] == _screenX + 7
+                || (!IsCgb && !_wxJustChanged && _registers[11] == _screenX + 6))
+            && TryStartWindow(_screenX)) return;
 
         if (_windowDiscard > 0)
         {
@@ -896,7 +1006,9 @@ public sealed class GameBoyPpu
         }
 
         // A second WX match at a tile boundary inserts a zero-color BG pixel
-        // without popping the window FIFO on DMG.
+        // without popping the window FIFO on DMG and CGB. The zero also lets
+        // priority sprites through on CGB (Mealybug m3_wx_4_change_sprites).
+        // https://github.com/mattcurrie/mealybug-tearoom-tests/blob/master/src/ppu/m3_wx_4_change_sprites.asm
         if (_fetchPhase != 6 || _tilePixelsRemaining == 0) AdvanceBackgroundFetcher();
         if (_tilePixelsRemaining == 0)
         {
@@ -904,7 +1016,14 @@ public sealed class GameBoyPpu
             _transferEndDot++;
             return;
         }
-        if (!IsCgb && _windowStarted && (lcdc & WindowEnable) != 0
+        // DMG can insert a zero pixel at WX even with the window disabled.
+        // perf-reviewed 2026-12-19: 30 frames / 10 objects, DMG window on 20.09 -> 20.01 ms,
+        // off 19.73 -> 20.33 ms, 0 B; CGB on 27.84 -> 27.85 ms, off 21.28 -> 20.24 ms.
+        // https://github.com/LIJI32/SameBoy/issues/278
+        if (!IsCgb && !_suppressWindowInsertion && _windowYMatched && (lcdc & WindowEnable) == 0
+            && _registers[11] == _screenX + 7 && _fetchPhase == 0 && _tilePixelsRemaining == 8)
+            RenderInsertedPixel();
+        else if (_windowStarted && (lcdc & WindowEnable) != 0
             && _registers[11] - 7 == _screenX && _screenX != _windowStartX
             && _fetchPhase == 0 && _tilePixelsRemaining == 8)
             RenderInsertedPixel();
@@ -938,15 +1057,19 @@ public sealed class GameBoyPpu
         var lcdc = _registers[0];
         int windowX = _registers[11] - 7;
         if (_windowStarted || !_windowYMatched || (lcdc & WindowEnable) == 0
-            || (!ColorMode && (lcdc & BackgroundEnable) == 0) || windowX != x
+            || (!ColorMode && (lcdc & BackgroundEnable) == 0)
+            || (windowX != x && (IsCgb || _wxJustChanged || x < 0 || windowX != x - 1))
             || (!IsCgb && _registers[11] == 166)
             || windowX >= ScreenWidth || (_windowUsedThisLine && windowX <= _windowStartX))
             return false;
 
+        // A late DMG WX match can leave the LCD one pixel behind the PPU.
+        // https://github.com/LIJI32/SameBoy/blob/master/Core/display.c
+        if (!IsCgb && windowX == x - 1 && x > _lcdOffset) _lcdOffset++;
         // A second activation on the same scanline uses the next window row.
         if (_windowUsedThisLine) _windowLine = (_windowLine + 1) & 0xFF;
         _windowStarted = _windowUsedThisLine = true;
-        _windowStartX = windowX;
+        _windowStartX = x;
         // WX=0 compares before the normal SCX latch. The current SCX bits
         // determine the clipped window's discard and restart timing.
         if (windowX == -7) _fineScroll = _registers[3] & 7;
@@ -974,6 +1097,8 @@ public sealed class GameBoyPpu
         _tilePixelOffset = offset; _tilePixelsRemaining = remaining;
     }
 
+    // perf-reviewed 2026-12-19: 30 frames / 10 objects, best of five,
+    // DMG 20.03 ms, CGB 28.14 ms, window on, 0 B; runs vary.
     private void RenderPixel()
     {
         var x = _screenX++;
@@ -987,7 +1112,9 @@ public sealed class GameBoyPpu
         if ((_registers[0] & BackgroundEnable) == 0)
             bgRawColor = 0;
 
-        var finalColor = (_registers[0] & BackgroundEnable) != 0 ? (_registers[7] >> (bgRawColor * 2)) & 3 : 0;
+        // Disabled DMG background supplies color index 0 to BGP.
+        // https://github.com/LIJI32/SameBoy/blob/master/Core/display.c
+        var finalColor = (_registers[7] >> (bgRawColor * 2)) & 3;
         int palette = 0;
         if ((_registers[0] & ObjectsEnable) != 0 && TryGetObjectColor(x, out var objectColor, out var behindBackground, out var objectPalette))
         {
@@ -998,10 +1125,15 @@ public sealed class GameBoyPpu
             }
         }
 
-        _framebuffer[_line * ScreenWidth + x] = !DmgCompatibility ? Shade(finalColor)
+        int lcdX = x - _lcdOffset;
+        int pixel = !DmgCompatibility ? Shade(finalColor)
             : palette == 0 ? _bgPaletteArgb[finalColor] : _objPaletteArgb[(palette - 1) * 4 + finalColor];
+        _framebuffer[_line * ScreenWidth + lcdX] = pixel;
         if (x == ScreenWidth - 1)
         {
+            // The LCD repeats its final pixel if the PPU finishes ahead of it.
+            if (_lcdOffset != 0)
+                _framebuffer.AsSpan(_line * ScreenWidth + lcdX + 1, _lcdOffset).Fill(pixel);
             // On DMG, WX=166 starts the window in HBlank and advances its row
             // without displaying a window pixel on this scanline.
             bool hiddenWindow = _windowYMatched && !_windowStarted && _registers[11] == 166
@@ -1020,6 +1152,11 @@ public sealed class GameBoyPpu
         return tile * 16 + row * 2 + (ColorMode && (sprite.Flags & 0x08) != 0 ? VramBankSize : 0);
     }
 
+    // perf-reviewed 2026-12-19: Release, 30 frames / 10 objects, best of 5.
+    // DMG window on 20.69 -> 21.66 ms, off 20.37 -> 20.43 ms;
+    // CGB on 28.41 -> 28.34 ms, off 21.55 -> 20.37 ms, 0 B. Runs vary.
+    // Before: DMG 27.11 / CGB 17.56 ms; after OAM sampling: 27.22 / 19.01 ms,
+    // 0 B. CGB runs varied from 17.56 to 30.18 ms across invocations.
     private void AdvanceObjectFetcher()
     {
         if (_objectFetchDelay > 0)
@@ -1031,11 +1168,25 @@ public sealed class GameBoyPpu
         }
         // LCDC object size is sampled again for each bitplane read.
         // https://github.com/LIJI32/SameBoy/blob/master/Core/display.c
-        if (_objectFetchPhase is 3 or 5)
+        if (_objectFetchPhase == 2)
+        {
+            // OAM search selects Y/X. Tile and attributes are read during
+            // the object fetch, so DMA can change them after the search.
+            Sprite sprite = _lineSprites[_objectFetchIndex];
+            int offset = sprite.Index * 4;
+            _lineSprites[_objectFetchIndex] = sprite with { Tile = _oam[offset + 2], Flags = _oam[offset + 3] };
+        }
+        // DMG samples the low plane one dot later than CGB in the size-change probes.
+        int lowPhase = IsCgb ? 3 : 4;
+        if (_objectFetchPhase == lowPhase || _objectFetchPhase == 5)
         {
             _objectFetchAddress = ObjectTileAddress(_lineSprites[_objectFetchIndex]);
-            if (_objectFetchPhase == 3) _objectLow[_objectFetchIndex] = _vram[_objectFetchAddress];
-            else _objectHigh[_objectFetchIndex] = _vram[_objectFetchAddress + 1];
+            if (_objectFetchPhase == lowPhase) _objectLow[_objectFetchIndex] = _vram[_objectFetchAddress];
+            else
+            {
+                _objectHigh[_objectFetchIndex] = _vram[_objectFetchAddress + 1];
+                if (IsCgb) _tileSelectData = _objectHigh[_objectFetchIndex];
+            }
         }
         if (++_objectFetchPhase == 6)
         {
@@ -1050,6 +1201,7 @@ public sealed class GameBoyPpu
         int address = ObjectTileAddress(_lineSprites[index]);
         _objectLow[index] = _vram[address];
         _objectHigh[index] = _vram[address + 1];
+        if (IsCgb) _tileSelectData = _objectHigh[index];
         _objectFetched |= (ushort)(1 << index);
     }
 
@@ -1153,7 +1305,19 @@ public sealed class GameBoyPpu
         else if (_fetchPhase == 1) FetchTileNumber();
         else if (_fetchPhase is 2 or 4) FetchTileDataAddress();
         else if (_fetchPhase == 3) _fetchLow = ReadTilePlane(high: false);
-        else if (_fetchPhase == 5) _fetchHigh = ReadTilePlane(high: true);
+        else if (_fetchPhase == 5)
+        {
+            _fetchHigh = ReadTilePlane(high: true);
+            if (_tileSelectPending)
+            {
+                if (_tileSelectSkipHigh) _tileSelectSkipHigh = false;
+                else
+                {
+                    _tileSelectPending = false;
+                    if (_fetchTile < 0x80) _fetchHigh = _fetchTile;
+                }
+            }
+        }
         _fetchPhase++;
         if (_fetchPhase == 6 && _discardFetch)
         {
@@ -1171,13 +1335,15 @@ public sealed class GameBoyPpu
         _fineScroll = _tilePixelOffset = _fetchPixelOffset = fineScroll;
     }
 
-    // perf-reviewed 2026-12-18: 30 frames / 10 objects, DMG 27.34 -> 28.15 ms,
-    // CGB 18.01 -> 18.21 ms, best of five, 0 B.
+    // perf-reviewed 2026-12-19: 30 frames / 10 objects, CGB window on 28.27 -> 29.17 ms,
+    // off 20.45 -> 23.39 ms, DMG on 20.51 -> 21.10 ms, off 21.20 -> 20.98 ms.
+    // Best of five, 0 B. CGB off varied from 23.39 to 29.04 ms across runs.
     private byte ReadTilePlane(bool high)
     {
-        // DMG samples the row at the bitplane read. Address setup is one dot earlier.
+        // DMG samples the low plane at the read and the high plane at address setup.
+        // This phase split reduces the Mealybug SCY differences.
         // https://github.com/mattcurrie/mealybug-tearoom-tests/blob/master/the-comprehensive-game-boy-ppu-documentation.md#scy-ff42
-        if (!IsCgb)
+        if (!IsCgb && !high)
         {
             int row = (_windowStarted ? _windowLine : _line + _registers[2]) & 7;
             _fetchAddress = (_fetchAddress & ~14) | (row * 2);
@@ -1185,10 +1351,22 @@ public sealed class GameBoyPpu
         // https://github.com/mattcurrie/mealybug-tearoom-tests/blob/master/the-comprehensive-game-boy-ppu-documentation.md#tile_sel-bit-4
         if (_tileSelectGlitch)
         {
-            if (CgbRevisionC && _fetchTile < 0x80) return _fetchTile;
-            if (!CgbRevisionC && high) return _vram[_fetchAddress];
+            if ((_registers[0] & 0x10) != 0) return _tileSelectData;
+            byte data = _vram[_fetchAddress + (high ? 1 : 0)];
+            if (CgbRevisionC && _fetchTile < 0x80)
+            {
+                _tileSelectData = data;
+                return _fetchTile;
+            }
+            // CGB-D redirects a high-plane conflict to the low-plane address.
+            // The redirected byte also remains on the bus for a later conflict.
+            if (!CgbRevisionC && high) data = _vram[_fetchAddress];
+            _tileSelectData = data;
+            return data;
         }
-        return _vram[_fetchAddress + (high ? 1 : 0)];
+        byte result = _vram[_fetchAddress + (high ? 1 : 0)];
+        if (IsCgb && high) _tileSelectData = result;
+        return result;
     }
 
     private void LoadFetchedTile(bool waitedForFifo)
@@ -1203,6 +1381,8 @@ public sealed class GameBoyPpu
         _fetchDelay = waitedForFifo ? 1 : 2;
     }
 
+    // perf-reviewed 2026-12-19: 30 frames / 10 objects, window on,
+    // DMG 20.08 -> 19.96 ms, CGB 27.63 -> 27.84 ms, 0 B (best of five; noisy).
     private void PrepareTileNumber()
     {
         // Pan Docs pixel_fifo: tile ID and CGB attributes are read before the two data bytes.
@@ -1217,10 +1397,12 @@ public sealed class GameBoyPpu
         }
         var pixelY = _windowStarted ? _windowLine : (_line + (IsCgb ? _visibleScy : _registers[2])) & 0xFF;
         _fetchRow = (byte)(pixelY & 7);
+        int mapLcdc = _mapDelay != 0 ? _previousMapBits : lcdc;
         var mapBase = _windowStarted
-            ? ((lcdc & 0x40) != 0 ? 0x1C00 : 0x1800)
-            : ((lcdc & 0x08) != 0 ? 0x1C00 : 0x1800);
-        var tileX = (_fetchTileX + (_windowStarted ? 0 : _registers[3] >> 3)) & 31;
+            ? ((mapLcdc & 0x40) != 0 ? 0x1C00 : 0x1800)
+            : ((mapLcdc & 0x08) != 0 ? 0x1C00 : 0x1800);
+        int scx = _scxDelay != 0 ? _previousScx : _registers[3];
+        var tileX = (_fetchTileX + (_windowStarted ? 0 : scx >> 3)) & 31;
         var mapOffset = mapBase + ((pixelY >> 3) & 31) * 32 + tileX;
         _fetchAddress = mapOffset;
         _fetchTileX = (_fetchTileX + 1) & 31;
@@ -1228,13 +1410,28 @@ public sealed class GameBoyPpu
 
     private void FetchTileNumber()
     {
-        // perf-reviewed 2026-12-19: DMG map select at tile read, CGB unchanged.
-        // Release 1M instructions, best of 3: 231.1 -> 229.5 ms, 0 B.
+        // perf-reviewed 2026-12-19: 30 frames / 10 objects, window on,
+        // DMG 19.86 -> 19.89 ms, CGB 27.32 -> 27.33 ms, 0 B (best of five; noisy).
+        // perf-reviewed 2026-12-19: 30 frames / 10 objects, DMG 27.04 -> 27.26 ms,
+        // CGB 18.32 -> 18.65 ms, best of five, 0 B.
+        // DMG samples the map row at the tile-number read.
+        if (!_windowStarted && !IsCgb)
+        {
+            int y = (_line + _registers[2]) & 0xFF;
+            _fetchAddress = (_fetchAddress & ~0x3E0) | ((y >> 3) << 5);
+        }
+        // DMG resolves the horizontal map address at the tile-number read.
+        if (!IsCgb && !_windowStarted)
+            _fetchAddress = (_fetchAddress & ~31) | ((_fetchTileX - 1 + (_registers[3] >> 3)) & 31);
         if (!IsCgb)
         {
             int mapSelect = _windowStarted ? 0x40 : 0x08;
             _fetchAddress = (_fetchAddress & 0x3FF) | ((_registers[0] & mapSelect) != 0 ? 0x1C00 : 0x1800);
         }
+        // The first window tile on CGB samples WIN_MAP at the read.
+        // Mealybug m3_lcdc_win_map_change distinguishes this from later tiles.
+        else if (_windowStarted && _fetchTileX == 1)
+            _fetchAddress = (_fetchAddress & 0x3FF) | ((_registers[0] & 0x40) != 0 ? 0x1C00 : 0x1800);
         _fetchTile = _vram[_fetchAddress];
         _fetchAttributes = ColorMode ? _vram[VramBankSize + _fetchAddress] : (byte)0;
     }
