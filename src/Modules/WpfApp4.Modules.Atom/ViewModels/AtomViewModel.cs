@@ -1,0 +1,97 @@
+using System.IO;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.Win32;
+using WpfApp4.Configuration;
+using WpfApp4.Modules.Atom.Services;
+using WpfApp4.Services;
+using WpfApp4.ViewModels;
+
+namespace WpfApp4.Modules.Atom.ViewModels;
+
+public sealed partial class AtomViewModel : RasterMachineViewModel, IEmulatorCartridgeController
+{
+    private readonly AtomEmulatorSession _session;
+    private readonly ILocalizationService _localization;
+    private readonly IUserSettingsService _settings;
+    private readonly WinMmPcmPlayer _audioPlayer;
+
+    public AtomViewModel(
+        AtomEmulatorSession session,
+        IUserSettingsService settings,
+        ILocalizationService localization,
+        IWindowFullscreenService? fullscreenService = null)
+        : base(session, settings, localization, AtomModule.ModuleId, "Nav_Atom", "1000", fullscreenService)
+    {
+        _session = session;
+        _settings = settings;
+        _localization = localization;
+
+        _audioPlayer = new WinMmPcmPlayer(session.ReadAudioSamples, session.AudioSampleRate, "Atom-Audio");
+        _settings.SettingsChanged += OnSettingsChanged;
+        UpdateAudioSettings(_settings.Current);
+    }
+
+    public override string StateFileExtension => ".atomstate";
+    public override string InputLabel => Loc.GetString("Atom_InputLabel");
+    public override string DebuggerButtonText => Loc.GetString("Debugger_Debug6502");
+
+    public bool IsCartridgeInserted => _session.IsCartridgeInserted;
+    public string CartridgeName => _session.CartridgePath is { } path ? Path.GetFileName(path) : Loc.GetString("Atom_NoCartridge");
+    public string? MediaError => _session.LastError == MediaInUseException.MessageKey && _session.CartridgePath is { } path
+        ? MediaInUseException.Describe(_session.LastError, path, _localization)
+        : _session.LastError;
+
+    protected override IWavRecordingSession? WavSession => _session;
+    protected override void StartAudio() => _audioPlayer.Start();
+    protected override void StopAudio() => _audioPlayer.Stop();
+    protected override void SetAudioPaused(bool paused) => _audioPlayer.SetPaused(paused);
+
+    public bool InsertCartridge(string filePath)
+    {
+        bool result = _session.InsertCartridge(filePath);
+        OnPropertyChanged(nameof(IsCartridgeInserted));
+        OnPropertyChanged(nameof(CartridgeName));
+        OnPropertyChanged(nameof(MediaError));
+        return result;
+    }
+
+    public bool EjectCartridge()
+    {
+        bool result = _session.EjectCartridge();
+        OnPropertyChanged(nameof(IsCartridgeInserted));
+        OnPropertyChanged(nameof(CartridgeName));
+        OnPropertyChanged(nameof(MediaError));
+        return result;
+    }
+
+    [RelayCommand]
+    private void BrowseCartridge()
+    {
+        OpenFileDialog dialog = new()
+        {
+            Title = _localization.GetString("Atom_CartridgeBrowseTitle"),
+            Filter = _localization.GetString("Atom_CartridgeFilter"),
+            CheckFileExists = true
+        };
+        if (FileDialogs.Show(dialog))
+        {
+            _ = InsertCartridge(dialog.FileName);
+        }
+    }
+
+    [RelayCommand]
+    private void EjectCartridgeCommand() => _ = EjectCartridge();
+
+    private void OnSettingsChanged(object? sender, UserSettings settings) => UpdateAudioSettings(settings);
+
+    private void UpdateAudioSettings(UserSettings settings) =>
+        _audioPlayer.UpdateSettings(settings.AudioDeviceId, settings.AudioVolumePercent, settings.AudioMuted);
+
+    protected override void OnDisposing()
+    {
+        _ = _session.StopWavRecording();
+        _audioPlayer.Dispose();
+        _settings.SettingsChanged -= OnSettingsChanged;
+        base.OnDisposing();
+    }
+}

@@ -49,6 +49,7 @@
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.CosmacVip/WpfApp4.Emu.Machines.CosmacVip.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.MasterSystem/WpfApp4.Emu.Machines.MasterSystem.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.CoCo/WpfApp4.Emu.Machines.CoCo.csproj" />
+    <Project Path="src/Emulation/WpfApp4.Emu.Machines.Atom/WpfApp4.Emu.Machines.Atom.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Amiga/WpfApp4.Emu.Machines.Amiga.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.X68000/WpfApp4.Emu.Machines.X68000.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Macintosh/WpfApp4.Emu.Machines.Macintosh.csproj" />
@@ -193,6 +194,7 @@
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.CosmacVip.Tests/WpfApp4.Emu.Machines.CosmacVip.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.MasterSystem.Tests/WpfApp4.Emu.Machines.MasterSystem.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.CoCo.Tests/WpfApp4.Emu.Machines.CoCo.Tests.csproj" />
+    <Project Path="tests/Emulation/WpfApp4.Emu.Machines.Atom.Tests/WpfApp4.Emu.Machines.Atom.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.ChipDemos.Tests/WpfApp4.Emu.ChipDemos.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.Pc.Tests/WpfApp4.Emu.Machines.Pc.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.Console6502.Tests/WpfApp4.Emu.Machines.Console6502.Tests.csproj" />
@@ -245,6 +247,7 @@
     <Project Path="tests/Modules/WpfApp4.Modules.CosmacVip.Tests/WpfApp4.Modules.CosmacVip.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.MasterSystem.Tests/WpfApp4.Modules.MasterSystem.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.CoCo.Tests/WpfApp4.Modules.CoCo.Tests.csproj" />
+    <Project Path="tests/Modules/WpfApp4.Modules.Atom.Tests/WpfApp4.Modules.Atom.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Nes.Tests/WpfApp4.Modules.Nes.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.AppleLisa.Tests/WpfApp4.Modules.AppleLisa.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Amiga.Tests/WpfApp4.Modules.Amiga.Tests.csproj" />

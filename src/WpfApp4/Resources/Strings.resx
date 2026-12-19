@@ -3668,4 +3668,14 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="C128_DiskFilter" xml:space="preserve"><value>Commodore disks (*.d64;*.d71;*.prg)|*.d64;*.d71;*.prg|All files (*.*)|*.*</value></data>
   <data name="C128_CartridgeFilter" xml:space="preserve"><value>C128 cartridges (*.crt)|*.crt|All files (*.*)|*.*</value></data>
   <data name="C128_TapeSaveFilter" xml:space="preserve"><value>Commodore tapes (*.tap)|*.tap</value></data>
+  <data name="Nav_Atom" xml:space="preserve"><value>Acorn Atom</value></data>
+  <data name="Atom_InputLabel" xml:space="preserve"><value>Keyboard input</value></data>
+  <data name="Atom_NoCartridge" xml:space="preserve"><value>No ROM/program loaded</value></data>
+  <data name="Atom_ProfileAtom" xml:space="preserve"><value>Acorn Atom (32KB RAM)</value></data>
+  <data name="Atom_ProfileAtom2k" xml:space="preserve"><value>Acorn Atom (2KB Base RAM)</value></data>
+  <data name="Atom_CartridgeHeader" xml:space="preserve"><value>ROM / Program</value></data>
+  <data name="Atom_InsertCartridge" xml:space="preserve"><value>Load ROM…</value></data>
+  <data name="Atom_EjectCartridge" xml:space="preserve"><value>Eject</value></data>
+  <data name="Atom_CartridgeBrowseTitle" xml:space="preserve"><value>Load Acorn Atom ROM / program</value></data>
+  <data name="Atom_CartridgeFilter" xml:space="preserve"><value>Atom ROM / program (*.rom;*.bin;*.atm)|*.rom;*.bin;*.atm|All files (*.*)|*.*</value></data>
 </root>

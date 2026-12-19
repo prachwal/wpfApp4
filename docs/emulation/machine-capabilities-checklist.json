@@ -1858,6 +1858,46 @@
         "cpuRamDebugger": "implemented"
       },
       "platformSpecificTodo": []
+    },
+    {
+      "machineId": "atom",
+      "displayName": "Acorn Atom",
+      "module": "WpfApp4.Modules.Atom",
+      "cpu": "MOS 6502 (1.0 MHz)",
+      "video": "MC6847 VDG",
+      "audio": "Speaker Bit 2 (PPI Port C)",
+      "models": [
+        "atom",
+        "atom-2k"
+      ],
+      "mediaFormats": [
+        ".rom",
+        ".bin",
+      	".atm"
+      ],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "implemented",
+        "keyboardAndCommandBar": "implemented",
+        "gamepadJoystickMapping": "n/a",
+        "winMmAudioWithUserSettings": "implemented",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "implemented",
+        "monochromePhosphorFilter": "implemented",
+        "crtColorAdjustments": "implemented",
+        "saveStatesF5F9": "implemented",
+        "cpuRamDebugger": "implemented"
+      },
+      "platformSpecificTodo": []
     }
   ],
   "futureMachinesFromWpfApp": [
