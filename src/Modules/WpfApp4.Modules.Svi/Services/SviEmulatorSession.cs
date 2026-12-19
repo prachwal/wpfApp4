@@ -1,0 +1,378 @@
+using System.IO;
+using System.Text.Json;
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Debugging;
+using WpfApp4.Emu.Cpu.Z80;
+using WpfApp4.Emu.Devices.Tms9918;
+using WpfApp4.Emu.Machines.Svi;
+using WpfApp4.Services;
+
+namespace WpfApp4.Modules.Svi.Services;
+
+public sealed record SviSaveState(
+    int Version,
+    long TotalCycles,
+    SviSnapshot Machine,
+    string? CartridgePath,
+    byte[]? CartridgeImage);
+
+public sealed class SviEmulatorSession : IRasterMachineSession, IMediaHolder, IWavRecordingSession, IDisposable
+{
+    private const int SaveStateVersion = 1;
+    private const int FrameRate = 60;
+
+    private static readonly string[] RegisterNames =
+    [
+        "AF", "BC", "DE", "HL",
+        "AF'", "BC'", "DE'", "HL'",
+        "IX", "IY", "SP", "PC",
+        "I", "R", "IFF1", "IFF2", "IM"
+    ];
+
+    private readonly Lock _sync = new();
+    private readonly HashSet<uint> _breakpoints = [];
+    private readonly WavStreamRecorder _wavRecorder = new();
+    private readonly JoystickButtons[] _remoteButtons = new JoystickButtons[2];
+    private readonly JoystickButtons[] _keyboardButtons = new JoystickButtons[2];
+    private readonly JoystickButtons[] _gamepadButtons = new JoystickButtons[2];
+
+    private SviMachine _machine;
+    private byte[]? _cartridgeImage;
+    private string? _cartridgePath;
+    private long _frameVersion;
+    private bool _disposed;
+    private string _currentProfile = SviMachine.ProfileSvi328;
+
+    public SviEmulatorSession(ILocalizationService localization)
+    {
+        ArgumentNullException.ThrowIfNull(localization);
+        Profiles =
+        [
+            new(SviMachine.ProfileSvi328, "SVI-328"),
+            new(SviMachine.ProfileSvi318, "SVI-318")
+        ];
+        _machine = SviMachine.Create(profile: _currentProfile);
+        MediaLocks.Register(this);
+    }
+
+    public int FrameWidth => Tms9918a.FrameWidth;
+    public int FrameHeight => Tms9918a.FrameHeight;
+    public int FramesPerSecond => FrameRate;
+    public int ClockHz => SviBus.ClockHz;
+    public string CpuArchitecture => "Zilog Z80";
+    public uint MaximumDebugAddress => 0xFFFF;
+    public CpuMonitorDefinition? MonitorDefinition => Z80Monitor.Instance;
+    internal Func<JoystickButtons>? HostGamepad { get; set; }
+    public long TotalCycles { get { lock (_sync) return _machine.Machine.TotalCpuCycles; } }
+    public bool BreakpointHit { get; private set; }
+    public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
+    public string SelectedProfileId => _currentProfile;
+    public bool IsCartridgeInserted { get { lock (_sync) return _cartridgeImage is not null; } }
+    public string? CartridgePath { get { lock (_sync) return _cartridgePath; } }
+    public string? LastError { get; private set; }
+    public int AudioSampleRate { get { lock (_sync) return _machine.SampleRate; } }
+    public bool IsRecordingWav => _wavRecorder.IsRecording;
+
+    public IReadOnlyList<MediaUse> MediaInUse
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _cartridgePath is null ? [] : [new("cartridge", _cartridgePath, false)];
+            }
+        }
+    }
+
+    public bool SelectProfile(string profileId)
+    {
+        lock (_sync)
+        {
+            if (string.Equals(profileId, SviMachine.ProfileSvi318, StringComparison.OrdinalIgnoreCase))
+            {
+                _currentProfile = SviMachine.ProfileSvi318;
+            }
+            else
+            {
+                _currentProfile = SviMachine.ProfileSvi328;
+            }
+            _machine = SviMachine.Create(cartridgeRom: _cartridgeImage, profile: _currentProfile);
+            ApplyInputsUnsafe();
+            _frameVersion++;
+            BreakpointHit = false;
+        }
+        StateChanged?.Invoke();
+        return true;
+    }
+
+    public void PowerCycle()
+    {
+        lock (_sync)
+        {
+            _machine = SviMachine.Create(cartridgeRom: _cartridgeImage, profile: _currentProfile);
+            ApplyInputsUnsafe();
+            _frameVersion++;
+            BreakpointHit = false;
+        }
+    }
+
+    public void Reset()
+    {
+        lock (_sync)
+        {
+            _machine.Reset();
+            ApplyInputsUnsafe();
+            _frameVersion++;
+            BreakpointHit = false;
+        }
+    }
+
+    public bool StepFrame()
+    {
+        JoystickButtons gamepad = HostGamepad?.Invoke() ?? JoystickButtons.None;
+        lock (_sync)
+        {
+            _gamepadButtons[0] = gamepad;
+            ApplyInputsUnsafe();
+            BreakpointHit = false;
+
+            if (_breakpoints.Count == 0)
+            {
+                _ = _machine.Machine.Run(SviBus.CyclesPerFrame, CancellationToken.None);
+            }
+            else
+            {
+                long cycles = 0;
+                while (cycles < SviBus.CyclesPerFrame)
+                {
+                    long step = _machine.Machine.RunInstruction();
+                    if (step <= 0) break;
+                    cycles += step;
+                    if (_breakpoints.Contains(_machine.Machine.Cpu.ProgramCounter))
+                    {
+                        BreakpointHit = true;
+                        break;
+                    }
+                }
+            }
+
+            _frameVersion++;
+            return BreakpointHit;
+        }
+    }
+
+    public void StepInstruction()
+    {
+        lock (_sync)
+        {
+            _machine.Machine.RunInstruction();
+            _frameVersion++;
+        }
+    }
+
+    public bool TypeText(string text) => false;
+    public string ReadScreenText() => string.Empty;
+
+    public bool TryRender(ref long lastVersion, Span<uint> bgra)
+    {
+        lock (_sync)
+        {
+            long currentVersion = _frameVersion;
+            if (currentVersion == lastVersion) return false;
+            _machine.CopyFrameTo(bgra);
+            lastVersion = currentVersion;
+            return true;
+        }
+    }
+
+    public byte[] SaveState()
+    {
+        lock (_sync)
+        {
+            var state = new SviSaveState(
+                SaveStateVersion,
+                TotalCycles,
+                _machine.Capture(),
+                _cartridgePath,
+                _cartridgeImage);
+            return JsonSerializer.SerializeToUtf8Bytes(state);
+        }
+    }
+
+    public void LoadState(byte[] data)
+    {
+        try
+        {
+            var state = JsonSerializer.Deserialize<SviSaveState>(data);
+            if (state is not null)
+            {
+                lock (_sync)
+                {
+                    _cartridgePath = state.CartridgePath;
+                    _cartridgeImage = state.CartridgeImage;
+                    _machine = SviMachine.Create(cartridgeRom: _cartridgeImage, profile: _currentProfile);
+                    _machine.Restore(state.Machine);
+                    _frameVersion++;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            LastError = ex.Message;
+        }
+    }
+
+    public void Start() { }
+    public void Pause() { }
+    public void Stop() { }
+
+    public bool InsertCartridge(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return false;
+            byte[] data = File.ReadAllBytes(path);
+            lock (_sync)
+            {
+                _cartridgeImage = data;
+                _cartridgePath = path;
+                _machine = SviMachine.Create(cartridgeRom: data, profile: _currentProfile);
+                ApplyInputsUnsafe();
+                _frameVersion++;
+            }
+            StateChanged?.Invoke();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            LastError = ex.Message;
+            return false;
+        }
+    }
+
+    public bool EjectCartridge()
+    {
+        lock (_sync)
+        {
+            _cartridgeImage = null;
+            _cartridgePath = null;
+            _machine = SviMachine.Create(profile: _currentProfile);
+            ApplyInputsUnsafe();
+            _frameVersion++;
+        }
+        StateChanged?.Invoke();
+        return true;
+    }
+
+    public void SetRemoteButtons(int port, JoystickButtons buttons)
+    {
+        lock (_sync)
+        {
+            if (port is 1 or 2)
+            {
+                _remoteButtons[port - 1] = buttons;
+                ApplyInputsUnsafe();
+            }
+        }
+    }
+
+    private void ApplyInputsUnsafe()
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            var combined = _remoteButtons[i] | _keyboardButtons[i] | _gamepadButtons[i];
+            _machine.SetJoystick(i + 1, combined);
+        }
+    }
+
+    public int ReadAudioSamples(Span<short> destination)
+    {
+        lock (_sync)
+        {
+            int read = _machine.ReadSamples(destination);
+            if (_wavRecorder.IsRecording && read > 0)
+            {
+                _wavRecorder.WriteSamples(destination[..read]);
+            }
+            return read;
+        }
+    }
+
+    public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
+    {
+        lock (_sync)
+        {
+            var regs = _machine.Cpu.Registers;
+            var list = new List<CpuRegisterSnapshot>(regs.Count);
+            foreach (var r in regs)
+            {
+                list.Add(new CpuRegisterSnapshot(r.Name, (uint)r.Value, r.Name.Length > 2 ? 16 : 8));
+            }
+            return list;
+        }
+    }
+
+    public byte[] ReadMemory(uint address, int length)
+    {
+        byte[] buffer = new byte[length];
+        lock (_sync)
+        {
+            for (int i = 0; i < length; i++)
+            {
+                buffer[i] = _machine.Bus.Read((ushort)(address + i));
+            }
+        }
+        return buffer;
+    }
+
+    public string DisassembleAt(uint address, int instructionCount)
+    {
+        lock (_sync)
+        {
+            return _machine.DisassembleAt((ushort)address, instructionCount);
+        }
+    }
+
+    public bool ToggleBreakpoint(uint address)
+    {
+        lock (_sync)
+        {
+            if (!_breakpoints.Add(address))
+            {
+                _breakpoints.Remove(address);
+                return false;
+            }
+            return true;
+        }
+    }
+
+    public void ClearBreakpoints()
+    {
+        lock (_sync)
+        {
+            _breakpoints.Clear();
+        }
+    }
+
+    public IReadOnlyList<uint> GetBreakpoints()
+    {
+        lock (_sync)
+        {
+            return _breakpoints.ToArray();
+        }
+    }
+
+    public void StartWavRecording(string filePath) => _wavRecorder.Start(filePath, AudioSampleRate, 1);
+    public string? StopWavRecording() => _wavRecorder.Stop();
+
+    public event Action? FrameRendered;
+    public event Action? StateChanged;
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        MediaLocks.Unregister(this);
+        _wavRecorder.Dispose();
+    }
+}

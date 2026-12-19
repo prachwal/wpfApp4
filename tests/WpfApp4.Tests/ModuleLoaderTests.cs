@@ -64,6 +64,7 @@ public sealed class ModuleLoaderTests : IDisposable
         ("mastersystem", "Sega Master System / Game Gear", @"WpfApp4.Modules.MasterSystem\WpfApp4.Modules.MasterSystem.dll", 75, "Nav_MasterSystem", "\uE7FC", "WpfApp4.Modules.MasterSystem.MasterSystemViewModel", "pack://application:,,,/WpfApp4.Modules.MasterSystem;component/Resources/MasterSystemTemplates.xaml", "nav.mastersystem"),
         ("music", "Music Player", @"WpfApp4.Modules.Music\WpfApp4.Modules.Music.dll", 75, "Nav_Music", "\uE8D6", "WpfApp4.ViewModels.MusicViewModel", "pack://application:,,,/WpfApp4.Modules.Music;component/Views/MusicTemplates.xaml", "nav.music"),
         ("coco", "TRS-80 CoCo / Dragon 32", @"WpfApp4.Modules.CoCo\WpfApp4.Modules.CoCo.dll", 76, "Nav_CoCo", "\uE765", "WpfApp4.Modules.CoCo.CoCoViewModel", "pack://application:,,,/WpfApp4.Modules.CoCo;component/Resources/CoCoTemplates.xaml", "nav.coco"),
+        ("svi", "Spectravideo SVI", @"WpfApp4.Modules.Svi\WpfApp4.Modules.Svi.dll", 76, "Nav_Svi", "\uE7FC", "WpfApp4.Modules.Svi.ViewModels.SviViewModel", "pack://application:,,,/WpfApp4.Modules.Svi;component/Resources/SviTemplates.xaml", "nav.svi"),
         ("serial-devices", "RS-232 devices", @"WpfApp4.Modules.SerialDevices\WpfApp4.Modules.SerialDevices.dll", 90, null, null, null, null, null),
         ("settings", "Settings", @"WpfApp4.Modules.Settings\WpfApp4.Modules.Settings.dll", 100, "Nav_Settings", "\uE713", "WpfApp4.ViewModels.SettingsViewModel", "pack://application:,,,/WpfApp4.Modules.Settings;component/Views/SettingsTemplates.xaml", "nav.settings")
     ];

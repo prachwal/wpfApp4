@@ -81,6 +81,7 @@
       <_CosmacVipDeps Include="..\Modules\WpfApp4.Modules.CosmacVip\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_MasterSystemDeps Include="..\Modules\WpfApp4.Modules.MasterSystem\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_CoCoDeps Include="..\Modules\WpfApp4.Modules.CoCo\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
+      <_SviDeps Include="..\Modules\WpfApp4.Modules.Svi\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_NesDeps Include="..\Modules\WpfApp4.Modules.Nes\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_SinclairQlDeps Include="..\Modules\WpfApp4.Modules.SinclairQl\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_MacintoshDeps Include="..\Modules\WpfApp4.Modules.Macintosh\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
@@ -159,6 +160,9 @@
           SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_CoCoDeps)"
           DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.CoCo\"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_SviDeps)"
+          DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Svi\"
           SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_NesDeps)"
           DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Nes\"
@@ -301,6 +305,10 @@
           Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
     <Copy SourceFiles="@(_CoCoDeps)"
           DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.CoCo\"
+          SkipUnchangedFiles="true"
+          Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
+    <Copy SourceFiles="@(_SviDeps)"
+          DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.Svi\"
           SkipUnchangedFiles="true"
           Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
     <Copy SourceFiles="@(_NesDeps)"

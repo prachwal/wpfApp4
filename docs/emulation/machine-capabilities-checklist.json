@@ -1819,6 +1819,45 @@
       "platformSpecificTodo": [
         "Czasowanie VDC i trybu szybkiego jest przybliżone. Rozruch CP/M i DIR przez 1571 potwierdzono z lokalnym ROM-em 310654-05."
       ]
+    },
+    {
+      "machineId": "svi",
+      "displayName": "Spectravideo SVI-318 / SVI-328",
+      "module": "WpfApp4.Modules.Svi",
+      "cpu": "Zilog Z80 (3.58 MHz)",
+      "video": "TMS9918A VDP",
+      "audio": "AY-3-8910 PSG",
+      "models": [
+        "svi318",
+        "svi328"
+      ],
+      "mediaFormats": [
+        ".rom",
+        ".bin"
+      ],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "implemented",
+        "keyboardAndCommandBar": "implemented",
+        "gamepadJoystickMapping": "implemented",
+        "winMmAudioWithUserSettings": "implemented",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "implemented",
+        "monochromePhosphorFilter": "implemented",
+        "crtColorAdjustments": "implemented",
+        "saveStatesF5F9": "implemented",
+        "cpuRamDebugger": "implemented"
+      },
+      "platformSpecificTodo": []
     }
   ],
   "futureMachinesFromWpfApp": [
