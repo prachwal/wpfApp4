@@ -96,6 +96,7 @@
       <_Trs80Deps Include="..\Modules\WpfApp4.Modules.Trs80\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_CreatiVisionDeps Include="..\Modules\WpfApp4.Modules.CreatiVision\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_SordM5Deps Include="..\Modules\WpfApp4.Modules.SordM5\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
+      <_EinsteinDeps Include="..\Modules\WpfApp4.Modules.Einstein\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_PcDeps Include="..\Modules\WpfApp4.Modules.Pc\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_PcDeps Include="..\Modules\WpfApp4.Modules.Pc\bin\$(Configuration)\$(TargetFramework)\Iced.dll" />
       <_C128Deps Include="..\Modules\WpfApp4.Modules.C128\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
@@ -208,6 +209,9 @@
           SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_SordM5Deps)"
           DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.SordM5\"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_EinsteinDeps)"
+          DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Einstein\"
           SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_PcDeps)"
           DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Pc\"

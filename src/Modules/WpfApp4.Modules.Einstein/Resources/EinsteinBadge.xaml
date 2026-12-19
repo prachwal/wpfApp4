@@ -1,0 +1,7 @@
+<Viewbox xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+         Width="24" Height="24">
+    <Border Background="#1A1A1A" CornerRadius="4">
+        <TextBlock Text="M5" Foreground="#00FF66" FontSize="11" FontWeight="Bold"
+                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    </Border>
+</Viewbox>

@@ -1,0 +1,393 @@
+using System.IO;
+using System.Text.Json;
+using System.Windows.Input;
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Debugging;
+using WpfApp4.Emu.Cpu.Z80;
+using WpfApp4.Emu.Devices.Tms9918;
+using WpfApp4.Emu.Machines.Einstein;
+using WpfApp4.Services;
+
+namespace WpfApp4.Modules.Einstein.Services;
+
+public sealed record EinsteinSaveState(
+    int Version,
+    long TotalCycles,
+    EinsteinSnapshot Machine,
+    string? DiskPath,
+    byte[]? DiskImage);
+
+public sealed class EinsteinEmulatorSession : IRasterMachineSession, IMachineDebugSession, IMediaHolder, IWavRecordingSession, IEmulatorProfileSelector, IDisposable
+{
+    private const int SaveStateVersion = 1;
+    private const int FrameRate = 50;
+
+    private static readonly string[] RegisterNames =
+    [
+        "AF", "BC", "DE", "HL",
+        "AF'", "BC'", "DE'", "HL'",
+        "IX", "IY", "SP", "PC",
+        "I", "R", "IFF1", "IFF2", "IM"
+    ];
+
+    private readonly Lock _sync = new();
+    private readonly HashSet<uint> _breakpoints = [];
+    private readonly WavStreamRecorder _wavRecorder = new();
+    private readonly JoystickButtons[] _remoteButtons = new JoystickButtons[2];
+    private readonly JoystickButtons[] _gamepadButtons = new JoystickButtons[2];
+
+    private EinsteinMachine _machine;
+    private byte[]? _diskImage;
+    private string? _diskPath;
+    private long _frameVersion;
+    private bool _disposed;
+    private string _currentProfile = EinsteinMachine.ProfileEinstein;
+
+    public EinsteinEmulatorSession(ILocalizationService localization)
+    {
+        ArgumentNullException.ThrowIfNull(localization);
+        Profiles =
+        [
+            new(EinsteinMachine.ProfileEinstein, "Tatung Einstein TC01 64K"),
+            new(EinsteinMachine.ProfileEinstein256, "Tatung Einstein 256K")
+        ];
+        _machine = EinsteinMachine.Create(profile: _currentProfile);
+        MediaLocks.Register(this);
+    }
+
+    public int FrameWidth => Tms9918a.FrameWidth;
+    public int FrameHeight => Tms9918a.FrameHeight;
+    public int FramesPerSecond => FrameRate;
+    public int ClockHz => EinsteinBus.ClockHz;
+    public string CpuArchitecture => "Zilog Z80";
+    public uint MaximumDebugAddress => 0xFFFF;
+    public CpuMonitorDefinition? MonitorDefinition => Z80Monitor.Instance;
+    internal Func<JoystickButtons>? HostGamepad { get; set; }
+    public long TotalCycles { get { lock (_sync) return _machine.Machine.TotalCpuCycles; } }
+    public bool BreakpointHit { get; private set; }
+    public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
+    public IReadOnlyList<string> AvailableProfileIds { get; } = [EinsteinMachine.ProfileEinstein, EinsteinMachine.ProfileEinstein256];
+    public string SelectedProfileId => _currentProfile;
+    public bool IsCartridgeInserted { get { lock (_sync) return _diskImage is not null; } }
+    public string? CartridgePath { get { lock (_sync) return _diskPath; } }
+    public string? LastError { get; private set; }
+    public int AudioSampleRate { get { lock (_sync) return _machine.SampleRate; } }
+    public bool IsRecordingWav => _wavRecorder.IsRecording;
+
+    public IReadOnlyList<MediaUse> MediaInUse
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _diskPath is null ? [] : [new("disk", _diskPath, false)];
+            }
+        }
+    }
+
+    public bool SelectProfile(string profileId)
+    {
+        string? normalized = profileId switch
+        {
+            _ when string.Equals(profileId, EinsteinMachine.ProfileEinstein, StringComparison.OrdinalIgnoreCase) => EinsteinMachine.ProfileEinstein,
+            _ when string.Equals(profileId, EinsteinMachine.ProfileEinstein256, StringComparison.OrdinalIgnoreCase) => EinsteinMachine.ProfileEinstein256,
+            _ => null
+        };
+        if (normalized is null) return false;
+
+        lock (_sync)
+        {
+            _currentProfile = normalized;
+            _machine = EinsteinMachine.Create(diskData: _diskImage, profile: _currentProfile);
+            ApplyInputsUnsafe();
+            _frameVersion++;
+            BreakpointHit = false;
+        }
+        StateChanged?.Invoke();
+        return true;
+    }
+
+    public void PowerCycle()
+    {
+        lock (_sync)
+        {
+            _machine = EinsteinMachine.Create(diskData: _diskImage, profile: _currentProfile);
+            ApplyInputsUnsafe();
+            _frameVersion++;
+            BreakpointHit = false;
+        }
+    }
+
+    public void Reset()
+    {
+        lock (_sync)
+        {
+            _machine.Reset();
+            ApplyInputsUnsafe();
+            _frameVersion++;
+            BreakpointHit = false;
+        }
+    }
+
+    public bool StepFrame()
+    {
+        JoystickButtons gamepad = HostGamepad?.Invoke() ?? JoystickButtons.None;
+        lock (_sync)
+        {
+            _gamepadButtons[0] = gamepad;
+            ApplyInputsUnsafe();
+            BreakpointHit = false;
+
+            if (_breakpoints.Count == 0)
+            {
+                _ = _machine.Machine.Run(EinsteinBus.CyclesPerFrame, CancellationToken.None);
+            }
+            else
+            {
+                long cycles = 0;
+                while (cycles < EinsteinBus.CyclesPerFrame)
+                {
+                    long step = _machine.Machine.RunInstruction();
+                    if (step <= 0) break;
+                    cycles += step;
+                    if (_breakpoints.Contains(_machine.Machine.Cpu.ProgramCounter))
+                    {
+                        BreakpointHit = true;
+                        break;
+                    }
+                }
+            }
+
+            _frameVersion++;
+            return BreakpointHit;
+        }
+    }
+
+    public void StepInstruction()
+    {
+        lock (_sync)
+        {
+            _machine.Machine.RunInstruction();
+            _frameVersion++;
+        }
+    }
+
+    public bool TypeText(string text) => false;
+    public string ReadScreenText() => string.Empty;
+
+    public bool TryRender(ref long lastVersion, Span<uint> bgra)
+    {
+        lock (_sync)
+        {
+            long currentVersion = _frameVersion;
+            if (currentVersion == lastVersion) return false;
+            _machine.CopyFrameTo(bgra);
+            lastVersion = currentVersion;
+            return true;
+        }
+    }
+
+    public byte[] SaveState()
+    {
+        lock (_sync)
+        {
+            var state = new EinsteinSaveState(
+                SaveStateVersion,
+                TotalCycles,
+                _machine.Capture(),
+                _diskPath,
+                _diskImage);
+            return JsonSerializer.SerializeToUtf8Bytes(state);
+        }
+    }
+
+    public void LoadState(byte[] data)
+    {
+        try
+        {
+            var state = JsonSerializer.Deserialize<EinsteinSaveState>(data);
+            if (state is not null)
+            {
+                lock (_sync)
+                {
+                    _diskPath = state.DiskPath;
+                    _diskImage = state.DiskImage;
+                    _machine = EinsteinMachine.Create(diskData: _diskImage, profile: _currentProfile);
+                    _machine.Restore(state.Machine);
+                    ApplyInputsUnsafe();
+                    _frameVersion++;
+                    BreakpointHit = false;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            LastError = ex.Message;
+        }
+    }
+
+    public bool InsertCartridge(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return false;
+            byte[] data = File.ReadAllBytes(path);
+            lock (_sync)
+            {
+                _diskImage = data;
+                _diskPath = path;
+                _machine = EinsteinMachine.Create(diskData: data, profile: _currentProfile);
+                ApplyInputsUnsafe();
+                LastError = null;
+                _frameVersion++;
+                BreakpointHit = false;
+            }
+            StateChanged?.Invoke();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            LastError = ex.Message;
+            return false;
+        }
+    }
+
+    public bool EjectCartridge()
+    {
+        lock (_sync)
+        {
+            _diskImage = null;
+            _diskPath = null;
+            _machine = EinsteinMachine.Create(profile: _currentProfile);
+            ApplyInputsUnsafe();
+            LastError = null;
+            _frameVersion++;
+            BreakpointHit = false;
+        }
+        StateChanged?.Invoke();
+        return true;
+    }
+
+    public void SetJoystickButton(int port, JoystickButtons buttons, bool remote)
+    {
+        lock (_sync)
+        {
+            if (port is 1 or 2)
+            {
+                if (remote) _remoteButtons[port - 1] = buttons;
+                else _gamepadButtons[port - 1] = buttons;
+                ApplyInputsUnsafe();
+            }
+        }
+    }
+
+    public void SetKey(string keyName, bool pressed)
+    {
+        lock (_sync)
+        {
+            _machine.SetKey(keyName, pressed);
+        }
+    }
+
+    private void ApplyInputsUnsafe()
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            var combined = _remoteButtons[i] | _gamepadButtons[i];
+            _machine.SetJoystick(i + 1, combined);
+        }
+    }
+
+    public int ReadAudioSamples(Span<short> destination)
+    {
+        lock (_sync)
+        {
+            int read = _machine.ReadSamples(destination);
+            if (_wavRecorder.IsRecording && read > 0)
+            {
+                _wavRecorder.WriteSamples(destination[..read]);
+            }
+            return read;
+        }
+    }
+
+    public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
+    {
+        lock (_sync)
+        {
+            List<CpuRegisterSnapshot> snapshots = new(RegisterNames.Length);
+            foreach (string name in RegisterNames)
+            {
+                int bits = name is "I" or "R" ? 8 : name is "IFF1" or "IFF2" ? 1 : name == "IM" ? 2 : 16;
+                snapshots.Add(new CpuRegisterSnapshot(name, unchecked((uint)_machine.Cpu.GetRegister(name)), bits));
+            }
+            return snapshots;
+        }
+    }
+
+    public byte[] ReadMemory(uint address, int length)
+    {
+        byte[] buffer = new byte[length];
+        lock (_sync)
+        {
+            for (int i = 0; i < length; i++)
+            {
+                buffer[i] = _machine.Bus.Read((ushort)(address + i));
+            }
+        }
+        return buffer;
+    }
+
+    public string DisassembleAt(uint address, int instructionCount)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(instructionCount);
+        if (instructionCount == 0) return string.Empty;
+
+        lock (_sync)
+        {
+            return DisassemblerZ80.Disassemble(addr => _machine.Bus.Read(addr), (ushort)address, instructionCount);
+        }
+    }
+
+    public bool ToggleBreakpoint(uint address)
+    {
+        lock (_sync)
+        {
+            if (!_breakpoints.Add(address))
+            {
+                _breakpoints.Remove(address);
+                return false;
+            }
+            return true;
+        }
+    }
+
+    public void ClearBreakpoints()
+    {
+        lock (_sync)
+        {
+            _breakpoints.Clear();
+        }
+    }
+
+    public IReadOnlyList<uint> GetBreakpoints()
+    {
+        lock (_sync)
+        {
+            return _breakpoints.ToArray();
+        }
+    }
+
+    public void StartWavRecording(string filePath) => _wavRecorder.Start(filePath, AudioSampleRate, 1);
+    public string? StopWavRecording() => _wavRecorder.Stop();
+
+    public event Action? StateChanged;
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        MediaLocks.Unregister(this);
+        _wavRecorder.Dispose();
+    }
+}

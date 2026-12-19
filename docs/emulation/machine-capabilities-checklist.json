@@ -1898,6 +1898,46 @@
       "platformSpecificTodo": []
     },
     {
+      "machineId": "einstein",
+      "displayName": "Tatung Einstein",
+      "module": "WpfApp4.Modules.Einstein",
+      "cpu": "Zilog Z80 (4.0 MHz)",
+      "video": "TMS9918A VDP",
+      "audio": "AY-3-8910 PSG",
+      "models": [
+        "einstein",
+        "einstein-256"
+      ],
+      "mediaFormats": [
+        ".rom",
+        ".bin",
+        ".dsk"
+      ],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "implemented",
+        "keyboardAndCommandBar": "implemented",
+        "gamepadJoystickMapping": "implemented",
+        "winMmAudioWithUserSettings": "implemented",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "implemented",
+        "monochromePhosphorFilter": "implemented",
+        "crtColorAdjustments": "implemented",
+        "saveStatesF5F9": "implemented",
+        "cpuRamDebugger": "implemented"
+      },
+      "platformSpecificTodo": []
+    },
+    {
       "machineId": "sordm5",
       "displayName": "Sord M5",
       "module": "WpfApp4.Modules.SordM5",
