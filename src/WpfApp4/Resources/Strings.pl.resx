@@ -3431,6 +3431,9 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Nav_Svi" xml:space="preserve"><value>Spectravideo SVI</value></data>
   <data name="Nav_CreatiVision" xml:space="preserve"><value>VTech CreatiVision</value></data>
   <data name="Nav_Einstein" xml:space="preserve"><value>Tatung Einstein</value></data>
+  <data name="Nav_Mtx" xml:space="preserve"><value>Memotech MTX 500 / 512</value></data>
+  <data name="Mtx_InputLabel" xml:space="preserve"><value>Wejście kontrolera</value></data>
+  <data name="Mtx_NoCartridge" xml:space="preserve"><value>Brak kartridża</value></data>
   <data name="Einstein_InputLabel" xml:space="preserve"><value>Wejście kontrolera</value></data>
   <data name="Einstein_NoDisk" xml:space="preserve"><value>Brak dyskietki</value></data>
   <data name="Nav_SordM5" xml:space="preserve"><value>Sord M5</value></data>

@@ -49,6 +49,7 @@ Nowe procesory można budować na wspólnej bazie `CpuBase` (konfiguracja, tabel
 | **VTech CreatiVision** (`creativision`) | `creativision` | MOS 6502 (2.0 MHz) | TMS9918A VDP | SN76489 PSG | 2 KB BIOS, 1 KB RAM, kartridże `.rom`/`.bin` | 2 porty joysticka |
 | **Sord M5** (`sordm5`) | `sordm5`, `sordm5-32k` | Zilog Z80 (3.58 MHz) | TMS9918A VDP | SN76489 PSG | 8 KB BIOS, 4/32/64 KB RAM, kartridże `.rom`/`.bin` | 2 porty joysticka |
 | **Tatung Einstein** (`einstein`) | `einstein`, `einstein-256` | Zilog Z80 (4.0 MHz) | TMS9918A VDP | AY-3-8910 PSG | 8 KB BIOS, 64/256 KB RAM, WD1793 FDC, dyskietki `.dsk` | 2 porty joysticka |
+| **Memotech MTX 500 / 512** (`mtx`) | `mtx500`, `mtx512` | Zilog Z80 (4.0 MHz) | TMS9918A VDP | SN76489 PSG | 8 KB BIOS, 32/64 KB RAM, kartridże i programy `.rom`/`.bin`/`.mtx`/`.run` | 2 porty joysticka |
 | **Acorn Atom** (`atom`) | `atom` (32 KB RAM), `atom-2k` (2 KB base RAM) | MOS 6502 (1.0 MHz) | MC6847 VDG | Speaker Bit 2 (PPI Port C) | 2/32 KB RAM, 4 KB utility ROM, 16 KB BASIC/Kernel ROM, PPI 8255, VIA 6522, nośniki `.rom`/`.bin`/`.atm` | Klawiatura matrycowa |
 | **Sega SG-1000 / SC-3000** (`sg1000`) | `sg1000`, `sc3000` | Zilog Z80 (3.58 MHz) | TMS9918A VDP | SN76489 PSG | 1/2 KiB RAM, `Ppi8255` (SC-3000), kartridże `.sg`/`.sc`/`.rom`/`.bin` | 2 porty Joystick + klawiatura SC-3000 |
 | **Atari 5200** (`atari5200`) | `atari-5200` | MOS 6502 (1.79 MHz) | ANTIC + GTIA | POKEY | 16 KiB RAM, kartridże `.a52`/`.bin`/`.rom` | Analogowy joystick (POT0–POT3) + klawiaturka |

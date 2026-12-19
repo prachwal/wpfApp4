@@ -3435,6 +3435,9 @@ Frames sent: {4}, received: {5}</value></data>
     <value>VTech CreatiVision</value>
   </data>
   <data name="Nav_Einstein" xml:space="preserve"><value>Tatung Einstein</value></data>
+  <data name="Nav_Mtx" xml:space="preserve"><value>Memotech MTX 500 / 512</value></data>
+  <data name="Mtx_InputLabel" xml:space="preserve"><value>Controller input</value></data>
+  <data name="Mtx_NoCartridge" xml:space="preserve"><value>No cartridge inserted</value></data>
   <data name="Einstein_InputLabel" xml:space="preserve"><value>Controller input</value></data>
   <data name="Einstein_NoDisk" xml:space="preserve"><value>No disk inserted</value></data>
   <data name="Nav_SordM5" xml:space="preserve"><value>Sord M5</value></data>

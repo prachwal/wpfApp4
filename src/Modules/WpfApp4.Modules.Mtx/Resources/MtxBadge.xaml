@@ -1,0 +1,6 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Border x:Key="MtxBadge" Width="24" Height="24" CornerRadius="4" Background="#1A1A1A">
+        <TextBlock Text="MTX" Foreground="#FF6600" FontSize="10" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    </Border>
+</ResourceDictionary>
