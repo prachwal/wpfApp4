@@ -1,6 +1,10 @@
-# WpfApp4 — Placeholder aplikacji WPF (.NET 10)
+# WpfApp4 — środowisko emulacji retro (.NET 10, WPF)
 
-Nowoczesny szkielet (placeholder) aplikacji desktopowej **WPF na .NET 10** skonfigurowany zgodnie z aktualnymi praktykami.
+WpfApp4 to aplikacja desktopowa do emulacji komputerów retro, procesorów i urządzeń. Udostępnia modułowe widoki maszyn, narzędzia diagnostyczne oraz obsługę nośników i muzyki.
+
+Obsługiwane maszyny i ograniczenia opisuje [indeks emulacji](docs/emulation/README.md). Kod projektu jest dostępny na [licencji MIT](LICENSE). Składniki zewnętrzne zachowują własne licencje.
+
+ROM-y i obrazy dysków nie są dołączone. Część maszyn wymaga lokalnych plików firmware. Serwer MCP jest domyślnie wyłączony. Do lokalnej diagnostyki można ustawić `App:McpServer:Enabled` w `appsettings.json` na `true`.
 
 Dokumentacja projektu: [indeks dokumentacji](docs/README.md).
 

@@ -5,8 +5,3 @@ raw:	@C:\WPFAPP\AUDIO\PLAYER.EXE !:!\!.!
 rad:	@C:\WPFAPP\AUDIO\PLAYER.EXE !:!\!.!
 ras:	@C:\WPFAPP\AUDIO\PLAYER.EXE !:!\!.!
 amd:	@C:\WPFAPP\AUDIO\PLAYER.EXE !:!\!.!
-zip:	pkunzip -d !.!
-arj:	arj x -v -y !.!
-lzh:	lha x !.!
-asm:	tasm /w0/m9 !;
-	tlink /t !;

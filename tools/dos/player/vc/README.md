@@ -1,17 +1,7 @@
-# Podgląd muzyki w Volkov Commanderze
+# Odtwarzacz w Volkov Commanderze
 
-`VC.EXT` (Enter) i `VCVIEW.EXT` (F3) to oryginalne pliki z obrazu `images/ibm-pc-5150/freedos-hdd-10mb.img` z dopisanymi liniami:
+`VC.EXT` i `VCVIEW.EXT` zawierają skojarzenia formatów muzycznych z `PLAYER.EXE` dla klawiszy Enter i F3.
 
-    imf:	@C:\PLAYER.EXE !:!\!.!
-    wlf:	@C:\PLAYER.EXE !:!\!.!
-    raw:	@C:\PLAYER.EXE !:!\!.!
-    rad:	@C:\PLAYER.EXE !:!\!.!
-    amd:	@C:\PLAYER.EXE !:!\!.!
+Przed instalacją zachowaj własne skojarzenia z istniejących plików konfiguracji Volkov Commandera i dopisz wpisy z tych plików. Ścieżka do odtwarzacza wskazuje `C:\WPFAPP\AUDIO\PLAYER.EXE`.
 
-Makra `!:!\!.!` przekazują PLAYER pełną ścieżkę do zaznaczonego pliku. Enter i F3 działają także wtedy, gdy plik leży w innym katalogu niż bieżący katalog DOS; Esc wraca do VC.
-
-Instalacja na obrazie (lokalny, poza gitem):
-
-    python tools/hdd-add-tree.py images/ibm-pc-5150/freedos-hdd-10mb.img PLAYER.EXE=tools/adlibplayer/PLAYER.EXE VC/VC.EXT=tools/adlibplayer/vc/VC.EXT VC/VCVIEW.EXT=tools/adlibplayer/vc/VCVIEW.EXT
-
-Test: `AdLibPlayerFolderTests` (nawigacja po katalogach w playerze, argument ze ścieżką, Enter i F3 w VC).
+Makro `!:!\!.!` przekazuje pełną ścieżkę do zaznaczonego pliku.
