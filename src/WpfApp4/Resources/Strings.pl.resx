@@ -3430,17 +3430,44 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Nav_ColecoVision" xml:space="preserve"><value>ColecoVision</value></data>
   <data name="Nav_Svi" xml:space="preserve"><value>Spectravideo SVI</value></data>
   <data name="Nav_CreatiVision" xml:space="preserve"><value>VTech CreatiVision</value></data>
+  <data name="CreatiVision_InputLabel" xml:space="preserve"><value>Wejście kontrolera</value></data>
+  <data name="CreatiVision_NoCartridge" xml:space="preserve"><value>Brak kartridża</value></data>
+  <data name="CreatiVision_CartridgeHeader" xml:space="preserve"><value>Kartridż</value></data>
+  <data name="CreatiVision_InsertCartridge" xml:space="preserve"><value>Włóż</value></data>
+  <data name="CreatiVision_EjectCartridge" xml:space="preserve"><value>Wysuń</value></data>
+  <data name="CreatiVision_CartridgeBrowseTitle" xml:space="preserve"><value>Wybierz kartridż / ROM CreatiVision</value></data>
+  <data name="CreatiVision_CartridgeFilter" xml:space="preserve"><value>Obrazy CreatiVision (*.rom;*.bin)|*.rom;*.bin|Wszystkie pliki (*.*)|*.*</value></data>
   <data name="Nav_Einstein" xml:space="preserve"><value>Tatung Einstein</value></data>
   <data name="Nav_Mtx" xml:space="preserve"><value>Memotech MTX 500 / 512</value></data>
   <data name="Mtx_InputLabel" xml:space="preserve"><value>Wejście kontrolera</value></data>
   <data name="Mtx_NoCartridge" xml:space="preserve"><value>Brak kartridża</value></data>
+  <data name="Mtx_CartridgeHeader" xml:space="preserve"><value>Kartridż / ROM</value></data>
+  <data name="Mtx_InsertCartridge" xml:space="preserve"><value>Włóż</value></data>
+  <data name="Mtx_EjectCartridge" xml:space="preserve"><value>Wysuń</value></data>
+  <data name="Mtx_CartridgeBrowseTitle" xml:space="preserve"><value>Wybierz kartridż / ROM Memotech MTX</value></data>
+  <data name="Mtx_CartridgeFilter" xml:space="preserve"><value>Obrazy MTX (*.rom;*.bin;*.mtx)|*.rom;*.bin;*.mtx|Wszystkie pliki (*.*)|*.*</value></data>
   <data name="Einstein_InputLabel" xml:space="preserve"><value>Wejście kontrolera</value></data>
   <data name="Einstein_NoDisk" xml:space="preserve"><value>Brak dyskietki</value></data>
+  <data name="Einstein_CartridgeHeader" xml:space="preserve"><value>Dyskietka / Obraz</value></data>
+  <data name="Einstein_InsertCartridge" xml:space="preserve"><value>Włóż</value></data>
+  <data name="Einstein_EjectCartridge" xml:space="preserve"><value>Wysuń</value></data>
+  <data name="Einstein_CartridgeBrowseTitle" xml:space="preserve"><value>Wybierz dyskietkę / obraz Tatung Einstein</value></data>
+  <data name="Einstein_CartridgeFilter" xml:space="preserve"><value>Obrazy Tatung Einstein (*.dsk;*.img;*.bin)|*.dsk;*.img;*.bin|Wszystkie pliki (*.*)|*.*</value></data>
   <data name="Nav_SordM5" xml:space="preserve"><value>Sord M5</value></data>
   <data name="SordM5_InputLabel" xml:space="preserve"><value>Wejście kontrolera</value></data>
   <data name="SordM5_NoCartridge" xml:space="preserve"><value>Brak kartridża</value></data>
+  <data name="SordM5_CartridgeHeader" xml:space="preserve"><value>Kartridż</value></data>
+  <data name="SordM5_InsertCartridge" xml:space="preserve"><value>Włóż</value></data>
+  <data name="SordM5_EjectCartridge" xml:space="preserve"><value>Wysuń</value></data>
+  <data name="SordM5_CartridgeBrowseTitle" xml:space="preserve"><value>Wybierz kartridż / ROM Sord M5</value></data>
+  <data name="SordM5_CartridgeFilter" xml:space="preserve"><value>Obrazy Sord M5 (*.rom;*.bin)|*.rom;*.bin|Wszystkie pliki (*.*)|*.*</value></data>
   <data name="Svi_InputLabel" xml:space="preserve"><value>Wejście kontrolera</value></data>
   <data name="Svi_NoCartridge" xml:space="preserve"><value>Brak kartridża</value></data>
+  <data name="Svi_CartridgeHeader" xml:space="preserve"><value>Kartridż</value></data>
+  <data name="Svi_InsertCartridge" xml:space="preserve"><value>Włóż</value></data>
+  <data name="Svi_EjectCartridge" xml:space="preserve"><value>Wysuń</value></data>
+  <data name="Svi_CartridgeBrowseTitle" xml:space="preserve"><value>Wybierz kartridż / ROM SVI</value></data>
+  <data name="Svi_CartridgeFilter" xml:space="preserve"><value>Obrazy SVI (*.rom;*.bin)|*.rom;*.bin|Wszystkie pliki (*.*)|*.*</value></data>
   <data name="ColecoVision_InputLabel" xml:space="preserve"><value>Sterowanie</value></data>
   <data name="ColecoVision_CartridgeHeader" xml:space="preserve"><value>Kartridż</value></data>
   <data name="ColecoVision_NoCartridge" xml:space="preserve"><value>Brak kartridża</value></data>
@@ -3693,9 +3720,41 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="BbcMicro_NoCartridge" xml:space="preserve"><value>Brak bocznego ROM-u</value></data>
   <data name="BbcMicro_ProfileB" xml:space="preserve"><value>BBC Micro Model B (32 KB RAM)</value></data>
   <data name="BbcMicro_ProfileA" xml:space="preserve"><value>BBC Micro Model A (16 KB RAM)</value></data>
+  <data name="BbcMicro_CartridgeHeader" xml:space="preserve"><value>Boczny ROM</value></data>
+  <data name="BbcMicro_InsertCartridge" xml:space="preserve"><value>Włóż</value></data>
+  <data name="BbcMicro_EjectCartridge" xml:space="preserve"><value>Wysuń</value></data>
+  <data name="BbcMicro_CartridgeBrowseTitle" xml:space="preserve"><value>Wybierz boczny ROM BBC Micro</value></data>
+  <data name="BbcMicro_CartridgeFilter" xml:space="preserve"><value>Obrazy ROM BBC Micro (*.rom;*.bin)|*.rom;*.bin|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="BbcMicro_Disk0Header" xml:space="preserve"><value>Stacja 0 (DFS)</value></data>
+  <data name="BbcMicro_Disk1Header" xml:space="preserve"><value>Stacja 1 (DFS)</value></data>
+  <data name="BbcMicro_NoDisk" xml:space="preserve"><value>Brak dyskietki</value></data>
+  <data name="BbcMicro_InsertDisk" xml:space="preserve"><value>Włóż</value></data>
+  <data name="BbcMicro_EjectDisk" xml:space="preserve"><value>Wysuń</value></data>
+  <data name="BbcMicro_DiskBrowseTitle" xml:space="preserve"><value>Wybierz dyskietkę BBC Micro (Stacja {0})</value></data>
+  <data name="BbcMicro_DiskFilter" xml:space="preserve"><value>Obrazy dyskietek BBC Micro (*.ssd;*.dsd;*.img)|*.ssd;*.dsd;*.img|Wszystkie pliki (*.*)|*.*</value></data>
   <data name="Nav_Oric" xml:space="preserve"><value>Tangerine Oric</value></data>
   <data name="Oric_InputLabel" xml:space="preserve"><value>Klawiatura i kontroler</value></data>
   <data name="Oric_NoCartridge" xml:space="preserve"><value>Brak niestandardowego ROM-u</value></data>
   <data name="Oric_ProfileAtmos" xml:space="preserve"><value>Oric Atmos (48 KB RAM)</value></data>
   <data name="Oric_ProfileOric1" xml:space="preserve"><value>Oric-1 (16 KB RAM)</value></data>
+  <data name="Oric_CartridgeHeader" xml:space="preserve"><value>Niestandardowy ROM / Microdisc</value></data>
+  <data name="Oric_InsertCartridge" xml:space="preserve"><value>Włóż</value></data>
+  <data name="Oric_EjectCartridge" xml:space="preserve"><value>Wysuń</value></data>
+  <data name="Oric_CartridgeBrowseTitle" xml:space="preserve"><value>Wybierz ROM Oric</value></data>
+  <data name="Oric_CartridgeFilter" xml:space="preserve"><value>Obrazy ROM Oric (*.rom;*.bin)|*.rom;*.bin|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="Oric_Disk0Header" xml:space="preserve"><value>Stacja 0 (Microdisc)</value></data>
+  <data name="Oric_Disk1Header" xml:space="preserve"><value>Stacja 1 (Microdisc)</value></data>
+  <data name="Oric_NoDisk" xml:space="preserve"><value>Brak dyskietki</value></data>
+  <data name="Oric_InsertDisk" xml:space="preserve"><value>Włóż</value></data>
+  <data name="Oric_EjectDisk" xml:space="preserve"><value>Wysuń</value></data>
+  <data name="Oric_DiskBrowseTitle" xml:space="preserve"><value>Wybierz dyskietkę Oric (Stacja {0})</value></data>
+  <data name="Oric_DiskFilter" xml:space="preserve"><value>Obrazy dyskietek Oric (*.dsk)|*.dsk|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="Oric_TapeHeader" xml:space="preserve"><value>Magnetofon</value></data>
+  <data name="Oric_NoTape" xml:space="preserve"><value>Brak kasety</value></data>
+  <data name="Oric_InsertTape" xml:space="preserve"><value>Wczytaj kasetę…</value></data>
+  <data name="Oric_TapeBrowseTitle" xml:space="preserve"><value>Wczytaj kasetę Oric</value></data>
+  <data name="Oric_TapeFilter" xml:space="preserve"><value>Kasety Oric (*.tap)|*.tap|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="Oric_TapePlay" xml:space="preserve"><value>Odtwarzaj</value></data>
+  <data name="Oric_TapeStop" xml:space="preserve"><value>Stop</value></data>
+  <data name="Oric_TapeRewind" xml:space="preserve"><value>Przewiń</value></data>
 </root>

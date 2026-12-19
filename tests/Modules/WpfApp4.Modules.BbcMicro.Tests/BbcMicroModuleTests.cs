@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Globalization;
+using WpfApp4.Configuration;
 using WpfApp4.Modules.BbcMicro.Services;
+using WpfApp4.Modules.BbcMicro.ViewModels;
 using WpfApp4.Services;
 using Xunit;
 
@@ -20,6 +22,31 @@ public class BbcMicroModuleTests
         public string Format(string key, params object[] args) => string.Format(CultureInfo.InvariantCulture, key, args);
         public string GetThemeDisplayName(AppTheme theme) => theme.ToString();
         public void SetLanguage(string cultureName) { }
+    }
+
+    private sealed class StubSettingsService : IUserSettingsService
+    {
+        public UserSettings Current { get; private set; } = UserSettings.CreateDefault(AppTheme.System);
+        public string SettingsFilePath => string.Empty;
+        public event EventHandler<UserSettings>? SettingsChanged;
+        public Task<UserSettings> LoadAsync(CancellationToken cancellationToken = default) => Task.FromResult(Current);
+        public Task SaveAsync(UserSettings settings, CancellationToken cancellationToken = default)
+        {
+            Current = settings;
+            SettingsChanged?.Invoke(this, Current);
+            return Task.CompletedTask;
+        }
+        public Task<UserSettings> UpdateAsync(Func<UserSettings, UserSettings> updater, CancellationToken cancellationToken = default)
+        {
+            Current = updater(Current);
+            SettingsChanged?.Invoke(this, Current);
+            return Task.FromResult(Current);
+        }
+        public Task<UserSettings> ResetToDefaultsAsync(CancellationToken cancellationToken = default)
+        {
+            Current = UserSettings.CreateDefault(AppTheme.System);
+            return Task.FromResult(Current);
+        }
     }
 
     [Fact]
@@ -59,5 +86,35 @@ public class BbcMicroModuleTests
         Assert.True(session.SelectProfile("bbc-b"));
         session.LoadState(saved);
         Assert.Equal("bbc-a", session.SelectedProfileId);
+    }
+
+    [Fact]
+    public void BbcMicroViewModelExposesCartridgeAndDiskCommands()
+    {
+        var loc = new StubLocalizationService();
+        using var session = new BbcMicroEmulatorSession(loc);
+        using var vm = new BbcMicroViewModel(session, new StubSettingsService(), loc);
+
+        Assert.False(vm.IsCartridgeInserted);
+        Assert.Equal("BbcMicro_NoCartridge", vm.CartridgeName);
+        Assert.False(vm.IsDisk0Inserted);
+        Assert.Equal("BbcMicro_NoDisk", vm.Disk0Name);
+        Assert.False(vm.IsDisk1Inserted);
+        Assert.Equal("BbcMicro_NoDisk", vm.Disk1Name);
+        Assert.Null(vm.MediaError);
+
+        Assert.NotNull(vm.BrowseCartridgeCommand);
+        Assert.NotNull(vm.EjectCartridgeCommand);
+        Assert.NotNull(vm.InsertDisk0Command);
+        Assert.NotNull(vm.EjectDisk0Command);
+        Assert.NotNull(vm.InsertDisk1Command);
+        Assert.NotNull(vm.EjectDisk1Command);
+
+        List<string?> changed = [];
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        Assert.False(vm.InsertDisk("nonexistent.ssd", 0));
+        Assert.Contains(nameof(BbcMicroViewModel.IsDisk0Inserted), changed);
+        Assert.Contains(nameof(BbcMicroViewModel.Disk0Name), changed);
+        Assert.Contains(nameof(BbcMicroViewModel.MediaError), changed);
     }
 }

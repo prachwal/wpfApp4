@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Win32;
 using WpfApp4.Behaviors;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
@@ -17,6 +18,7 @@ public sealed partial class CreatiVisionViewModel : RasterMachineViewModel,
     private readonly ILocalizationService _localization;
     private readonly IUserSettingsService _settings;
     private readonly WinMmPcmPlayer _audioPlayer;
+    private IRelayCommand? _ejectCartridgeCommand;
 
     public CreatiVisionViewModel(
         CreatiVisionEmulatorSession session,
@@ -30,6 +32,8 @@ public sealed partial class CreatiVisionViewModel : RasterMachineViewModel,
         _localization = localization;
 
         _audioPlayer = new WinMmPcmPlayer(session.ReadAudioSamples, session.AudioSampleRate, "CreatiVision-Audio");
+        _settings.SettingsChanged += OnSettingsChanged;
+        UpdateAudioSettings(_settings.Current);
     }
 
     public override string StateFileExtension => ".cvstate";
@@ -38,6 +42,9 @@ public sealed partial class CreatiVisionViewModel : RasterMachineViewModel,
 
     public bool IsCartridgeInserted => _session.IsCartridgeInserted;
     public string CartridgeName => _session.CartridgePath is { } path ? Path.GetFileName(path) : Loc.GetString("CreatiVision_NoCartridge");
+    public string? MediaError => _session.LastError == MediaInUseException.MessageKey && _session.CartridgePath is { } path
+        ? MediaInUseException.Describe(_session.LastError, path, _localization)
+        : _session.LastError;
     public IReadOnlyList<int> JoystickPorts { get; } = [1, 2];
 
     protected override IWavRecordingSession? WavSession => _session;
@@ -57,11 +64,55 @@ public sealed partial class CreatiVisionViewModel : RasterMachineViewModel,
         return true;
     }
 
-    public bool InsertCartridge(string filePath) => _session.InsertCartridge(filePath);
+    public bool InsertCartridge(string filePath)
+    {
+        bool result = _session.InsertCartridge(filePath);
+        OnPropertyChanged(nameof(IsCartridgeInserted));
+        OnPropertyChanged(nameof(CartridgeName));
+        OnPropertyChanged(nameof(MediaError));
+        return result;
+    }
 
-    public bool EjectCartridge() => _session.EjectCartridge();
+    public bool EjectCartridge()
+    {
+        bool result = _session.EjectCartridge();
+        OnPropertyChanged(nameof(IsCartridgeInserted));
+        OnPropertyChanged(nameof(CartridgeName));
+        OnPropertyChanged(nameof(MediaError));
+        return result;
+    }
+
+    [RelayCommand]
+    private void BrowseCartridge()
+    {
+        OpenFileDialog dialog = new()
+        {
+            Title = _localization.GetString("CreatiVision_CartridgeBrowseTitle"),
+            Filter = _localization.GetString("CreatiVision_CartridgeFilter"),
+            CheckFileExists = true
+        };
+        if (FileDialogs.Show(dialog))
+        {
+            _ = InsertCartridge(dialog.FileName);
+        }
+    }
+
+    public IRelayCommand EjectCartridgeCommand => _ejectCartridgeCommand ??= new RelayCommand(() => _ = EjectCartridge());
 
     public bool HandleKeyDown(Key key, ModifierKeys modifiers) => false;
     public void HandleKeyUp(Key key) { }
     public void ReleaseKeys() { }
+
+    private void OnSettingsChanged(object? sender, UserSettings settings) => UpdateAudioSettings(settings);
+
+    private void UpdateAudioSettings(UserSettings settings) =>
+        _audioPlayer.UpdateSettings(settings.AudioDeviceId, settings.AudioVolumePercent, settings.AudioMuted);
+
+    protected override void OnDisposing()
+    {
+        _ = _session.StopWavRecording();
+        _audioPlayer.Dispose();
+        _settings.SettingsChanged -= OnSettingsChanged;
+        base.OnDisposing();
+    }
 }

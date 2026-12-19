@@ -3434,17 +3434,44 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Nav_CreatiVision" xml:space="preserve">
     <value>VTech CreatiVision</value>
   </data>
+  <data name="CreatiVision_InputLabel" xml:space="preserve"><value>Controller input</value></data>
+  <data name="CreatiVision_NoCartridge" xml:space="preserve"><value>No cartridge inserted</value></data>
+  <data name="CreatiVision_CartridgeHeader" xml:space="preserve"><value>Cartridge</value></data>
+  <data name="CreatiVision_InsertCartridge" xml:space="preserve"><value>Insert</value></data>
+  <data name="CreatiVision_EjectCartridge" xml:space="preserve"><value>Eject</value></data>
+  <data name="CreatiVision_CartridgeBrowseTitle" xml:space="preserve"><value>Select CreatiVision ROM / Cartridge</value></data>
+  <data name="CreatiVision_CartridgeFilter" xml:space="preserve"><value>CreatiVision ROMs (*.rom;*.bin)|*.rom;*.bin|All files (*.*)|*.*</value></data>
   <data name="Nav_Einstein" xml:space="preserve"><value>Tatung Einstein</value></data>
   <data name="Nav_Mtx" xml:space="preserve"><value>Memotech MTX 500 / 512</value></data>
   <data name="Mtx_InputLabel" xml:space="preserve"><value>Controller input</value></data>
   <data name="Mtx_NoCartridge" xml:space="preserve"><value>No cartridge inserted</value></data>
+  <data name="Mtx_CartridgeHeader" xml:space="preserve"><value>Cartridge / ROM</value></data>
+  <data name="Mtx_InsertCartridge" xml:space="preserve"><value>Insert</value></data>
+  <data name="Mtx_EjectCartridge" xml:space="preserve"><value>Eject</value></data>
+  <data name="Mtx_CartridgeBrowseTitle" xml:space="preserve"><value>Select Memotech MTX ROM / Cartridge</value></data>
+  <data name="Mtx_CartridgeFilter" xml:space="preserve"><value>MTX ROMs (*.rom;*.bin;*.mtx)|*.rom;*.bin;*.mtx|All files (*.*)|*.*</value></data>
   <data name="Einstein_InputLabel" xml:space="preserve"><value>Controller input</value></data>
   <data name="Einstein_NoDisk" xml:space="preserve"><value>No disk inserted</value></data>
+  <data name="Einstein_CartridgeHeader" xml:space="preserve"><value>Disk / Image</value></data>
+  <data name="Einstein_InsertCartridge" xml:space="preserve"><value>Insert</value></data>
+  <data name="Einstein_EjectCartridge" xml:space="preserve"><value>Eject</value></data>
+  <data name="Einstein_CartridgeBrowseTitle" xml:space="preserve"><value>Select Tatung Einstein Disk / Image</value></data>
+  <data name="Einstein_CartridgeFilter" xml:space="preserve"><value>Einstein Disks (*.dsk;*.img;*.bin)|*.dsk;*.img;*.bin|All files (*.*)|*.*</value></data>
   <data name="Nav_SordM5" xml:space="preserve"><value>Sord M5</value></data>
   <data name="SordM5_InputLabel" xml:space="preserve"><value>Controller input</value></data>
   <data name="SordM5_NoCartridge" xml:space="preserve"><value>No cartridge inserted</value></data>
+  <data name="SordM5_CartridgeHeader" xml:space="preserve"><value>Cartridge</value></data>
+  <data name="SordM5_InsertCartridge" xml:space="preserve"><value>Insert</value></data>
+  <data name="SordM5_EjectCartridge" xml:space="preserve"><value>Eject</value></data>
+  <data name="SordM5_CartridgeBrowseTitle" xml:space="preserve"><value>Select Sord M5 ROM / Cartridge</value></data>
+  <data name="SordM5_CartridgeFilter" xml:space="preserve"><value>Sord M5 ROMs (*.rom;*.bin)|*.rom;*.bin|All files (*.*)|*.*</value></data>
   <data name="Svi_InputLabel" xml:space="preserve"><value>Controller input</value></data>
   <data name="Svi_NoCartridge" xml:space="preserve"><value>No cartridge inserted</value></data>
+  <data name="Svi_CartridgeHeader" xml:space="preserve"><value>Cartridge</value></data>
+  <data name="Svi_InsertCartridge" xml:space="preserve"><value>Insert</value></data>
+  <data name="Svi_EjectCartridge" xml:space="preserve"><value>Eject</value></data>
+  <data name="Svi_CartridgeBrowseTitle" xml:space="preserve"><value>Select SVI ROM / Cartridge</value></data>
+  <data name="Svi_CartridgeFilter" xml:space="preserve"><value>SVI ROMs (*.rom;*.bin)|*.rom;*.bin|All files (*.*)|*.*</value></data>
   <data name="ColecoVision_InputLabel" xml:space="preserve"><value>Controller input</value></data>
   <data name="ColecoVision_CartridgeHeader" xml:space="preserve"><value>Cartridge</value></data>
   <data name="ColecoVision_NoCartridge" xml:space="preserve"><value>No cartridge inserted</value></data>
@@ -3697,9 +3724,41 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="BbcMicro_NoCartridge" xml:space="preserve"><value>No sideways ROM inserted</value></data>
   <data name="BbcMicro_ProfileB" xml:space="preserve"><value>BBC Micro Model B (32KB RAM)</value></data>
   <data name="BbcMicro_ProfileA" xml:space="preserve"><value>BBC Micro Model A (16KB RAM)</value></data>
+  <data name="BbcMicro_CartridgeHeader" xml:space="preserve"><value>Sideways ROM</value></data>
+  <data name="BbcMicro_InsertCartridge" xml:space="preserve"><value>Insert</value></data>
+  <data name="BbcMicro_EjectCartridge" xml:space="preserve"><value>Eject</value></data>
+  <data name="BbcMicro_CartridgeBrowseTitle" xml:space="preserve"><value>Select BBC Micro Sideways ROM</value></data>
+  <data name="BbcMicro_CartridgeFilter" xml:space="preserve"><value>BBC Micro ROMs (*.rom;*.bin)|*.rom;*.bin|All files (*.*)|*.*</value></data>
+  <data name="BbcMicro_Disk0Header" xml:space="preserve"><value>Drive 0 (DFS)</value></data>
+  <data name="BbcMicro_Disk1Header" xml:space="preserve"><value>Drive 1 (DFS)</value></data>
+  <data name="BbcMicro_NoDisk" xml:space="preserve"><value>No disk inserted</value></data>
+  <data name="BbcMicro_InsertDisk" xml:space="preserve"><value>Insert</value></data>
+  <data name="BbcMicro_EjectDisk" xml:space="preserve"><value>Eject</value></data>
+  <data name="BbcMicro_DiskBrowseTitle" xml:space="preserve"><value>Select BBC Micro Disk (Drive {0})</value></data>
+  <data name="BbcMicro_DiskFilter" xml:space="preserve"><value>BBC Micro Disks (*.ssd;*.dsd;*.img)|*.ssd;*.dsd;*.img|All files (*.*)|*.*</value></data>
   <data name="Nav_Oric" xml:space="preserve"><value>Tangerine Oric</value></data>
   <data name="Oric_InputLabel" xml:space="preserve"><value>Keyboard &amp; controller input</value></data>
   <data name="Oric_NoCartridge" xml:space="preserve"><value>No custom ROM inserted</value></data>
   <data name="Oric_ProfileAtmos" xml:space="preserve"><value>Oric Atmos (48KB RAM)</value></data>
   <data name="Oric_ProfileOric1" xml:space="preserve"><value>Oric-1 (16KB RAM)</value></data>
+  <data name="Oric_CartridgeHeader" xml:space="preserve"><value>Custom ROM / Microdisc</value></data>
+  <data name="Oric_InsertCartridge" xml:space="preserve"><value>Insert</value></data>
+  <data name="Oric_EjectCartridge" xml:space="preserve"><value>Eject</value></data>
+  <data name="Oric_CartridgeBrowseTitle" xml:space="preserve"><value>Select Oric ROM</value></data>
+  <data name="Oric_CartridgeFilter" xml:space="preserve"><value>Oric ROMs (*.rom;*.bin)|*.rom;*.bin|All files (*.*)|*.*</value></data>
+  <data name="Oric_Disk0Header" xml:space="preserve"><value>Drive 0 (Microdisc)</value></data>
+  <data name="Oric_Disk1Header" xml:space="preserve"><value>Drive 1 (Microdisc)</value></data>
+  <data name="Oric_NoDisk" xml:space="preserve"><value>No disk inserted</value></data>
+  <data name="Oric_InsertDisk" xml:space="preserve"><value>Insert</value></data>
+  <data name="Oric_EjectDisk" xml:space="preserve"><value>Eject</value></data>
+  <data name="Oric_DiskBrowseTitle" xml:space="preserve"><value>Select Oric Disk (Drive {0})</value></data>
+  <data name="Oric_DiskFilter" xml:space="preserve"><value>Oric Disks (*.dsk)|*.dsk|All files (*.*)|*.*</value></data>
+  <data name="Oric_TapeHeader" xml:space="preserve"><value>Cassette</value></data>
+  <data name="Oric_NoTape" xml:space="preserve"><value>No tape loaded</value></data>
+  <data name="Oric_InsertTape" xml:space="preserve"><value>Load tape…</value></data>
+  <data name="Oric_TapeBrowseTitle" xml:space="preserve"><value>Load Oric Tape</value></data>
+  <data name="Oric_TapeFilter" xml:space="preserve"><value>Oric Tapes (*.tap)|*.tap|All files (*.*)|*.*</value></data>
+  <data name="Oric_TapePlay" xml:space="preserve"><value>Play</value></data>
+  <data name="Oric_TapeStop" xml:space="preserve"><value>Stop</value></data>
+  <data name="Oric_TapeRewind" xml:space="preserve"><value>Rewind</value></data>
 </root>

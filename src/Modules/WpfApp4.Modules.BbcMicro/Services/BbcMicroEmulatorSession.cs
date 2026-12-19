@@ -64,6 +64,7 @@ public sealed class BbcMicroEmulatorSession : IRasterMachineSession, IMachineDeb
     public string SelectedProfileId { get { lock (_sync) return _currentProfile; } }
     public bool IsCartridgeInserted { get { lock (_sync) return _cartridgeImage is not null; } }
     public string? CartridgePath { get { lock (_sync) return _cartridgePath; } }
+    public string? DiskPath(int driveIndex) { lock (_sync) return driveIndex is >= 0 and < 2 ? _diskPaths[driveIndex] : null; }
     public string? LastError { get; private set; }
     public int AudioSampleRate { get { lock (_sync) return _machine.SampleRate; } }
     public bool IsRecordingWav => _wavRecorder.IsRecording;

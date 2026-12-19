@@ -1,5 +1,7 @@
 using System.IO;
 using System.Windows.Input;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.Win32;
 using WpfApp4.Behaviors;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
@@ -13,8 +15,11 @@ public sealed partial class BbcMicroViewModel : RasterMachineViewModel,
     IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler
 {
     private readonly BbcMicroEmulatorSession _session;
+    private readonly ILocalizationService _localization;
     private readonly IUserSettingsService _settings;
     private readonly WinMmPcmPlayer _audioPlayer;
+    private string? _attemptedMediaPath;
+    private IRelayCommand? _ejectCartridgeCommand;
 
     public BbcMicroViewModel(
         BbcMicroEmulatorSession session,
@@ -25,6 +30,7 @@ public sealed partial class BbcMicroViewModel : RasterMachineViewModel,
     {
         _session = session;
         _settings = settings;
+        _localization = localization;
 
         _audioPlayer = new WinMmPcmPlayer(session.ReadAudioSamples, session.AudioSampleRate, "BbcMicro-Audio");
         _settings.SettingsChanged += OnSettingsChanged;
@@ -37,6 +43,13 @@ public sealed partial class BbcMicroViewModel : RasterMachineViewModel,
 
     public bool IsCartridgeInserted => _session.IsCartridgeInserted;
     public string CartridgeName => _session.CartridgePath is { } path ? Path.GetFileName(path) : Loc.GetString("BbcMicro_NoCartridge");
+    public bool IsDisk0Inserted => _session.DiskPath(0) is not null;
+    public bool IsDisk1Inserted => _session.DiskPath(1) is not null;
+    public string Disk0Name => _session.DiskPath(0) is { } path ? Path.GetFileName(path) : Loc.GetString("BbcMicro_NoDisk");
+    public string Disk1Name => _session.DiskPath(1) is { } path ? Path.GetFileName(path) : Loc.GetString("BbcMicro_NoDisk");
+    public string? MediaError => _session.LastError == MediaInUseException.MessageKey && (_attemptedMediaPath ?? _session.CartridgePath) is { } path
+        ? MediaInUseException.Describe(_session.LastError, path, _localization)
+        : _session.LastError;
     public IReadOnlyList<int> JoystickPorts { get; } = [1, 2];
 
     protected override IWavRecordingSession? WavSession => _session;
@@ -62,23 +75,91 @@ public sealed partial class BbcMicroViewModel : RasterMachineViewModel,
 
     public bool InsertCartridge(string filePath)
     {
+        _attemptedMediaPath = filePath;
         bool result = _session.InsertCartridge(filePath);
-        OnPropertyChanged(nameof(IsCartridgeInserted));
-        OnPropertyChanged(nameof(CartridgeName));
+        NotifyMediaChanged();
         return result;
     }
 
     public bool EjectCartridge()
     {
+        _attemptedMediaPath = null;
         bool result = _session.EjectCartridge();
-        OnPropertyChanged(nameof(IsCartridgeInserted));
-        OnPropertyChanged(nameof(CartridgeName));
+        NotifyMediaChanged();
         return result;
     }
 
-    public override bool InsertDisk(string filePath, int driveIndex = 0) => _session.InsertDisk(filePath, driveIndex);
+    public override bool InsertDisk(string filePath, int driveIndex = 0)
+    {
+        _attemptedMediaPath = filePath;
+        bool result = _session.InsertDisk(filePath, driveIndex);
+        NotifyMediaChanged();
+        return result;
+    }
 
-    public override bool EjectDisk(int driveIndex = 0) => _session.EjectDisk(driveIndex);
+    public override bool EjectDisk(int driveIndex = 0)
+    {
+        _attemptedMediaPath = null;
+        bool result = _session.EjectDisk(driveIndex);
+        NotifyMediaChanged();
+        return result;
+    }
+
+    [RelayCommand]
+    private void BrowseCartridge()
+    {
+        OpenFileDialog dialog = new()
+        {
+            Title = _localization.GetString("BbcMicro_CartridgeBrowseTitle"),
+            Filter = _localization.GetString("BbcMicro_CartridgeFilter"),
+            CheckFileExists = true
+        };
+        if (FileDialogs.Show(dialog))
+        {
+            _ = InsertCartridge(dialog.FileName);
+        }
+    }
+
+    public IRelayCommand EjectCartridgeCommand => _ejectCartridgeCommand ??= new RelayCommand(() => _ = EjectCartridge());
+
+    [RelayCommand]
+    private void InsertDisk0() => BrowseAndInsertDisk(0);
+
+    [RelayCommand]
+    private void EjectDisk0() => _ = EjectDisk(0);
+
+    [RelayCommand]
+    private void InsertDisk1() => BrowseAndInsertDisk(1);
+
+    [RelayCommand]
+    private void EjectDisk1() => _ = EjectDisk(1);
+
+    private void BrowseAndInsertDisk(int driveIndex)
+    {
+        OpenFileDialog dialog = new()
+        {
+            Title = _localization.Format("BbcMicro_DiskBrowseTitle", driveIndex),
+            Filter = _localization.GetString("BbcMicro_DiskFilter"),
+            CheckFileExists = true
+        };
+        if (FileDialogs.Show(dialog))
+        {
+            _ = InsertDisk(dialog.FileName, driveIndex);
+        }
+    }
+
+    protected override void OnMachineTick() => NotifyMediaChanged();
+
+    private void NotifyMediaChanged()
+    {
+        OnPropertyChanged(nameof(IsCartridgeInserted));
+        OnPropertyChanged(nameof(CartridgeName));
+        OnPropertyChanged(nameof(IsDisk0Inserted));
+        OnPropertyChanged(nameof(Disk0Name));
+        OnPropertyChanged(nameof(IsDisk1Inserted));
+        OnPropertyChanged(nameof(Disk1Name));
+        OnPropertyChanged(nameof(MediaError));
+    }
 
     public bool HandleKeyDown(Key key, ModifierKeys modifiers)
     {

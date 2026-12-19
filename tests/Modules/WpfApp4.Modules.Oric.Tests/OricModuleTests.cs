@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Globalization;
+using WpfApp4.Configuration;
 using WpfApp4.Modules.Oric.Services;
+using WpfApp4.Modules.Oric.ViewModels;
 using WpfApp4.Services;
 using Xunit;
 
@@ -20,6 +22,31 @@ public class OricModuleTests
         public string Format(string key, params object[] args) => string.Format(CultureInfo.InvariantCulture, key, args);
         public string GetThemeDisplayName(AppTheme theme) => theme.ToString();
         public void SetLanguage(string cultureName) { }
+    }
+
+    private sealed class StubSettingsService : IUserSettingsService
+    {
+        public UserSettings Current { get; private set; } = UserSettings.CreateDefault(AppTheme.System);
+        public string SettingsFilePath => string.Empty;
+        public event EventHandler<UserSettings>? SettingsChanged;
+        public Task<UserSettings> LoadAsync(CancellationToken cancellationToken = default) => Task.FromResult(Current);
+        public Task SaveAsync(UserSettings settings, CancellationToken cancellationToken = default)
+        {
+            Current = settings;
+            SettingsChanged?.Invoke(this, Current);
+            return Task.CompletedTask;
+        }
+        public Task<UserSettings> UpdateAsync(Func<UserSettings, UserSettings> updater, CancellationToken cancellationToken = default)
+        {
+            Current = updater(Current);
+            SettingsChanged?.Invoke(this, Current);
+            return Task.FromResult(Current);
+        }
+        public Task<UserSettings> ResetToDefaultsAsync(CancellationToken cancellationToken = default)
+        {
+            Current = UserSettings.CreateDefault(AppTheme.System);
+            return Task.FromResult(Current);
+        }
     }
 
     [Fact]
@@ -59,5 +86,39 @@ public class OricModuleTests
         Assert.True(session.SelectProfile("oric-atmos"));
         session.LoadState(saved);
         Assert.Equal("oric-1", session.SelectedProfileId);
+    }
+
+    [Fact]
+    public void OricViewModelExposesCartridgeDiskAndTapeCommands()
+    {
+        var loc = new StubLocalizationService();
+        using var session = new OricEmulatorSession(loc);
+        using var vm = new OricViewModel(session, new StubSettingsService(), loc);
+
+        Assert.False(vm.IsCartridgeInserted);
+        Assert.Equal("Oric_NoCartridge", vm.CartridgeName);
+        Assert.False(vm.IsDisk0Inserted);
+        Assert.Equal("Oric_NoDisk", vm.Disk0Name);
+        Assert.False(vm.IsDisk1Inserted);
+        Assert.Equal("Oric_NoDisk", vm.Disk1Name);
+        Assert.False(vm.IsTapeLoaded);
+        Assert.Equal("Oric_NoTape", vm.TapeName);
+        Assert.Null(vm.MediaError);
+
+        Assert.NotNull(vm.BrowseCartridgeCommand);
+        Assert.NotNull(vm.EjectCartridgeCommand);
+        Assert.NotNull(vm.InsertDisk0Command);
+        Assert.NotNull(vm.EjectDisk0Command);
+        Assert.NotNull(vm.InsertDisk1Command);
+        Assert.NotNull(vm.EjectDisk1Command);
+        Assert.NotNull(vm.BrowseTapeCommand);
+        Assert.NotNull(vm.ControlTapeCommand);
+
+        List<string?> changed = [];
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        Assert.False(vm.InsertDisk("nonexistent.dsk", 0));
+        Assert.Contains(nameof(OricViewModel.IsDisk0Inserted), changed);
+        Assert.Contains(nameof(OricViewModel.Disk0Name), changed);
+        Assert.Contains(nameof(OricViewModel.MediaError), changed);
     }
 }

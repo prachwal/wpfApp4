@@ -66,7 +66,18 @@ public sealed class SordM5ModuleTests
         using SordM5ViewModel vm = new(session, new StubSettings(), new StubLocalization());
 
         Assert.False(vm.IsCartridgeInserted);
+        Assert.Equal("SordM5_NoCartridge", vm.CartridgeName);
+        Assert.Null(vm.MediaError);
+        Assert.NotNull(vm.BrowseCartridgeCommand);
+        Assert.NotNull(vm.EjectCartridgeCommand);
+
+        List<string?> changed = [];
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
         Assert.False(vm.InsertCartridge("nonexistent.rom"));
+        Assert.Contains(nameof(SordM5ViewModel.IsCartridgeInserted), changed);
+        Assert.Contains(nameof(SordM5ViewModel.CartridgeName), changed);
+        Assert.Contains(nameof(SordM5ViewModel.MediaError), changed);
+
         Assert.True(vm.SetJoystick(1, true, false, false, true, true));
         Assert.False(vm.SetJoystick(3, false, false, false, false, false));
 

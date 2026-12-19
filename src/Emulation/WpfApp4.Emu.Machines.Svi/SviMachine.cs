@@ -74,7 +74,7 @@ public sealed class SviMachine : IMachineFrameDisplay, IAudioStreamSource, IJoys
     public long CopyFrameTo(Span<uint> argb) => _bus.CopyFrameTo(argb);
 
     public int ReadAudioStream(Span<float> buffer) => _bus.ReadAudioStream(buffer);
-    public int ReadSamples(Span<short> buffer) => _bus.ReadSamples(buffer);
+    public int ReadSamples(Span<short> destination) => _bus.ReadSamples(destination);
 
     public string DisassembleAt(ushort address, int instructionCount = 1) =>
         DisassemblerZ80.Disassemble(addr => _bus.Read(addr), address, instructionCount);

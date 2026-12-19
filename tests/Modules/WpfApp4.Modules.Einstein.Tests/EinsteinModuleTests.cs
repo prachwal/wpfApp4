@@ -30,9 +30,20 @@ public class EinsteinModuleTests
         using var session = new EinsteinEmulatorSession(locMock.Object);
         var settings = new StubSettings();
 
-        var vm = new EinsteinViewModel(session, settings, locMock.Object);
+        using var vm = new EinsteinViewModel(session, settings, locMock.Object);
         Assert.Equal(EinsteinModule.ModuleId, vm.MachineId);
         Assert.False(vm.IsCartridgeInserted);
+        Assert.Equal("Einstein_NoDisk", vm.CartridgeName);
+        Assert.Null(vm.MediaError);
+        Assert.NotNull(vm.BrowseCartridgeCommand);
+        Assert.NotNull(vm.EjectCartridgeCommand);
+
+        List<string?> changed = [];
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        Assert.False(vm.InsertCartridge("nonexistent.dsk"));
+        Assert.Contains(nameof(EinsteinViewModel.IsCartridgeInserted), changed);
+        Assert.Contains(nameof(EinsteinViewModel.CartridgeName), changed);
+        Assert.Contains(nameof(EinsteinViewModel.MediaError), changed);
     }
 
     private sealed class StubSettings : IUserSettingsService

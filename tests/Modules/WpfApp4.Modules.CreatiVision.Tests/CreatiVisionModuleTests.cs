@@ -55,7 +55,25 @@ public sealed class CreatiVisionModuleTests
         using CreatiVisionViewModel vm = new(session, new StubSettings(), new StubLocalization());
 
         Assert.False(vm.IsCartridgeInserted);
+        Assert.Equal("CreatiVision_NoCartridge", vm.CartridgeName);
+        Assert.Null(vm.MediaError);
+        Assert.NotNull(vm.BrowseCartridgeCommand);
+        Assert.NotNull(vm.EjectCartridgeCommand);
+
+        List<string?> changed = [];
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
         Assert.False(vm.InsertCartridge("nonexistent.rom"));
+        Assert.Contains(nameof(CreatiVisionViewModel.IsCartridgeInserted), changed);
+        Assert.Contains(nameof(CreatiVisionViewModel.CartridgeName), changed);
+        Assert.Contains(nameof(CreatiVisionViewModel.MediaError), changed);
+        Assert.False(string.IsNullOrEmpty(vm.MediaError));
+
+        changed.Clear();
+        Assert.True(vm.EjectCartridge());
+        Assert.Contains(nameof(CreatiVisionViewModel.IsCartridgeInserted), changed);
+        Assert.Contains(nameof(CreatiVisionViewModel.CartridgeName), changed);
+        Assert.Contains(nameof(CreatiVisionViewModel.MediaError), changed);
     }
 
     private sealed class StubLocalization : ILocalizationService
