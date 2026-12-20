@@ -10,18 +10,35 @@ public sealed class SviPeripheralTests
     {
         SviBus bus = new();
         Assert.True(bus.Cassette.Load([0xA5, 0x5A]));
+        Assert.Equal(0, bus.In(0x98) & 0x40);
         bus.Advance(SviBus.ClockHz / 100);
         Assert.Equal(0, bus.Cassette.Capture().BitIndex);
         bus.Out(0x96, 0);
-        bus.Advance(SviBus.ClockHz / 1200 + 1);
+        bus.Advance(SviBus.ClockHz / 900 + 1);
         var state = bus.CaptureState();
         Assert.True(state.Cassette!.BitIndex > 0);
         bus.Advance(SviBus.ClockHz / 100);
         bus.RestoreState(state);
         Assert.Equal(state.Cassette.BitIndex, bus.Cassette.Capture().BitIndex);
         Assert.True(bus.Cassette.Control("stop"));
+        Assert.Equal(0x40, bus.In(0x98) & 0x40);
         Assert.True(bus.Cassette.Control("rewind"));
         Assert.Equal(0, bus.Cassette.Capture().BitIndex);
+    }
+
+    [Fact]
+    public void CassetteUsesLongAndShortPulsesAndFullPilot()
+    {
+        SviCassetteDeck tape = new();
+        byte[] image = [.. Enumerable.Repeat((byte)0x55, 16), 0x7f, 0x80];
+        Assert.True(tape.Load(image));
+        tape.Advance(SviBus.ClockHz / 1800, true);
+        Assert.False(tape.InputHigh);
+        Assert.Equal(0, tape.Capture().BitIndex);
+        tape.Advance(SviBus.ClockHz / 1200, true);
+        Assert.Equal(2, tape.Capture().BitIndex);
+        tape.Advance(SviBus.ClockHz * 10L, true);
+        Assert.False(tape.Playing);
     }
 
     [Fact]

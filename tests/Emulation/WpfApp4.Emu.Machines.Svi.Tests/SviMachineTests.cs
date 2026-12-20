@@ -25,7 +25,7 @@ public class SviMachineTests
         bus.Out(0x8C, 0x3F); // PSG data write
         
         byte ppi = bus.In(0x98);
-        Assert.Equal(0x3F, ppi);
+        Assert.Equal(0x7F, ppi); // Cassette is not ready without a tape.
 
         byte[] cart = [0x3E, 0x42]; // LD A, $42
         bus.InsertCartridge(cart);
@@ -45,7 +45,7 @@ public class SviMachineTests
     [Fact]
     public void SetKeyTypesPrintIntoBasicWithRom()
     {
-        string romPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "roms", "svi", "bios.rom"));
+        string romPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", "roms", "svi", "bios.rom"));
         if (!File.Exists(romPath))
         {
             return;
@@ -68,6 +68,33 @@ public class SviMachineTests
             sb.Append(b >= 32 && b < 127 ? (char)b : '.');
         }
         Assert.Contains("PRINT", sb.ToString());
+    }
+
+    [Fact]
+    public void CassetteLoadsNamedFileWithRom()
+    {
+        string romPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", "roms", "svi", "bios.rom"));
+        if (!File.Exists(romPath)) return;
+        var machine = SviMachine.Create(File.ReadAllBytes(romPath));
+        for (int i = 0; i < 300; i++) machine.StepFrame();
+        byte[] marker = [.. Enumerable.Repeat((byte)0x55, 16), 0x7f];
+        byte[] header = [.. Enumerable.Repeat((byte)0xd3, 10), .. "TEST  "u8, 0xff, 0];
+        byte[] image = [.. marker, .. header, .. marker, 0, 10, 0, .. "ZXQPAYLOAD"u8, .. new byte[8]];
+        machine.Bus.Cassette.Load(image);
+        foreach (string key in new[] { "C", "L", "O", "A", "D", "Enter" })
+        {
+            machine.SetKey(key, true);
+            for (int i = 0; i < 5; i++) machine.StepFrame();
+            machine.SetKey(key, false);
+            for (int i = 0; i < 5; i++) machine.StepFrame();
+        }
+        for (int i = 0; i < 500; i++) machine.StepFrame();
+        byte[] ram = new byte[65536];
+        for (int i = 0; i < ram.Length; i++) ram[i] = machine.Bus.Read((ushort)i);
+        string memory = Convert.ToHexString(ram);
+        var state = machine.Bus.Cassette.Capture();
+        Assert.True(memory.Contains(Convert.ToHexString("ZXQPAYLOAD"u8), StringComparison.Ordinal),
+            $"PC={machine.Cpu.ProgramCounter:X4}, tape={state.BitIndex}/{state.Phase}, playing={state.Playing}");
     }
 
     [Fact]

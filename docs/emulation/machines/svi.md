@@ -11,7 +11,8 @@ The Spectravideo SVI-318 and SVI-328 are Z80-based home computers released in 19
 
 ## Cassette and expansion interfaces
 
-- CAS playback uses the PPI cassette input and motor relay. The tape position and pulse phase are included in save states.
+- CAS playback uses the PPI cassette input and motor relay, with pilot, sync and data pulses based on the [MAME SVI format](https://github.com/mamedev/mame/blob/master/src/lib/formats/svi_cas.cpp). The tape position and pulse phase are included in save states.
+- Named CAS loading with `CLOAD` was verified with the SVI BIOS in the emulator and through the runtime MCP interface.
 - SV-801 provides the WD1793 at ports `30–33`, drive control at `34` and density/side selection at `38`. Raw 40-track SVI images of 172032 or 346112 bytes are supported. The first track on side zero uses 18 × 128-byte sectors, and other tracks use 17 × 256-byte sectors. The SVI-318 profile supplies the low RAM bank with the disk expansion attached.
 - SV-802 Centronics uses ports `10–12`. SV-805 RS-232 uses the 8250 at `28–2F`, with a 3.072 MHz UART clock. Both cards can be attached in the expansion panel.
 - Disk writes remain in memory until saved. Save states include mounted disk contents and controller registers. ROMs and disk images must be supplied locally.

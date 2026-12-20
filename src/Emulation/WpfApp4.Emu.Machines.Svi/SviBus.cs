@@ -197,7 +197,7 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
             0x90 => ReadPsg(),
             0x98 => ReadPpiPortA(),
             0x99 => ReadPpiPortB(),
-            0x9A => 0x92,
+            0x9A => _ppiPortCOut,
             _ => 0xFF
         };
     }
@@ -235,19 +235,17 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
             case 0x8C:
                 Psg.Out(1, value);
                 break;
-            case 0x96:
+            case 0x96 or 0x9A:
                 _ppiPortCOut = value;
                 break;
-            case 0x97:
+            case 0x97 or 0x9B:
                 if ((value & 0x80) == 0)
                 {
                     int bit = (value >> 1) & 0x07;
                     if ((value & 0x01) != 0) _ppiPortCOut |= (byte)(1 << bit);
                     else _ppiPortCOut &= (byte)~(1 << bit);
                 }
-                break;
-            case 0x9A or 0x9B:
-                _ppiPortCOut = value;
+                else _ppiPortCOut = 0; // Mode set clears the 8255 output latches.
                 break;
         }
     }
@@ -258,7 +256,8 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         if ((_joysticks[0] & JoystickButtons.Fire) == 0) b |= 0x10;
         if ((_joysticks[1] & JoystickButtons.Fire) == 0) b |= 0x20;
         if (!Cassette.InputHigh) b &= ~0x80;
-        if (!Cassette.HasTape) b &= ~0x40;
+        // Cassette ready is active low on PPI port A, bit 6.
+        if (Cassette.HasTape && Cassette.Playing) b &= ~0x40;
         return (byte)b;
     }
 
