@@ -1,14 +1,49 @@
 using WpfApp4.Emu.Machines.Mtx;
+using WpfApp4.Emu.Devices.Fdc;
 using Xunit;
 
 namespace WpfApp4.Emu.Machines.Mtx.Tests;
 
 public sealed class MtxPeripheralTests
 {
+    private sealed class TestDisk(byte[] sector) : IDiskImage
+    {
+        public int Tracks => 40;
+        public int Sides => 1;
+        public int SectorsPerTrack => 10;
+        public int SectorSize => 256;
+        public bool IsWritable => false;
+        public ReadOnlyMemory<byte> ReadSector(int track, int side, int number) =>
+            track == 0 && side == 0 && number == 1 ? sector : throw new ArgumentOutOfRangeException(nameof(number));
+        public void WriteSector(int track, int side, int number, ReadOnlySpan<byte> data) => throw new InvalidOperationException();
+    }
+
+    [Fact]
+    public void CpuReadsSelectedSdxDiskSectorThroughMappedPorts()
+    {
+        byte[] program = [
+            0x3E, 0x0D, 0xD3, 0x14, 0x3E, 0x01, 0xD3, 0x12,
+            0x21, 0x00, 0xC0, 0x06, 0x00, 0x3E, 0x80, 0xD3, 0x10,
+            0xDB, 0x14, 0x07, 0x30, 0xFB, 0xDB, 0x13, 0x77, 0x23, 0x10, 0xF5,
+            0xDB, 0x14, 0xE6, 0x40, 0x28, 0xFA, 0x32, 0x00, 0xC1,
+            0xDB, 0x10, 0x32, 0x01, 0xC1, 0x76];
+        byte[] expected = Enumerable.Range(0, 256).Select(i => (byte)(i ^ 0xA5)).ToArray();
+        MtxMachine machine = MtxMachine.Create(osRom: program);
+        machine.Bus.SetSdxRom(new byte[8192]);
+        machine.Bus.InsertDisk(0, new TestDisk(new byte[256]));
+        machine.Bus.InsertDisk(1, new TestDisk(expected));
+        machine.Machine.Run(2_000_000, CancellationToken.None);
+        Assert.Equal(expected, Enumerable.Range(0xC000, 256).Select(a => machine.Bus.Read((ushort)a)));
+        Assert.Equal(0x40, machine.Bus.Read(0xC100));
+        Assert.Equal(0, machine.Bus.Read(0xC101) & 0x1D);
+        Assert.Equal(0, machine.Bus.In(0x14) & 0xC0);
+    }
+
     [Fact]
     public void CassetteStopsAndRestoresPulsePosition()
     {
         MtxTape tape = new([0x48, 0x03, 0x90, 0x06], true);
+        tape.SetMotor(true);
         int pulses = 0;
         tape.Advance(1, () => pulses++);
         Assert.Equal(1, pulses);
@@ -30,6 +65,7 @@ public sealed class MtxPeripheralTests
             0xa0, 0x0f, 0, 0, 0xa0, 0x0f, 0, 0, 1, 0, 8, 0,
             0x64, 0x61, 0x74, 0x61, 4, 0, 0, 0, 0, 255, 0, 255];
         MtxTape tape = new(wave, false, true);
+        tape.SetMotor(true);
         int pulses = 0;
         tape.Advance(1000, () => pulses++);
         Assert.Equal(1, pulses);

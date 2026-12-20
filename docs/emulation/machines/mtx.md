@@ -16,7 +16,7 @@ Memotech MTX 500 and MTX 512 are 8-bit home computers released by Memotech in 19
 
 ## Peripherals
 
-- `.mtx` byte images and `.cas` pulse intervals feed CTC channel 3. Playback, stop and rewind are available in the sidebar. Port `0x03` exposes cassette output; recording to a host file is not implemented.
+- `.mtx` byte images and `.cas` pulse intervals feed CTC channel 3. Playback starts when the emulated motor is enabled, with a fresh pilot tone on each motor start. The `.mtx` name header includes the two bytes discarded by the ROM loader. Playback, stop and rewind are available in the sidebar. Port `0x03` exposes cassette output; recording to a host file is not implemented.
 - DART channel A is connected to the serial panel at ports `0x0C–0x0F`. The shared SIO models transfers at character level.
 - SDX uses WD1793 registers at `0x10–0x13` and drive control at `0x14`. Supply `roms/mtx/sdx.rom` under the application directory to enable the interface and ROM page 5. Two drives accept read-only raw 160, 320 or 640 KiB images. The 320 KiB geometry is interpreted as 40 tracks and two sides. FDX/HDX and disk writes are not implemented.
 - Centronics data and strobe use ports `0x04` and `0x00/0x04` respectively. The printer and serial panels are accessible through the runtime MCP contracts.

@@ -3781,7 +3781,7 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Atom_TapeStop" xml:space="preserve"><value>Stop</value></data>
   <data name="Atom_TapeRewind" xml:space="preserve"><value>Rewind</value></data>
   <data name="Atom_TapeBrowseTitle" xml:space="preserve"><value>Load Atom tape</value></data>
-  <data name="Atom_TapeFilter" xml:space="preserve"><value>Atom tapes (*.tap;*.wav)|*.tap;*.wav|All files (*.*)|*.*</value></data>
+  <data name="Atom_TapeFilter" xml:space="preserve"><value>Atom tapes (*.tap;*.atm;*.wav;*.uef)|*.tap;*.atm;*.wav;*.uef|All files (*.*)|*.*</value></data>
   <data name="BbcMicro_TapeHeader" xml:space="preserve"><value>Cassette</value></data>
   <data name="BbcMicro_InsertTape" xml:space="preserve"><value>Load tape…</value></data>
   <data name="BbcMicro_TapeBrowseTitle" xml:space="preserve"><value>Load BBC Micro tape</value></data>

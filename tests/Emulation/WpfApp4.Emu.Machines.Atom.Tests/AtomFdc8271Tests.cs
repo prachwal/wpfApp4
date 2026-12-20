@@ -5,6 +5,38 @@ namespace WpfApp4.Emu.Machines.Atom.Tests;
 public sealed class AtomFdc8271Tests
 {
     [Fact]
+    public void CpuReadsWholeSectorThroughMappedControllerAndReceivesNmi()
+    {
+        byte[] mos = new byte[4096];
+        mos[0] = 0x48; mos[1] = 0xA9; mos[2] = 0xA5; // PHA; LDA #$A5
+        mos[3] = 0x8D; mos[4] = 0x00; mos[5] = 0x22; // STA $2200
+        mos[6] = 0x68; mos[7] = 0x40; // PLA; RTI
+        mos[0xFFA] = 0x00; mos[0xFFB] = 0xF0;
+        mos[0xFFC] = 0x00; mos[0xFFD] = 0x10;
+        var machine = AtomMachine.Create(basicRom: mos);
+        machine.Bus.AttachDiskController(new byte[4096]);
+        byte[] disk = new byte[102400];
+        for (int i = 0; i < 256; i++) disk[i] = (byte)i;
+        machine.Bus.Fdc!.Insert(0, new AtomSsdImage(disk, true));
+        byte[] program = [
+            0xA9, 0x53, 0x8D, 0x00, 0x0A, // READ DATA
+            0xA9, 0x00, 0x8D, 0x01, 0x0A, 0x8D, 0x01, 0x0A,
+            0xA9, 0x21, 0x8D, 0x01, 0x0A, 0xA2, 0x00,
+            0xAD, 0x00, 0x0A, 0x29, 0x04, 0xF0, 0xF9, // wait for request
+            0xAD, 0x04, 0x0A, 0x9D, 0x00, 0x20, 0xE8, 0xD0, 0xF0,
+            0xAD, 0x00, 0x0A, 0x8D, 0x00, 0x21,
+            0xAD, 0x01, 0x0A, 0x8D, 0x01, 0x21,
+            0xA9, 0xA5, 0x8D, 0x02, 0x21, 0x4C, 0x37, 0x10];
+        machine.Bus.LoadProgram(program, 0x1000);
+        for (int i = 0; i < 20 && machine.Bus.Read(0x2102) != 0xA5; i++) machine.StepFrame();
+        Assert.Equal(0xA5, machine.Bus.Read(0x2102));
+        Assert.Equal(disk[..256], Enumerable.Range(0x2000, 256).Select(a => machine.Bus.Read((ushort)a)).ToArray());
+        Assert.Equal(0x18, machine.Bus.Read(0x2100));
+        Assert.Equal(0, machine.Bus.Read(0x2101));
+        Assert.Equal(0xA5, machine.Bus.Read(0x2200));
+    }
+
+    [Fact]
     public void ReadSectorRequestsEachByteAndCompletesWithInterrupt()
     {
         byte[] bytes = new byte[102400];

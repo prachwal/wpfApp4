@@ -6,6 +6,30 @@ namespace WpfApp4.Emu.Machines.Svi.Tests;
 public sealed class SviPeripheralTests
 {
     [Fact]
+    public void CpuReadsSelectedDiskSectorThroughMappedPorts()
+    {
+        byte[] program = [
+            0x3E, 0x0A, 0xD3, 0x34, 0x3E, 0x01, 0xD3, 0x32,
+            0x21, 0x00, 0xC0, 0x06, 0x80, 0x3E, 0x80, 0xD3, 0x30,
+            0xDB, 0x34, 0x07, 0x30, 0xFB, 0xDB, 0x33, 0x77, 0x23, 0x10, 0xF5,
+            0xDB, 0x34, 0xE6, 0x40, 0x28, 0xFA, 0x32, 0x80, 0xC0,
+            0xDB, 0x30, 0x32, 0x81, 0xC0, 0x76];
+        byte[] disk = new byte[172032];
+        byte[] expected = Enumerable.Range(0, 128).Select(i => (byte)(i ^ 0xA5)).ToArray();
+        expected.CopyTo(disk, 0);
+        SviMachine machine = SviMachine.Create(biosRom: program);
+        machine.Bus.SetDiskEnabled(true);
+        machine.Bus.Fdc.Insert(0, new SviDiskImage(new byte[172032], false));
+        machine.Bus.Fdc.Insert(1, new SviDiskImage(disk, false));
+        machine.Machine.Run(2_000_000, CancellationToken.None);
+        Assert.Equal(expected, Enumerable.Range(0xC000, 128).Select(a => machine.Bus.Read((ushort)a)));
+        Assert.Equal(0x40, machine.Bus.Read(0xC080));
+        Assert.Equal(0, machine.Bus.Read(0xC081) & 0x1D);
+        Assert.Equal(1, machine.Bus.Fdc.SelectedDrive);
+        Assert.False(machine.Bus.Fdc.InterruptRequest);
+    }
+
+    [Fact]
     public void CassetteMovesOnlyWithMotorAndRestoresPosition()
     {
         SviBus bus = new();

@@ -69,14 +69,28 @@ public sealed class AtomCassetteDeck
             {
                 int halves = one ? 16 : 8;
                 for (int i = 0; i < halves; i++)
-                    edges.Add((int)(((long)(i + 1) * AtomBus.ClockHz / (300 * halves)) - ((long)i * AtomBus.ClockHz / (300 * halves))));
+                    edges.Add((int)((long)(i + 1) * AtomBus.ClockHz / (300 * halves) - (long)i * AtomBus.ClockHz / (300 * halves)));
             }
-            for (int i = 0; i < 5000; i++) Bit(true);
-            foreach (byte value in data)
+            void LeadTone(int cycles)
+            {
+                for (int i = 0; i < cycles * 2; i++)
+                    edges.Add((int)((long)(i + 1) * AtomBus.ClockHz / 4800 - (long)i * AtomBus.ClockHz / 4800));
+            }
+            void Frame(byte value)
             {
                 Bit(false);
                 for (int bit = 0; bit < 8; bit++) Bit((value & (1 << bit)) != 0);
                 Bit(true);
+            }
+            byte[][] blocks = AtomTapConverter.EncodeBlocks(data);
+            for (int block = 0; block < blocks.Length; block++)
+            {
+                LeadTone(block == 0 ? 9600 : 4800);
+                byte[] bytes = blocks[block];
+                int dataStart = Array.IndexOf(bytes, (byte)0x0D, 4) + 1 + 8;
+                for (int i = 0; i < dataStart; i++) Frame(bytes[i]);
+                LeadTone(1200);
+                for (int i = dataStart; i < bytes.Length; i++) Frame(bytes[i]);
             }
         }
         _edges = [.. edges];

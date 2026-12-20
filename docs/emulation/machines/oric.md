@@ -17,7 +17,7 @@ Tangerine Oric-1 (1983) and Oric Atmos (1984) are 8-bit home computers designed 
 
 ## Peryferia i ograniczenia
 
-- Kaseta `.tap` podaje impulsy na VIA CB1 podczas pracy silnika PB6. Stan zawiera dane taśmy i pozycję impulsu.
+- Kaseta `.tap` podaje impulsy na VIA CB1 podczas pracy silnika PB6. Ramki zawierają synchronizację, osiem bitów danych, parzystość i bity stopu. Stan zawiera dane taśmy i pozycję impulsu.
 - Drukarka Centronics korzysta z VIA PA0–PA7, aktywnego niskim poziomem strobe PB4 i potwierdzenia CA1. Wyjście obsługuje wspólny model drukarki.
 - Opcjonalny interfejs 6551 zajmuje `$031C–$031F` i zgłasza IRQ do CPU. Jest dostępny w katalogu rozszerzeń. Nie emuluje wszystkich historycznych kart szeregowych.
 - Microdisc korzysta z WD1793. Weryfikacja startu DOS wymaga lokalnego ROM-u i obrazu dysku. Test odbioru druku, transmisji w obu kierunkach i odtwarzania stanu przez MCP pozostaje do wykonania.

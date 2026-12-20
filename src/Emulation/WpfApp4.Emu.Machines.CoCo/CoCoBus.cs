@@ -195,9 +195,15 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         ArgumentNullException.ThrowIfNull(rom);
         if (rom.Length != 8192) throw new ArgumentException("Disk ROM must contain 8192 bytes.", nameof(rom));
         _diskRom = (byte[])rom.Clone();
-        _fdc = new Wd1793(cpuClockHz: ClockHz);
+        _fdc = new Wd1793(byteCycles: ClockHz * 64 / 1_000_000, cpuClockHz: ClockHz);
         _diskLatch = 0;
+        UpdateDiskDensity();
     }
+
+    // CoCo FF40 bit 5 selects MFM; Dragon FF48 bit 3 selects FM.
+    // https://computerarcheology.com/CoCo/disk-basic-unravelled.pdf
+    // https://onasticksoftware.co.uk/dragon/sys4.htm
+    private void UpdateDiskDensity() => _fdc?.SetDensity(IsDragon32 ? (_diskLatch & 0x08) == 0 : (_diskLatch & 0x20) != 0);
 
     public void DetachDiskController() { _fdc = null; _diskRom = null; _diskLatch = 0; }
     public void InsertDisk(int drive, IDiskImage image) => (_fdc ?? throw new InvalidOperationException("Disk controller is not attached.")).Insert(drive, image);
@@ -243,6 +249,7 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         _fdc?.Reset();
         if (_fdc is not null) _fdc.MotorOn = false;
         _diskLatch = 0;
+        UpdateDiskDensity();
         _lastDiskInterrupt = false;
         _serialTxd = true;
         Serial?.Reset();
@@ -404,6 +411,7 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
             if (latch)
             {
                 _diskLatch = value;
+                UpdateDiskDensity();
                 if (IsDragon32)
                 {
                     _fdc.SelectedDrive = value & 0x03;
@@ -717,6 +725,7 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         Cassette.Restore(snapshot.Cassette ?? new([], 0, 0, false));
         if (_fdc is not null && snapshot.Fdc is not null) _fdc.RestoreState(snapshot.Fdc);
         _diskLatch = snapshot.DiskLatch;
+        UpdateDiskDensity();
         if (snapshot.Serial is { } serial) Serial?.RestoreState(serial);
         else Serial?.Reset();
         _serialTxd = snapshot.SerialTxd;

@@ -451,7 +451,7 @@ public sealed partial class AtomEmulatorSession : IRasterMachineSession, IMediaH
         {
             string fullPath = Path.GetFullPath(path);
             string extension = Path.GetExtension(fullPath).ToLowerInvariant();
-            if (extension is not (".tap" or ".wav" or ".uef")) return false;
+            if (extension is not (".tap" or ".atm" or ".wav" or ".uef")) return false;
             byte[] data = File.ReadAllBytes(fullPath);
             lock (MediaLocks.Sync)
             lock (_sync)

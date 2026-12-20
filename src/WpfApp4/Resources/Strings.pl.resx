@@ -3777,7 +3777,7 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Atom_TapeStop" xml:space="preserve"><value>Stop</value></data>
   <data name="Atom_TapeRewind" xml:space="preserve"><value>Przewiń</value></data>
   <data name="Atom_TapeBrowseTitle" xml:space="preserve"><value>Wczytaj kasetę Atom</value></data>
-  <data name="Atom_TapeFilter" xml:space="preserve"><value>Kasety Atom (*.tap;*.wav)|*.tap;*.wav|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="Atom_TapeFilter" xml:space="preserve"><value>Kasety Atom (*.tap;*.atm;*.wav;*.uef)|*.tap;*.atm;*.wav;*.uef|Wszystkie pliki (*.*)|*.*</value></data>
   <data name="BbcMicro_TapeHeader" xml:space="preserve"><value>Magnetofon</value></data>
   <data name="BbcMicro_InsertTape" xml:space="preserve"><value>Wczytaj kasetę…</value></data>
   <data name="BbcMicro_TapeBrowseTitle" xml:space="preserve"><value>Wczytaj kasetę BBC Micro</value></data>

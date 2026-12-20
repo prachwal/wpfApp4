@@ -57,6 +57,7 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
     private readonly Queue<(int Row, int Col, bool Shift)> _typeQueue = new();
     private (int Row, int Col, bool Shift)? _activeTypedKey;
     private int _typeHoldFrames;
+    private int _typeReleaseFrames;
 
     // Tape playback state (0/1 pulse half-periods fed into VIA CB1 when PB6 motor is on)
     private readonly List<(bool Level, int Cycles)> _tapeEdges = [];
@@ -265,6 +266,7 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         _typeQueue.Clear();
         _activeTypedKey = null;
         _typeHoldFrames = 0;
+        _typeReleaseFrames = 0;
 
         UpdateViaInputs();
         UpdateCpuInterrupts();
@@ -578,10 +580,10 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         return (row, col) switch
         {
             (4, 0) => (p1 & JoystickButtons.Fire) != 0,  // Space
-            (4, 3) => (p1 & JoystickButtons.Left) != 0,  // Left Arrow
-            (4, 5) => (p1 & JoystickButtons.Up) != 0,    // Up Arrow
-            (4, 2) => (p1 & JoystickButtons.Down) != 0,  // Down Arrow
-            (4, 6) => (p1 & JoystickButtons.Right) != 0, // Right Arrow
+            (4, 5) => (p1 & JoystickButtons.Left) != 0,  // Left Arrow
+            (4, 6) => (p1 & JoystickButtons.Up) != 0,    // Up Arrow
+            (4, 3) => (p1 & JoystickButtons.Down) != 0,  // Down Arrow
+            (4, 7) => (p1 & JoystickButtons.Right) != 0, // Right Arrow
             _ => false
         };
     }
@@ -661,8 +663,9 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
     private void BuildTapeEdges(ReadOnlySpan<byte> tapData)
     {
         _tapeEdges.Clear();
-        const int halfOne = 208;  // 2400 Hz half-period (~208 us)
-        const int halfZero = 416; // 1200 Hz half-period (~416 us)
+        const int halfOne = 208;
+        const int halfZero = 416;
+        int previousHalf = halfOne;
 
         // Lead-in pilot tone
         for (int i = 0; i < 256; i++)
@@ -671,24 +674,45 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
             _tapeEdges.Add((false, halfOne));
         }
 
-        foreach (byte b in tapData)
+        int headerEnd = -1;
+        for (int i = 1; i + 9 < tapData.Length; i++)
         {
-            // Start bit (0)
-            _tapeEdges.Add((true, halfZero));
-            _tapeEdges.Add((false, halfZero));
-            // 8 data bits LSB first
+            if (tapData[i - 1] == 0x16 && tapData[i] == 0x24)
+            {
+                int nameEnd = tapData[(i + 10)..].IndexOf((byte)0);
+                if (nameEnd >= 0) headerEnd = i + 10 + nameEnd;
+                break;
+            }
+        }
+
+        for (int index = 0; index < tapData.Length; index++)
+        {
+            byte b = tapData[index];
+            if (index == headerEnd + 1 && headerEnd >= 0)
+            {
+                for (int pulse = 0; pulse < 3; pulse++) AddPulse(halfOne);
+            }
+            AddPulse(halfOne);  // Byte marker
+            AddPulse(halfZero); // Synchronization pulse
+            bool oddParity = true;
             for (int bit = 0; bit < 8; bit++)
             {
-                int half = ((b >> bit) & 1) != 0 ? halfOne : halfZero;
-                _tapeEdges.Add((true, half));
-                _tapeEdges.Add((false, half));
+                bool one = ((b >> bit) & 1) != 0;
+                AddPulse(one ? halfOne : halfZero);
+                oddParity ^= one;
             }
-            // Stop bits (1, 1, 1)
+            AddPulse(oddParity ? halfOne : halfZero);
             for (int s = 0; s < 3; s++)
             {
-                _tapeEdges.Add((true, halfOne));
-                _tapeEdges.Add((false, halfOne));
+                AddPulse(halfOne);
             }
+        }
+
+        void AddPulse(int halfPeriod)
+        {
+            _tapeEdges.Add((true, previousHalf));
+            _tapeEdges.Add((false, halfPeriod));
+            previousHalf = halfPeriod;
         }
     }
 
@@ -823,7 +847,14 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
             }
 
             _activeTypedKey = null;
+            _typeReleaseFrames = 2;
             UpdateViaInputs();
+            return;
+        }
+
+        if (_typeReleaseFrames > 0)
+        {
+            _typeReleaseFrames--;
             return;
         }
 
@@ -910,42 +941,42 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
             case "OEMPIPE" or "OEMBACKSLASH" or "\\": row = 3; col = 6; return true;
             case "OEMQUOTES" or "'": row = 3; col = 7; return true;
 
-            // Row 4: SPACE, ., DOWN, LEFT, LSHIFT, UP, RIGHT, /
+            // Row 4: SPACE, comma, period, down, shift, left, up, right
             case "SPACE": row = 4; col = 0; return true;
-            case "OEMPERIOD" or ".": row = 4; col = 1; return true;
-            case "DOWN": row = 4; col = 2; return true;
-            case "LEFT": row = 4; col = 3; return true;
+            case "OEMCOMMA" or ",": row = 4; col = 1; return true;
+            case "OEMPERIOD" or ".": row = 4; col = 2; return true;
+            case "DOWN": row = 4; col = 3; return true;
             case "LEFTSHIFT" or "SHIFT": row = 4; col = 4; return true;
-            case "UP": row = 4; col = 5; return true;
-            case "RIGHT": row = 4; col = 6; return true;
-            case "OEMQUESTION" or "/": row = 4; col = 7; return true;
+            case "LEFT": row = 4; col = 5; return true;
+            case "UP": row = 4; col = 6; return true;
+            case "RIGHT": row = 4; col = 7; return true;
 
-            // Row 5: 8, U, H, G, -, DEL, ], O
-            case "D8" or "8": row = 5; col = 0; return true;
-            case "U": row = 5; col = 1; return true;
-            case "H": row = 5; col = 2; return true;
-            case "G": row = 5; col = 3; return true;
+            // Row 5: U, I, O, P, -, DEL, ], [
+            case "U": row = 5; col = 0; return true;
+            case "I": row = 5; col = 1; return true;
+            case "O": row = 5; col = 2; return true;
+            case "P": row = 5; col = 3; return true;
             case "BACK" or "DELETE": row = 5; col = 5; return true;
             case "OEMCLOSEBRACKETS" or "]": row = 5; col = 6; return true;
-            case "O": row = 5; col = 7; return true;
+            case "OEMOPENBRACKETS" or "[": row = 5; col = 7; return true;
 
-            // Row 6: ,, Y, E, -, -, A, W, S
-            case "OEMCOMMA" or ",": row = 6; col = 0; return true;
-            case "Y": row = 6; col = 1; return true;
-            case "E": row = 6; col = 2; return true;
+            // Row 6: Y, H, G, E, -, A, S, W
+            case "Y": row = 6; col = 0; return true;
+            case "H": row = 6; col = 1; return true;
+            case "G": row = 6; col = 2; return true;
+            case "E": row = 6; col = 3; return true;
             case "A": row = 6; col = 5; return true;
-            case "W": row = 6; col = 6; return true;
-            case "S": row = 6; col = 7; return true;
+            case "S": row = 6; col = 6; return true;
+            case "W": row = 6; col = 7; return true;
 
-            // Row 7: I, 0, L, =, RSHIFT, RETURN, [, P
-            case "I": row = 7; col = 0; return true;
-            case "D0" or "0": row = 7; col = 1; return true;
-            case "L": row = 7; col = 2; return true;
-            case "OEMPLUS" or "=": row = 7; col = 3; return true;
+            // Row 7: 8, L, 0, /, RSHIFT, RETURN, CAPS, =
+            case "D8" or "8": row = 7; col = 0; return true;
+            case "L": row = 7; col = 1; return true;
+            case "D0" or "0": row = 7; col = 2; return true;
+            case "OEMQUESTION" or "/": row = 7; col = 3; return true;
             case "RIGHTSHIFT": row = 7; col = 4; return true;
             case "RETURN" or "ENTER": row = 7; col = 5; return true;
-            case "OEMOPENBRACKETS" or "[": row = 7; col = 6; return true;
-            case "P": row = 7; col = 7; return true;
+            case "OEMPLUS" or "=": row = 7; col = 7; return true;
 
             default: row = 0; col = 0; return false;
         }

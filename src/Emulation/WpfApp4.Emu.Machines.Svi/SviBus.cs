@@ -31,6 +31,7 @@ public sealed record SviBusSnapshot(
 public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IAudioStreamSource, IJoystickInput, IMatrixKeyboard
 {
     public const int ClockHz = 3_579_545;
+    private const int FdcByteCycles = (int)(ClockHz * 32L / 1_000_000); // 32 µs per MFM byte
     public const int CyclesPerLine = 228;
     public const int LinesPerFrame = 262;
     public const int CyclesPerFrame = CyclesPerLine * LinesPerFrame;
@@ -78,7 +79,7 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         Vdp = new Tms9918a();
         Psg = new Ay38910(ClockHz);
         Psg.AttachOutput(_pcm);
-        Fdc = new Wd1793(cpuClockHz: ClockHz);
+        Fdc = new Wd1793(byteCycles: FdcByteCycles, cpuClockHz: ClockHz);
         Uart = new Uart8250(() => { }, ClockHz, 0x28, 3_072_000);
         Psg.PortBOutput += value => _selectedRomBank = value;
         _keyboardMap = BuildKeyboardMap();
@@ -131,7 +132,7 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         _ppiPortCOut = 0x10;
         _diskSelect = _density = _printerData = 0;
         _printerStrobe = true;
-        Fdc = new Wd1793(cpuClockHz: ClockHz) { MotorOn = false };
+        Fdc = new Wd1793(byteCycles: FdcByteCycles, cpuClockHz: ClockHz) { MotorOn = false };
         Uart = new Uart8250(() => { }, ClockHz, 0x28, 3_072_000);
         Cassette.Control("stop");
         Vdp.RenderFramePreserveStatus(_indices);

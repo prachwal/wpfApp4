@@ -123,7 +123,8 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
         SystemVia = new Via6522();
         UserVia = new Via6522();
         Psg = new Sn76489Psg();
-        Fdc = new Wd1793(cpuClockHz: ClockHz);
+        // DFS uses single-density FM at 125 kbit/s (64 microseconds per byte).
+        Fdc = new Wd1793(byteCycles: ClockHz * 64 / 1_000_000, cpuClockHz: ClockHz);
         _acia = new Mc6850Acia(onTransmit: value =>
         {
             if ((_serialUla & 0x40) != 0) SerialTransmitted?.Invoke(value);

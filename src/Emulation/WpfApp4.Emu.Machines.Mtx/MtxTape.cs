@@ -13,13 +13,16 @@ public sealed class MtxTape
     private readonly long[]? _waveEdges;
     private int _position, _preamble = 1500, _bit;
     private long _remaining;
-    private bool _half, _motor = true, _output;
+    private bool _half, _motor, _output;
     public bool Playing { get; set; } = true;
     public MtxTape(byte[] image, bool cas, bool wav = false)
     {
         ArgumentNullException.ThrowIfNull(image);
         if (image.Length == 0 || (cas && (image.Length & 1) != 0)) throw new InvalidDataException("Invalid MTX tape image.");
-        _image = (byte[])image.Clone();
+        // MTX files omit the two unused bytes of the 20-byte name block.
+        _image = !cas && !wav && image.Length >= 18 && image[0] == 0xff
+            ? [.. image.AsSpan(0, 18), 0, 0, .. image.AsSpan(18)]
+            : (byte[])image.Clone();
         _cas = cas;
         if (wav)
         {
@@ -27,8 +30,18 @@ public sealed class MtxTape
             Rewind();
         }
     }
-    public void SetMotor(bool on) => _motor = on;
-    public void ResetMotor() => _motor = true;
+    public void SetMotor(bool on)
+    {
+        if (on && !_motor && !_cas && _waveEdges is null)
+        {
+            _preamble = 1500;
+            _bit = 0;
+            _half = false;
+            _remaining = 0;
+        }
+        _motor = on;
+    }
+    public void ResetMotor() => SetMotor(false);
     public void WriteSignal(bool value) => _output = value;
     public bool Output => _output;
     public void Rewind()
@@ -57,7 +70,7 @@ public sealed class MtxTape
             }
             else
             {
-                if (_position >= _image.Length) { Playing = false; return; }
+                if (_position >= _image.Length) { pulse(); Playing = false; return; }
                 pulse();
                 if (_preamble > 0) _remaining = --_preamble == 0 ? One : Zero;
                 else

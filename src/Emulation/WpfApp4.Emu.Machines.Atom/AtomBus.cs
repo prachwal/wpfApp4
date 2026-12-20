@@ -67,6 +67,7 @@ public sealed class AtomBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
     private readonly MatrixKeyboardMap _keyboardMap;
     private bool _ctrlPressed;
     private bool _shiftPressed;
+    private readonly HashSet<PcKey> _shiftKeys = [];
 
     public AtomBus(string profile = AtomProfile)
     {
@@ -278,18 +279,28 @@ public sealed class AtomBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
 
         if (key is PcKey.LeftShift or PcKey.RightShift)
         {
-            _shiftPressed = pressed;
+            if (pressed) _shiftKeys.Add(key); else _shiftKeys.Remove(key);
+            _shiftPressed = _shiftKeys.Count != 0;
             UpdateKeyboardInputs();
             return true;
         }
 
-        return _keyboardMap.SetPcKey(key, modifiers, pressed);
+        bool mapped = _keyboardMap.SetPcKey(key, modifiers, pressed);
+        if (mapped)
+        {
+            if (pressed && (modifiers & PcKeyModifiers.Shift) != 0) _shiftKeys.Add(key);
+            if (!pressed) _shiftKeys.Remove(key);
+            _shiftPressed = _shiftKeys.Count != 0;
+            UpdateKeyboardInputs();
+        }
+        return mapped;
     }
 
     public void ReleaseAllKeys()
     {
         _ctrlPressed = false;
         _shiftPressed = false;
+        _shiftKeys.Clear();
         _keyboardMap.ReleaseAll();
         UpdateKeyboardInputs();
     }
@@ -347,7 +358,8 @@ public sealed class AtomBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
             .Map(PcKey.P, 1, 4).Map(PcKey.Q, 0, 4)
             .Map(PcKey.R, 9, 5).Map(PcKey.S, 8, 5).Map(PcKey.T, 7, 5).Map(PcKey.U, 6, 5)
             .Map(PcKey.V, 5, 5).Map(PcKey.W, 4, 5).Map(PcKey.X, 3, 5).Map(PcKey.Y, 2, 5)
-            .Map(PcKey.Z, 1, 5);
+            .Map(PcKey.Z, 1, 5)
+            .MapChord(PcKey.D8, PcKeyModifiers.Shift, 3, 2);
 
     public int ReadSamples(Span<short> destination)
     {

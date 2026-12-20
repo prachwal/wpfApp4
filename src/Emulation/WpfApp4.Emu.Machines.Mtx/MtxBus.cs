@@ -19,11 +19,13 @@ public sealed record MtxBusSnapshot(
     MtxTapeSnapshot? Tape = null,
     MtxCtcSnapshot? Ctc = null,
     Wd1793Snapshot? Fdc = null,
-    byte SdxControl = 0);
+    byte SdxControl = 0,
+    bool TapeMotor = false);
 
 public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IAudioStreamSource, IJoystickInput, IMatrixKeyboard
 {
     public const int ClockHz = 4_000_000; // 4.0 MHz Z80
+    private const int FdcByteCycles = (int)(ClockHz * 32L / 1_000_000); // 32 µs per MFM byte
     public const int CyclesPerLine = 228;
     public const int LinesPerFrame = 262;
     public const int CyclesPerFrame = CyclesPerLine * LinesPerFrame;
@@ -56,7 +58,7 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
     private bool _printerStrobe;
     private readonly Z80Sio _serial = new();
     private readonly MtxCtc _ctc = new();
-    private readonly Wd1793 _fdc = new(cpuClockHz: ClockHz);
+    private readonly Wd1793 _fdc = new(byteCycles: FdcByteCycles, cpuClockHz: ClockHz);
     private readonly IDiskImage?[] _disks = new IDiskImage?[2];
     private byte _sdxControl;
     private byte[]? _sdxRom;
@@ -74,6 +76,7 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         _fdc.Eject(drive);
     }
     private MtxTape? _tape;
+    private bool _tapeMotor;
     private bool _lastVdpInterrupt;
     public event Action<byte>? SerialTransmitted
     {
@@ -86,7 +89,11 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         UpdateInterrupt();
         return accepted;
     }
-    public void SetTape(MtxTape? tape) => _tape = tape;
+    public void SetTape(MtxTape? tape)
+    {
+        _tape = tape;
+        _tape?.SetMotor(_tapeMotor);
+    }
     public Action<byte>? SetInterruptVector { get; set; }
     public void AcknowledgeInterrupt()
     {
@@ -161,6 +168,7 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         _sdxControl = 0;
         _fdc.MotorOn = false;
         _lastVdpInterrupt = false;
+        _tapeMotor = false;
         _tape?.ResetMotor();
         _frameCycle = 0;
         _nextLine = 0;
@@ -366,8 +374,11 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         else if (p == 0x03) _tape?.WriteSignal((value & 1) != 0);
         else if (p == 0x1f)
         {
-            if (value == 0xaa) _tape?.SetMotor(true);
-            else if (value == 0x55) _tape?.SetMotor(false);
+            if (value is 0xaa or 0x55)
+            {
+                _tapeMotor = value == 0xaa;
+                _tape?.SetMotor(_tapeMotor);
+            }
         }
         else if (p == 0x01)
         {
@@ -481,17 +492,20 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
             .Map(PcKey.Escape, 1, 0).Map(PcKey.D2, 1, 1).Map(PcKey.D4, 1, 2).Map(PcKey.D6, 1, 3)
             .Map(PcKey.D8, 1, 4).Map(PcKey.D0, 1, 5).Map(PcKey.Backspace, 1, 8)
             .Map(PcKey.LeftCtrl, 2, 0).Map(PcKey.RightCtrl, 2, 0).Map(PcKey.W, 2, 1).Map(PcKey.R, 2, 2)
-            .Map(PcKey.Y, 2, 3).Map(PcKey.I, 2, 4).Map(PcKey.P, 2, 5).Map(PcKey.OemOpenBrackets, 2, 6).Map(PcKey.Up, 2, 8)
+            .Map(PcKey.Y, 2, 3).Map(PcKey.I, 2, 4).Map(PcKey.P, 2, 5).Map(PcKey.OemOpenBrackets, 2, 6).Map(PcKey.Up, 2, 7).Map(PcKey.Tab, 2, 8)
             .Map(PcKey.Q, 3, 0).Map(PcKey.E, 3, 1).Map(PcKey.T, 3, 2).Map(PcKey.U, 3, 3)
-            .Map(PcKey.O, 3, 4).Map(PcKey.Left, 3, 8)
+            .Map(PcKey.O, 3, 4).Map(PcKey.Left, 3, 7).Map(PcKey.Delete, 3, 8)
             .Map(PcKey.CapsLock, 4, 0).Map(PcKey.S, 4, 1).Map(PcKey.F, 4, 2).Map(PcKey.H, 4, 3)
-            .Map(PcKey.K, 4, 4).Map(PcKey.OemSemicolon, 4, 5).Map(PcKey.OemCloseBrackets, 4, 6).Map(PcKey.Right, 4, 8)
+            .Map(PcKey.K, 4, 4).Map(PcKey.OemSemicolon, 4, 5).Map(PcKey.OemCloseBrackets, 4, 6).Map(PcKey.Right, 4, 7)
             .Map(PcKey.A, 5, 0).Map(PcKey.D, 5, 1).Map(PcKey.G, 5, 2).Map(PcKey.J, 5, 3)
-            .Map(PcKey.L, 5, 4).Map(PcKey.OemQuotes, 5, 5).Map(PcKey.Enter, 5, 6).Map(PcKey.Down, 5, 8)
+            .Map(PcKey.L, 5, 4).Map(PcKey.OemQuotes, 5, 5).Map(PcKey.Enter, 5, 6)
             .Map(PcKey.LeftShift, 6, 0).Map(PcKey.X, 6, 1).Map(PcKey.V, 6, 2).Map(PcKey.N, 6, 3)
-            .Map(PcKey.OemComma, 6, 4).Map(PcKey.OemQuestion, 6, 5).Map(PcKey.RightShift, 6, 6)
+            .Map(PcKey.OemComma, 6, 4).Map(PcKey.OemQuestion, 6, 5).Map(PcKey.RightShift, 6, 6).Map(PcKey.Down, 6, 7)
             .Map(PcKey.Z, 7, 0).Map(PcKey.C, 7, 1).Map(PcKey.B, 7, 2).Map(PcKey.M, 7, 3)
-            .Map(PcKey.OemPeriod, 7, 4).Map(PcKey.OemPlus, 7, 5).Map(PcKey.Space, 7, 6);
+            .Map(PcKey.OemPeriod, 7, 4).Map(PcKey.OemPlus, 7, 5).Map(PcKey.Space, 7, 8)
+            .Map(PcKey.F1, 0, 9).Map(PcKey.F2, 2, 9).Map(PcKey.F3, 5, 9).Map(PcKey.F4, 7, 9).Map(PcKey.F5, 1, 9)
+            .MapChord(PcKey.D2, PcKeyModifiers.Shift, 1, 1, new MatrixKeyPosition(6, 0))
+            .MapChord(PcKey.OemQuotes, PcKeyModifiers.Shift, 1, 1, new MatrixKeyPosition(6, 0));
 
     public int ReadAudioStream(Span<float> buffer)
     {
@@ -547,7 +561,7 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         _pageRegister,
         _frameCycle,
         _nextLine,
-        _is512, _serial.CaptureState(), _tape?.Capture(), _ctc.Capture(), _fdc.CaptureState(), _sdxControl);
+        _is512, _serial.CaptureState(), _tape?.Capture(), _ctc.Capture(), _fdc.CaptureState(), _sdxControl, _tapeMotor);
 
     public void RestoreState(MtxBusSnapshot snapshot)
     {
@@ -561,6 +575,7 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         if (snapshot.Serial is { } serial) _serial.RestoreState(serial);
         if (snapshot.Ctc is { } ctc) _ctc.Restore(ctc);
         if (snapshot.Tape is { } tape) _tape?.Restore(tape);
+        _tapeMotor = snapshot.Tape?.Motor ?? snapshot.TapeMotor;
         if (snapshot.Fdc is { } fdc) _fdc.RestoreState(fdc);
         _sdxControl = snapshot.SdxControl;
     }

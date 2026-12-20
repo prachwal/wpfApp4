@@ -6,17 +6,18 @@ public sealed record Wd1793Snapshot(byte Status, byte Track, byte Sector, byte D
     int TransferIndex, int TargetTrack, int TargetHeadTrack, long CyclesRemaining, byte[]? Transfer, bool Writing,
     bool TransferStarted, bool LastStepIn, bool HeadLoaded, bool Type2Status, bool MotorOn, byte ForceInterruptConditions,
     long IndexPhaseCycles, long Clock, bool InterruptRequest, int[] HeadTracks,
-    long[] LastBusyClock, bool[] LastBusyWrite);
+    long[] LastBusyClock, bool[] LastBusyWrite, bool? DoubleDensity = null, int? ByteCycles = null);
 
 public sealed class Wd1793 : IPortMapped, IFloppyController
 {
     private const byte Busy = 0x01, DataRequest = 0x02, Index = 0x02, LostData = 0x04, TrackZero = 0x04, RecordNotFoundOrSeekError = 0x10, HeadLoadedOrWriteFault = 0x20, WriteProtect = 0x40, NotReady = 0x80;
     private readonly IDiskImage?[] _drives = new IDiskImage?[4];
     private readonly int[] _headTracks = new int[4];
-    private readonly int _commandCycles, _byteCycles;
+    private readonly int _commandCycles;
+    private int _byteCycles;
     private readonly long _cpuClockHz, _headLoadDelayCycles;
     private readonly long _indexCyclesPerRevolution, _indexPulseCycles;
-    private readonly bool _doubleDensity;
+    private bool _doubleDensity;
     private byte _status, _track, _sector = 1, _data, _command;
     private int _drive, _side, _transferIndex, _targetTrack, _targetHeadTrack;
     private long _cyclesRemaining;
@@ -58,6 +59,12 @@ public sealed class Wd1793 : IPortMapped, IFloppyController
     /// </summary>
     public Func<IDiskImage, int, int, int, byte>? RecordTypeStatus { get; set; }
 
+    public void SetDensity(bool doubleDensity)
+    {
+        _doubleDensity = doubleDensity;
+        _byteCycles = Math.Max(1, (int)(_cpuClockHz * (doubleDensity ? 32 : 64) / 1_000_000));
+    }
+
     public string Name => "WD1793";
     public bool InterruptRequest { get; private set; }
     /// <summary>Cycles until the next command/byte event, used by byte-DMA adapters that must service DRQ at its edge.</summary>
@@ -66,7 +73,7 @@ public sealed class Wd1793 : IPortMapped, IFloppyController
         _transferIndex, _targetTrack, _targetHeadTrack, _cyclesRemaining, _transfer is null ? null : (byte[])_transfer.Clone(),
         _writing, _transferStarted, _lastStepIn, _headLoaded, _type2Status, _motorOn, _forceInterruptConditions,
         _indexPhaseCycles, _clock, InterruptRequest, (int[])_headTracks.Clone(),
-        (long[])_lastBusyClock.Clone(), (bool[])_lastBusyWrite.Clone());
+        (long[])_lastBusyClock.Clone(), (bool[])_lastBusyWrite.Clone(), _doubleDensity, _byteCycles);
 
     public void RestoreState(Wd1793Snapshot snapshot)
     {
@@ -80,6 +87,8 @@ public sealed class Wd1793 : IPortMapped, IFloppyController
         _transferStarted = snapshot.TransferStarted; _lastStepIn = snapshot.LastStepIn; _headLoaded = snapshot.HeadLoaded;
         _type2Status = snapshot.Type2Status; _motorOn = snapshot.MotorOn; _forceInterruptConditions = snapshot.ForceInterruptConditions;
         _indexPhaseCycles = snapshot.IndexPhaseCycles; _clock = snapshot.Clock; InterruptRequest = snapshot.InterruptRequest;
+        if (snapshot.DoubleDensity is { } density) _doubleDensity = density;
+        if (snapshot.ByteCycles is > 0 and { } byteCycles) _byteCycles = byteCycles;
         Array.Copy(snapshot.HeadTracks, _headTracks, 4);
         Array.Copy(snapshot.LastBusyClock, _lastBusyClock, 4); Array.Copy(snapshot.LastBusyWrite, _lastBusyWrite, 4);
         _pendingMedia.Clear();

@@ -70,7 +70,7 @@ public sealed partial class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrame
         Psg.PortAOutput += _ => UpdateKeyboardInputs();
         Pio = new Z80Pio();
         Pio.PortAOutput += PrintByte;
-        Fdc = new Wd1793(cpuClockHz: ClockHz, doubleDensity: true);
+        Fdc = new Wd1793(byteCycles: ClockHz * 32 / 1_000_000, cpuClockHz: ClockHz, doubleDensity: true);
 
         Reset();
     }

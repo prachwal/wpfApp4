@@ -19,7 +19,7 @@ Acorn BBC Micro Model A / Model B are 8-bit home computers released by Acorn Com
 
 - The 6850 ACIA at `0xFE08/0xFE09` connects through the Serial ULA at `0xFE10`. Bit 6 selects RS-423; cassette reception uses UEF timing with the motor enabled.
 - UEF supports data blocks `0100`, 8N1 `0104`, carrier `0110/0111` and gap `0112`. Unsupported blocks are rejected. Serial transfers are modeled at byte level, with limited physical handshake timing.
-- User VIA port A and CA2 drive the Centronics printer, with an immediate CA1 acknowledgement. The disk interface supports two read-only DFS images.
+- User VIA port A and CA2 drive the Centronics printer, with an immediate CA1 acknowledgement. The disk interface supports two read-only DFS images, with a 64 µs single-density byte interval and NMI signalling.
 - The sidebar exposes cassette controls, printer and serial devices. Runtime MCP contracts expose the corresponding controls.
 
 The [Acorn BBC Micro advanced user guide](https://www.bbcbasic.co.uk/bbcwin/manual/bbcuserguide.html) and [UEF format documentation](https://electrem.emuunlim.com/UEFSpecs.htm) describe the hardware and tape format.
