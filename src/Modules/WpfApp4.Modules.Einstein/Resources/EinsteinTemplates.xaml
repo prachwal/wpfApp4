@@ -15,6 +15,32 @@
                             EjectCommand="{Binding EjectDisk0Command}"
                             InsertButtonText="{Binding Loc[Einstein_InsertDisk]}"
                             EjectButtonText="{Binding Loc[Einstein_EjectDisk]}" />
+        <StackPanel>
+          <StackPanel.Style>
+            <Style TargetType="StackPanel">
+              <Setter Property="Visibility" Value="Collapsed" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding SelectedProfileId}" Value="einstein-256">
+                  <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </StackPanel.Style>
+          <controls:DriveTile Face="Cassette"
+                              Caption="{Binding Loc[Einstein_TapeHeader]}"
+                              MediaText="{Binding TapeName}"
+                              HasMedia="{Binding IsTapeLoaded}"
+                              ShowWritableCheckBox="False"
+                              InsertCommand="{Binding BrowseTapeCommand}"
+                              EjectCommand="{Binding EjectTapeCommand}"
+                              InsertButtonText="{Binding Loc[Einstein_TapeBrowseTitle]}"
+                              EjectButtonText="{Binding Loc[Einstein_EjectTape]}" />
+          <WrapPanel>
+            <Button Content="{Binding Loc[Cbm_TapePlayButton]}" Command="{Binding ControlTapeCommand}" CommandParameter="play" Margin="0,4,4,0" />
+            <Button Content="{Binding Loc[Cbm_TapeStopButton]}" Command="{Binding ControlTapeCommand}" CommandParameter="stop" Margin="0,4,4,0" />
+            <Button Content="{Binding Loc[Cbm_TapeRewindButton]}" Command="{Binding ControlTapeCommand}" CommandParameter="rewind" Margin="0,4,4,0" />
+          </WrapPanel>
+        </StackPanel>
         <views:PrinterCard DataContext="{Binding PrinterPanel}" />
         <views:SerialPortCard DataContext="{Binding Serial}" Margin="0,12,0,0" />
         <TextBlock Text="{Binding MediaError}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />

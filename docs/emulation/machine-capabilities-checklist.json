@@ -1922,7 +1922,8 @@
       "mediaFormats": [
         ".rom",
         ".bin",
-        ".dsk"
+        ".dsk",
+        ".wav"
       ],
       "checklist": {
         "powerOnOff": "implemented",

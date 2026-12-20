@@ -16,7 +16,8 @@ public sealed record EinsteinBusSnapshot(
     int NextLine,
     bool RomPagedIn,
     bool Extended256k,
-    EinsteinSerialState? Serial = null, Z80PioStateSnapshot? Pio = null);
+    EinsteinSerialState? Serial = null, Z80PioStateSnapshot? Pio = null,
+    byte[]? TapeWave = null, long TapeCycles = 0, bool TapePlaying = false, long TapeSamplePhase = 0);
 
 public sealed partial class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IAudioStreamSource, IJoystickInput
 {
@@ -114,6 +115,9 @@ public sealed partial class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrame
         _nextLine = 0;
         _romPagedIn = true;
         _ayRegisterSelect = 0;
+        _tapePlaying = false;
+        _tapeCycles = _tapeSamplePhase = 0;
+        _tapeAudio.Clear();
         UpdateKeyboardInputs();
         Vdp.RenderFramePreserveStatus(_indices);
         PublishFrame();
@@ -124,6 +128,7 @@ public sealed partial class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrame
         ArgumentOutOfRangeException.ThrowIfNegative(cycles);
         if (cycles == 0) return;
 
+        AdvanceTape(cycles);
         Psg.Advance(cycles);
         AdvanceSerial(cycles);
         Fdc.Advance(cycles);
@@ -282,7 +287,23 @@ public sealed partial class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrame
         }
     }
 
-    public int ReadSamples(Span<short> destination) => _pcmRing.Read(destination);
+    public int ReadSamples(Span<short> destination)
+    {
+        int count = _pcmRing.Read(destination);
+        if (_tapeWave is not null)
+        {
+            Span<short> tape = stackalloc short[1024];
+            for (int offset = 0; offset < count;)
+            {
+                int read = _tapeAudio.Read(tape[..Math.Min(tape.Length, count - offset)]);
+                for (int i = 0; i < read; i++)
+                    destination[offset + i] = (short)Math.Clamp(destination[offset + i] + tape[i], short.MinValue, short.MaxValue);
+                if (read == 0) break;
+                offset += read;
+            }
+        }
+        return count;
+    }
 
     public void SetJoystick(int port, JoystickButtons buttons)
     {
@@ -325,7 +346,7 @@ public sealed partial class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrame
                 }
             }
         }
-        Psg.PortBInput = portB;
+        Psg.PortBInput = _extended256k ? (byte)((portB & 0x7f) | (TapeLevel > 0 ? 0x80 : 0)) : portB;
     }
 
     private static bool TryMapKeyName(string keyName, out int row, out int col)
@@ -436,7 +457,8 @@ public sealed partial class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrame
         _frameCycle,
         _nextLine,
         _romPagedIn,
-        _extended256k, _serial.Capture(), Pio.CaptureState());
+        _extended256k, _serial.Capture(), Pio.CaptureState(),
+        _tapeWave?.ToArray(), _tapeCycles, _tapePlaying, _tapeSamplePhase);
 
     public void RestoreState(EinsteinBusSnapshot snapshot)
     {
@@ -449,6 +471,12 @@ public sealed partial class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrame
         _romPagedIn = snapshot.RomPagedIn;
         if (snapshot.Serial is { } serial) _serial.Restore(serial);
         if (snapshot.Pio is { } pio) Pio.RestoreState(pio);
+        _ = LoadTape(snapshot.TapeWave ?? []);
+        _tapeCycles = snapshot.TapeCycles;
+        _tapePlaying = snapshot.TapePlaying && HasTape;
+        _tapeSamplePhase = snapshot.TapeSamplePhase;
+        _tapeAudio.Clear();
+        UpdateKeyboardInputs();
     }
 
     private sealed class CpcDskDiskImage(DskImage dsk) : IDiskImage

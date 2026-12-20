@@ -3452,6 +3452,12 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Mtx_CartridgeFilter" xml:space="preserve"><value>MTX ROMs (*.rom;*.bin;*.mtx)|*.rom;*.bin;*.mtx|All files (*.*)|*.*</value></data>
   <data name="Einstein_InputLabel" xml:space="preserve"><value>Controller input</value></data>
   <data name="Einstein_NoDisk" xml:space="preserve"><value>No disk inserted</value></data>
+  <data name="Einstein_TapeHeader" xml:space="preserve"><value>Audio cassette</value></data>
+  <data name="Einstein_NoTape" xml:space="preserve"><value>No cassette inserted</value></data>
+  <data name="Einstein_TapeBrowseTitle" xml:space="preserve"><value>Load cassette</value></data>
+  <data name="Einstein_TapeFilter" xml:space="preserve"><value>PCM WAV (*.wav)|*.wav</value></data>
+  <data name="Einstein_EjectTape" xml:space="preserve"><value>Eject</value></data>
+  <data name="Einstein_InvalidTape" xml:space="preserve"><value>Invalid PCM WAV cassette file.</value></data>
   <data name="Einstein_CartridgeHeader" xml:space="preserve"><value>Disk / Image</value></data>
   <data name="Einstein_InsertCartridge" xml:space="preserve"><value>Insert</value></data>
   <data name="Einstein_EjectCartridge" xml:space="preserve"><value>Eject</value></data>

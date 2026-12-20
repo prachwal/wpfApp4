@@ -2,7 +2,7 @@
 
 ## Stan
 
-Plan, aktualizacja 2026-12-20.
+Odtwarzanie PCM WAV działa w profilu 256K. Dane wejściowe trafiają na bit 7 portu B AY, a próbki do miksera. Pozycja i dane są zapisywane w stanie. TC-01 pozostaje bez magnetofonu.
 
 ## Ustalenia
 
@@ -10,14 +10,14 @@ Plan, aktualizacja 2026-12-20.
 
 ## Zadania
 
-- [ ] Sprawdzić schemat 256 i sterownik MAME. Ustalić tor audio, ewentualne połączenie z wejściem cyfrowym oraz sposób regulacji głośności.
-- [ ] Porównać profil 256 w EinsteinBus i module Einstein z ustalonymi połączeniami. Jeśli wejście prowadzi wyłącznie do toru audio, podłączyć odtwarzanie PCM do miksera tylko w tym profilu.
-- [ ] Udostępnić wybór pliku i odtwarzanie przez moduł i MCP, jeśli potwierdzony tor tego wymaga. Zachować stan odtwarzania.
+- [x] Sprawdzić opis sprzętu i sterownik MAME. MAME udostępnia bit 7 wejścia kasety w profilu 256K.
+- [x] Podłączyć PCM do miksera w profilu 256K. Opis sprzętu potwierdza port audio, a MAME nie określa jawnej trasy do głośnika.
+- [x] Udostępnić wybór pliku i odtwarzanie przez moduł i MCP. Zachować stan odtwarzania.
 
 ## Odbiór
 
-- [ ] Odtworzyć znany WAV w profilu 256, sprawdzić próbki wyjściowe i zatrzymanie. Sprawdzić brak zmiany w TC-01.
-- [ ] Testować wejście CPU wyłącznie po potwierdzeniu jego mapy w schemacie.
+- [x] Testy magistrali sprawdzają próbki, zatrzymanie, zapis stanu i brak kasety w TC-01.
+- [x] Test wejścia CPU sprawdza bit 7 zgodnie z mapą MAME.
 
 ## Źródła
 

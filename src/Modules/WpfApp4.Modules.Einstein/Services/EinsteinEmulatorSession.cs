@@ -19,7 +19,10 @@ public sealed record EinsteinSaveState(
     string? DiskPath,
     byte[]? DiskImage,
     string? CartridgePath = null,
-    byte[]? CartridgeImage = null);
+    byte[]? CartridgeImage = null,
+    string? ProfileId = null,
+    string? TapePath = null,
+    byte[]? TapeData = null);
 
 public sealed partial class EinsteinEmulatorSession : IRasterMachineSession, IMachineDebugSession, IMediaHolder, IWavRecordingSession, IEmulatorProfileSelector, IDisposable
 {
@@ -43,6 +46,8 @@ public sealed partial class EinsteinEmulatorSession : IRasterMachineSession, IMa
     private EinsteinMachine _machine;
     private byte[]? _diskImage;
     private string? _diskPath;
+    private string? _tapePath;
+    private byte[]? _tapeData;
     private long _frameVersion;
     private bool _disposed;
     private string _currentProfile = EinsteinMachine.ProfileEinstein;
@@ -74,6 +79,7 @@ public sealed partial class EinsteinEmulatorSession : IRasterMachineSession, IMa
     public IReadOnlyList<string> AvailableProfileIds { get; } = [EinsteinMachine.ProfileEinstein, EinsteinMachine.ProfileEinstein256];
     public string SelectedProfileId => _currentProfile;
     public string? DiskPath(int driveIndex) { lock (_sync) return driveIndex == 0 ? _diskPath : null; }
+    public string? TapePath { get { lock (_sync) return _tapePath; } }
     public string? LastError { get; private set; }
     public int AudioSampleRate { get { lock (_sync) return _machine.SampleRate; } }
     public bool IsRecordingWav => _wavRecorder.IsRecording;
@@ -84,7 +90,10 @@ public sealed partial class EinsteinEmulatorSession : IRasterMachineSession, IMa
         {
             lock (_sync)
             {
-                return _diskPath is null ? [] : [new("disk", _diskPath, false)];
+                List<MediaUse> media = [];
+                if (_diskPath is not null) media.Add(new("disk", _diskPath, false));
+                if (_tapePath is not null) media.Add(new("tape", _tapePath, false));
+                return media;
             }
         }
     }
@@ -102,6 +111,11 @@ public sealed partial class EinsteinEmulatorSession : IRasterMachineSession, IMa
         lock (_sync)
         {
             _currentProfile = normalized;
+            if (normalized != EinsteinMachine.ProfileEinstein256)
+            {
+                _tapePath = null;
+                _tapeData = null;
+            }
             _machine = CreateMachine(_currentProfile, _diskImage);
             ApplyInputsUnsafe();
             _frameVersion++;
@@ -201,7 +215,8 @@ public sealed partial class EinsteinEmulatorSession : IRasterMachineSession, IMa
                 TotalCycles,
                 _machine.Capture(),
                 _diskPath,
-                _diskImage);
+                _diskImage,
+                ProfileId: _currentProfile, TapePath: _tapePath, TapeData: _tapeData);
             return JsonSerializer.SerializeToUtf8Bytes(state);
         }
     }
@@ -213,10 +228,16 @@ public sealed partial class EinsteinEmulatorSession : IRasterMachineSession, IMa
             var state = JsonSerializer.Deserialize<EinsteinSaveState>(data);
             if (state is not null)
             {
+                lock (MediaLocks.Sync)
                 lock (_sync)
                 {
+                    if (state.TapePath is not null) MediaLocks.Claim(this, "tape", state.TapePath, false);
                     _diskPath = state.DiskPath ?? state.CartridgePath;
                     _diskImage = state.DiskImage ?? state.CartridgeImage;
+                    if (state.ProfileId is EinsteinMachine.ProfileEinstein or EinsteinMachine.ProfileEinstein256)
+                        _currentProfile = state.ProfileId;
+                    _tapePath = state.TapePath;
+                    _tapeData = state.TapeData;
                     _machine = CreateMachine(_currentProfile, _diskImage);
                     _machine.Restore(state.Machine);
                     ApplyInputsUnsafe();
@@ -400,6 +421,7 @@ public sealed partial class EinsteinEmulatorSession : IRasterMachineSession, IMa
             profile: profile);
         machine.Bus.PrinterByte += value => _printCapture?.Add(value);
         machine.Bus.PrinterReady = () => _printCapture is not null;
+        if (_tapeData is not null) _ = machine.LoadTape(_tapeData);
         return machine;
     }
 

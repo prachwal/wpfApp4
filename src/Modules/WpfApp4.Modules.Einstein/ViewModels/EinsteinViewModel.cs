@@ -19,6 +19,7 @@ public sealed partial class EinsteinViewModel : RasterMachineViewModel,
     private readonly ILocalizationService _localization;
     private readonly IUserSettingsService _settings;
     private readonly WinMmPcmPlayer _audioPlayer;
+    private string? _attemptedTapePath;
 
     public EinsteinViewModel(
         EinsteinEmulatorSession session,
@@ -53,13 +54,24 @@ public sealed partial class EinsteinViewModel : RasterMachineViewModel,
     public IReadOnlyList<PrintoutPage> RenderPrintout() => _session.RenderPrintout();
     public IReadOnlyList<string> SavePrintout(string filePath) => _session.SavePrintout(filePath);
     public void ClearPrintout() => _session.ClearPrintout();
-    protected override void OnMachineTick() { OnPropertyChanged(nameof(PrinterStatus)); PrinterPanel.Refresh(); }
+    protected override void OnMachineTick()
+    {
+        OnPropertyChanged(nameof(PrinterStatus));
+        OnPropertyChanged(nameof(IsTapeLoaded));
+        OnPropertyChanged(nameof(TapeName));
+        OnPropertyChanged(nameof(MediaError));
+        PrinterPanel.Refresh();
+    }
     public override string InputLabel => Loc.GetString("Einstein_InputLabel");
     public override string DebuggerButtonText => Loc.GetString("Debugger_DebugZ80");
 
     public bool IsDiskInserted => _session.DiskPath(0) is not null;
     public string DiskName => _session.DiskPath(0) is { } path ? Path.GetFileName(path) : Loc.GetString("Einstein_NoDisk");
-    public string? MediaError => _session.LastError == MediaInUseException.MessageKey && _session.DiskPath(0) is { } path
+    public bool IsTapeLoaded => _session.TapePath is not null;
+    public override EmulatorRuntimeStatus GetStatus() => base.GetStatus() with { TapeState = _session.TapeState };
+    public string TapeName => _session.TapePath is { } path ? Path.GetFileName(path) : Loc.GetString("Einstein_NoTape");
+    public string? MediaError => _session.LastError == "Einstein_InvalidTape" ? Loc.GetString("Einstein_InvalidTape")
+        : _session.LastError == MediaInUseException.MessageKey && (_attemptedTapePath ?? _session.DiskPath(0)) is { } path
         ? MediaInUseException.Describe(_session.LastError, path, _localization)
         : _session.LastError;
     public IReadOnlyList<int> JoystickPorts { get; } = [1, 2];
@@ -83,6 +95,7 @@ public sealed partial class EinsteinViewModel : RasterMachineViewModel,
 
     public override bool InsertDisk(string filePath, int driveIndex = 0)
     {
+        _attemptedTapePath = null;
         bool result = _session.InsertDisk(filePath, driveIndex);
         NotifyDiskChanged();
         return result;
@@ -116,6 +129,46 @@ public sealed partial class EinsteinViewModel : RasterMachineViewModel,
 
     [RelayCommand]
     private void EjectDisk0() => _ = EjectDisk();
+
+    public override bool LoadTape(string filePath)
+    {
+        _attemptedTapePath = filePath;
+        bool result = _session.LoadTape(filePath);
+        NotifyTapeChanged();
+        return result;
+    }
+
+    public override bool TapeControl(string action)
+    {
+        bool result = _session.TapeControl(action);
+        NotifyTapeChanged();
+        return result;
+    }
+
+    private void NotifyTapeChanged()
+    {
+        OnPropertyChanged(nameof(IsTapeLoaded));
+        OnPropertyChanged(nameof(TapeName));
+        OnPropertyChanged(nameof(MediaError));
+    }
+
+    [RelayCommand]
+    private void BrowseTape()
+    {
+        OpenFileDialog dialog = new()
+        {
+            Title = Loc.GetString("Einstein_TapeBrowseTitle"),
+            Filter = Loc.GetString("Einstein_TapeFilter"),
+            CheckFileExists = true
+        };
+        if (FileDialogs.Show(dialog)) _ = LoadTape(dialog.FileName);
+    }
+
+    [RelayCommand]
+    private void ControlTape(string action) => _ = TapeControl(action);
+
+    [RelayCommand]
+    private void EjectTape() => _ = TapeControl("eject");
 
     public bool HandleKeyDown(Key key, ModifierKeys modifiers)
     {

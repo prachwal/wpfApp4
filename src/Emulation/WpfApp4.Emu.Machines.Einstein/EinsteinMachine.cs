@@ -75,6 +75,11 @@ public sealed class EinsteinMachine : IMachineFrameDisplay, IAudioStreamSource, 
 
     public int ReadSamples(Span<short> destination) => _bus.ReadSamples(destination);
 
+    public bool HasTape => _bus.HasTape;
+    public bool IsTapePlaying => _bus.IsTapePlaying;
+    public bool LoadTape(ReadOnlySpan<byte> wave) => _bus.LoadTape(wave);
+    public bool TapeControl(string action) => _bus.TapeControl(action);
+
     public static string DisassembleAt(ushort address, int count) => string.Empty;
 
     public EinsteinSnapshot Capture() =>
