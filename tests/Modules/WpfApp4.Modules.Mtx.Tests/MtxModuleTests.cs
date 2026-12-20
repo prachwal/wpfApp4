@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.Windows.Input;
 using WpfApp4.Configuration;
+using WpfApp4.Emu.Abstractions.Keyboard;
 using WpfApp4.Modules.Mtx;
 using WpfApp4.Modules.Mtx.Services;
 using WpfApp4.Modules.Mtx.ViewModels;
@@ -39,6 +41,12 @@ public class MtxModuleTests
         Assert.Contains(nameof(MtxViewModel.IsCartridgeInserted), changed);
         Assert.Contains(nameof(MtxViewModel.CartridgeName), changed);
         Assert.Contains(nameof(MtxViewModel.MediaError), changed);
+
+        Assert.IsAssignableFrom<IMatrixKeyboard>(session);
+        Assert.True(vm.HandleKeyDown(Key.A, ModifierKeys.None));
+        Assert.False(vm.HandleKeyDown(Key.F12, ModifierKeys.None));
+        vm.HandleKeyUp(Key.A);
+        vm.ReleaseKeys();
     }
 
     private sealed class StubLocalization : ILocalizationService

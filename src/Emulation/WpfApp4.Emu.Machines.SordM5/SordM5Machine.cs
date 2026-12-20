@@ -1,6 +1,7 @@
 using WpfApp4.Emu.Devices.TexasInstruments;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
+using WpfApp4.Emu.Abstractions.Keyboard;
 using WpfApp4.Emu.Cpu.Z80;
 using WpfApp4.Emu.Devices.Tms9918;
 using WpfApp4.Emu.Runtime;
@@ -13,7 +14,7 @@ public sealed record SordM5Snapshot(
     Tms9918aStateSnapshot Vdp,
     Sn76489Snapshot Psg);
 
-public sealed class SordM5Machine : IMachineFrameDisplay, IAudioStreamSource, IJoystickInput
+public sealed class SordM5Machine : IMachineFrameDisplay, IAudioStreamSource, IJoystickInput, IMatrixKeyboard
 {
     public const string ProfileSordM5 = "sordm5";
     public const string ProfileSordM532k = "sordm5-32k";
@@ -93,6 +94,8 @@ public sealed class SordM5Machine : IMachineFrameDisplay, IAudioStreamSource, IJ
     public void SetJoystick(int port, JoystickButtons buttons) => _bus.SetJoystick(port, buttons);
     public JoystickButtons GetJoystick(int port) => _bus.GetJoystick(port);
     public void SetKey(string keyName, bool pressed) => _bus.SetKey(keyName, pressed);
+    public bool SetPcKey(PcKey key, PcKeyModifiers modifiers, bool pressed) => _bus.SetPcKey(key, modifiers, pressed);
+    public void ReleaseAllKeys() => _bus.ReleaseAllKeys();
 
     private sealed class SordM5CpuCore(CpuZ80 cpu, SordM5Bus bus) : IDebuggableCpu, IInterruptible
     {

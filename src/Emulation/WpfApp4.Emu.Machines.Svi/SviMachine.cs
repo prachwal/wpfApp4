@@ -1,6 +1,7 @@
 using WpfApp4.Emu.Devices.TexasInstruments;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
+using WpfApp4.Emu.Abstractions.Keyboard;
 using WpfApp4.Emu.Cpu.Z80;
 using WpfApp4.Emu.Devices.Tms9918;
 using WpfApp4.Emu.Devices.Ay;
@@ -14,7 +15,7 @@ public sealed record SviSnapshot(
     Tms9918aStateSnapshot Vdp,
     Ay38910StateSnapshot Psg);
 
-public sealed class SviMachine : IMachineFrameDisplay, IAudioStreamSource, IJoystickInput
+public sealed class SviMachine : IMachineFrameDisplay, IAudioStreamSource, IJoystickInput, IMatrixKeyboard
 {
     public const string ProfileSvi328 = "svi328";
     public const string ProfileSvi318 = "svi318";
@@ -94,6 +95,8 @@ public sealed class SviMachine : IMachineFrameDisplay, IAudioStreamSource, IJoys
     public void SetJoystick(int port, JoystickButtons buttons) => _bus.SetJoystick(port, buttons);
     public JoystickButtons GetJoystick(int port) => _bus.GetJoystick(port);
     public void SetKey(string keyName, bool pressed) => _bus.SetKey(keyName, pressed);
+    public bool SetPcKey(PcKey key, PcKeyModifiers modifiers, bool pressed) => _bus.SetPcKey(key, modifiers, pressed);
+    public void ReleaseAllKeys() => _bus.ReleaseAllKeys();
 
     private sealed class SviCpuCore(CpuZ80 cpu, SviBus bus) : IDebuggableCpu, IInterruptible
     {

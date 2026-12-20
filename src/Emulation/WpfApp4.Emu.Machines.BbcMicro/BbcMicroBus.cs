@@ -532,6 +532,36 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
         int row = (paOut >> 4) & 0x07;
         bool pressed = (_sysLatch & 0x08) == 0 && _keyMatrix[row, col];
         SystemVia.PortAInput = (byte)((paOut & 0x7F) | (pressed ? 0x80 : 0x00));
+
+        // CA2 is asserted when any non-modifier key (rows 1..7) is pressed during auto-scan,
+        // or in the selected column during manual scan.
+        bool anyKey = false;
+        if ((_sysLatch & 0x08) != 0)
+        {
+            for (int r = 1; r < 8 && !anyKey; r++)
+            {
+                for (int c = 0; c < 10; c++)
+                {
+                    if (_keyMatrix[r, c])
+                    {
+                        anyKey = true;
+                        break;
+                    }
+                }
+            }
+        }
+        else if (col < 10)
+        {
+            for (int r = 1; r < 8; r++)
+            {
+                if (_keyMatrix[r, col])
+                {
+                    anyKey = true;
+                    break;
+                }
+            }
+        }
+        SystemVia.SetCa2(anyKey);
     }
 
     private void UpdateCpuInterrupts()

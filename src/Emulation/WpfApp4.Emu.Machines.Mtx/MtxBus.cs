@@ -1,4 +1,5 @@
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Keyboard;
 using WpfApp4.Emu.Devices.TexasInstruments;
 using WpfApp4.Emu.Devices.Tms9918;
 
@@ -13,7 +14,7 @@ public sealed record MtxBusSnapshot(
     int NextLine,
     bool Is512);
 
-public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IAudioStreamSource, IJoystickInput
+public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IAudioStreamSource, IJoystickInput, IMatrixKeyboard
 {
     public const int ClockHz = 4_000_000; // 4.0 MHz Z80
     public const int CyclesPerLine = 228;
@@ -33,7 +34,8 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
     private readonly Lock _frameLock = new();
 
     private readonly JoystickButtons[] _joysticks = new JoystickButtons[2];
-    private readonly bool[] _keyboardRows = new bool[8];
+    private readonly bool[,] _keyMatrix = new bool[8, 10];
+    private readonly MatrixKeyboardMap _keyboardMap;
     private byte[] _cartridge = [];
     private IInterruptible? _cpu;
     private long _frameCycle;
@@ -42,7 +44,7 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
     private int _resetRequested;
 
     private byte _pageRegister; // Port 0x00: RELCPMH (bit 7) + ROM page (bits 4..6) + RAM page (bits 0..3)
-    private byte _keyboardRowSelect;
+    private byte _keyboardRowMask = 0xFF; // Active-low row select written to port 0x05
 
     public MtxBus(byte[]? osRom = null, byte[]? pagedRom = null, bool is512 = true)
     {
@@ -67,6 +69,7 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
 
         Vdp = new Tms9918a();
         Psg = new Sn76489Psg();
+        _keyboardMap = BuildKeyboardMap();
         Reset();
     }
 
@@ -99,7 +102,7 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         _frameCycle = 0;
         _nextLine = 0;
         _pageRegister = 0;
-        _keyboardRowSelect = 0;
+        _keyboardRowMask = 0xFF;
         Vdp.RenderFramePreserveStatus(_indices);
         _cpu?.SetIrq(false);
         PublishFrame();
@@ -199,22 +202,35 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
             _cpu?.SetIrq(Vdp.IntPending);
             return status;
         }
-        else if (p >= 0x05 && p <= 0x06)
+        else if (p == 0x05)
         {
-            // Keyboard matrix & joystick sense
             byte res = 0xFF;
-            int row = _keyboardRowSelect & 0x07;
-            if (row < 8 && _keyboardRows[row])
+            for (int row = 0; row < 8; row++)
             {
-                res = 0x00;
+                if ((_keyboardRowMask & (1 << row)) == 0)
+                {
+                    for (int col = 0; col < 8; col++)
+                    {
+                        if (_keyMatrix[row, col])
+                        {
+                            res &= (byte)~(1 << col);
+                        }
+                    }
+                }
             }
-            // Include joystick status if row matches or generic read
-            var j1 = _joysticks[0];
-            if ((j1 & JoystickButtons.Up) != 0) res &= unchecked((byte)~0x01);
-            if ((j1 & JoystickButtons.Down) != 0) res &= unchecked((byte)~0x02);
-            if ((j1 & JoystickButtons.Left) != 0) res &= unchecked((byte)~0x04);
-            if ((j1 & JoystickButtons.Right) != 0) res &= unchecked((byte)~0x08);
-            if ((j1 & JoystickButtons.Fire) != 0) res &= unchecked((byte)~0x10);
+            return res;
+        }
+        else if (p == 0x06)
+        {
+            byte res = 0xFF;
+            for (int row = 0; row < 8; row++)
+            {
+                if ((_keyboardRowMask & (1 << row)) == 0)
+                {
+                    if (_keyMatrix[row, 8]) res &= unchecked((byte)~0x01);
+                    if (_keyMatrix[row, 9]) res &= unchecked((byte)~0x02);
+                }
+            }
             return res;
         }
         return 0xFF;
@@ -241,8 +257,8 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         }
         else if (p == 0x05)
         {
-            // Keyboard row drive
-            _keyboardRowSelect = (byte)(value & 0x07);
+            // Active-low keyboard row drive mask
+            _keyboardRowMask = value;
         }
         else if (p == 0x06)
         {
@@ -315,11 +331,36 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
 
     public void SetKey(string keyName, bool pressed)
     {
-        if (int.TryParse(keyName, out int row) && row >= 0 && row < 8)
+        if (PcKeyParser.TryParse(keyName, out PcKey key))
         {
-            _keyboardRows[row] = pressed;
+            _ = SetPcKey(key, PcKeyModifiers.None, pressed);
         }
     }
+
+    public bool SetPcKey(PcKey key, PcKeyModifiers modifiers, bool pressed) =>
+        _keyboardMap.SetPcKey(key, modifiers, pressed);
+
+    public void ReleaseAllKeys() => _keyboardMap.ReleaseAll();
+
+    private MatrixKeyboardMap BuildKeyboardMap() =>
+        // Memotech MTX 8x10 keyboard matrix (active-low rows via port 0x05, cols 0..7 on 0x05, 8..9 on 0x06)
+        new MatrixKeyboardMap(8, 10, (r, c, down) => _keyMatrix[r, c] = down)
+            .Map(PcKey.D1, 0, 0).Map(PcKey.D3, 0, 1).Map(PcKey.D5, 0, 2).Map(PcKey.D7, 0, 3)
+            .Map(PcKey.D9, 0, 4).Map(PcKey.OemMinus, 0, 5).Map(PcKey.OemPipe, 0, 6).Map(PcKey.Pause, 0, 7)
+            .Map(PcKey.Escape, 1, 0).Map(PcKey.D2, 1, 1).Map(PcKey.D4, 1, 2).Map(PcKey.D6, 1, 3)
+            .Map(PcKey.D8, 1, 4).Map(PcKey.D0, 1, 5).Map(PcKey.Backspace, 1, 8)
+            .Map(PcKey.LeftCtrl, 2, 0).Map(PcKey.RightCtrl, 2, 0).Map(PcKey.W, 2, 1).Map(PcKey.R, 2, 2)
+            .Map(PcKey.Y, 2, 3).Map(PcKey.I, 2, 4).Map(PcKey.P, 2, 5).Map(PcKey.OemOpenBrackets, 2, 6).Map(PcKey.Up, 2, 8)
+            .Map(PcKey.Q, 3, 0).Map(PcKey.E, 3, 1).Map(PcKey.T, 3, 2).Map(PcKey.U, 3, 3)
+            .Map(PcKey.O, 3, 4).Map(PcKey.Left, 3, 8)
+            .Map(PcKey.CapsLock, 4, 0).Map(PcKey.S, 4, 1).Map(PcKey.F, 4, 2).Map(PcKey.H, 4, 3)
+            .Map(PcKey.K, 4, 4).Map(PcKey.OemSemicolon, 4, 5).Map(PcKey.OemCloseBrackets, 4, 6).Map(PcKey.Right, 4, 8)
+            .Map(PcKey.A, 5, 0).Map(PcKey.D, 5, 1).Map(PcKey.G, 5, 2).Map(PcKey.J, 5, 3)
+            .Map(PcKey.L, 5, 4).Map(PcKey.OemQuotes, 5, 5).Map(PcKey.Enter, 5, 6).Map(PcKey.Down, 5, 8)
+            .Map(PcKey.LeftShift, 6, 0).Map(PcKey.X, 6, 1).Map(PcKey.V, 6, 2).Map(PcKey.N, 6, 3)
+            .Map(PcKey.OemComma, 6, 4).Map(PcKey.OemQuestion, 6, 5).Map(PcKey.RightShift, 6, 6)
+            .Map(PcKey.Z, 7, 0).Map(PcKey.C, 7, 1).Map(PcKey.B, 7, 2).Map(PcKey.M, 7, 3)
+            .Map(PcKey.OemPeriod, 7, 4).Map(PcKey.OemPlus, 7, 5).Map(PcKey.Space, 7, 6);
 
     public int ReadAudioStream(Span<float> buffer)
     {

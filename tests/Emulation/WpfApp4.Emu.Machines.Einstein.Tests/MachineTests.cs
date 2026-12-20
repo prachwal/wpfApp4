@@ -57,4 +57,23 @@ public class MachineTests
         bus.Out(0x23, 0x00); // Deselect
         Assert.False(bus.Fdc.MotorOn);
     }
+
+    [Fact]
+    public void SetKeyUpdatesAyPortBWhenColumnSelected()
+    {
+        var bus = new EinsteinBus();
+        bus.SetKey("A", true); // Row 3, Col 0
+
+        // Enable AY Port A output (reg 7 bit 6 = 1) and drive col 0 low (reg 14 = 0xFE)
+        bus.Out(0x02, 0x07);
+        bus.Out(0x03, 0x40);
+        bus.Out(0x02, 0x0E);
+        bus.Out(0x03, 0xFE);
+        bus.Out(0x02, 0x0F);
+        byte portB = bus.In(0x02);
+        Assert.Equal(0xF7, portB); // Bit 3 low
+
+        bus.SetKey("A", false);
+        Assert.Equal(0xFF, bus.In(0x02));
+    }
 }

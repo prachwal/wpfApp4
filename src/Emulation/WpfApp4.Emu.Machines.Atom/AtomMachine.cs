@@ -1,5 +1,6 @@
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
+using WpfApp4.Emu.Abstractions.Keyboard;
 using WpfApp4.Emu.Cpu.Mos6502;
 using WpfApp4.Emu.Runtime;
 
@@ -9,7 +10,7 @@ public sealed record AtomSnapshot(
     CpuSnapshot Cpu,
     AtomBusSnapshot Bus);
 
-public sealed class AtomMachine : IMachineFrameDisplay, IAudioStreamAvailability
+public sealed class AtomMachine : IMachineFrameDisplay, IAudioStreamAvailability, IMatrixKeyboard
 {
     public const string AtomProfile = AtomBus.AtomProfile;
     public const string Atom2kProfile = AtomBus.Atom2kProfile;
@@ -70,6 +71,10 @@ public sealed class AtomMachine : IMachineFrameDisplay, IAudioStreamAvailability
     public long CopyFrameTo(Span<uint> argb) => Bus.CopyFrameTo(argb);
 
     public int ReadSamples(Span<short> destination) => Bus.ReadSamples(destination);
+
+    public void SetKey(string keyName, bool pressed) => Bus.SetKey(keyName, pressed);
+    public bool SetPcKey(PcKey key, PcKeyModifiers modifiers, bool pressed) => Bus.SetPcKey(key, modifiers, pressed);
+    public void ReleaseAllKeys() => Bus.ReleaseAllKeys();
 
     public AtomSnapshot Capture() => new(Machine.Cpu.Capture(), Bus.CaptureState());
 

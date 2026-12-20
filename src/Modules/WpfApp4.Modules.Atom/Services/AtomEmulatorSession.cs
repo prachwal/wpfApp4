@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.Json;
 using WpfApp4.Emu.Abstractions.Debugging;
+using WpfApp4.Emu.Abstractions.Keyboard;
 using WpfApp4.Emu.Cpu.Mos6502;
 using WpfApp4.Emu.Machines.Atom;
 using WpfApp4.Services;
@@ -16,7 +17,7 @@ public sealed record AtomSaveState(
     byte[]? CartridgeImage);
 
 /// <summary>Thread-safe Acorn Atom session used by the raster view and debugger.</summary>
-public sealed class AtomEmulatorSession : IRasterMachineSession, IMediaHolder, IWavRecordingSession, IDisposable
+public sealed class AtomEmulatorSession : IRasterMachineSession, IMediaHolder, IWavRecordingSession, IDisposable, IMatrixKeyboard
 {
     private const int SaveStateVersion = 1;
     private const int MaxStateBytes = 16 * 1024 * 1024;
@@ -164,6 +165,30 @@ public sealed class AtomEmulatorSession : IRasterMachineSession, IMediaHolder, I
     }
 
     public string ReadScreenText() => string.Empty;
+
+    public void SetKey(string keyName, bool pressed)
+    {
+        lock (_sync)
+        {
+            _machine.SetKey(keyName, pressed);
+        }
+    }
+
+    public bool SetPcKey(PcKey key, PcKeyModifiers modifiers, bool pressed)
+    {
+        lock (_sync)
+        {
+            return _machine.SetPcKey(key, modifiers, pressed);
+        }
+    }
+
+    public void ReleaseAllKeys()
+    {
+        lock (_sync)
+        {
+            _machine.ReleaseAllKeys();
+        }
+    }
 
     public bool TryRender(ref long lastVersion, Span<uint> bgra)
     {

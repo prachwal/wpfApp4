@@ -1,5 +1,6 @@
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Chips;
+using WpfApp4.Emu.Abstractions.Keyboard;
 using WpfApp4.Emu.Devices.Via6522;
 using WpfApp4.Emu.Machines.CoCo;
 
@@ -16,7 +17,7 @@ public sealed record AtomBusSnapshot(
     byte PpiControl,
     Via6522State Via);
 
-public sealed class AtomBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability
+public sealed class AtomBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IMatrixKeyboard
 {
     public const string AtomProfile = "atom";
     public const string Atom2kProfile = "atom-2k";
@@ -43,6 +44,9 @@ public sealed class AtomBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
 
     private readonly int _ramSize;
     private readonly bool _is2k;
+    private readonly MatrixKeyboardMap _keyboardMap;
+    private bool _ctrlPressed;
+    private bool _shiftPressed;
 
     public AtomBus(string profile = AtomProfile)
     {
@@ -52,6 +56,7 @@ public sealed class AtomBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
 
         _ppi = new Ppi8255();
         _via = new Via6522();
+        _keyboardMap = BuildKeyboardMap();
     }
 
     public string Name => "Acorn Atom bus";
@@ -159,6 +164,10 @@ public sealed class AtomBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
             }
 
             _ppi.Out((ushort)(address & 3), value);
+            if ((address & 3) == 0)
+            {
+                UpdateKeyboardInputs();
+            }
             return;
         }
         if (address >= 0xB800 && address <= 0xB80F)
@@ -183,6 +192,8 @@ public sealed class AtomBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         _ppi.Reset();
         _frameCycle = 0;
         _ppi.SetPortCInput(7, true);
+        _ppi.SetPortCInput(6, true); // REPT active-low
+        UpdateKeyboardInputs();
     }
 
     public void Advance(long cycles)
@@ -194,12 +205,103 @@ public sealed class AtomBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
 
     public long CopyFrameTo(Span<uint> argb)
     {
-        _vdg.SetMode(_ppiPortA);
+        // Only PA4..PA7 drive MC6847 mode pins; PA0..PA3 select keyboard column and must not toggle CSS.
+        _vdg.SetMode((byte)(_ppiPortA & 0xF0));
         _vdg.RenderFullFrame(_vram, 0, 0x17FF);
         _vdg.CopyFrame(argb);
         Interlocked.Increment(ref _frameVersion);
         return _frameVersion;
     }
+
+    public void SetKey(string keyName, bool pressed)
+    {
+        if (PcKeyParser.TryParse(keyName, out PcKey key))
+        {
+            _ = SetPcKey(key, PcKeyModifiers.None, pressed);
+        }
+    }
+
+    public bool SetPcKey(PcKey key, PcKeyModifiers modifiers, bool pressed)
+    {
+        if (key is PcKey.LeftCtrl or PcKey.RightCtrl)
+        {
+            _ctrlPressed = pressed;
+            UpdateKeyboardInputs();
+            return true;
+        }
+
+        if (key is PcKey.LeftShift or PcKey.RightShift)
+        {
+            _shiftPressed = pressed;
+            UpdateKeyboardInputs();
+            return true;
+        }
+
+        return _keyboardMap.SetPcKey(key, modifiers, pressed);
+    }
+
+    public void ReleaseAllKeys()
+    {
+        _ctrlPressed = false;
+        _shiftPressed = false;
+        _keyboardMap.ReleaseAll();
+        UpdateKeyboardInputs();
+    }
+
+    internal void SetRawKey(int col, int row, bool pressed)
+    {
+        if (col is >= 0 and < 10 && row is >= 0 and < 6)
+        {
+            _rawMatrixOverride[col, row] = pressed;
+            UpdateKeyboardInputs();
+        }
+    }
+
+    private readonly bool[,] _rawMatrixOverride = new bool[10, 6];
+
+    private void UpdateKeyboardInputs()
+    {
+        int col = _ppiPortA & 0x0F;
+        byte pb = 0xFF;
+        if (col < 10)
+        {
+            for (int r = 0; r < 6; r++)
+            {
+                if (_keyboardMap.IsPressed(col, r) || _rawMatrixOverride[col, r])
+                {
+                    pb &= (byte)~(1 << r);
+                }
+            }
+        }
+        if (_ctrlPressed) pb &= unchecked((byte)~0x40);
+        if (_shiftPressed) pb &= unchecked((byte)~0x80);
+        _ppi.PortBInput = pb;
+    }
+
+    private MatrixKeyboardMap BuildKeyboardMap() =>
+        new MatrixKeyboardMap(10, 6, (_, _, _) => UpdateKeyboardInputs())
+            .Map(PcKey.Space, 9, 0)
+            .Map(PcKey.OemOpenBrackets, 8, 0)
+            .Map(PcKey.OemPipe, 7, 0)
+            .Map(PcKey.OemCloseBrackets, 6, 0)
+            .Map(PcKey.Escape, 5, 0)
+            .Map(PcKey.Left, 3, 0).Map(PcKey.Right, 3, 0)
+            .Map(PcKey.Up, 2, 0).Map(PcKey.Down, 2, 0)
+            .Map(PcKey.Enter, 6, 1)
+            .Map(PcKey.Backspace, 4, 1).Map(PcKey.Delete, 4, 1)
+            .Map(PcKey.D0, 3, 1).Map(PcKey.D1, 2, 1).Map(PcKey.D2, 1, 1).Map(PcKey.D3, 0, 1)
+            .Map(PcKey.D4, 9, 2).Map(PcKey.D5, 8, 2).Map(PcKey.D6, 7, 2).Map(PcKey.D7, 6, 2)
+            .Map(PcKey.D8, 5, 2).Map(PcKey.D9, 4, 2)
+            .Map(PcKey.OemSemicolon, 2, 2).Map(PcKey.OemComma, 1, 2).Map(PcKey.OemMinus, 0, 2)
+            .Map(PcKey.OemQuestion, 8, 3).Map(PcKey.OemPeriod, 7, 3)
+            .Map(PcKey.A, 6, 3).Map(PcKey.B, 5, 3).Map(PcKey.C, 4, 3).Map(PcKey.D, 3, 3)
+            .Map(PcKey.E, 2, 3).Map(PcKey.F, 1, 3).Map(PcKey.G, 0, 3)
+            .Map(PcKey.H, 9, 4).Map(PcKey.I, 8, 4).Map(PcKey.J, 7, 4).Map(PcKey.K, 6, 4)
+            .Map(PcKey.L, 5, 4).Map(PcKey.M, 4, 4).Map(PcKey.N, 3, 4).Map(PcKey.O, 2, 4)
+            .Map(PcKey.P, 1, 4).Map(PcKey.Q, 0, 4)
+            .Map(PcKey.R, 9, 5).Map(PcKey.S, 8, 5).Map(PcKey.T, 7, 5).Map(PcKey.U, 6, 5)
+            .Map(PcKey.V, 5, 5).Map(PcKey.W, 4, 5).Map(PcKey.X, 3, 5).Map(PcKey.Y, 2, 5)
+            .Map(PcKey.Z, 1, 5);
 
     public int ReadSamples(Span<short> destination)
     {

@@ -99,18 +99,11 @@ public sealed partial class SordM5ViewModel : RasterMachineViewModel,
 
     public IRelayCommand EjectCartridgeCommand => _ejectCartridgeCommand ??= new RelayCommand(() => _ = EjectCartridge());
 
-    public bool HandleKeyDown(Key key, ModifierKeys modifiers)
-    {
-        _session.SetKey(key.ToString(), true);
-        return true;
-    }
+    public bool HandleKeyDown(Key key, ModifierKeys modifiers) => PcKeyWpfMapper.ForwardKeyDown(_session, key, modifiers);
 
-    public void HandleKeyUp(Key key)
-    {
-        _session.SetKey(key.ToString(), false);
-    }
+    public void HandleKeyUp(Key key) => PcKeyWpfMapper.ForwardKeyUp(_session, key);
 
-    public void ReleaseKeys() { }
+    public void ReleaseKeys() => _session.ReleaseAllKeys();
 
     private void OnSettingsChanged(object? sender, UserSettings settings) => UpdateAudioSettings(settings);
 

@@ -1,9 +1,11 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.IO;
+using System.Windows.Input;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Configuration;
+using WpfApp4.Emu.Abstractions.Keyboard;
 using WpfApp4.Modules.Svi.Services;
 using WpfApp4.Modules.Svi.ViewModels;
 using WpfApp4.Services;
@@ -56,6 +58,12 @@ public sealed class SviModuleTests
 
         Assert.False(vm.IsCartridgeInserted);
         Assert.False(vm.InsertCartridge("nonexistent.rom"));
+
+        Assert.IsAssignableFrom<IMatrixKeyboard>(session);
+        Assert.True(vm.HandleKeyDown(Key.A, ModifierKeys.None));
+        Assert.False(vm.HandleKeyDown(Key.F12, ModifierKeys.None));
+        vm.HandleKeyUp(Key.A);
+        vm.ReleaseKeys();
     }
 
     private sealed class StubLocalization : ILocalizationService

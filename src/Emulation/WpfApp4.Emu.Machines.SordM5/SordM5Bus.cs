@@ -1,5 +1,6 @@
 using WpfApp4.Emu.Devices.TexasInstruments;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Keyboard;
 using WpfApp4.Emu.Devices.Tms9918;
 
 namespace WpfApp4.Emu.Machines.SordM5;
@@ -12,7 +13,7 @@ public sealed record SordM5BusSnapshot(
     int NextLine,
     bool ExtendedRam);
 
-public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IAudioStreamSource, IJoystickInput
+public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IAudioStreamSource, IJoystickInput, IMatrixKeyboard
 {
     public const int ClockHz = 3_579_545; // 3.579545 MHz Z80
     public const int CyclesPerLine = 228;
@@ -30,7 +31,8 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
     private readonly Lock _frameLock = new();
 
     private readonly JoystickButtons[] _joysticks = new JoystickButtons[2];
-    private readonly bool[] _keyboardRows = new bool[8];
+    private readonly bool[,] _keyMatrix = new bool[7, 8];
+    private readonly MatrixKeyboardMap _keyboardMap;
     private byte[] _cartridge = [];
     private IInterruptible? _cpu;
     private long _frameCycle;
@@ -70,6 +72,7 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
 
         Vdp = new Tms9918a();
         Psg = new Sn76489Psg();
+        _keyboardMap = BuildKeyboardMap();
         Reset();
     }
 
@@ -206,10 +209,19 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
                 if ((j1 & JoystickButtons.Fire) != 0) jbits |= 0x10;
                 return jbits;
             }
-            else
+            else if (row < 7)
             {
-                return _keyboardRows[row] ? (byte)0x01 : (byte)0x00;
+                byte b = 0x00;
+                for (int col = 0; col < 8; col++)
+                {
+                    if (_keyMatrix[row, col])
+                    {
+                        b |= (byte)(1 << col);
+                    }
+                }
+                return b;
             }
+            return 0x00;
         }
         else if (p <= 0x03)
         {
@@ -422,11 +434,36 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
 
     public void SetKey(string keyName, bool pressed)
     {
-        if (int.TryParse(keyName, out int row) && row >= 0 && row < 8)
+        if (PcKeyParser.TryParse(keyName, out PcKey key))
         {
-            _keyboardRows[row] = pressed;
+            _ = SetPcKey(key, PcKeyModifiers.None, pressed);
         }
     }
+
+    public bool SetPcKey(PcKey key, PcKeyModifiers modifiers, bool pressed) =>
+        _keyboardMap.SetPcKey(key, modifiers, pressed);
+
+    public void ReleaseAllKeys() => _keyboardMap.ReleaseAll();
+
+    private MatrixKeyboardMap BuildKeyboardMap() =>
+        // Sord M5 7x8 keyboard matrix (ports 0x30..0x36, active-high bits 0..7)
+        new MatrixKeyboardMap(7, 8, (r, c, down) => _keyMatrix[r, c] = down)
+            .Map(PcKey.LeftCtrl, 0, 0).Map(PcKey.RightCtrl, 0, 0)
+            .Map(PcKey.LeftAlt, 0, 1).Map(PcKey.RightAlt, 0, 1).Map(PcKey.F1, 0, 1)
+            .Map(PcKey.LeftShift, 0, 2).Map(PcKey.RightShift, 0, 3)
+            .Map(PcKey.Space, 0, 6).Map(PcKey.Enter, 0, 7)
+            .Map(PcKey.D1, 1, 0).Map(PcKey.D2, 1, 1).Map(PcKey.D3, 1, 2).Map(PcKey.D4, 1, 3)
+            .Map(PcKey.D5, 1, 4).Map(PcKey.D6, 1, 5).Map(PcKey.D7, 1, 6).Map(PcKey.D8, 1, 7)
+            .Map(PcKey.Q, 2, 0).Map(PcKey.W, 2, 1).Map(PcKey.E, 2, 2).Map(PcKey.R, 2, 3)
+            .Map(PcKey.T, 2, 4).Map(PcKey.Y, 2, 5).Map(PcKey.U, 2, 6).Map(PcKey.I, 2, 7)
+            .Map(PcKey.A, 3, 0).Map(PcKey.S, 3, 1).Map(PcKey.D, 3, 2).Map(PcKey.F, 3, 3)
+            .Map(PcKey.G, 3, 4).Map(PcKey.H, 3, 5).Map(PcKey.J, 3, 6).Map(PcKey.K, 3, 7)
+            .Map(PcKey.Z, 4, 0).Map(PcKey.X, 4, 1).Map(PcKey.C, 4, 2).Map(PcKey.V, 4, 3)
+            .Map(PcKey.B, 4, 4).Map(PcKey.N, 4, 5).Map(PcKey.M, 4, 6).Map(PcKey.OemComma, 4, 7)
+            .Map(PcKey.D9, 5, 0).Map(PcKey.D0, 5, 1).Map(PcKey.OemMinus, 5, 2)
+            .Map(PcKey.OemPeriod, 5, 4).Map(PcKey.OemQuestion, 5, 5).Map(PcKey.OemPipe, 5, 7)
+            .Map(PcKey.O, 6, 0).Map(PcKey.P, 6, 1).Map(PcKey.OemOpenBrackets, 6, 3)
+            .Map(PcKey.L, 6, 4).Map(PcKey.OemSemicolon, 6, 5).Map(PcKey.OemQuotes, 6, 6).Map(PcKey.OemCloseBrackets, 6, 7);
 
     public int ReadAudioStream(Span<float> buffer)
     {

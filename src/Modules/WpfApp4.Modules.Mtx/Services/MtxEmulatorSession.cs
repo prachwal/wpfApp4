@@ -2,6 +2,7 @@ using System.IO;
 using System.Text.Json;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
+using WpfApp4.Emu.Abstractions.Keyboard;
 using WpfApp4.Emu.Cpu.Z80;
 using WpfApp4.Emu.Devices.Tms9918;
 using WpfApp4.Emu.Machines.Mtx;
@@ -16,7 +17,7 @@ public sealed record MtxSaveState(
     string? CartridgePath,
     byte[]? CartridgeImage);
 
-public sealed class MtxEmulatorSession : IRasterMachineSession, IMachineDebugSession, IMediaHolder, IWavRecordingSession, IEmulatorProfileSelector, IDisposable
+public sealed class MtxEmulatorSession : IRasterMachineSession, IMachineDebugSession, IMediaHolder, IWavRecordingSession, IEmulatorProfileSelector, IDisposable, IMatrixKeyboard
 {
     private const int SaveStateVersion = 1;
     private const int FrameRate = 60;
@@ -287,6 +288,22 @@ public sealed class MtxEmulatorSession : IRasterMachineSession, IMachineDebugSes
         lock (_sync)
         {
             _machine.SetKey(keyName, pressed);
+        }
+    }
+
+    public bool SetPcKey(PcKey key, PcKeyModifiers modifiers, bool pressed)
+    {
+        lock (_sync)
+        {
+            return _machine.SetPcKey(key, modifiers, pressed);
+        }
+    }
+
+    public void ReleaseAllKeys()
+    {
+        lock (_sync)
+        {
+            _machine.ReleaseAllKeys();
         }
     }
 

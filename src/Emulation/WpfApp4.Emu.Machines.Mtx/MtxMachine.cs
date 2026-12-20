@@ -1,5 +1,6 @@
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
+using WpfApp4.Emu.Abstractions.Keyboard;
 using WpfApp4.Emu.Cpu.Z80;
 using WpfApp4.Emu.Devices.TexasInstruments;
 using WpfApp4.Emu.Devices.Tms9918;
@@ -13,7 +14,7 @@ public sealed record MtxSnapshot(
     Tms9918aStateSnapshot Vdp,
     Sn76489Snapshot Psg);
 
-public sealed class MtxMachine : IMachineFrameDisplay, IAudioStreamSource, IJoystickInput
+public sealed class MtxMachine : IMachineFrameDisplay, IAudioStreamSource, IJoystickInput, IMatrixKeyboard
 {
     public const string ProfileMtx500 = "mtx500";
     public const string ProfileMtx512 = "mtx512";
@@ -91,6 +92,8 @@ public sealed class MtxMachine : IMachineFrameDisplay, IAudioStreamSource, IJoys
     public void SetJoystick(int port, JoystickButtons buttons) => _bus.SetJoystick(port, buttons);
     public JoystickButtons GetJoystick(int port) => _bus.GetJoystick(port);
     public void SetKey(string keyName, bool pressed) => _bus.SetKey(keyName, pressed);
+    public bool SetPcKey(PcKey key, PcKeyModifiers modifiers, bool pressed) => _bus.SetPcKey(key, modifiers, pressed);
+    public void ReleaseAllKeys() => _bus.ReleaseAllKeys();
 
     private sealed class MtxCpuCore(CpuZ80 cpu, MtxBus bus) : IDebuggableCpu, IInterruptible
     {

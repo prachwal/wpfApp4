@@ -183,4 +183,30 @@ public class BbcMicroMachineTests
         Assert.Equal(machine.FrameVersion, copiedVersion);
         Assert.Contains(argb, px => px != 0xFF000000);
     }
+
+    [Fact]
+    public void SetKeyTypesIntoBasicWithOsRom()
+    {
+        string osPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "roms", "bbcmicro", "os.rom"));
+        string basicPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "roms", "bbcmicro", "basic.rom"));
+        if (!File.Exists(osPath) || !File.Exists(basicPath))
+        {
+            return;
+        }
+
+        var machine = BbcMicroMachine.Create(File.ReadAllBytes(osPath), File.ReadAllBytes(basicPath));
+        for (int i = 0; i < 120; i++) machine.StepFrame();
+
+        machine.SetKey("A", true);
+        for (int i = 0; i < 5; i++) machine.StepFrame();
+        machine.SetKey("A", false);
+        for (int i = 0; i < 5; i++) machine.StepFrame();
+
+        machine.SetKey("B", true);
+        for (int i = 0; i < 5; i++) machine.StepFrame();
+        machine.SetKey("B", false);
+        for (int i = 0; i < 5; i++) machine.StepFrame();
+
+        Assert.Contains("AB", machine.ReadScreenText());
+    }
 }

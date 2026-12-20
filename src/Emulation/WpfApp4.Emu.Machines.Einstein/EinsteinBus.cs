@@ -36,7 +36,7 @@ public sealed class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrameDisplay,
     private readonly PcmRing _pcmRing = new(Ay38910.SampleRateHz);
 
     private readonly JoystickButtons[] _joysticks = new JoystickButtons[2];
-    private readonly bool[] _keyboardRows = new bool[8];
+    private readonly bool[,] _keyMatrix = new bool[8, 8]; // [row 0..7, col 0..7]
     private byte[] _floppyDisk = [];
     private IInterruptible? _cpu;
     private long _frameCycle;
@@ -66,6 +66,7 @@ public sealed class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrameDisplay,
         Vdp = new Tms9918a();
         Psg = new Ay38910(ClockHz, AyVariant.Ay38910);
         Psg.AttachOutput(_pcmRing);
+        Psg.PortAOutput += _ => UpdateKeyboardInputs();
         Pio = new Z80Pio();
         Fdc = new Wd1793(cpuClockHz: ClockHz, doubleDensity: true);
 
@@ -108,6 +109,7 @@ public sealed class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrameDisplay,
         _nextLine = 0;
         _romPagedIn = true;
         _ayRegisterSelect = 0;
+        UpdateKeyboardInputs();
         Vdp.RenderFramePreserveStatus(_indices);
         PublishFrame();
     }
@@ -173,7 +175,7 @@ public sealed class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrameDisplay,
         byte p = (byte)(port & 0xFF);
         if (p is 0x02 or 0x03)
         {
-            return Psg.Read(_ayRegisterSelect);
+            return Psg.ReadRegister(_ayRegisterSelect);
         }
         else if (p == 0x09)
         {
@@ -201,6 +203,7 @@ public sealed class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrameDisplay,
         if (p == 0x02)
         {
             _ayRegisterSelect = value;
+            Psg.Out(0, value);
         }
         else if (p == 0x03)
         {
@@ -281,9 +284,118 @@ public sealed class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrameDisplay,
 
     public JoystickButtons GetJoystick(int port) => port is 1 or 2 ? _joysticks[port - 1] : 0;
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "Stub for future keyboard matrix support")]
     public void SetKey(string keyName, bool pressed)
     {
+        if (string.IsNullOrWhiteSpace(keyName))
+        {
+            return;
+        }
+
+        if (TryMapKeyName(keyName, out int row, out int col))
+        {
+            _keyMatrix[row, col] = pressed;
+            UpdateKeyboardInputs();
+        }
+    }
+
+    private void UpdateKeyboardInputs()
+    {
+        byte ayPortA = (Psg.ReadRegister(7) & 0x40) != 0 ? Psg.ReadRegister(14) : (byte)0xFF;
+        byte portB = 0xFF;
+        for (int col = 0; col < 8; col++)
+        {
+            if ((ayPortA & (1 << col)) == 0)
+            {
+                for (int row = 0; row < 8; row++)
+                {
+                    if (_keyMatrix[row, col])
+                    {
+                        portB &= (byte)~(1 << row);
+                    }
+                }
+            }
+        }
+        Psg.PortBInput = portB;
+    }
+
+    private static bool TryMapKeyName(string keyName, out int row, out int col)
+    {
+        // Tatung Einstein TC01 8x8 keyboard matrix (AY Port A cols active-low, Port B rows active-low)
+        switch (keyName.ToUpperInvariant())
+        {
+            // Row 0: F1..F7, ESCAPE? Standard Einstein matrix (rows 0..7, cols 0..7):
+            case "D1" or "1": row = 0; col = 0; return true;
+            case "D2" or "2": row = 0; col = 1; return true;
+            case "D3" or "3": row = 0; col = 2; return true;
+            case "D4" or "4": row = 0; col = 3; return true;
+            case "D5" or "5": row = 0; col = 4; return true;
+            case "D6" or "6": row = 0; col = 5; return true;
+            case "D7" or "7": row = 0; col = 6; return true;
+            case "D8" or "8": row = 0; col = 7; return true;
+
+            case "D9" or "9": row = 1; col = 0; return true;
+            case "D0" or "0": row = 1; col = 1; return true;
+            case "OEMMINUS" or "-": row = 1; col = 2; return true;
+            case "OEMPLUS" or "=": row = 1; col = 3; return true;
+            case "BACK" or "DELETE": row = 1; col = 4; return true;
+            case "ESCAPE": row = 1; col = 5; return true;
+            case "Q": row = 1; col = 6; return true;
+            case "W": row = 1; col = 7; return true;
+
+            case "E": row = 2; col = 0; return true;
+            case "R": row = 2; col = 1; return true;
+            case "T": row = 2; col = 2; return true;
+            case "Y": row = 2; col = 3; return true;
+            case "U": row = 2; col = 4; return true;
+            case "I": row = 2; col = 5; return true;
+            case "O": row = 2; col = 6; return true;
+            case "P": row = 2; col = 7; return true;
+
+            case "A": row = 3; col = 0; return true;
+            case "S": row = 3; col = 1; return true;
+            case "D": row = 3; col = 2; return true;
+            case "F": row = 3; col = 3; return true;
+            case "G": row = 3; col = 4; return true;
+            case "H": row = 3; col = 5; return true;
+            case "J": row = 3; col = 6; return true;
+            case "K": row = 3; col = 7; return true;
+
+            case "L": row = 4; col = 0; return true;
+            case "OEMSEMICOLON" or ";": row = 4; col = 1; return true;
+            case "OEMQUOTES" or "'": row = 4; col = 2; return true;
+            case "RETURN" or "ENTER": row = 4; col = 3; return true;
+            case "Z": row = 4; col = 4; return true;
+            case "X": row = 4; col = 5; return true;
+            case "C": row = 4; col = 6; return true;
+            case "V": row = 4; col = 7; return true;
+
+            case "B": row = 5; col = 0; return true;
+            case "N": row = 5; col = 1; return true;
+            case "M": row = 5; col = 2; return true;
+            case "OEMCOMMA" or ",": row = 5; col = 3; return true;
+            case "OEMPERIOD" or ".": row = 5; col = 4; return true;
+            case "OEMQUESTION" or "/": row = 5; col = 5; return true;
+            case "SPACE": row = 5; col = 6; return true;
+            case "CAPSLOCK": row = 5; col = 7; return true;
+
+            case "LEFTSHIFT" or "RIGHTSHIFT" or "SHIFT": row = 6; col = 0; return true;
+            case "LEFTCTRL" or "RIGHTCTRL" or "CTRL": row = 6; col = 1; return true;
+            case "TAB": row = 6; col = 2; return true;
+            case "LEFT": row = 6; col = 4; return true;
+            case "RIGHT": row = 6; col = 5; return true;
+            case "UP": row = 6; col = 6; return true;
+            case "DOWN": row = 6; col = 7; return true;
+
+            case "F1": row = 7; col = 0; return true;
+            case "F2": row = 7; col = 1; return true;
+            case "F3": row = 7; col = 2; return true;
+            case "F4": row = 7; col = 3; return true;
+            case "F5": row = 7; col = 4; return true;
+            case "F6": row = 7; col = 5; return true;
+            case "F7": row = 7; col = 6; return true;
+            case "PAUSE" or "BREAK": row = 7; col = 7; return true;
+            default: row = 0; col = 0; return false;
+        }
     }
 
     public void InsertDisk(byte[] diskData)

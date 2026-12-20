@@ -275,4 +275,29 @@ public class OricMachineTests
         long copiedVersion = machine.CopyFrameTo(argb);
         Assert.Equal(machine.FrameVersion, copiedVersion);
     }
+
+    [Fact]
+    public void SetKeyTypesIntoOricBasicWithoutGhostEight()
+    {
+        string romPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "roms", "oric", "basic11b.rom"));
+        if (!File.Exists(romPath))
+        {
+            return;
+        }
+
+        var machine = OricMachine.Create(rom: File.ReadAllBytes(romPath));
+        for (int i = 0; i < 200; i++) machine.StepFrame();
+
+        string before = machine.ReadScreenText();
+        Assert.Contains("Ready", before);
+        Assert.DoesNotContain("8", before);
+
+        machine.SetKey("A", true);
+        for (int i = 0; i < 5; i++) machine.StepFrame();
+        machine.SetKey("A", false);
+        for (int i = 0; i < 5; i++) machine.StepFrame();
+
+        string after = machine.ReadScreenText();
+        Assert.Contains("A", after);
+    }
 }

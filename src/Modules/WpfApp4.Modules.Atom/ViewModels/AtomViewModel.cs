@@ -1,6 +1,8 @@
 using System.IO;
+using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
+using WpfApp4.Behaviors;
 using WpfApp4.Configuration;
 using WpfApp4.Modules.Atom.Services;
 using WpfApp4.Services;
@@ -8,7 +10,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.Atom.ViewModels;
 
-public sealed partial class AtomViewModel : RasterMachineViewModel, IEmulatorCartridgeController
+public sealed partial class AtomViewModel : RasterMachineViewModel, IEmulatorCartridgeController, IConsoleKeyHandler
 {
     private readonly AtomEmulatorSession _session;
     private readonly ILocalizationService _localization;
@@ -81,6 +83,12 @@ public sealed partial class AtomViewModel : RasterMachineViewModel, IEmulatorCar
 
     [RelayCommand]
     private void EjectCartridgeCommand() => _ = EjectCartridge();
+
+    public bool HandleKeyDown(Key key, ModifierKeys modifiers) => PcKeyWpfMapper.ForwardKeyDown(_session, key, modifiers);
+
+    public void HandleKeyUp(Key key) => PcKeyWpfMapper.ForwardKeyUp(_session, key);
+
+    public void ReleaseKeys() => _session.ReleaseAllKeys();
 
     private void OnSettingsChanged(object? sender, UserSettings settings) => UpdateAudioSettings(settings);
 

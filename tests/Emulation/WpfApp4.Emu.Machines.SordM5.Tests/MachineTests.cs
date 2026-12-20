@@ -1,4 +1,5 @@
 using Xunit;
+using WpfApp4.Emu.Abstractions.Keyboard;
 using WpfApp4.Emu.Machines.SordM5;
 
 namespace WpfApp4.Emu.Machines.SordM5.Tests;
@@ -48,5 +49,43 @@ public sealed class MachineTests
 
         machine.StepFrame();
         Assert.True(machine.Cpu.ProgramCounter >= 0x0013);
+    }
+
+    [Fact]
+    public void SetKeyMapsD1AndLettersToActiveHighPorts()
+    {
+        var bus = new SordM5Bus();
+        Assert.Equal(0x00, bus.In(0x31));
+        bus.SetKey("D1", true);
+        Assert.Equal(0x01, bus.In(0x31));
+        bus.SetKey("D1", false);
+        Assert.Equal(0x00, bus.In(0x31));
+
+        bus.SetKey("A", true);
+        Assert.Equal(0x01, bus.In(0x33));
+        bus.SetKey("A", false);
+        Assert.Equal(0x00, bus.In(0x33));
+    }
+
+    [Fact]
+    public void MatrixKeyboardSetPcKeyAndReleaseAllKeysUpdatePorts()
+    {
+        var machine = SordM5Machine.Create();
+        Assert.IsAssignableFrom<IMatrixKeyboard>(machine);
+        Assert.IsAssignableFrom<IMatrixKeyboard>(machine.Bus);
+
+        Assert.True(machine.SetPcKey(PcKey.D1, PcKeyModifiers.None, true));
+        Assert.True(machine.SetPcKey(PcKey.LeftAlt, PcKeyModifiers.None, true));
+        Assert.True(machine.SetPcKey(PcKey.F1, PcKeyModifiers.None, true));
+        Assert.Equal(0x01, machine.Bus.In(0x31));
+        Assert.Equal(0x02, machine.Bus.In(0x30));
+
+        // Release one of the shared aliases; cell remains active until all or ReleaseAllKeys
+        Assert.True(machine.SetPcKey(PcKey.LeftAlt, PcKeyModifiers.None, false));
+        Assert.Equal(0x02, machine.Bus.In(0x30));
+
+        machine.ReleaseAllKeys();
+        Assert.Equal(0x00, machine.Bus.In(0x30));
+        Assert.Equal(0x00, machine.Bus.In(0x31));
     }
 }

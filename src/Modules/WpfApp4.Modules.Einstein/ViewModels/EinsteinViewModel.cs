@@ -1,4 +1,5 @@
 using System.IO;
+using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
 using WpfApp4.Behaviors;
@@ -11,7 +12,7 @@ using WpfApp4.ViewModels;
 namespace WpfApp4.Modules.Einstein.ViewModels;
 
 public sealed partial class EinsteinViewModel : RasterMachineViewModel,
-    IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector
+    IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler
 {
     private readonly EinsteinEmulatorSession _session;
     private readonly ILocalizationService _localization;
@@ -97,6 +98,19 @@ public sealed partial class EinsteinViewModel : RasterMachineViewModel,
     }
 
     public IRelayCommand EjectCartridgeCommand => _ejectCartridgeCommand ??= new RelayCommand(() => _ = EjectCartridge());
+
+    public bool HandleKeyDown(Key key, ModifierKeys modifiers)
+    {
+        _session.SetKey(key.ToString(), true);
+        return true;
+    }
+
+    public void HandleKeyUp(Key key)
+    {
+        _session.SetKey(key.ToString(), false);
+    }
+
+    public void ReleaseKeys() { }
 
     private void OnSettingsChanged(object? sender, UserSettings settings) => UpdateAudioSettings(settings);
 

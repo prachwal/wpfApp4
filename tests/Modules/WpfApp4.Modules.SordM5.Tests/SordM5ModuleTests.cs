@@ -1,9 +1,11 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.Windows.Input;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions.Debugging;
+using WpfApp4.Emu.Abstractions.Keyboard;
 using WpfApp4.Modules.SordM5.Services;
 using WpfApp4.Modules.SordM5.ViewModels;
 using WpfApp4.Services;
@@ -96,6 +98,12 @@ public sealed class SordM5ModuleTests
         CpuRegisterSnapshot pc = Assert.Single(session.ReadRegisters(), r => r.Name == "PC");
         Assert.Equal(16, pc.BitWidth);
         Assert.False(string.IsNullOrWhiteSpace(session.DisassembleAt(0, 1)));
+
+        Assert.IsAssignableFrom<IMatrixKeyboard>(session);
+        Assert.True(vm.HandleKeyDown(Key.A, ModifierKeys.None));
+        Assert.False(vm.HandleKeyDown(Key.F12, ModifierKeys.None));
+        vm.HandleKeyUp(Key.A);
+        vm.ReleaseKeys();
     }
 
     private sealed class StubLocalization : ILocalizationService

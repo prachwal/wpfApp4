@@ -1,5 +1,6 @@
 using WpfApp4.Emu.Devices.TexasInstruments;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Keyboard;
 using WpfApp4.Emu.Devices.Tms9918;
 using WpfApp4.Emu.Devices.Ay;
 using WpfApp4.Emu.Devices.Audio;
@@ -14,7 +15,7 @@ public sealed record SviBusSnapshot(
     int NextLine,
     bool VdpIntPending);
 
-public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IAudioStreamSource, IJoystickInput
+public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IAudioStreamSource, IJoystickInput, IMatrixKeyboard
 {
     public const int ClockHz = 3_579_545;
     public const int CyclesPerLine = 228;
@@ -32,9 +33,10 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
     private readonly Lock _frameLock = new();
     
     private readonly JoystickButtons[] _joysticks = new JoystickButtons[2];
-    private readonly bool[] _keyboardRows = new bool[12];
+    private readonly bool[,] _keyMatrix = new bool[11, 8];
+    private readonly MatrixKeyboardMap _keyboardMap;
     private readonly PcmRing _pcm = new();
-    private byte _keyRowSelect;
+    private byte _ppiPortCOut;
     private byte[] _cartridge = [];
     private IInterruptible? _cpu;
     private long _frameCycle;
@@ -60,6 +62,7 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         Vdp = new Tms9918a();
         Psg = new Ay38910(ClockHz);
         Psg.AttachOutput(_pcm);
+        _keyboardMap = BuildKeyboardMap();
         Reset();
     }
 
@@ -144,7 +147,7 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
             0x90 => Psg.In(0),
             0x98 => ReadPpiPortA(),
             0x99 => ReadPpiPortB(),
-            0x9A => 0xFF,
+            0x9A => _ppiPortCOut,
             _ => 0xFF
         };
     }
@@ -164,8 +167,19 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
             case 0x8C:
                 Psg.Out(1, value);
                 break;
-            case 0x9B:
-                _keyRowSelect = (byte)(value & 0x0F);
+            case 0x96:
+                _ppiPortCOut = value;
+                break;
+            case 0x97:
+                if ((value & 0x80) == 0)
+                {
+                    int bit = (value >> 1) & 0x07;
+                    if ((value & 0x01) != 0) _ppiPortCOut |= (byte)(1 << bit);
+                    else _ppiPortCOut &= (byte)~(1 << bit);
+                }
+                break;
+            case 0x9A or 0x9B:
+                _ppiPortCOut = value;
                 break;
         }
     }
@@ -190,10 +204,16 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
     private byte ReadPpiPortB()
     {
         byte b = 0xFF;
-        int row = _keyRowSelect & 0x0F;
-        if (row < 12 && _keyboardRows[row])
+        int row = _ppiPortCOut & 0x0F;
+        if (row < 11)
         {
-            b = 0x00;
+            for (int col = 0; col < 8; col++)
+            {
+                if (_keyMatrix[row, col])
+                {
+                    b &= (byte)~(1 << col);
+                }
+            }
         }
         return b;
     }
@@ -265,25 +285,38 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
 
     public void SetKey(string keyName, bool pressed)
     {
-        int row = keyName.ToUpperInvariant() switch
+        if (PcKeyParser.TryParse(keyName, out PcKey key))
         {
-            "D0" or "0" => 0,
-            "D1" or "1" => 1,
-            "D2" or "2" => 2,
-            "D3" or "3" => 3,
-            "D4" or "4" => 4,
-            "D5" or "5" => 5,
-            "D6" or "6" => 6,
-            "D7" or "7" => 7,
-            "D8" or "8" => 8,
-            "D9" or "9" => 9,
-            _ => -1
-        };
-        if (row >= 0 && row < 12)
-        {
-            _keyboardRows[row] = pressed;
+            _ = SetPcKey(key, PcKeyModifiers.None, pressed);
         }
     }
+
+    public bool SetPcKey(PcKey key, PcKeyModifiers modifiers, bool pressed) =>
+        _keyboardMap.SetPcKey(key, modifiers, pressed);
+
+    public void ReleaseAllKeys() => _keyboardMap.ReleaseAll();
+
+    private MatrixKeyboardMap BuildKeyboardMap() =>
+        // Spectravideo SVI-318/328 11x8 keyboard matrix (active-low columns on PPI Port B)
+        new MatrixKeyboardMap(11, 8, (r, c, down) => _keyMatrix[r, c] = down)
+            .Map(PcKey.D0, 0, 0).Map(PcKey.D1, 0, 1).Map(PcKey.D2, 0, 2).Map(PcKey.D3, 0, 3)
+            .Map(PcKey.D4, 0, 4).Map(PcKey.D5, 0, 5).Map(PcKey.D6, 0, 6).Map(PcKey.D7, 0, 7)
+            .Map(PcKey.D8, 1, 0).Map(PcKey.D9, 1, 1).Map(PcKey.OemSemicolon, 1, 2).Map(PcKey.OemQuotes, 1, 3)
+            .Map(PcKey.OemComma, 1, 4).Map(PcKey.OemPlus, 1, 5).Map(PcKey.OemPeriod, 1, 6).Map(PcKey.OemQuestion, 1, 7)
+            .Map(PcKey.OemMinus, 2, 0).Map(PcKey.A, 2, 1).Map(PcKey.B, 2, 2).Map(PcKey.C, 2, 3)
+            .Map(PcKey.D, 2, 4).Map(PcKey.E, 2, 5).Map(PcKey.F, 2, 6).Map(PcKey.G, 2, 7)
+            .Map(PcKey.H, 3, 0).Map(PcKey.I, 3, 1).Map(PcKey.J, 3, 2).Map(PcKey.K, 3, 3)
+            .Map(PcKey.L, 3, 4).Map(PcKey.M, 3, 5).Map(PcKey.N, 3, 6).Map(PcKey.O, 3, 7)
+            .Map(PcKey.P, 4, 0).Map(PcKey.Q, 4, 1).Map(PcKey.R, 4, 2).Map(PcKey.S, 4, 3)
+            .Map(PcKey.T, 4, 4).Map(PcKey.U, 4, 5).Map(PcKey.V, 4, 6).Map(PcKey.W, 4, 7)
+            .Map(PcKey.X, 5, 0).Map(PcKey.Y, 5, 1).Map(PcKey.Z, 5, 2).Map(PcKey.OemOpenBrackets, 5, 3)
+            .Map(PcKey.OemPipe, 5, 4).Map(PcKey.OemCloseBrackets, 5, 5).Map(PcKey.Backspace, 5, 6).Map(PcKey.Up, 5, 7)
+            .Map(PcKey.LeftShift, 6, 0).Map(PcKey.RightShift, 6, 0)
+            .Map(PcKey.LeftCtrl, 6, 1).Map(PcKey.RightCtrl, 6, 1)
+            .Map(PcKey.Escape, 6, 4).Map(PcKey.Enter, 6, 6).Map(PcKey.Left, 6, 7)
+            .Map(PcKey.F1, 7, 0).Map(PcKey.F2, 7, 1).Map(PcKey.F3, 7, 2).Map(PcKey.F4, 7, 3)
+            .Map(PcKey.F5, 7, 4).Map(PcKey.Delete, 7, 5).Map(PcKey.Insert, 7, 6).Map(PcKey.Down, 7, 7)
+            .Map(PcKey.Space, 8, 0).Map(PcKey.Tab, 8, 1).Map(PcKey.CapsLock, 8, 3).Map(PcKey.Right, 8, 6);
 
     public int ReadAudioStream(Span<float> buffer)
     {
