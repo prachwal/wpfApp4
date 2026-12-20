@@ -2,6 +2,7 @@ using System.IO;
 using System.Text.Json;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
+using WpfApp4.Emu.Abstractions.Keyboard;
 using WpfApp4.Emu.Machines.CoCo;
 using WpfApp4.Services;
 
@@ -16,7 +17,7 @@ public sealed record CoCoSaveState(
     byte[]? CartridgeImage);
 
 /// <summary>Thread-safe TRS-80 Color Computer / Dragon 32 session used by the raster view and debugger.</summary>
-public sealed class CoCoEmulatorSession : IRasterMachineSession, IMediaHolder, IWavRecordingSession, IDisposable
+public sealed class CoCoEmulatorSession : IRasterMachineSession, IMediaHolder, IWavRecordingSession, IDisposable, IMatrixKeyboard
 {
     private const int SaveStateVersion = 1;
     private const int MaxStateBytes = 16 * 1024 * 1024;
@@ -81,7 +82,7 @@ public sealed class CoCoEmulatorSession : IRasterMachineSession, IMediaHolder, I
         string cocoLabel = localization?.GetString("CoCo_ProfileCoCo") ?? "TRS-80 Color Computer 2";
         string dragonLabel = localization?.GetString("CoCo_ProfileDragon32") ?? "Dragon 32";
         Profiles = [new(CoCoMachine.CoCoProfile, cocoLabel), new(CoCoMachine.Dragon32Profile, dragonLabel)];
-        _machine = CoCoMachine.Create(_selectedProfileId);
+        _machine = CreateMachine(_selectedProfileId);
         MediaLocks.Register(this);
     }
 
@@ -125,7 +126,7 @@ public sealed class CoCoEmulatorSession : IRasterMachineSession, IMediaHolder, I
         lock (_sync)
         {
             _selectedProfileId = match.Id;
-            _machine = CoCoMachine.Create(_selectedProfileId, _cartridgeImage);
+            _machine = CreateMachine(_selectedProfileId, _cartridgeImage);
             ApplyInputsUnsafe();
             _frameVersion++;
             BreakpointHit = false;
@@ -138,7 +139,7 @@ public sealed class CoCoEmulatorSession : IRasterMachineSession, IMediaHolder, I
     {
         lock (_sync)
         {
-            _machine = CoCoMachine.Create(_selectedProfileId, _cartridgeImage);
+            _machine = CreateMachine(_selectedProfileId, _cartridgeImage);
             ApplyInputsUnsafe();
             _frameVersion++;
             BreakpointHit = false;
@@ -309,7 +310,7 @@ public sealed class CoCoEmulatorSession : IRasterMachineSession, IMediaHolder, I
         CoCoMachine replacement;
         try
         {
-            replacement = CoCoMachine.Create(state.ProfileId, state.CartridgeImage);
+            replacement = CreateMachine(state.ProfileId, state.CartridgeImage);
             replacement.Restore(state.Machine);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
@@ -469,6 +470,22 @@ public sealed class CoCoEmulatorSession : IRasterMachineSession, IMediaHolder, I
         }
     }
 
+    public bool SetPcKey(PcKey key, PcKeyModifiers modifiers, bool pressed)
+    {
+        lock (_sync)
+        {
+            return _machine.SetPcKey(key, modifiers, pressed);
+        }
+    }
+
+    public void ReleaseAllKeys()
+    {
+        lock (_sync)
+        {
+            _machine.ReleaseAllKeys();
+        }
+    }
+
     public bool InsertCartridge(string filePath)
     {
         if (string.IsNullOrWhiteSpace(filePath))
@@ -488,7 +505,7 @@ public sealed class CoCoEmulatorSession : IRasterMachineSession, IMediaHolder, I
             }
 
             byte[] image = File.ReadAllBytes(fullPath);
-            CoCoMachine machine = CoCoMachine.Create(_selectedProfileId, image);
+            CoCoMachine machine = CreateMachine(_selectedProfileId, image);
 
             lock (MediaLocks.Sync)
             lock (_sync)
@@ -522,7 +539,7 @@ public sealed class CoCoEmulatorSession : IRasterMachineSession, IMediaHolder, I
         lock (MediaLocks.Sync)
         lock (_sync)
         {
-            _machine = CoCoMachine.Create(_selectedProfileId);
+            _machine = CreateMachine(_selectedProfileId);
             _cartridgeImage = null;
             _cartridgePath = null;
             ApplyInputsUnsafe();
@@ -566,6 +583,41 @@ public sealed class CoCoEmulatorSession : IRasterMachineSession, IMediaHolder, I
         }
 
         _wavRecorder.Dispose();
+    }
+
+    private static CoCoMachine CreateMachine(string profileId, byte[]? cartridgeImage = null)
+    {
+        byte[]? systemRom = string.Equals(profileId, CoCoMachine.Dragon32Profile, StringComparison.OrdinalIgnoreCase)
+            ? TryLoadLocalRom("d32.rom") ?? TryLoadLocalRom("dragon32.rom") ?? TryLoadLocalRom("d64rom1.rom") ?? TryLoadLocalRom("system.rom")
+            : LoadCoCoSystemRom();
+
+        return CoCoMachine.Create(profileId, cartridgeImage, systemRom);
+    }
+
+    private static byte[]? LoadCoCoSystemRom()
+    {
+        if ((TryLoadLocalRom("coco2.rom") ?? TryLoadLocalRom("coco.rom")) is { } combined)
+        {
+            return combined;
+        }
+
+        byte[]? basic = TryLoadLocalRom("bas13.rom") ?? TryLoadLocalRom("bas12.rom");
+        byte[]? extBasic = TryLoadLocalRom("extbas11.rom");
+        if (extBasic is { Length: 0x2000 } && basic is { Length: 0x2000 })
+        {
+            byte[] rom16K = new byte[CoCoBus.SystemRomSize];
+            extBasic.CopyTo(rom16K, 0);
+            basic.CopyTo(rom16K, 0x2000);
+            return rom16K;
+        }
+
+        return basic ?? extBasic ?? TryLoadLocalRom("system.rom");
+    }
+
+    private static byte[]? TryLoadLocalRom(string fileName)
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "roms", "coco", fileName);
+        return File.Exists(path) ? File.ReadAllBytes(path) : null;
     }
 
     private void ApplyInputsUnsafe()

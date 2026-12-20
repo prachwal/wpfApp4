@@ -1,9 +1,50 @@
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Keyboard;
 
 namespace WpfApp4.Emu.Machines.CoCo.Tests;
 
 public sealed class CoCoMachineTests
 {
+    [Fact]
+    public void PcKeyboardMapsSingleKeyAndShiftChordsAndReleasesAll()
+    {
+        CoCoMachine machine = CoCoMachine.Create();
+
+        Assert.True(machine.SetPcKey(PcKey.A, PcKeyModifiers.None, true));
+        Assert.True(machine.Bus.IsKeyPressed(CoCoKey.A));
+        Assert.True(machine.SetPcKey(PcKey.A, PcKeyModifiers.None, false));
+        Assert.False(machine.Bus.IsKeyPressed(CoCoKey.A));
+
+        Assert.True(machine.SetPcKey(PcKey.D2, PcKeyModifiers.Shift, true));
+        Assert.True(machine.Bus.IsKeyPressed(CoCoKey.At));
+        Assert.True(machine.SetPcKey(PcKey.D2, PcKeyModifiers.None, false));
+        Assert.False(machine.Bus.IsKeyPressed(CoCoKey.At));
+
+        Assert.True(machine.SetPcKey(PcKey.D6, PcKeyModifiers.Shift, true));
+        Assert.True(machine.Bus.IsKeyPressed(CoCoKey.D6));
+        Assert.True(machine.Bus.IsKeyPressed(CoCoKey.Shift));
+        machine.ReleaseAllKeys();
+        Assert.False(machine.Bus.IsKeyPressed(CoCoKey.D6));
+        Assert.False(machine.Bus.IsKeyPressed(CoCoKey.Shift));
+    }
+
+    [Fact]
+    public void PcKeyboardMapsSystemKeysAndBusReleaseClearsLegacyKeys()
+    {
+        CoCoBus bus = new();
+        Assert.True(bus.SetPcKey(PcKey.LeftAlt, PcKeyModifiers.Alt, true));
+        Assert.True(bus.IsKeyPressed(CoCoKey.Break));
+        Assert.True(bus.SetPcKey(PcKey.LeftMeta, PcKeyModifiers.Meta, true));
+        Assert.True(bus.IsKeyPressed(CoCoKey.Clear));
+        bus.SetKey(CoCoKey.Z, true);
+
+        bus.ReleaseAllKeys();
+
+        Assert.False(bus.IsKeyPressed(CoCoKey.Break));
+        Assert.False(bus.IsKeyPressed(CoCoKey.Clear));
+        Assert.False(bus.IsKeyPressed(CoCoKey.Z));
+    }
+
     [Fact]
     public void Mc6847_Alphanumeric_And_Semigraphics4And6_RenderCorrectly()
     {
@@ -118,8 +159,9 @@ public sealed class CoCoMachineTests
         bus.Write(0xFFC6, 0);
         Assert.Equal(0x1000, bus.DisplayBaseAddress);
 
-        // Test Page 1 ($FFD5) swapping $0000-$7FFF to upper 32 KiB RAM on 64K CoCo
+        // Test Page 1 ($FFD5) swapping $0000-$7FFF to upper 32 KiB RAM on 64K CoCo (M1=1 via $FFDD)
         bus.Write(0x0100, 0x11);
+        bus.Write(0xFFDD, 0); // M1 = 1 (64K mode)
         bus.Write(0xFFD5, 0); // P1 = 1
         Assert.True(bus.SamPage1);
         bus.Write(0x0100, 0x22);
@@ -280,5 +322,80 @@ public sealed class CoCoMachineTests
         rom[0x3FFF] = 0x00;
 
         return rom;
+    }
+
+    [Fact]
+    public void CoCoProfile_BootsWithBasicAndExtBasicRoms_WhenPresent()
+    {
+        string cocoRomsDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", "roms", "coco"));
+        string basPath = Path.Combine(cocoRomsDir, "bas13.rom");
+        string extPath = Path.Combine(cocoRomsDir, "extbas11.rom");
+        if (!File.Exists(basPath) || !File.Exists(extPath))
+        {
+            return;
+        }
+
+        byte[] rom16K = new byte[CoCoBus.SystemRomSize];
+        File.ReadAllBytes(extPath).CopyTo(rom16K, 0);
+        File.ReadAllBytes(basPath).CopyTo(rom16K, 0x2000);
+
+        CoCoMachine machine = CoCoMachine.Create(CoCoMachine.CoCoProfile, systemRom: rom16K);
+        for (int i = 0; i < 120; i++)
+        {
+            machine.StepFrame();
+        }
+
+        string text = System.Text.Encoding.ASCII.GetString(machine.TextCells);
+        byte m0400 = machine.Bus.Read(0x0400);
+        Assert.True(text.Contains("EXTENDED COLOR BASIC", StringComparison.Ordinal), $"DisplayBase=0x{machine.Bus.DisplayBaseAddress:X4}, Sam=0x{machine.Bus.SamRegister:X4}, Page1={machine.Bus.SamPage1}, Map1={machine.Bus.SamMapType1}, R0400=0x{m0400:X2}, PC=0x{machine.Cpu.ProgramCounter:X4}, Text={text[..64]}");
+        Assert.Contains("OK", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(CoCoMachine.CoCoProfile)]
+    [InlineData(CoCoMachine.Dragon32Profile)]
+    public void CoCoKeyboardMapper_MapsUnshiftedAndShiftedPcKeysAccurately(string profile)
+    {
+        CoCoMachine machine = CoCoMachine.Create(profile);
+        CoCoBus bus = machine.Bus;
+
+        // Unshifted keys must NOT assert CoCoKey.Shift
+        Assert.True(machine.SetPcKey(PcKey.D7, PcKeyModifiers.None, true));
+        Assert.True(bus.IsKeyPressed(CoCoKey.D7));
+        Assert.False(bus.IsKeyPressed(CoCoKey.Shift));
+        Assert.True(machine.SetPcKey(PcKey.D7, PcKeyModifiers.None, false));
+
+        Assert.True(machine.SetPcKey(PcKey.Space, PcKeyModifiers.None, true));
+        Assert.True(bus.IsKeyPressed(CoCoKey.Space));
+        Assert.False(bus.IsKeyPressed(CoCoKey.Shift));
+        Assert.True(machine.SetPcKey(PcKey.Space, PcKeyModifiers.None, false));
+
+        // '=' (unshifted OemPlus) -> CoCo Shift + Minus
+        Assert.True(machine.SetPcKey(PcKey.OemPlus, PcKeyModifiers.None, true));
+        Assert.True(bus.IsKeyPressed(CoCoKey.Minus));
+        Assert.True(bus.IsKeyPressed(CoCoKey.Shift));
+        Assert.True(machine.SetPcKey(PcKey.OemPlus, PcKeyModifiers.None, false));
+        Assert.False(bus.IsKeyPressed(CoCoKey.Shift));
+
+        // '+' (Shift + OemPlus) -> CoCo Shift + Semicolon
+        Assert.True(machine.SetPcKey(PcKey.LeftShift, PcKeyModifiers.Shift, true));
+        Assert.True(machine.SetPcKey(PcKey.OemPlus, PcKeyModifiers.Shift, true));
+        Assert.True(bus.IsKeyPressed(CoCoKey.Semicolon));
+        Assert.True(bus.IsKeyPressed(CoCoKey.Shift));
+        Assert.True(machine.SetPcKey(PcKey.OemPlus, PcKeyModifiers.Shift, false));
+
+        // '@' (Shift + D2) -> CoCo At WITHOUT Shift
+        Assert.True(machine.SetPcKey(PcKey.D2, PcKeyModifiers.Shift, true));
+        Assert.True(bus.IsKeyPressed(CoCoKey.At));
+        Assert.False(bus.IsKeyPressed(CoCoKey.Shift));
+        Assert.True(machine.SetPcKey(PcKey.D2, PcKeyModifiers.Shift, false));
+        Assert.True(bus.IsKeyPressed(CoCoKey.Shift)); // LeftShift restored
+
+        // ':' (Shift + OemSemicolon) -> CoCo Colon WITHOUT Shift
+        Assert.True(machine.SetPcKey(PcKey.OemSemicolon, PcKeyModifiers.Shift, true));
+        Assert.True(bus.IsKeyPressed(CoCoKey.Colon));
+        Assert.False(bus.IsKeyPressed(CoCoKey.Shift));
+        machine.ReleaseAllKeys();
+        Assert.False(bus.IsKeyPressed(CoCoKey.Shift));
     }
 }

@@ -501,6 +501,9 @@
     <_C128LocalRom Include="..\..\roms\bbcmicro\*.rom">
       <RomDirectory>bbcmicro</RomDirectory>
     </_C128LocalRom>
+    <_C128LocalRom Include="..\..\roms\coco\*.rom">
+      <RomDirectory>coco</RomDirectory>
+    </_C128LocalRom>
   </ItemGroup>
 
   <Target Name="CopyLocalC128Roms" AfterTargets="Build;Publish" Condition="'@(_C128LocalRom)' != ''">

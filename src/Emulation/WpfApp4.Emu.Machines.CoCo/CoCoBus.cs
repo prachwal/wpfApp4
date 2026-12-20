@@ -1,4 +1,5 @@
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Keyboard;
 using WpfApp4.Emu.Devices.Pia;
 
 namespace WpfApp4.Emu.Machines.CoCo;
@@ -37,7 +38,7 @@ public sealed record CoCoBusSnapshot(
 /// cartridge slot ($C000-$FEFF), 2x PIA 6820 ($FF00-$FF03 keyboard/joystick/HSYNC/VSYNC,
 /// $FF20-$FF23 6-bit DAC/VDG mode/1-bit sound/cassette), and SAM registers ($FFC0-$FFDF).
 /// </summary>
-public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IJoystickInput
+public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IJoystickInput, IMatrixKeyboard
 {
     public const string CoCoProfile = "coco";
     public const string Dragon32Profile = "dragon32";
@@ -83,6 +84,7 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
     private readonly Lock _frameLock = new();
     private readonly JoystickButtons[] _joysticks = new JoystickButtons[2];
     private readonly bool[] _pressedKeys = new bool[Enum.GetValues<CoCoKey>().Length];
+    private readonly CoCoKeyboardMapper _keyboardMapper;
     private readonly short[] _audioRing = new short[AudioRingSize];
     private readonly Queue<(CoCoKey Key, bool Shift)> _typeQueue = new();
 
@@ -121,6 +123,8 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         int ramSize = IsDragon32 ? Dragon32RamSize : CoCoRamSize;
         _ram = new byte[ramSize];
         _ramMask = ramSize - 1;
+
+        _keyboardMapper = new CoCoKeyboardMapper(IsDragon32 ? DragonKeyMatrix : CoCoKeyMatrix, SetKey, ClearKeys);
 
         Vdg = new Mc6847Vdg();
         Pia1 = new Pia6820();
@@ -231,7 +235,7 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
     {
         if (address < 0x8000)
         {
-            int ramAddr = SamPage1 && !SamMapType1 && _ram.Length == CoCoRamSize
+            int ramAddr = SamPage1 && !SamMapType1 && SamMemorySize >= 2 && _ram.Length == CoCoRamSize
                 ? 0x8000 | address
                 : address;
             return _ram[ramAddr];
@@ -304,7 +308,7 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
     {
         if (address < 0x8000)
         {
-            int ramAddr = SamPage1 && !SamMapType1 && _ram.Length == CoCoRamSize
+            int ramAddr = SamPage1 && !SamMapType1 && SamMemorySize >= 2 && _ram.Length == CoCoRamSize
                 ? 0x8000 | address
                 : address;
             _ram[ramAddr] = value;
@@ -491,6 +495,11 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         Array.Clear(_pressedKeys);
         UpdatePia1PortAInput();
     }
+
+    public bool SetPcKey(PcKey key, PcKeyModifiers modifiers, bool pressed) =>
+        _keyboardMapper.SetPcKey(key, modifiers, pressed);
+
+    public void ReleaseAllKeys() => _keyboardMapper.ReleaseAll();
 
     public bool EnqueueText(string text)
     {

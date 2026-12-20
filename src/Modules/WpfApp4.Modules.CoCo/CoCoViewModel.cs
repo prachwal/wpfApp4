@@ -14,7 +14,6 @@ namespace WpfApp4.Modules.CoCo;
 
 public sealed partial class CoCoViewModel : RasterMachineViewModel, IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler
 {
-    private readonly HashSet<Key> _heldKeys = [];
     private readonly CoCoEmulatorSession _session;
     private readonly ILocalizationService _localization;
     private readonly IUserSettingsService _settings;
@@ -78,39 +77,17 @@ public sealed partial class CoCoViewModel : RasterMachineViewModel, IEmulatorJoy
         {
             return false;
         }
-
-        if (MapKey(key) is not { } cocoKey)
-        {
-            return false;
-        }
-
-        _ = _heldKeys.Add(key);
-        _session.SetKey(cocoKey, true);
-        if ((modifiers & ModifierKeys.Shift) != 0)
-        {
-            _session.SetKey(CoCoKey.Shift, true);
-        }
-
-        return true;
+        return PcKeyWpfMapper.ForwardKeyDown(_session, key, modifiers);
     }
 
     public void HandleKeyUp(Key key)
     {
-        if (_heldKeys.Remove(key) && MapKey(key) is { } cocoKey)
-        {
-            _session.SetKey(cocoKey, false);
-        }
+        PcKeyWpfMapper.ForwardKeyUp(_session, key);
     }
 
     public void ReleaseKeys()
     {
-        if (_heldKeys.Count == 0)
-        {
-            return;
-        }
-
-        _heldKeys.Clear();
-        _session.ClearKeys();
+        _session.ReleaseAllKeys();
         _session.SetKeyboardButtons(1, JoystickButtons.None);
     }
 
@@ -167,28 +144,6 @@ public sealed partial class CoCoViewModel : RasterMachineViewModel, IEmulatorJoy
         if ((state.Buttons & (GamepadButtons.A | GamepadButtons.B)) != 0) buttons |= JoystickButtons.Fire;
         return buttons;
     }
-
-    private static CoCoKey? MapKey(Key key) => key switch
-    {
-        >= Key.A and <= Key.Z => CoCoKey.A + (key - Key.A),
-        >= Key.D0 and <= Key.D9 => CoCoKey.D0 + (key - Key.D0),
-        Key.Enter => CoCoKey.Enter,
-        Key.Space => CoCoKey.Space,
-        Key.Back => CoCoKey.Left,
-        Key.Up => CoCoKey.Up,
-        Key.Down => CoCoKey.Down,
-        Key.Left => CoCoKey.Left,
-        Key.Right => CoCoKey.Right,
-        Key.Escape => CoCoKey.Break,
-        Key.Home => CoCoKey.Clear,
-        Key.LeftShift or Key.RightShift => CoCoKey.Shift,
-        Key.OemMinus => CoCoKey.Minus,
-        Key.OemPeriod => CoCoKey.Period,
-        Key.OemComma => CoCoKey.Comma,
-        Key.OemQuestion => CoCoKey.Slash,
-        Key.Oem1 => CoCoKey.Semicolon,
-        _ => null
-    };
 
     private void OnSettingsChanged(object? sender, UserSettings settings) => UpdateAudioSettings(settings);
 

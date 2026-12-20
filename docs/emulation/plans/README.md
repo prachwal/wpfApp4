@@ -21,6 +21,8 @@ Indeks planów implementacji. Opis stanu działających funkcji znajduje się w 
 
 ## Plany maszyn
 
+- [Peryferia nowych maszyn — analiza infrastruktury](2026-12-20-new-machines-peripherals-analysis.md) i [plan](2026-12-20-new-machines-peripherals-design.md)
+
 - [Dokończenie Apple II 48K](2026-12-16-apple2-completion-plan.md) — grafika, głośnik, firmware, Disk II i karty
 - [Apple Lisa — uruchomienie systemu operacyjnego](2026-12-13-apple-lisa-boot-plan.md)
 - [Nintendo Game Boy](2026-12-11-game-boy-plan.md)

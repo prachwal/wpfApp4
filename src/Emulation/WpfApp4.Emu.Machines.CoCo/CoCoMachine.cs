@@ -1,5 +1,6 @@
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
+using WpfApp4.Emu.Abstractions.Keyboard;
 using WpfApp4.Emu.Cpu.M6809;
 using WpfApp4.Emu.Runtime;
 
@@ -10,7 +11,7 @@ public sealed record CoCoSnapshot(
     CoCoBusSnapshot Bus,
     Mc6847VdgSnapshot Vdg);
 
-public sealed class CoCoMachine : IMachineFrameDisplay
+public sealed class CoCoMachine : IMachineFrameDisplay, IMatrixKeyboard
 {
     public const string CoCoProfile = CoCoBus.CoCoProfile;
     public const string Dragon32Profile = CoCoBus.Dragon32Profile;
@@ -65,6 +66,8 @@ public sealed class CoCoMachine : IMachineFrameDisplay
     public void StepFrame() => _ = Machine.Run(CoCoBus.CyclesPerFrame, CancellationToken.None);
 
     public long CopyFrameTo(Span<uint> argb) => Bus.CopyFrameTo(argb);
+    public bool SetPcKey(PcKey key, PcKeyModifiers modifiers, bool pressed) => Bus.SetPcKey(key, modifiers, pressed);
+    public void ReleaseAllKeys() => Bus.ReleaseAllKeys();
 
     public string DisassembleAt(ushort address, int instructionCount = 1, IReadOnlySet<ushort>? breakpoints = null) =>
         Disassembler6809.Disassemble(address, instructionCount, addr => Bus.Peek(addr), (ushort)Cpu.ProgramCounter, breakpoints);
