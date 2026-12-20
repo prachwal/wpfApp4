@@ -2078,7 +2078,7 @@
         "cpuRamDebugger": "implemented"
       },
       "platformSpecificTodo": [
-        "8271 wymaga lokalnego dos.rom; obsługuje sektorowe PIO i NMI. Formatowanie, scan, CRC, opóźnienia mechaniczne i dodatkowa RAM pozostają niezaimplementowane.",
+        "8271 wymaga lokalnego dos.rom; obsługuje sektorowe PIO i NMI. Formatowanie, scan, CRC i opóźnienia mechaniczne pozostają niezaimplementowane.",
         "Odbiór z rzeczywistym ROM DOS i programem dyskowym wymaga weryfikacji. UEF i WAV obejmują wybrane warianty; nagrywanie kaset nie jest obsługiwane."
       ]
     },

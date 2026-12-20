@@ -14,13 +14,15 @@ public sealed record CreatiVisionSaveState(
     long TotalCycles,
     CreatiVisionSnapshot Machine,
     string? CartridgePath,
-    byte[]? CartridgeImage);
+    byte[]? CartridgeImage,
+    string? TapePath = null);
 
 public sealed class CreatiVisionEmulatorSession : IRasterMachineSession, IMediaHolder, IWavRecordingSession, IDisposable
 {
     private const int SaveStateVersion = 1;
     private const int FrameRate = 60;
 
+    private readonly ILocalizationService _localization;
     private readonly Lock _sync = new();
     private readonly HashSet<uint> _breakpoints = [];
     private readonly WavStreamRecorder _wavRecorder = new();
@@ -30,6 +32,7 @@ public sealed class CreatiVisionEmulatorSession : IRasterMachineSession, IMediaH
     private CreatiVisionMachine _machine;
     private byte[]? _cartridgeImage;
     private string? _cartridgePath;
+    private string? _tapePath;
     private long _frameVersion;
     private bool _disposed;
     private string _currentProfile = CreatiVisionMachine.ProfileCreatiVision;
@@ -37,6 +40,7 @@ public sealed class CreatiVisionEmulatorSession : IRasterMachineSession, IMediaH
     public CreatiVisionEmulatorSession(ILocalizationService localization)
     {
         ArgumentNullException.ThrowIfNull(localization);
+        _localization = localization;
         Profiles = [new(CreatiVisionMachine.ProfileCreatiVision, "VTech CreatiVision")];
         _machine = CreateMachine();
         MediaLocks.Register(this);
@@ -56,6 +60,8 @@ public sealed class CreatiVisionEmulatorSession : IRasterMachineSession, IMediaH
     public string SelectedProfileId => _currentProfile;
     public bool IsCartridgeInserted { get { lock (_sync) return _cartridgeImage is not null; } }
     public string? CartridgePath { get { lock (_sync) return _cartridgePath; } }
+    public string? TapePath { get { lock (_sync) return _tapePath; } }
+    public string? TapeState { get { lock (_sync) return _machine.Bus.Tape is { } tape ? (tape.Playing ? "playing" : "stopped") : null; } }
     public string? LastError { get; private set; }
     public int AudioSampleRate { get { lock (_sync) return _machine.SampleRate; } }
     public bool IsRecordingWav => _wavRecorder.IsRecording;
@@ -66,7 +72,10 @@ public sealed class CreatiVisionEmulatorSession : IRasterMachineSession, IMediaH
         {
             lock (_sync)
             {
-                return _cartridgePath is null ? [] : [new("cartridge", _cartridgePath, false)];
+                List<MediaUse> media = [];
+                if (_cartridgePath is { } cartridge) media.Add(new("cartridge", cartridge, false));
+                if (_tapePath is { } tape) media.Add(new("tape", tape, false));
+                return media;
             }
         }
     }
@@ -77,7 +86,7 @@ public sealed class CreatiVisionEmulatorSession : IRasterMachineSession, IMediaH
     {
         lock (_sync)
         {
-            _machine = CreateMachine(_cartridgeImage);
+            RecreateMachine();
             ApplyInputsUnsafe();
             _frameVersion++;
             BreakpointHit = false;
@@ -162,22 +171,29 @@ public sealed class CreatiVisionEmulatorSession : IRasterMachineSession, IMediaH
                 TotalCycles,
                 _machine.Capture(),
                 _cartridgePath,
-                _cartridgeImage);
+                _cartridgeImage,
+                _tapePath);
             return JsonSerializer.SerializeToUtf8Bytes(state);
         }
     }
 
     public void LoadState(byte[] data)
     {
+        lock (MediaLocks.Sync)
         lock (_sync)
         {
             var state = JsonSerializer.Deserialize<CreatiVisionSaveState>(data);
             if (state is not null && state.Version == SaveStateVersion)
             {
+                CreatiVisionMachine machine = CreateMachine(state.CartridgeImage);
+                machine.Restore(state.Machine);
+                if (state.TapePath is { } tape && machine.Bus.Tape is not null)
+                    MediaLocks.Claim(this, "tape", tape, false);
+
                 _cartridgePath = state.CartridgePath;
                 _cartridgeImage = state.CartridgeImage;
-                _machine = CreateMachine(_cartridgeImage);
-                _machine.Restore(state.Machine);
+                _tapePath = machine.Bus.Tape is null ? null : state.TapePath;
+                _machine = machine;
                 ApplyInputsUnsafe();
                 _frameVersion++;
                 BreakpointHit = false;
@@ -194,7 +210,7 @@ public sealed class CreatiVisionEmulatorSession : IRasterMachineSession, IMediaH
             {
                 _cartridgeImage = rom;
                 _cartridgePath = filePath;
-                _machine = CreateMachine(_cartridgeImage);
+                RecreateMachine();
                 ApplyInputsUnsafe();
                 _frameVersion++;
                 BreakpointHit = false;
@@ -215,13 +231,69 @@ public sealed class CreatiVisionEmulatorSession : IRasterMachineSession, IMediaH
         {
             _cartridgeImage = null;
             _cartridgePath = null;
-            _machine = CreateMachine();
+            RecreateMachine();
             ApplyInputsUnsafe();
             _frameVersion++;
             BreakpointHit = false;
         }
         StateChanged?.Invoke();
         return true;
+    }
+
+    public bool LoadTape(string path)
+    {
+        try
+        {
+            string fullPath = Path.GetFullPath(path);
+            if (!string.Equals(Path.GetExtension(fullPath), ".wav", StringComparison.OrdinalIgnoreCase))
+                throw new NotSupportedException("CreatiVision cassette images must be PCM WAV files.");
+
+            var tape = new CreatiVisionTape(File.ReadAllBytes(fullPath));
+            lock (MediaLocks.Sync)
+            lock (_sync)
+            {
+                MediaLocks.Claim(this, "tape", fullPath, false);
+                _machine.Bus.Tape = tape;
+                _tapePath = fullPath;
+                LastError = null;
+            }
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or NotSupportedException or UnauthorizedAccessException or ArgumentException)
+        {
+            LastError = ex is MediaInUseException ? MediaInUseException.Describe(MediaInUseException.MessageKey, path, _localization) : ex.Message;
+            return false;
+        }
+    }
+
+    public bool TapeControl(string action)
+    {
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            if (_machine.Bus.Tape is not { } tape) return false;
+
+            switch (action.ToLowerInvariant())
+            {
+                case "play": tape.Playing = true; break;
+                case "stop": tape.Playing = false; break;
+                case "rewind": tape.Rewind(); break;
+                case "eject":
+                    _machine.Bus.Tape = null;
+                    _tapePath = null;
+                    break;
+                default: return false;
+            }
+            LastError = null;
+            return true;
+        }
+    }
+
+    private void RecreateMachine()
+    {
+        CreatiVisionTape? tape = _machine.Bus.Tape;
+        _machine = CreateMachine(_cartridgeImage);
+        _machine.Bus.Tape = tape;
     }
 
     public void SetJoystick(int port, JoystickButtons buttons)

@@ -19,6 +19,39 @@ public sealed class MediaLocksTests
     }
 
     [Fact]
+    public async Task ConcurrentWriters_OnlyOneCanMount()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.img");
+        using Holder first = new();
+        using Holder second = new();
+        using ManualResetEventSlim start = new();
+
+        Task<bool> Mount(Holder holder) => Task.Run(() =>
+        {
+            start.Wait();
+            lock (MediaLocks.Sync)
+            {
+                try
+                {
+                    MediaLocks.Claim(holder, "drive0", path, writable: true);
+                    holder.Media.Add(new("drive0", path, true));
+                    return true;
+                }
+                catch (MediaInUseException)
+                {
+                    return false;
+                }
+            }
+        });
+
+        Task<bool> one = Mount(first);
+        Task<bool> two = Mount(second);
+        start.Set();
+        bool[] mounted = await Task.WhenAll(one, two);
+        Assert.Single(mounted, success => success);
+    }
+
+    [Fact]
     public void ReadersShare_AWriterIsAlone_AndADriveCanSwapItsOwnMedium()
     {
         string path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.img");

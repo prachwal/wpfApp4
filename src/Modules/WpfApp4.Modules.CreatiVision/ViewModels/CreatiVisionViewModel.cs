@@ -45,6 +45,8 @@ public sealed partial class CreatiVisionViewModel : RasterMachineViewModel,
     public string? MediaError => _session.LastError == MediaInUseException.MessageKey && _session.CartridgePath is { } path
         ? MediaInUseException.Describe(_session.LastError, path, _localization)
         : _session.LastError;
+    public bool IsTapeLoaded => _session.TapePath is not null;
+    public string TapeName => _session.TapePath is { } path ? Path.GetFileName(path) : Loc.GetString("CreatiVision_NoTape");
     public IReadOnlyList<int> JoystickPorts { get; } = [1, 2];
 
     protected override IWavRecordingSession? WavSession => _session;
@@ -81,6 +83,59 @@ public sealed partial class CreatiVisionViewModel : RasterMachineViewModel,
         OnPropertyChanged(nameof(MediaError));
         return result;
     }
+
+    public override EmulatorRuntimeStatus GetStatus() => base.GetStatus() with { TapeState = _session.TapeState };
+
+    public override bool LoadTape(string filePath)
+    {
+        bool loaded = _session.LoadTape(filePath);
+        NotifyTapeChanged();
+        return loaded;
+    }
+
+    public override bool TapeControl(string action)
+    {
+        bool changed = _session.TapeControl(action);
+        NotifyTapeChanged();
+        return changed;
+    }
+
+    protected override void RestoreQuickState(object state)
+    {
+        base.RestoreQuickState(state);
+        NotifyTapeChanged();
+    }
+
+    protected override void RestoreStateBytes(string filePath, byte[] data)
+    {
+        base.RestoreStateBytes(filePath, data);
+        NotifyTapeChanged();
+    }
+
+    private void NotifyTapeChanged()
+    {
+        OnPropertyChanged(nameof(IsTapeLoaded));
+        OnPropertyChanged(nameof(TapeName));
+        OnPropertyChanged(nameof(MediaError));
+    }
+
+    [RelayCommand]
+    private void BrowseTape()
+    {
+        OpenFileDialog dialog = new()
+        {
+            Title = Loc.GetString("CreatiVision_TapeBrowseTitle"),
+            Filter = Loc.GetString("Zx_WavFileFilter"),
+            CheckFileExists = true
+        };
+        if (FileDialogs.Show(dialog))
+        {
+            _ = LoadTape(dialog.FileName);
+        }
+    }
+
+    [RelayCommand]
+    private void ControlTape(string action) => _ = TapeControl(action);
 
     [RelayCommand]
     private void BrowseCartridge()

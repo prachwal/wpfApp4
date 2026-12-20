@@ -63,6 +63,48 @@ public class AtomMachineTests
         bus.Peek(0x0100).Should().Be(0x42);
     }
 
+    [Theory]
+    [InlineData(0x1FFF, false)]
+    [InlineData(0x2000, true)]
+    [InlineData(0x27FF, true)]
+    [InlineData(0x2800, false)]
+    [InlineData(0x3BFF, false)]
+    [InlineData(0x3C00, true)]
+    [InlineData(0x3FFF, true)]
+    [InlineData(0x4000, false)]
+    public void DiskPackMapsRamOn2kProfile(ushort address, bool mapped)
+    {
+        var bus = new AtomBus(AtomBus.Atom2kProfile);
+        Assert.Equal(0xFF, bus.Peek(address));
+        bus.AttachDiskController(new byte[0x1000]);
+        Assert.Equal(0x1400, bus.RamSize);
+        bus.Poke(address, 0x42);
+
+        var snapshot = bus.CaptureState();
+        bus.Reset();
+        Assert.Equal(mapped ? 0x42 : 0xFF, bus.Peek(address));
+        bus.DetachDiskController();
+        Assert.Equal(0x0800, bus.RamSize);
+        Assert.Equal(0xFF, bus.Peek(address));
+        bus.RestoreState(snapshot);
+        Assert.Equal(mapped ? 0x42 : 0xFF, bus.Peek(address));
+    }
+
+    [Fact]
+    public void DiskPackPreservesExistingRamOn32kProfile()
+    {
+        var bus = new AtomBus();
+        bus.Poke(0x2000, 0x42);
+        bus.Poke(0x3C00, 0x43);
+        bus.AttachDiskController(new byte[0x1000]);
+        Assert.Equal(0x8000, bus.RamSize);
+        Assert.Equal(0x42, bus.Peek(0x2000));
+        Assert.Equal(0x43, bus.Peek(0x3C00));
+        bus.DetachDiskController();
+        Assert.Equal(0x42, bus.Peek(0x2000));
+        Assert.Equal(0x43, bus.Peek(0x3C00));
+    }
+
     [Fact]
     public void SetKeyTypesIntoAtomBasicWithRom()
     {

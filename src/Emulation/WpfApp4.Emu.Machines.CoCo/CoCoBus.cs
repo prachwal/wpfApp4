@@ -406,7 +406,19 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
 
         if (_fdc is not null)
         {
-            if (TryDiskRegister(address, out uint register)) { _fdc.Out((ushort)register, value); return; }
+            if (TryDiskRegister(address, out uint register))
+            {
+                // Dragon's WD2797 drives side select from command bit 1 on data commands.
+                // https://bitsavers.trailing-edge.com/components/vti/databook/1986_VTI_ASIC_Data_Book.pdf#page=145
+                if (IsDragon32 && register == 0 && value >= 0x80 && (value & 0xF0) != 0xD0
+                    && !_fdc.IsBusy)
+                {
+                    _fdc.SelectedSide = (value >> 1) & 1;
+                    value &= 0xFD; // the WD1793 otherwise interprets this bit as side compare
+                }
+                _fdc.Out((ushort)register, value);
+                return;
+            }
             bool latch = IsDragon32 ? address is >= 0xFF48 and <= 0xFF4F : address is >= 0xFF40 and <= 0xFF47;
             if (latch)
             {
@@ -421,6 +433,9 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
                 {
                     int select = (value & 0x07) | ((value & 0x40) >> 3);
                     if (select != 0) _fdc.SelectedDrive = System.Numerics.BitOperations.TrailingZeroCount((uint)select);
+                    // CoCo DS3 selects the second side when a DS0–DS2 line is also active.
+                    // https://github.com/mamedev/mame/blob/master/src/devices/bus/coco/coco_fdc.cpp
+                    _fdc.SelectedSide = (value & 0x40) != 0 && (value & 0x07) != 0 ? 1 : 0;
                     _fdc.MotorOn = (value & 0x08) != 0;
                 }
                 return;

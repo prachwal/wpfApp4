@@ -67,6 +67,7 @@ public sealed class Wd1793 : IPortMapped, IFloppyController
 
     public string Name => "WD1793";
     public bool InterruptRequest { get; private set; }
+    public bool IsBusy => (_status & Busy) != 0;
     /// <summary>Cycles until the next command/byte event, used by byte-DMA adapters that must service DRQ at its edge.</summary>
     public long CyclesUntilEvent => _cyclesRemaining > 0 ? _cyclesRemaining : long.MaxValue;
     public Wd1793Snapshot CaptureState() => new(_status, _track, _sector, _data, _command, _drive, _side,

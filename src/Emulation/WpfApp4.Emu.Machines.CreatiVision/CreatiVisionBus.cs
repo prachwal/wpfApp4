@@ -1,6 +1,7 @@
 using WpfApp4.Emu.Devices.TexasInstruments;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Devices.Tms9918;
+using WpfApp4.Emu.Devices.Pia;
 
 namespace WpfApp4.Emu.Machines.CreatiVision;
 
@@ -10,7 +11,9 @@ public sealed record CreatiVisionBusSnapshot(
     byte[] Cartridge,
     long FrameCycle,
     int NextLine,
-    bool VdpIntPending);
+    bool VdpIntPending,
+    Pia6820StateSnapshot? Pia = null,
+    CreatiVisionTapeSnapshot? Tape = null);
 
 public sealed class CreatiVisionBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IJoystickInput
 {
@@ -36,8 +39,9 @@ public sealed class CreatiVisionBus : IBus, IPortBus, IDevice, IMachineFrameDisp
     private long _frameVersion;
     private int _resetRequested;
 
-    private byte _piaPortA;
-    private byte _piaPortB;
+    private readonly Pia6820 _pia = new();
+    private byte _piaDdra;
+    private byte _portAPins = 0xff;
 
     public CreatiVisionBus(byte[]? biosRom = null)
     {
@@ -54,12 +58,14 @@ public sealed class CreatiVisionBus : IBus, IPortBus, IDevice, IMachineFrameDisp
 
         Vdp = new Tms9918a();
         Psg = new Sn76489Psg();
+        _pia.PortAOutput += output => _portAPins = (byte)(output | ~_piaDdra);
         Reset();
     }
 
     public string Name => "VTech CreatiVision Bus";
     public Tms9918a Vdp { get; }
     public Sn76489Psg Psg { get; }
+    public CreatiVisionTape? Tape { get; set; }
     public bool HasCartridge => _cartridge.Length > 0;
 
     public (int Width, int Height) FrameSize => (Tms9918a.FrameWidth, Tms9918a.FrameHeight);
@@ -82,6 +88,10 @@ public sealed class CreatiVisionBus : IBus, IPortBus, IDevice, IMachineFrameDisp
         Array.Clear(_ram);
         Vdp.Reset();
         Psg.Reset();
+        _pia.Reset();
+        _pia.SetCb1(true);
+        _piaDdra = 0;
+        _portAPins = 0xff;
         _frameCycle = 0;
         _nextLine = 0;
         Vdp.RenderFramePreserveStatus(_indices);
@@ -125,7 +135,7 @@ public sealed class CreatiVisionBus : IBus, IPortBus, IDevice, IMachineFrameDisp
         }
         else
         {
-            return _rom[(address - 0xF800) % BiosSize];
+            return _rom[address & (BiosSize - 1)];
         }
     }
 
@@ -159,43 +169,55 @@ public sealed class CreatiVisionBus : IBus, IPortBus, IDevice, IMachineFrameDisp
     public byte In(ushort port) => 0xFF;
     public void Out(ushort port, byte value) { }
 
+    // CreatiVision PIA register and pin wiring follows MAME's crvision.cpp.
     private byte ReadPia(ushort reg)
     {
         if (reg == 0)
         {
-            byte b = 0xFF;
-            var j1 = _joysticks[0];
-            if ((j1 & JoystickButtons.Up) != 0) b = (byte)(b & ~0x01);
-            if ((j1 & JoystickButtons.Down) != 0) b = (byte)(b & ~0x02);
-            if ((j1 & JoystickButtons.Left) != 0) b = (byte)(b & ~0x04);
-            if ((j1 & JoystickButtons.Right) != 0) b = (byte)(b & ~0x08);
-            if ((j1 & JoystickButtons.Fire) != 0) b = (byte)(b & ~0x10);
-            return b;
+            _pia.PortAInput = (byte)(0x7f | ((_portAPins & 0x40) == 0 && Tape is { } tape ? tape.Input : 0x80));
         }
-        else if (reg == 1)
+        else if (reg == 2)
         {
-            byte b = 0xFF;
-            var j2 = _joysticks[1];
-            if ((j2 & JoystickButtons.Up) != 0) b = (byte)(b & ~0x01);
-            if ((j2 & JoystickButtons.Down) != 0) b = (byte)(b & ~0x02);
-            if ((j2 & JoystickButtons.Left) != 0) b = (byte)(b & ~0x04);
-            if ((j2 & JoystickButtons.Right) != 0) b = (byte)(b & ~0x08);
-            if ((j2 & JoystickButtons.Fire) != 0) b = (byte)(b & ~0x10);
-            return b;
+            byte input = 0xff;
+            if ((_portAPins & 0x01) == 0) input &= ReadJoystick(_joysticks[0]);
+            if ((_portAPins & 0x04) == 0) input &= ReadJoystick(_joysticks[1]);
+            _pia.PortBInput = input;
         }
-        return 0xFF;
+
+        return _pia.Read(reg);
+    }
+
+    private static byte ReadJoystick(JoystickButtons buttons)
+    {
+        // The PIA's active-low joystick raster encodes the direction in the selected row.
+        int direction = (buttons & (JoystickButtons.Up | JoystickButtons.Down | JoystickButtons.Left | JoystickButtons.Right)) switch
+        {
+            JoystickButtons.Down => 0x02,
+            JoystickButtons.Down | JoystickButtons.Right => 0x03,
+            JoystickButtons.Right => 0x04,
+            JoystickButtons.Up | JoystickButtons.Right => 0x44,
+            JoystickButtons.Up => 0x08,
+            JoystickButtons.Up | JoystickButtons.Left => 0x18,
+            JoystickButtons.Left => 0x20,
+            JoystickButtons.Down | JoystickButtons.Left => 0x60,
+            _ => 0
+        };
+        return (byte)~(direction | ((buttons & JoystickButtons.Fire) != 0 ? 0x80 : 0));
     }
 
     private void WritePia(ushort reg, byte value)
     {
-        if (reg == 0 || reg == 2)
+        if (reg == 0 && (_pia.Peek(1) & 4) == 0)
         {
-            _piaPortA = value;
-            Psg.Write(value);
+            _piaDdra = value;
         }
-        else if (reg == 1 || reg == 3)
+
+        _pia.Write(reg, value);
+        if (reg == 2 && (_pia.Peek(3) & 4) != 0)
         {
-            _piaPortB = value;
+            Psg.Write(value);
+            _pia.SetCb1(false);
+            _pia.SetCb1(true);
         }
     }
 
@@ -205,6 +227,7 @@ public sealed class CreatiVisionBus : IBus, IPortBus, IDevice, IMachineFrameDisp
         if (cycles == 0) return;
 
         Psg.Advance(cycles * 15, ClockHz * 15);
+        if (Tape is { } tape && (_portAPins & 0x40) == 0) tape.Advance(cycles);
 
         _frameCycle += cycles;
         while (true)
@@ -296,7 +319,9 @@ public sealed class CreatiVisionBus : IBus, IPortBus, IDevice, IMachineFrameDisp
         (byte[])_cartridge.Clone(),
         _frameCycle,
         _nextLine,
-        false);
+        false,
+        _pia.CaptureState(),
+        Tape?.Capture());
 
     public void RestoreState(CreatiVisionBusSnapshot snapshot)
     {
@@ -306,5 +331,12 @@ public sealed class CreatiVisionBus : IBus, IPortBus, IDevice, IMachineFrameDisp
         _cartridge = (byte[])snapshot.Cartridge.Clone();
         _frameCycle = snapshot.FrameCycle;
         _nextLine = snapshot.NextLine;
+        if (snapshot.Pia is { } pia)
+        {
+            _pia.RestoreState(pia);
+            _piaDdra = pia.Ddra;
+            _portAPins = (byte)(pia.Ora | ~pia.Ddra);
+        }
+        Tape = snapshot.Tape is { } tape ? CreatiVisionTape.Restore(tape) : null;
     }
 }

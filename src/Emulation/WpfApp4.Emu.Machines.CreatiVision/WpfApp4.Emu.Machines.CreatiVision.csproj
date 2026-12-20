@@ -18,6 +18,7 @@
     <ProjectReference Include="..\WpfApp4.Emu.Abstractions\WpfApp4.Emu.Abstractions.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Runtime\WpfApp4.Emu.Runtime.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Cpu.Mos6502\WpfApp4.Emu.Cpu.Mos6502.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Devices.Motorola\WpfApp4.Emu.Devices.Motorola.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Devices.TexasInstruments\WpfApp4.Emu.Devices.TexasInstruments.csproj" />
   </ItemGroup>
 

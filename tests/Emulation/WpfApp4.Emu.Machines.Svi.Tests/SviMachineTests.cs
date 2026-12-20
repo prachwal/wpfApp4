@@ -43,6 +43,34 @@ public class SviMachineTests
     }
 
     [Fact]
+    public void LowerBankAndCartridgeSurviveSnapshotAndDiskSwitch()
+    {
+        var bus = new SviBus(isSvi318: true);
+        bus.InsertCartridge([0x12, 0x34, 0x56]);
+        Assert.Equal(0x12, bus.Read(0x4000));
+        Assert.Equal(0x12, bus.Read(0x4003));
+        bus.Out(0x88, 7);
+        bus.Out(0x8C, 0x80);
+        bus.Out(0x88, 15);
+        bus.Out(0x8C, 0xFD);
+        bus.Write(0x4000, 0xA5);
+        Assert.Equal(0x12, bus.Read(0x4000));
+        bus.SetDiskEnabled(true);
+        bus.Write(0x4000, 0xA5);
+        Assert.Equal(0xA5, bus.Read(0x4000));
+        var snapshot = bus.CaptureState();
+        bus.SetDiskEnabled(false);
+        bus.EjectCartridge();
+        bus.InsertCartridge([0x12, 0x34, 0x56]);
+        bus.RestoreState(snapshot);
+        Assert.Equal(0xA5, bus.Read(0x4000));
+        bus.SetDiskEnabled(false);
+        Assert.Equal(0x12, bus.Read(0x4000));
+        bus.SetDiskEnabled(true);
+        Assert.Equal(0xA5, bus.Read(0x4000));
+    }
+
+    [Fact]
     public void SetKeyTypesPrintIntoBasicWithRom()
     {
         string romPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", "roms", "svi", "bios.rom"));

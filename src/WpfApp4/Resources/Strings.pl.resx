@@ -3846,4 +3846,6 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Atom_EjectDisk" xml:space="preserve"><value>Wyjmij</value></data>
   <data name="Atom_SaveDisk" xml:space="preserve"><value>Zapisz dysk</value></data>
   <data name="SordM5_SerialCard" xml:space="preserve"><value>Port szeregowy SI-5 (RS-232)</value></data>
+  <data name="CreatiVision_NoTape" xml:space="preserve"><value>Brak kasety</value></data>
+  <data name="CreatiVision_TapeBrowseTitle" xml:space="preserve"><value>Wczytaj kasetę CreatiVision</value></data>
 </root>

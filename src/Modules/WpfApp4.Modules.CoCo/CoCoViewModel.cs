@@ -12,7 +12,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.CoCo;
 
-public sealed partial class CoCoViewModel : RasterMachineViewModel, IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler, IEmulatorCopyExpansions, IEmulatorPrinterController, IEmulatorSerialHost
+public sealed partial class CoCoViewModel : RasterMachineViewModel, IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler, IEmulatorCopyExpansions, IEmulatorPrinterController, IEmulatorSerialHost, IEmulatorDiskDrives
 {
     private readonly CoCoEmulatorSession _session;
     private readonly ILocalizationService _localization;
@@ -94,7 +94,15 @@ public sealed partial class CoCoViewModel : RasterMachineViewModel, IEmulatorJoy
     public override bool EjectDisk(int driveIndex = 0)
     {
         bool result = _session.EjectDisk(driveIndex);
-        NotifyDisksChanged();
+        NotifyDisksChanged(); OnPropertyChanged(nameof(MediaError));
+        return result;
+    }
+
+    public IReadOnlyList<EmulatorDiskDriveStatus> DiskDrives => _session.DiskDrives;
+    public bool SaveDisk(int driveIndex = 0)
+    {
+        bool result = _session.SaveDisk(driveIndex);
+        NotifyDisksChanged(); OnPropertyChanged(nameof(MediaError));
         return result;
     }
     private void BrowseDisk(int drive)

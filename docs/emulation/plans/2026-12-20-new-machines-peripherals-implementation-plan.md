@@ -6,7 +6,7 @@ Na podstawie [specyfikacji](2026-12-20-new-machines-peripherals-design.md) i [an
 
 ## Stan
 
-Aktualizacja 2026-12-20. Wdrożono obsługę potwierdzonych interfejsów oraz testy maszyn, modułów i urządzeń. Zakres sprzętowy i ograniczenia opisują [karty maszyn](../machines/README.md).
+Aktualizacja 2026-12-20. Wdrożono obsługę potwierdzonych interfejsów oraz testy maszyn, modułów i urządzeń. [Macierz sprzętu i odbioru](2026-12-20-new-machines-peripherals-matrix.md) oraz [karty maszyn](../machines/README.md) opisują zakres i ograniczenia.
 
 Weryfikacja BBC Micro objęła wpisanie `*LOAD TEST 1900`, odtworzenie UEF i porównanie bajtów w RAM przez MCP. Sprawdzono także pojedyncze naciśnięcia przy 100% i w trybie Unlimited. Na czas fizycznego naciśnięcia BBC pracuje w tempie rzeczywistym. Utrata fokusu zwalnia klawisze.
 
@@ -16,11 +16,11 @@ SI-5 dla Sord M5 udostępnia 8251 taktowany z CTC. Testy maszyny i modułu przes
 
 Programy diagnostyczne uruchomione przez MCP potwierdziły wydruk z Atom, MTX, Einstein, Oric, Sord M5 i Dragon 32. Potwierdzono transmisję w obu kierunkach dla MTX, Einstein, Oric i CoCo. Testy używały tymczasowych ROM-ów diagnostycznych.
 
-Przegląd Terra wskazał, że przed dalszymi pracami trzeba porównać zadania z istniejącą implementacją. Szczegółowy przegląd pozostałych ośmiu maszyn pozostał niepełny. Odbiór rozruchu z rzeczywistych dysków i brakujących ROM-ów nadal wymaga odpowiednich obrazów.
+Terra zweryfikowała plan i wskazała braki w mapowaniu RAM Atom, zapisie CoCo, odbiorze kaset oraz dokumentacji. Uzupełniono RAM i formatowanie/scan Atom, zapis DSK/VDK CoCo oraz odczyt PCM WAV CreatiVision. MCP potwierdził wykonanie diagnostyki Atom 8271, zapis sektora CoCo i zmianę sygnału kasety CreatiVision w RAM. Obejrzano panel kasety w aplikacji. Rozruch DOS i odczyt oryginalnych programów wymagają zgodnych obrazów ROM i nośników.
 
 Kompilacja projektów objętych zmianami i testy xUnit przeszły. MCP sprawdzono na wszystkich dziewięciu profilach, w tym montowanie nośników i odtwarzanie stanów. Dla kontrolerów bez lokalnych ROM-ów użyto tymczasowych ROM-ów diagnostycznych. Programy diagnostyczne SVI i BBC Micro potwierdziły wydruk oraz dwukierunkową transmisję portu szeregowego. Sprawdzenie rozruchu z rzeczywistych dysków i brakujących ROM-ów pozostaje otwarte.
 
-Pomiar SVI-328 w kompilacji Release obejmował 120 klatek bez rozszerzeń. Najlepszy z pięciu przebiegów wyniósł 90,108 ms i 158272 bajty alokacji, wobec 82,877 ms i 157992 bajtów przed zmianami. Pomiar obejmuje wywołania refleksyjne i wykazuje duży rozrzut czasu.
+Pomiar Release na pętli Z80 przez 120 klatek dał dla SVI 123,133 ms wobec 123,248 ms bazowo, a dla Sord M5 94,608 ms wobec 94,293 ms. W obu przypadkach odnotowano zero alokacji na wątku pomiarowym. Pomiar obejmował pięć przebiegów po rozgrzewce.
 
 ## Założenia
 

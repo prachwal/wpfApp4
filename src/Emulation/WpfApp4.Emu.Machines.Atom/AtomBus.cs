@@ -91,7 +91,7 @@ public sealed class AtomBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
     }
 
     public string Name => "Acorn Atom bus";
-    public int RamSize => _ramSize;
+    public int RamSize => _is2k && _dosRom is not null ? _ramSize + 0x0C00 : _ramSize;
     public Mc6847Vdg Vdg => _vdg;
     public (int Width, int Height) FrameSize => (Mc6847Vdg.FrameWidth, Mc6847Vdg.FrameHeight);
     public long FrameVersion => _frameVersion;
@@ -136,6 +136,12 @@ public sealed class AtomBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
 
     public byte Read(uint address) => Read((ushort)(address & 0xFFFF));
 
+    // Acorn's Atomic Theory and Practice (p. 196) maps the DOS buffers at $2000–$27FF.
+    // The Disk Pack also extends BASIC text space from $3BFF through $3FFF.
+    private bool IsRamAddress(ushort address) =>
+        address < _ramSize || (_dosRom is not null
+            && address is (>= 0x2000 and <= 0x27FF) or (>= 0x3C00 and <= 0x3FFF));
+
     public byte Read(ushort address)
     {
         if (Fdc is not null && address is >= 0x0A00 and <= 0x0A7F)
@@ -144,7 +150,7 @@ public sealed class AtomBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
             return _dosRom[address - 0xE000];
         if (address < 0x8000)
         {
-            return address < _ramSize ? _ram[address] : (byte)0xFF;
+            return IsRamAddress(address) ? _ram[address] : (byte)0xFF;
         }
         if (address >= 0x8000 && address <= 0x97FF)
         {
@@ -182,7 +188,7 @@ public sealed class AtomBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         }
         if (address < 0x8000)
         {
-            if (address < _ramSize)
+            if (IsRamAddress(address))
             {
                 _ram[address] = value;
             }

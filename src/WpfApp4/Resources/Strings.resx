@@ -3850,4 +3850,6 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Atom_EjectDisk" xml:space="preserve"><value>Eject</value></data>
   <data name="Atom_SaveDisk" xml:space="preserve"><value>Save disk</value></data>
   <data name="SordM5_SerialCard" xml:space="preserve"><value>SI-5 serial interface (RS-232)</value></data>
+  <data name="CreatiVision_NoTape" xml:space="preserve"><value>No cassette</value></data>
+  <data name="CreatiVision_TapeBrowseTitle" xml:space="preserve"><value>Load CreatiVision cassette</value></data>
 </root>

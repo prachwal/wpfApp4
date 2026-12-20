@@ -20,7 +20,9 @@ public sealed record CoCoSaveState(
     string? TapePath = null,
     bool DiskController = false,
     string? Disk0 = null,
-    string? Disk1 = null);
+    string? Disk1 = null,
+    CoCoDiskMediaState? Disk0Media = null,
+    CoCoDiskMediaState? Disk1Media = null);
 
 /// <summary>Thread-safe TRS-80 Color Computer / Dragon 32 session used by the raster view and debugger.</summary>
 public sealed partial class CoCoEmulatorSession : IRasterMachineSession, IMediaHolder, IWavRecordingSession, IDisposable, IMatrixKeyboard
@@ -92,11 +94,13 @@ public sealed partial class CoCoEmulatorSession : IRasterMachineSession, IMediaH
 
     public bool SetDiskController(bool attached)
     {
+        lock (MediaLocks.Sync)
         lock (_sync)
         {
             if (attached == (_diskRom is not null)) return true;
             if (!attached)
             {
+                if (!SavePendingDisk(0) || !SavePendingDisk(1)) return false;
                 _machine.Bus.DetachDiskController();
                 _diskRom = null;
                 Array.Clear(_disks);
@@ -124,19 +128,20 @@ public sealed partial class CoCoEmulatorSession : IRasterMachineSession, IMediaH
         try
         {
             string full = Path.GetFullPath(path);
-            CoCoDiskImage image = OpenDisk(full);
             lock (MediaLocks.Sync)
             lock (_sync)
             {
                 if (_diskRom is null) return false;
-                MediaLocks.Claim(this, $"drive{drive}", full, false);
+                if (!SavePendingDisk(drive)) return false;
+                CoCoDiskImage image = new(full);
+                MediaLocks.Claim(this, $"drive{drive}", full, image.IsWritable);
                 _machine.Bus.InsertDisk(drive, image);
                 _disks[drive] = image;
                 LastError = null;
                 return true;
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException)
         {
             LastError = ex is MediaInUseException ? MediaInUseException.MessageKey : ex.Message;
             return false;
@@ -149,11 +154,51 @@ public sealed partial class CoCoEmulatorSession : IRasterMachineSession, IMediaH
         lock (_sync)
         {
             if (drive is < 0 or > 1 || _disks[drive] is null) return false;
+            if (!SavePendingDisk(drive)) return false;
             _machine.Bus.EjectDisk(drive);
             _disks[drive] = null;
             return true;
         }
     }
+
+    public IReadOnlyList<EmulatorDiskDriveStatus> DiskDrives
+    {
+        get
+        {
+            lock (_sync)
+                return [DiskStatus(0), DiskStatus(1)];
+        }
+    }
+
+    private EmulatorDiskDriveStatus DiskStatus(int drive) =>
+        new(drive, _disks[drive]?.FilePath, _disks[drive]?.IsWritable == true, _disks[drive]?.Dirty == true);
+
+    public bool SaveDisk(int drive)
+    {
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            if (drive is < 0 or > 1 || _disks[drive] is not { IsWritable: true } disk) return false;
+            try
+            {
+                if (disk.Dirty)
+                {
+                    string destination = disk.SaveDestination();
+                    MediaLocks.Claim(this, $"drive{drive}", destination, true);
+                    disk.Save(destination);
+                }
+                LastError = null;
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                LastError = ex is MediaInUseException ? MediaInUseException.MessageKey : ex.Message;
+                return false;
+            }
+        }
+    }
+
+    private bool SavePendingDisk(int drive) => _disks[drive]?.Dirty != true || SaveDisk(drive);
     private long _frameVersion;
     private bool _disposed;
 
@@ -234,7 +279,7 @@ public sealed partial class CoCoEmulatorSession : IRasterMachineSession, IMediaH
                 if (_cartridgePath is not null) media.Add(new("cartridge", _cartridgePath, false));
                 if (_tapePath is not null) media.Add(new("tape", _tapePath, false));
                 for (int i = 0; i < _disks.Length; i++)
-                    if (_disks[i] is { } disk) media.Add(new($"drive{i}", disk.FilePath, false));
+                    if (_disks[i] is { } disk) media.Add(new($"drive{i}", disk.FilePath, disk.IsWritable));
                 return media;
             }
         }
@@ -407,7 +452,8 @@ public sealed partial class CoCoEmulatorSession : IRasterMachineSession, IMediaH
                 _machine.Capture(),
                 _cartridgePath,
                 _cartridgeImage is null ? null : (byte[])_cartridgeImage.Clone(),
-                _tapePath, _diskRom is not null, _disks[0]?.FilePath, _disks[1]?.FilePath));
+                _tapePath, _diskRom is not null, _disks[0]?.FilePath, _disks[1]?.FilePath,
+                _disks[0]?.Capture(), _disks[1]?.Capture()));
         }
     }
 
@@ -436,24 +482,6 @@ public sealed partial class CoCoEmulatorSession : IRasterMachineSession, IMediaH
             throw new InvalidDataException("Not a CoCo save state.");
         }
 
-        CoCoMachine replacement;
-        try
-        {
-            replacement = CreateMachine(state.ProfileId, state.CartridgeImage);
-            if (state.DiskController)
-            {
-                byte[] rom = LoadDiskRom(state.ProfileId) ?? throw new InvalidDataException("Disk controller ROM is missing.");
-                replacement.Bus.AttachDiskController(rom);
-                if (state.Disk0 is { } disk0) replacement.Bus.InsertDisk(0, OpenDisk(disk0));
-                if (state.Disk1 is { } disk1) replacement.Bus.InsertDisk(1, OpenDisk(disk1));
-            }
-            replacement.Restore(state.Machine);
-        }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
-        {
-            throw new InvalidDataException("Invalid CoCo save state.", ex);
-        }
-
         lock (MediaLocks.Sync)
         lock (_sync)
         {
@@ -463,20 +491,46 @@ public sealed partial class CoCoEmulatorSession : IRasterMachineSession, IMediaH
             }
             if (state.TapePath is not null) MediaLocks.Claim(this, "tape", state.TapePath, false);
             CoCoDiskImage?[] disks = new CoCoDiskImage?[2];
+            CoCoMachine replacement = CreateMachine(state.ProfileId, state.CartridgeImage);
+            byte[]? rom = null;
             if (state.DiskController)
             {
+                rom = LoadDiskRom(state.ProfileId) ?? throw new InvalidDataException("Disk controller ROM is missing.");
+                replacement.Bus.AttachDiskController(rom);
                 string?[] paths = [state.Disk0, state.Disk1];
-                for (int i = 0; i < paths.Length; i++)
+                CoCoDiskMediaState?[] media = [state.Disk0Media, state.Disk1Media];
+                PendingDisks pending = new();
+                MediaLocks.Register(pending);
+                try
                 {
-                    if (paths[i] is not { } path) continue;
-                    MediaLocks.Claim(this, $"drive{i}", path, false);
-                    disks[i] = OpenDisk(path);
+                    for (int i = 0; i < paths.Length; i++)
+                    {
+                        if (paths[i] is not { } path) continue;
+                        if (!IsDiskPath(path)) throw new InvalidDataException("Unsupported CoCo disk image.");
+                        CoCoDiskImage disk = new(path, media[i], legacyReadOnly: true);
+                        string slot = $"drive{i}";
+                        MediaLocks.Claim(this, slot, disk.FilePath, disk.IsWritable);
+                        pending.Uses.Add(new(slot, disk.FilePath, disk.IsWritable));
+                        disks[i] = disk;
+                        replacement.Bus.InsertDisk(i, disk);
+                    }
+                }
+                finally
+                {
+                    MediaLocks.Unregister(pending);
                 }
             }
+            try { replacement.Restore(state.Machine); }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+            {
+                throw new InvalidDataException("Invalid CoCo save state.", ex);
+            }
 
+            if (!SavePendingDisk(0) || !SavePendingDisk(1))
+                throw new IOException(LastError);
             _selectedProfileId = state.ProfileId;
             _machine = replacement;
-            _diskRom = state.DiskController ? LoadDiskRom(state.ProfileId) : null;
+            _diskRom = rom;
             disks.CopyTo(_disks, 0);
             _cartridgePath = state.CartridgePath;
             _tapePath = state.TapePath;
@@ -485,6 +539,12 @@ public sealed partial class CoCoEmulatorSession : IRasterMachineSession, IMediaH
             _frameVersion++;
             BreakpointHit = false;
         }
+    }
+
+    private sealed class PendingDisks : IMediaHolder
+    {
+        public List<MediaUse> Uses { get; } = [];
+        public IReadOnlyList<MediaUse> MediaInUse => Uses;
     }
 
     public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
@@ -763,9 +823,6 @@ public sealed partial class CoCoEmulatorSession : IRasterMachineSession, IMediaH
         string.Equals(Path.GetExtension(path), ".dsk", StringComparison.OrdinalIgnoreCase)
         || string.Equals(Path.GetExtension(path), ".vdk", StringComparison.OrdinalIgnoreCase);
 
-    private static CoCoDiskImage OpenDisk(string path) => IsDiskPath(path)
-        ? new CoCoDiskImage(path)
-        : throw new InvalidDataException("Unsupported CoCo disk image.");
 
     private CoCoMachine CreateMachine(string profileId, byte[]? cartridgeImage = null)
     {

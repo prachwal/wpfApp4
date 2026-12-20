@@ -7,6 +7,7 @@ public sealed record AtomFdcState(byte Command, byte[] Parameters, byte[] Specia
     bool Writing, int Drive, int Track, int Sector, int Size, int Count, bool Busy);
 
 // Register and command descriptions: The Advanced Disk User Guide, chapter 3.
+// Format and scan: Intel Peripheral Design Handbook (1979), pp. 1-120, 1-125, 1-129–1-131.
 // Sector images provide decoded data. Flux, CRC errors and deleted marks are not represented.
 public sealed class AtomFdc8271
 {
@@ -71,6 +72,7 @@ public sealed class AtomFdc8271
                 {
                     0x0A or 0x12 or 0x16 or 0x1E or 0x1A => 2,
                     0x0B or 0x13 or 0x17 or 0x1F or 0x1B => 3,
+                    0x00 or 0x04 or 0x23 => 5,
                     0x29 => 1, 0x2C => 0, 0x35 => 4, 0x3A => 2, 0x3D => 1,
                     _ => -1
                 };
@@ -118,6 +120,19 @@ public sealed class AtomFdc8271
         if (_track >= disk.Tracks) { Complete(0x18, true); return; }
         _special[_drive == 0 ? 0x12 : 0x1A] = (byte)_track;
         if (op == 0x29) { Complete(0, true); return; }
+        if (op == 0x23)
+        {
+            if (!disk.IsWritable) { Complete(0x12, true); return; }
+            _size = 128 << (_parameters[2] >> 5);
+            _count = _parameters[2] & 31;
+            if (_size != disk.SectorSize || _count != disk.GetSectorCount(_track, 0))
+            { Complete(0x18, true); return; }
+            _buffer = new byte[_count * 4];
+            _writing = true;
+            _position = 0;
+            _delay = 64;
+            return;
+        }
         if (op == 0x1B)
         {
             int ids = _parameters[2];
@@ -138,14 +153,26 @@ public sealed class AtomFdc8271
             return;
         }
         _sector = _parameters[1];
-        int sizeCode = _parameters.Count == 3 ? _parameters[2] >> 5 : 0;
+        bool scan = op is 0x00 or 0x04;
+        int sizeCode = _parameters.Count >= 3 ? _parameters[2] >> 5 : 0;
         _size = 128 << sizeCode;
-        _count = _parameters.Count == 3 ? _parameters[2] & 31 : 1;
+        _count = _parameters.Count >= 3 ? _parameters[2] & 31 : 1;
+        int step = scan ? _parameters[3] & 63 : 1;
         _writing = op is 0x0A or 0x0B;
         bool verify = op is 0x1E or 0x1F;
         if (_count == 0 || _size > disk.SectorSize || _sector < disk.FirstSector ||
-            _sector + _count > disk.FirstSector + disk.GetSectorCount(_track, 0))
+            _sector + (_count - 1) * step >= disk.FirstSector + disk.GetSectorCount(_track, 0))
         { Complete(0x18, true); return; }
+        if (scan)
+        {
+            if (_parameters[3] >> 6 == 3)
+            { Complete(0x18, true); return; }
+            _buffer = new byte[_size];
+            _writing = true;
+            _position = 0;
+            _delay = 64;
+            return;
+        }
         if (_writing && !disk.IsWritable) { Complete(0x12, true); return; }
         _buffer = new byte[_size * _count];
         for (int i = 0; i < _count; i++)
@@ -158,8 +185,15 @@ public sealed class AtomFdc8271
     private void DataConsumed()
     {
         _request = _interrupt = false;
+        int op = _command & 0x3F;
+        if (op is 0x00 or 0x04)
+        {
+            ScanDataConsumed();
+            return;
+        }
         if (_position == _buffer.Length)
         {
+            if (op == 0x23) { Complete(FormatTrack(), true); return; }
             if (_writing && _disks[_drive] is { } disk)
             {
                 for (int i = 0; i < _count; i++)
@@ -172,6 +206,69 @@ public sealed class AtomFdc8271
             Complete(0, true);
         }
         else _delay = 64;
+    }
+
+    private byte FormatTrack()
+    {
+        if (_disks[_drive] is not { } disk) return 0x10;
+        if (!disk.IsWritable) return 0x12;
+        int sizeCode = _parameters[2] >> 5;
+        int sectors = 0;
+        for (int i = 0; i < _buffer.Length; i += 4)
+        {
+            int sectorIndex = _buffer[i + 2] - disk.FirstSector;
+            if (_buffer[i] != _track || _buffer[i + 1] != 0 || _buffer[i + 3] != sizeCode ||
+                (uint)sectorIndex >= (uint)_count || (sectors & (1 << sectorIndex)) != 0)
+                return 0x18;
+            sectors |= 1 << sectorIndex;
+        }
+
+        byte[] data = new byte[_size];
+        Array.Fill(data, (byte)0xE5);
+        for (int i = 0; i < _count; i++)
+            disk.WriteSector(_track, 0, disk.FirstSector + i, data);
+        return 0;
+    }
+
+    private void ScanDataConsumed()
+    {
+        // The one-byte field counter wraps for the documented maximum of 256 bytes.
+        int fieldLength = _parameters[4] == 0 ? 256 : _parameters[4];
+        if (_position % fieldLength == 0)
+        {
+            if (_disks[_drive] is not { } disk) { Complete(0x10, true); return; }
+            int start = _position - fieldLength;
+            var data = disk.ReadSector(_track, 0, _sector).Span.Slice(start, fieldLength);
+            int type = _parameters[3] >> 6;
+            bool matched = true;
+            bool equal = true;
+            for (int i = 0; i < data.Length; i++)
+            {
+                int key = _buffer[start + i];
+                if (key == 0xFF || key == data[i]) continue;
+                equal = false;
+                if (type == 1 && data[i] > key || type == 2 && data[i] < key) continue;
+                matched = false;
+                break;
+            }
+            if (matched)
+            {
+                // The controller latches its counters before decrementing for the final matched byte.
+                int lastByte = _position - 1;
+                _special[0x06] = (byte)_sector;
+                _special[0x13] = (byte)(128 - lastByte % 128);
+                _special[0x14] = (byte)((_size - 1 - lastByte) / 128);
+                Complete(equal ? (byte)2 : (byte)4, true);
+                return;
+            }
+        }
+        if (_position == _size)
+        {
+            if (--_count == 0) { Complete(0, true); return; }
+            _sector += _parameters[3] & 63;
+            _position = 0;
+        }
+        _delay = 64;
     }
 
     private void Complete(byte result, bool interrupt)

@@ -76,6 +76,46 @@ public sealed class CreatiVisionModuleTests
         Assert.Contains(nameof(CreatiVisionViewModel.MediaError), changed);
     }
 
+    [Fact]
+    public void CassetteMountTransportAndSnapshotAreAvailableThroughRuntimeController()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.wav");
+        try
+        {
+            File.WriteAllBytes(path,
+            [
+                .. "RIFF"u8, 38, 0, 0, 0, .. "WAVEfmt "u8, 16, 0, 0, 0,
+                1, 0, 1, 0, 0x40, 0x1f, 0, 0, 0x40, 0x1f, 0, 0, 1, 0, 8, 0,
+                .. "data"u8, 2, 0, 0, 0, 0, 255
+            ]);
+            using CreatiVisionEmulatorSession session = new(new StubLocalization());
+            using CreatiVisionViewModel vm = new(session, new StubSettings(), new StubLocalization());
+            CreatiVisionViewModel runtime = vm;
+
+            Assert.True(runtime.LoadTape(path));
+            Assert.Equal(path, runtime.GetStatus().MountedTapePath);
+            File.WriteAllBytes(path, []);
+            Assert.False(runtime.LoadTape(path));
+            Assert.Equal(path, runtime.GetStatus().MountedTapePath);
+            Assert.True(runtime.TapeControl("play"));
+            Assert.Equal("playing", runtime.GetStatus().TapeState);
+            byte[] state = session.SaveState();
+            Assert.True(runtime.TapeControl("stop"));
+            Assert.True(runtime.TapeControl("rewind"));
+            Assert.True(runtime.TapeControl("eject"));
+            Assert.Null(runtime.GetStatus().MountedTapePath);
+
+            session.LoadState(state);
+            Assert.Equal("playing", runtime.GetStatus().TapeState);
+            Assert.Equal(path, runtime.GetStatus().MountedTapePath);
+            Assert.True(runtime.TapeControl("stop"));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     private sealed class StubLocalization : ILocalizationService
     {
         public CultureInfo CurrentCulture { get; private set; } = CultureInfo.GetCultureInfo("en-US");

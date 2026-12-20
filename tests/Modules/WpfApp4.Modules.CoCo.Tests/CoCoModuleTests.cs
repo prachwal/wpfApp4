@@ -15,6 +15,38 @@ public sealed class CoCoModuleTests
     private static readonly int[] ExpectedJoystickPorts = [1, 2];
 
     [Fact]
+    public void WritableDiskIsExclusiveAndControllerDetachReleasesIt()
+    {
+        string romFolder = Path.Combine(AppContext.BaseDirectory, "roms", "coco");
+        Directory.CreateDirectory(romFolder);
+        string rom = Path.Combine(romFolder, "disk11.rom");
+        bool createdRom = !File.Exists(rom);
+        string disk = Path.Combine(Path.GetTempPath(), $"coco-disk-{Guid.NewGuid():N}.dsk");
+        try
+        {
+            if (createdRom) File.WriteAllBytes(rom, new byte[8192]);
+            File.WriteAllBytes(disk, new byte[35 * 18 * 256]);
+            using CoCoEmulatorSession first = new(new StubLocalization());
+            using CoCoEmulatorSession second = new(new StubLocalization());
+            Assert.True(first.SetDiskController(true));
+            Assert.True(second.SetDiskController(true));
+            Assert.True(first.InsertDisk(disk, 0));
+            Assert.False(first.InsertDisk(disk, 1));
+            Assert.False(second.InsertDisk(disk, 0));
+            Assert.Equal(MediaInUseException.MessageKey, second.LastError);
+            first.LoadState(first.SaveState());
+            Assert.True(first.DiskDrives[0].Writable);
+            Assert.True(first.SetDiskController(false));
+            Assert.True(second.InsertDisk(disk, 0));
+        }
+        finally
+        {
+            File.Delete(disk);
+            if (createdRom) File.Delete(rom);
+        }
+    }
+
+    [Fact]
     public void ModuleMetadata_And_DiRegistrations_AreCorrect()
     {
         CoCoModule module = new();
