@@ -14,6 +14,8 @@ Kolejna sesja poprawiła odczyt kaset Atom, MTX i Oric oraz mapowanie klawiatury
 
 SI-5 dla Sord M5 udostępnia 8251 taktowany z CTC. Testy maszyny i modułu przeszły. MCP potwierdził pętlę zwrotną, odbiór z terminala i odtworzenie rozszerzenia ze stanu. ROM terminala SI-5 pozostaje niepotwierdzony.
 
+Programy diagnostyczne uruchomione przez MCP potwierdziły wydruk z Atom, MTX, Einstein, Oric, Sord M5 i Dragon 32. Potwierdzono transmisję w obu kierunkach dla MTX, Einstein, Oric i CoCo. Testy używały tymczasowych ROM-ów diagnostycznych.
+
 Przegląd Terra wskazał, że przed dalszymi pracami trzeba porównać zadania z istniejącą implementacją. Szczegółowy przegląd pozostałych ośmiu maszyn pozostał niepełny. Odbiór rozruchu z rzeczywistych dysków i brakujących ROM-ów nadal wymaga odpowiednich obrazów.
 
 Kompilacja projektów objętych zmianami i testy xUnit przeszły. MCP sprawdzono na wszystkich dziewięciu profilach, w tym montowanie nośników i odtwarzanie stanów. Dla kontrolerów bez lokalnych ROM-ów użyto tymczasowych ROM-ów diagnostycznych. Programy diagnostyczne SVI i BBC Micro potwierdziły wydruk oraz dwukierunkową transmisję portu szeregowego. Sprawdzenie rozruchu z rzeczywistych dysków i brakujących ROM-ów pozostaje otwarte.
