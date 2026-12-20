@@ -6,7 +6,7 @@ namespace WpfApp4.Emu.Machines.Mtx.Tests;
 public class MtxMachineTests
 {
     [Fact]
-    public void CreateMtx512_InitializesSuccessfully()
+    public void CreateMtx512InitializesSuccessfully()
     {
         var machine = MtxMachine.Create(profile: MtxMachine.ProfileMtx512);
         Assert.NotNull(machine);
@@ -16,7 +16,7 @@ public class MtxMachineTests
     }
 
     [Fact]
-    public void CreateMtx500_InitializesSuccessfully()
+    public void CreateMtx500InitializesSuccessfully()
     {
         var machine = MtxMachine.Create(profile: MtxMachine.ProfileMtx500);
         Assert.NotNull(machine);
@@ -24,7 +24,7 @@ public class MtxMachineTests
     }
 
     [Fact]
-    public void Bus_PageRegisterWrite_StoresValue()
+    public void BusPageRegisterWriteStoresValue()
     {
         var bus = new MtxBus(is512: true);
         bus.Out(0x00, 0x8F);

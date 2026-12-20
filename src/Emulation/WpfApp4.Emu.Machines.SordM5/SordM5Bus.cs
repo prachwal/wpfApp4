@@ -40,6 +40,18 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
 
     private byte _keyboardRowSelect;
     private byte _tapePrinterStatus;
+    private Action<byte>? _raiseIrq;
+
+    // Z80 CTC (4 channels on ports 0x00..0x03)
+    private byte _ctcVectorBase;
+    private readonly bool[] _ctcIntEnable = new bool[4];
+    private readonly bool[] _ctcCounterMode = new bool[4];
+    private readonly int[] _ctcPrescaler = [16, 16, 16, 16];
+    private readonly bool[] _ctcAwaitingConstant = new bool[4];
+    private readonly byte[] _ctcTimeConstant = new byte[4];
+    private readonly long[] _ctcCounter = new long[4];
+    private readonly bool[] _ctcRunning = new bool[4];
+    private readonly bool[] _ctcIrqPending = new bool[4];
 
     public SordM5Bus(byte[]? biosRom = null, bool is32k = false)
     {
@@ -82,6 +94,25 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
         _cpu = cpu;
     }
 
+    public void AttachVectorInterrupt(Action<byte> raiseIrq)
+    {
+        ArgumentNullException.ThrowIfNull(raiseIrq);
+        _raiseIrq = raiseIrq;
+    }
+
+    public void AcknowledgeInterrupt()
+    {
+        for (int ch = 0; ch < 4; ch++)
+        {
+            if (_ctcIrqPending[ch])
+            {
+                _ctcIrqPending[ch] = false;
+                break;
+            }
+        }
+        UpdateIrqLine();
+    }
+
     public void Reset()
     {
         Array.Clear(_ram);
@@ -91,6 +122,15 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
         _nextLine = 0;
         _keyboardRowSelect = 0;
         _tapePrinterStatus = 0;
+        _ctcVectorBase = 0;
+        Array.Clear(_ctcIntEnable);
+        Array.Clear(_ctcCounterMode);
+        Array.Fill(_ctcPrescaler, 16);
+        Array.Clear(_ctcAwaitingConstant);
+        Array.Clear(_ctcTimeConstant);
+        Array.Clear(_ctcCounter);
+        Array.Clear(_ctcRunning);
+        Array.Clear(_ctcIrqPending);
         Vdp.RenderFramePreserveStatus(_indices);
         PublishFrame();
     }
@@ -101,11 +141,7 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
     {
         if (address < 0x2000)
         {
-            // 0x0000–0x1FFF: BIOS / Monitor ROM (can be shadowed by cartridge if cartridge maps lower)
-            if (_cartridge.Length > 0 && address < _cartridge.Length && address >= 0x0000)
-            {
-                return _cartridge[address];
-            }
+            // 0x0000–0x1FFF: BIOS / Monitor ROM
             return _rom[address % RomSize];
         }
         else if (address < 0x7000)
@@ -160,30 +196,37 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
             int row = p & 0x07;
             if (row == 7)
             {
-                // Joystick port (port 1 / 2)
-                byte jbits = 0xFF;
+                // Joystick port (port 1 / 2) - active high
+                byte jbits = 0x00;
                 var j1 = _joysticks[0];
-                if ((j1 & JoystickButtons.Up) != 0) jbits &= unchecked((byte)~0x01);
-                if ((j1 & JoystickButtons.Down) != 0) jbits &= unchecked((byte)~0x02);
-                if ((j1 & JoystickButtons.Left) != 0) jbits &= unchecked((byte)~0x04);
-                if ((j1 & JoystickButtons.Right) != 0) jbits &= unchecked((byte)~0x08);
-                if ((j1 & JoystickButtons.Fire) != 0) jbits &= unchecked((byte)~0x10);
+                if ((j1 & JoystickButtons.Up) != 0) jbits |= 0x01;
+                if ((j1 & JoystickButtons.Down) != 0) jbits |= 0x02;
+                if ((j1 & JoystickButtons.Left) != 0) jbits |= 0x04;
+                if ((j1 & JoystickButtons.Right) != 0) jbits |= 0x08;
+                if ((j1 & JoystickButtons.Fire) != 0) jbits |= 0x10;
                 return jbits;
             }
             else
             {
-                byte b = 0xFF;
-                if (_keyboardRows[row])
-                {
-                    b = 0x00; // active-high or active-low depending on convention; let's support active-low/high
-                }
-                return b;
+                return _keyboardRows[row] ? (byte)0x01 : (byte)0x00;
             }
+        }
+        else if (p <= 0x03)
+        {
+            int ch = p & 0x03;
+            if (!_ctcRunning[ch])
+            {
+                return _ctcTimeConstant[ch];
+            }
+            int prescaler = _ctcPrescaler[ch];
+            return (byte)Math.Clamp((_ctcCounter[ch] + prescaler - 1) / prescaler, 0, 255);
         }
         else if (p == 0x11)
         {
             // TMS9918a Status read
-            return Vdp.Read(1);
+            byte status = Vdp.Read(1);
+            UpdateIrqLine();
+            return status;
         }
         else if (p == 0x10)
         {
@@ -200,9 +243,9 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
     public void Out(ushort port, byte value)
     {
         byte p = (byte)(port & 0xFF);
-        if (p >= 0x00 && p <= 0x03)
+        if (p <= 0x03)
         {
-            // CTC-style timer channels
+            WriteCtc(p & 0x03, value);
         }
         else if (p == 0x10)
         {
@@ -213,6 +256,7 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
         {
             // TMS9918a control write
             Vdp.Write(1, value);
+            UpdateIrqLine();
         }
         else if (p == 0x20)
         {
@@ -235,6 +279,7 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
         if (cycles == 0) return;
 
         Psg.Advance(cycles * 15, ClockHz * 15);
+        AdvanceCtc(cycles);
 
         _frameCycle += cycles;
         while (true)
@@ -245,6 +290,7 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
                 if (++_nextLine == 192)
                 {
                     Vdp.EndFrame(_indices);
+                    UpdateIrqLine();
                     PublishFrame();
                 }
             }
@@ -256,6 +302,94 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
 
             _frameCycle -= CyclesPerFrame;
             _nextLine = 0;
+        }
+    }
+
+    private void WriteCtc(int ch, byte value)
+    {
+        if (_ctcAwaitingConstant[ch])
+        {
+            _ctcTimeConstant[ch] = value;
+            int count = value == 0 ? 256 : value;
+            _ctcCounter[ch] = (long)count * _ctcPrescaler[ch];
+            _ctcAwaitingConstant[ch] = false;
+            _ctcRunning[ch] = true;
+            return;
+        }
+
+        if ((value & 0x01) == 0)
+        {
+            _ctcVectorBase = (byte)(value & 0xF8);
+            return;
+        }
+
+        _ctcIntEnable[ch] = (value & 0x80) != 0;
+        _ctcCounterMode[ch] = (value & 0x40) != 0;
+        _ctcPrescaler[ch] = (value & 0x20) != 0 ? 256 : 16;
+        _ctcAwaitingConstant[ch] = (value & 0x04) != 0;
+        if ((value & 0x02) != 0)
+        {
+            _ctcRunning[ch] = false;
+            _ctcIrqPending[ch] = false;
+            UpdateIrqLine();
+        }
+    }
+
+    private void AdvanceCtc(long cycles)
+    {
+        bool changed = false;
+        for (int ch = 0; ch < 4; ch++)
+        {
+            if (!_ctcRunning[ch] || _ctcCounterMode[ch])
+            {
+                continue;
+            }
+
+            _ctcCounter[ch] -= cycles;
+            if (_ctcCounter[ch] <= 0)
+            {
+                int count = _ctcTimeConstant[ch] == 0 ? 256 : _ctcTimeConstant[ch];
+                long period = (long)count * _ctcPrescaler[ch];
+                _ctcCounter[ch] = ((_ctcCounter[ch] % period) + period) % period;
+                if (_ctcCounter[ch] == 0)
+                {
+                    _ctcCounter[ch] = period;
+                }
+                if (_ctcIntEnable[ch])
+                {
+                    _ctcIrqPending[ch] = true;
+                    changed = true;
+                }
+            }
+        }
+        if (changed)
+        {
+            UpdateIrqLine();
+        }
+    }
+
+    private void UpdateIrqLine()
+    {
+        for (int ch = 0; ch < 4; ch++)
+        {
+            if (_ctcIrqPending[ch])
+            {
+                byte vector = (byte)(_ctcVectorBase | (ch << 1));
+                if (_raiseIrq is not null) _raiseIrq(vector);
+                else _cpu?.SetIrq(true);
+                return;
+            }
+        }
+
+        if (Vdp.IntPending)
+        {
+            byte vector = (byte)(_ctcVectorBase | 0x06);
+            if (_raiseIrq is not null) _raiseIrq(vector);
+            else _cpu?.SetIrq(true);
+        }
+        else
+        {
+            _cpu?.SetIrq(false);
         }
     }
 

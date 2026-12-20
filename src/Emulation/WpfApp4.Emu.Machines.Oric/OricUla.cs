@@ -179,17 +179,9 @@ public sealed class OricUla
             int hiresOffset = HiresStdCharsetBase + (ch * 8);
             for (int r = 0; r < 7; r++)
             {
-                byte bits = (byte)((packed >> (r * 5)) & 0x1F);
-                // Reverse 5 bits so MSB bit 4 becomes bit 4 (leaving bit 0 as inter-char spacing)
-                byte oricRow = 0;
-                for (int c = 0; c < 5; c++)
-                {
-                    if ((bits & (1 << c)) != 0)
-                    {
-                        oricRow |= (byte)(1 << (4 - c));
-                    }
-                }
-
+                // BuiltInFont5x7 already stores bit 4 as leftmost pixel and bit 0 as rightmost;
+                // bit 5 stays 0 for 1px inter-character spacing on the left.
+                byte oricRow = (byte)((packed >> (r * 5)) & 0x1F);
                 WriteCharsetByte(ram, textOffset + r, oricRow);
                 WriteCharsetByte(ram, hiresOffset + r, oricRow);
             }

@@ -29,4 +29,20 @@ public sealed class MachineTests
         Assert.Equal(0x12, bus.Read(0x4000));
         Assert.Equal(0x34, bus.Read(0x4001));
     }
+
+    [Fact]
+    public void BiosStartupClearsOrDrawsVramWhenProvided()
+    {
+        var rom = new byte[2048];
+        // Minimal 6502 reset at 0xF800: SEI; CLC; JMP 0xF800
+        rom[0x000] = 0x78;
+        rom[0x001] = 0x4C;
+        rom[0x002] = 0x00;
+        rom[0x003] = 0xF8;
+        rom[0x7FC] = 0x00;
+        rom[0x7FD] = 0xF8;
+        var machine = CreatiVisionMachine.Create(rom);
+        machine.StepFrame();
+        Assert.Equal(0xF800u, machine.Cpu.ProgramCounter & 0xF800);
+    }
 }

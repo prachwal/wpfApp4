@@ -516,8 +516,8 @@ public sealed class OricEmulatorSession : IRasterMachineSession, IMachineDebugSe
         byte[]? rom = customRom is { Length: > OricBus.MicrodiscEpromSize }
             ? customRom
             : (string.Equals(profile, OricMachine.ProfileOric1, StringComparison.OrdinalIgnoreCase)
-                ? TryLoadLocalRom("oric1.rom") ?? TryLoadLocalRom("basic10.rom") ?? TryLoadLocalRom("oric-1.rom")
-                : TryLoadLocalRom("atmos.rom") ?? TryLoadLocalRom("basic11b.rom") ?? TryLoadLocalRom("basic11.rom") ?? TryLoadLocalRom("oric-atmos.rom"));
+                ? TryLoadLocalRom("oric1.rom") ?? TryLoadLocalRom("basic10.rom") ?? TryLoadLocalRom("oric-1.rom") ?? TryLoadLocalRom("system.rom")
+                : TryLoadLocalRom("atmos.rom") ?? TryLoadLocalRom("basic11b.rom") ?? TryLoadLocalRom("basic11.rom") ?? TryLoadLocalRom("oric-atmos.rom") ?? TryLoadLocalRom("system.rom"));
 
         byte[]? microdiscEprom = customRom is { Length: > 0 and <= OricBus.MicrodiscEpromSize }
             ? customRom

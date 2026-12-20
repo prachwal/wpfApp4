@@ -58,7 +58,6 @@
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Amiga/WpfApp4.Emu.Machines.Amiga.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.AppleLisa/WpfApp4.Emu.Machines.AppleLisa.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.X68000/WpfApp4.Emu.Machines.X68000.csproj" />
-    <Project Path="src/Emulation/WpfApp4.Emu.Machines.Amstrad/WpfApp4.Emu.Machines.Amstrad.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Msx/WpfApp4.Emu.Machines.Msx.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Kaypro/WpfApp4.Emu.Machines.Kaypro.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Atari800/WpfApp4.Emu.Machines.Atari800.csproj" />
@@ -88,7 +87,6 @@
     <Project Path="src/Modules/WpfApp4.Modules.CpuWorkbench/WpfApp4.Modules.CpuWorkbench.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.ChipDemos/WpfApp4.Modules.ChipDemos.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Configurator/WpfApp4.Modules.Configurator.csproj" />
-    <Project Path="src/Modules/WpfApp4.Modules.C64/WpfApp4.Modules.C64.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Apple1/WpfApp4.Modules.Apple1.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Apple2/WpfApp4.Modules.Apple2.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Apple2e/WpfApp4.Modules.Apple2e.csproj" />

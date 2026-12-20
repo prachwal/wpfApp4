@@ -50,7 +50,7 @@ public sealed class SordM5EmulatorSession : IRasterMachineSession, IMachineDebug
             new(SordM5Machine.ProfileSordM5, "Sord M5"),
             new(SordM5Machine.ProfileSordM532k, "Sord M5 (32K RAM)")
         ];
-        _machine = SordM5Machine.Create(profile: _currentProfile);
+        _machine = CreateMachine(_currentProfile);
         MediaLocks.Register(this);
     }
 
@@ -100,7 +100,7 @@ public sealed class SordM5EmulatorSession : IRasterMachineSession, IMachineDebug
         lock (_sync)
         {
             _currentProfile = normalized;
-            _machine = SordM5Machine.Create(cartridgeRom: _cartridgeImage, profile: _currentProfile);
+            _machine = CreateMachine(_currentProfile, _cartridgeImage);
             ApplyInputsUnsafe();
             _frameVersion++;
             BreakpointHit = false;
@@ -113,7 +113,7 @@ public sealed class SordM5EmulatorSession : IRasterMachineSession, IMachineDebug
     {
         lock (_sync)
         {
-            _machine = SordM5Machine.Create(cartridgeRom: _cartridgeImage, profile: _currentProfile);
+            _machine = CreateMachine(_currentProfile, _cartridgeImage);
             ApplyInputsUnsafe();
             _frameVersion++;
             BreakpointHit = false;
@@ -214,7 +214,7 @@ public sealed class SordM5EmulatorSession : IRasterMachineSession, IMachineDebug
                 {
                     _cartridgePath = state.CartridgePath;
                     _cartridgeImage = state.CartridgeImage;
-                    _machine = SordM5Machine.Create(cartridgeRom: _cartridgeImage, profile: _currentProfile);
+                    _machine = CreateMachine(_currentProfile, _cartridgeImage);
                     _machine.Restore(state.Machine);
                     ApplyInputsUnsafe();
                     _frameVersion++;
@@ -238,7 +238,7 @@ public sealed class SordM5EmulatorSession : IRasterMachineSession, IMachineDebug
             {
                 _cartridgeImage = data;
                 _cartridgePath = path;
-                _machine = SordM5Machine.Create(cartridgeRom: data, profile: _currentProfile);
+                _machine = CreateMachine(_currentProfile, data);
                 ApplyInputsUnsafe();
                 LastError = null;
                 _frameVersion++;
@@ -260,7 +260,7 @@ public sealed class SordM5EmulatorSession : IRasterMachineSession, IMachineDebug
         {
             _cartridgeImage = null;
             _cartridgePath = null;
-            _machine = SordM5Machine.Create(profile: _currentProfile);
+            _machine = CreateMachine(_currentProfile);
             ApplyInputsUnsafe();
             LastError = null;
             _frameVersion++;
@@ -384,6 +384,18 @@ public sealed class SordM5EmulatorSession : IRasterMachineSession, IMachineDebug
 
     public void StartWavRecording(string filePath) => _wavRecorder.Start(filePath, AudioSampleRate, 1);
     public string? StopWavRecording() => _wavRecorder.Stop();
+
+    private static SordM5Machine CreateMachine(string profile, byte[]? cartridgeRom = null) =>
+        SordM5Machine.Create(
+            biosRom: TryLoadLocalRom("bios.rom"),
+            cartridgeRom: cartridgeRom,
+            profile: profile);
+
+    private static byte[]? TryLoadLocalRom(string fileName)
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "roms", "sordm5", fileName);
+        return File.Exists(path) ? File.ReadAllBytes(path) : null;
+    }
 
     public event Action? StateChanged;
 

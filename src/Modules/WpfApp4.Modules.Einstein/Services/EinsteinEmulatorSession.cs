@@ -51,7 +51,7 @@ public sealed class EinsteinEmulatorSession : IRasterMachineSession, IMachineDeb
             new(EinsteinMachine.ProfileEinstein, "Tatung Einstein TC01 64K"),
             new(EinsteinMachine.ProfileEinstein256, "Tatung Einstein 256K")
         ];
-        _machine = EinsteinMachine.Create(profile: _currentProfile);
+        _machine = CreateMachine(_currentProfile);
         MediaLocks.Register(this);
     }
 
@@ -98,7 +98,7 @@ public sealed class EinsteinEmulatorSession : IRasterMachineSession, IMachineDeb
         lock (_sync)
         {
             _currentProfile = normalized;
-            _machine = EinsteinMachine.Create(diskData: _diskImage, profile: _currentProfile);
+            _machine = CreateMachine(_currentProfile, _diskImage);
             ApplyInputsUnsafe();
             _frameVersion++;
             BreakpointHit = false;
@@ -111,7 +111,7 @@ public sealed class EinsteinEmulatorSession : IRasterMachineSession, IMachineDeb
     {
         lock (_sync)
         {
-            _machine = EinsteinMachine.Create(diskData: _diskImage, profile: _currentProfile);
+            _machine = CreateMachine(_currentProfile, _diskImage);
             ApplyInputsUnsafe();
             _frameVersion++;
             BreakpointHit = false;
@@ -212,7 +212,7 @@ public sealed class EinsteinEmulatorSession : IRasterMachineSession, IMachineDeb
                 {
                     _diskPath = state.DiskPath;
                     _diskImage = state.DiskImage;
-                    _machine = EinsteinMachine.Create(diskData: _diskImage, profile: _currentProfile);
+                    _machine = CreateMachine(_currentProfile, _diskImage);
                     _machine.Restore(state.Machine);
                     ApplyInputsUnsafe();
                     _frameVersion++;
@@ -236,7 +236,7 @@ public sealed class EinsteinEmulatorSession : IRasterMachineSession, IMachineDeb
             {
                 _diskImage = data;
                 _diskPath = path;
-                _machine = EinsteinMachine.Create(diskData: data, profile: _currentProfile);
+                _machine = CreateMachine(_currentProfile, data);
                 ApplyInputsUnsafe();
                 LastError = null;
                 _frameVersion++;
@@ -258,7 +258,7 @@ public sealed class EinsteinEmulatorSession : IRasterMachineSession, IMachineDeb
         {
             _diskImage = null;
             _diskPath = null;
-            _machine = EinsteinMachine.Create(profile: _currentProfile);
+            _machine = CreateMachine(_currentProfile);
             ApplyInputsUnsafe();
             LastError = null;
             _frameVersion++;
@@ -380,6 +380,18 @@ public sealed class EinsteinEmulatorSession : IRasterMachineSession, IMachineDeb
 
     public void StartWavRecording(string filePath) => _wavRecorder.Start(filePath, AudioSampleRate, 1);
     public string? StopWavRecording() => _wavRecorder.Stop();
+
+    private static EinsteinMachine CreateMachine(string profile, byte[]? diskData = null) =>
+        EinsteinMachine.Create(
+            biosRom: TryLoadLocalRom("bios.rom"),
+            diskData: diskData,
+            profile: profile);
+
+    private static byte[]? TryLoadLocalRom(string fileName)
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "roms", "einstein", fileName);
+        return File.Exists(path) ? File.ReadAllBytes(path) : null;
+    }
 
     public event Action? StateChanged;
 

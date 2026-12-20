@@ -54,7 +54,7 @@ public sealed class EinsteinMachine : IMachineFrameDisplay, IAudioStreamSource, 
         }
 
         CpuZ80 cpu = new(bus, bus);
-        EinsteinCpuCore core = new(cpu, bus);
+        EinsteinCpuCore core = new(cpu);
         bus.AttachCpu(core);
         Machine machine = new(core, bus, [bus], new MachineTiming(EinsteinBus.ClockHz), continueWhenHalted: true);
         machine.Reset();
@@ -91,7 +91,7 @@ public sealed class EinsteinMachine : IMachineFrameDisplay, IAudioStreamSource, 
     public JoystickButtons GetJoystick(int port) => _bus.GetJoystick(port);
     public void SetKey(string keyName, bool pressed) => _bus.SetKey(keyName, pressed);
 
-    private sealed class EinsteinCpuCore(CpuZ80 cpu, EinsteinBus bus) : IDebuggableCpu, IInterruptible
+    private sealed class EinsteinCpuCore(CpuZ80 cpu) : IDebuggableCpu, IInterruptible
     {
         public string Name => cpu.Name;
         public long TotalCycles => cpu.TotalCycles;

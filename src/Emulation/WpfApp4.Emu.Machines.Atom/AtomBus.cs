@@ -36,6 +36,7 @@ public sealed class AtomBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
     private byte _ppiPortB;
     private byte _ppiPortC;
     private byte _ppiControl;
+    private long _frameCycle;
 
     private readonly byte[] _textCells = new byte[Mc6847Vdg.AlphanumericCellCount];
     private long _frameVersion;
@@ -71,7 +72,21 @@ public sealed class AtomBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
 
     public void LoadBasicRom(ReadOnlySpan<byte> rom)
     {
-        rom.CopyTo(_basicRom.AsSpan());
+        if (rom.Length == 0x2000)
+        {
+            // Standard 8 KB Acorn Atom abasic.ic20: 4 KB BASIC at 0xC000 + 4 KB MOS at 0xF000
+            rom[..0x1000].CopyTo(_basicRom.AsSpan(0x0000, 0x1000));
+            rom[0x1000..0x2000].CopyTo(_basicRom.AsSpan(0x3000, 0x1000));
+            return;
+        }
+
+        if (rom.Length == 0x1000)
+        {
+            rom.CopyTo(_basicRom.AsSpan(0x3000, 0x1000));
+            return;
+        }
+
+        rom[..Math.Min(rom.Length, _basicRom.Length)].CopyTo(_basicRom.AsSpan());
     }
 
     public void LoadProgram(ReadOnlySpan<byte> program, ushort address)
@@ -135,6 +150,14 @@ public sealed class AtomBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         }
         if (address >= 0xB000 && address <= 0xB003)
         {
+            switch (address & 3)
+            {
+                case 0: _ppiPortA = value; break;
+                case 1: _ppiPortB = value; break;
+                case 2: _ppiPortC = value; break;
+                case 3: _ppiControl = value; break;
+            }
+
             _ppi.Out((ushort)(address & 3), value);
             return;
         }
@@ -158,11 +181,15 @@ public sealed class AtomBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
     {
         _via.Reset();
         _ppi.Reset();
+        _frameCycle = 0;
+        _ppi.SetPortCInput(7, true);
     }
 
     public void Advance(long cycles)
     {
         _via.Advance(cycles);
+        _frameCycle = (_frameCycle + cycles) % CyclesPerFrame;
+        _ppi.SetPortCInput(7, _frameCycle < (CyclesPerFrame * 4) / 5);
     }
 
     public long CopyFrameTo(Span<uint> argb)

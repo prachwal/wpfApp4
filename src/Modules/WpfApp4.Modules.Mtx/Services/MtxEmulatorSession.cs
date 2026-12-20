@@ -50,7 +50,7 @@ public sealed class MtxEmulatorSession : IRasterMachineSession, IMachineDebugSes
             new(MtxMachine.ProfileMtx512, "Sord M5"),
             new(MtxMachine.ProfileMtx500, "Sord M5 (32K RAM)")
         ];
-        _machine = MtxMachine.Create(profile: _currentProfile);
+        _machine = CreateMachine(_currentProfile);
         MediaLocks.Register(this);
     }
 
@@ -100,7 +100,7 @@ public sealed class MtxEmulatorSession : IRasterMachineSession, IMachineDebugSes
         lock (_sync)
         {
             _currentProfile = normalized;
-            _machine = MtxMachine.Create(cartridgeRom: _cartridgeImage, profile: _currentProfile);
+            _machine = CreateMachine(_currentProfile, _cartridgeImage);
             ApplyInputsUnsafe();
             _frameVersion++;
             BreakpointHit = false;
@@ -113,7 +113,7 @@ public sealed class MtxEmulatorSession : IRasterMachineSession, IMachineDebugSes
     {
         lock (_sync)
         {
-            _machine = MtxMachine.Create(cartridgeRom: _cartridgeImage, profile: _currentProfile);
+            _machine = CreateMachine(_currentProfile, _cartridgeImage);
             ApplyInputsUnsafe();
             _frameVersion++;
             BreakpointHit = false;
@@ -214,7 +214,7 @@ public sealed class MtxEmulatorSession : IRasterMachineSession, IMachineDebugSes
                 {
                     _cartridgePath = state.CartridgePath;
                     _cartridgeImage = state.CartridgeImage;
-                    _machine = MtxMachine.Create(cartridgeRom: _cartridgeImage, profile: _currentProfile);
+                    _machine = CreateMachine(_currentProfile, _cartridgeImage);
                     _machine.Restore(state.Machine);
                     ApplyInputsUnsafe();
                     _frameVersion++;
@@ -238,7 +238,7 @@ public sealed class MtxEmulatorSession : IRasterMachineSession, IMachineDebugSes
             {
                 _cartridgeImage = data;
                 _cartridgePath = path;
-                _machine = MtxMachine.Create(cartridgeRom: data, profile: _currentProfile);
+                _machine = CreateMachine(_currentProfile, data);
                 ApplyInputsUnsafe();
                 LastError = null;
                 _frameVersion++;
@@ -260,7 +260,7 @@ public sealed class MtxEmulatorSession : IRasterMachineSession, IMachineDebugSes
         {
             _cartridgeImage = null;
             _cartridgePath = null;
-            _machine = MtxMachine.Create(profile: _currentProfile);
+            _machine = CreateMachine(_currentProfile);
             ApplyInputsUnsafe();
             LastError = null;
             _frameVersion++;
@@ -384,6 +384,19 @@ public sealed class MtxEmulatorSession : IRasterMachineSession, IMachineDebugSes
 
     public void StartWavRecording(string filePath) => _wavRecorder.Start(filePath, AudioSampleRate, 1);
     public string? StopWavRecording() => _wavRecorder.Stop();
+
+    private static MtxMachine CreateMachine(string profile, byte[]? cartridgeRom = null) =>
+        MtxMachine.Create(
+            osRom: TryLoadLocalRom("os.rom"),
+            pagedRom: TryLoadLocalRom("paged.rom"),
+            cartridgeRom: cartridgeRom,
+            profile: profile);
+
+    private static byte[]? TryLoadLocalRom(string fileName)
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "roms", "mtx", fileName);
+        return File.Exists(path) ? File.ReadAllBytes(path) : null;
+    }
 
     public event Action? StateChanged;
 

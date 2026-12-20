@@ -25,7 +25,7 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
     public const int Ram512Size = 64 * 1024;
 
     private readonly byte[] _osRom = new byte[RomSize];
-    private readonly byte[] _pagedRom = new byte[PagedRomSize];
+    private readonly byte[] _pagedRom = new byte[PagedRomSize * 2];
     private readonly byte[] _ram = new byte[Ram512Size];
     private readonly bool _is512;
     private readonly byte[] _indices = new byte[Tms9918a.FrameSize];
@@ -59,9 +59,10 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
             _osRom[3] = 0x00;
         }
 
+        Array.Fill(_pagedRom, (byte)0xFF);
         if (pagedRom is not null)
         {
-            Array.Copy(pagedRom, 0, _pagedRom, 0, Math.Min(pagedRom.Length, PagedRomSize));
+            Array.Copy(pagedRom, 0, _pagedRom, 0, Math.Min(pagedRom.Length, _pagedRom.Length));
         }
 
         Vdp = new Tms9918a();
@@ -100,6 +101,7 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         _pageRegister = 0;
         _keyboardRowSelect = 0;
         Vdp.RenderFramePreserveStatus(_indices);
+        _cpu?.SetIrq(false);
         PublishFrame();
     }
 
@@ -116,36 +118,46 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         }
         else if (!relcpmh && address >= 0x2000 && address < 0x4000)
         {
-            // 0x2000–0x3FFF: 8 KB Paged ROM / Cartridge
+            // 0x2000–0x3FFF: 8 KB Paged ROM (bits 4..6) / Cartridge
             int offset = address - 0x2000;
-            if (_cartridge.Length > 0 && offset < _cartridge.Length)
+            int romPage = (_pageRegister >> 4) & 0x07;
+            if (romPage == 0)
             {
-                return _cartridge[offset];
+                if (_cartridge.Length > 0 && offset < _cartridge.Length)
+                {
+                    return _cartridge[offset];
+                }
+
+                return _pagedRom[offset];
             }
-            return _pagedRom[offset % PagedRomSize];
+
+            if (romPage == 1)
+            {
+                return _pagedRom[PagedRomSize + offset];
+            }
+
+            return 0xFF;
         }
         else
         {
-            // 0x4000–0xFFFF (or 0x0000–0xFFFF when relcpmh is true)
-            int ramLimit = _is512 ? 65536 : 32768;
-            int ramAddr = address;
-            if (address < 0x4000 && relcpmh)
+            // 0xC000–0xFFFF: common 16 KB RAM; 0x4000–0xBFFF: paged 32 KB RAM bank (bits 0..3)
+            int ramPage = _pageRegister & 0x0F;
+            if (address >= 0xC000)
             {
-                ramAddr = address; // CP/M full RAM mapping
-            }
-            else if (address >= 0x4000)
-            {
-                ramAddr = address;
-            }
-            else
-            {
-                return 0xFF;
+                return _ram[address];
             }
 
-            if (ramAddr < ramLimit)
+            if (address >= 0x4000 && ramPage == 0)
             {
-                return _ram[ramAddr];
+                int ramLimit = _is512 ? 65536 : 32768;
+                return address < ramLimit ? _ram[address] : (byte)0xFF;
             }
+
+            if (address < 0x4000 && relcpmh && ramPage == 0)
+            {
+                return _ram[address];
+            }
+
             return 0xFF;
         }
     }
@@ -155,14 +167,20 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
     public void Write(ushort address, byte value)
     {
         bool relcpmh = (_pageRegister & 0x80) != 0;
+        int ramPage = _pageRegister & 0x0F;
         int ramLimit = _is512 ? 65536 : 32768;
 
-        if (address >= 0x4000 || (relcpmh && address < 0x4000))
+        if (address >= 0xC000)
         {
-            if (address < ramLimit)
-            {
-                _ram[address] = value;
-            }
+            _ram[address] = value;
+        }
+        else if (address >= 0x4000 && ramPage == 0 && address < ramLimit)
+        {
+            _ram[address] = value;
+        }
+        else if (relcpmh && address < 0x4000 && ramPage == 0)
+        {
+            _ram[address] = value;
         }
     }
 
@@ -177,7 +195,9 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         else if (p == 0x02)
         {
             // VDP status read
-            return Vdp.Read(1);
+            byte status = Vdp.Read(1);
+            _cpu?.SetIrq(Vdp.IntPending);
+            return status;
         }
         else if (p >= 0x05 && p <= 0x06)
         {
@@ -217,6 +237,7 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         {
             // VDP control write
             Vdp.Write(1, value);
+            _cpu?.SetIrq(Vdp.IntPending);
         }
         else if (p == 0x05)
         {
@@ -250,6 +271,7 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
                 if (++_nextLine == 192)
                 {
                     Vdp.EndFrame(_indices);
+                    _cpu?.SetIrq(Vdp.IntPending);
                     PublishFrame();
                 }
             }

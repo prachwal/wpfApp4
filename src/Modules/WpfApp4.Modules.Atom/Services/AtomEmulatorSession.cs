@@ -42,7 +42,7 @@ public sealed class AtomEmulatorSession : IRasterMachineSession, IMediaHolder, I
             new(AtomMachine.AtomProfile, atomLabel),
             new(AtomMachine.Atom2kProfile, atom2kLabel)
         ];
-        _machine = AtomMachine.Create(profile: _selectedProfileId);
+        _machine = CreateMachine(_selectedProfileId);
         MediaLocks.Register(this);
     }
 
@@ -85,7 +85,7 @@ public sealed class AtomEmulatorSession : IRasterMachineSession, IMediaHolder, I
         lock (_sync)
         {
             _selectedProfileId = match.Id;
-            _machine = AtomMachine.Create(profile: _selectedProfileId, program: _cartridgeImage);
+            _machine = CreateMachine(_selectedProfileId, _cartridgeImage);
             _frameVersion++;
             BreakpointHit = false;
         }
@@ -97,7 +97,7 @@ public sealed class AtomEmulatorSession : IRasterMachineSession, IMediaHolder, I
     {
         lock (_sync)
         {
-            _machine = AtomMachine.Create(profile: _selectedProfileId, program: _cartridgeImage);
+            _machine = CreateMachine(_selectedProfileId, _cartridgeImage);
             _frameVersion++;
             BreakpointHit = false;
         }
@@ -228,7 +228,7 @@ public sealed class AtomEmulatorSession : IRasterMachineSession, IMediaHolder, I
         AtomMachine replacement;
         try
         {
-            replacement = AtomMachine.Create(profile: state.ProfileId, program: state.CartridgeImage);
+            replacement = CreateMachine(state.ProfileId, state.CartridgeImage);
             replacement.Restore(state.Machine);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
@@ -362,7 +362,7 @@ public sealed class AtomEmulatorSession : IRasterMachineSession, IMediaHolder, I
             }
 
             byte[] image = File.ReadAllBytes(fullPath);
-            AtomMachine machine = AtomMachine.Create(profile: _selectedProfileId, program: image);
+            AtomMachine machine = CreateMachine(_selectedProfileId, image);
 
             lock (MediaLocks.Sync)
             lock (_sync)
@@ -395,7 +395,7 @@ public sealed class AtomEmulatorSession : IRasterMachineSession, IMediaHolder, I
         lock (MediaLocks.Sync)
         lock (_sync)
         {
-            _machine = AtomMachine.Create(profile: _selectedProfileId);
+            _machine = CreateMachine(_selectedProfileId);
             _cartridgeImage = null;
             _cartridgePath = null;
             LastError = null;
@@ -407,6 +407,19 @@ public sealed class AtomEmulatorSession : IRasterMachineSession, IMediaHolder, I
 
     public void StartWavRecording(string filePath) => _wavRecorder.Start(filePath, AudioSampleRate, 1);
     public string? StopWavRecording() => _wavRecorder.Stop();
+
+    private static AtomMachine CreateMachine(string profile, byte[]? program = null) =>
+        AtomMachine.Create(
+            profile: profile,
+            utilityRom: TryLoadLocalRom("utility.rom"),
+            basicRom: TryLoadLocalRom("basic.rom"),
+            program: program);
+
+    private static byte[]? TryLoadLocalRom(string fileName)
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "roms", "atom", fileName);
+        return File.Exists(path) ? File.ReadAllBytes(path) : null;
+    }
 
     public int ReadAudioSamples(Span<short> samples)
     {

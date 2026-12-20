@@ -93,6 +93,7 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         _nextLine = 0;
         _selectedRomBank = 0;
         Vdp.RenderFramePreserveStatus(_indices);
+        _cpu?.SetIrq(false);
         PublishFrame();
     }
 
@@ -139,7 +140,7 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         return p switch
         {
             0x84 => Vdp.Read((ushort)(p & 1)),
-            0x85 => Vdp.Read((ushort)(p & 1)),
+            0x85 => ReadVdpStatus(),
             0x90 => Psg.In(0),
             0x98 => ReadPpiPortA(),
             0x99 => ReadPpiPortB(),
@@ -155,6 +156,7 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         {
             case 0x80 or 0x81:
                 Vdp.Write((ushort)(p & 1), value);
+                _cpu?.SetIrq(Vdp.IntPending);
                 break;
             case 0x88:
                 Psg.Out(0, value);
@@ -212,6 +214,7 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
                 if (++_nextLine == 192)
                 {
                     Vdp.EndFrame(_indices);
+                    _cpu?.SetIrq(Vdp.IntPending);
                     PublishFrame();
                 }
             }
@@ -224,6 +227,13 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
             _frameCycle -= CyclesPerFrame;
             _nextLine = 0;
         }
+    }
+
+    private byte ReadVdpStatus()
+    {
+        byte status = Vdp.Read(1);
+        _cpu?.SetIrq(Vdp.IntPending);
+        return status;
     }
 
     public void InsertCartridge(byte[] romData)

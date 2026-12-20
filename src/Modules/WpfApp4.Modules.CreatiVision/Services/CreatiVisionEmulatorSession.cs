@@ -38,7 +38,7 @@ public sealed class CreatiVisionEmulatorSession : IRasterMachineSession, IMediaH
     {
         ArgumentNullException.ThrowIfNull(localization);
         Profiles = [new(CreatiVisionMachine.ProfileCreatiVision, "VTech CreatiVision")];
-        _machine = CreatiVisionMachine.Create();
+        _machine = CreateMachine();
         MediaLocks.Register(this);
     }
 
@@ -77,7 +77,7 @@ public sealed class CreatiVisionEmulatorSession : IRasterMachineSession, IMediaH
     {
         lock (_sync)
         {
-            _machine = CreatiVisionMachine.Create(cartridgeRom: _cartridgeImage);
+            _machine = CreateMachine(_cartridgeImage);
             ApplyInputsUnsafe();
             _frameVersion++;
             BreakpointHit = false;
@@ -176,7 +176,7 @@ public sealed class CreatiVisionEmulatorSession : IRasterMachineSession, IMediaH
             {
                 _cartridgePath = state.CartridgePath;
                 _cartridgeImage = state.CartridgeImage;
-                _machine = CreatiVisionMachine.Create(cartridgeRom: _cartridgeImage);
+                _machine = CreateMachine(_cartridgeImage);
                 _machine.Restore(state.Machine);
                 ApplyInputsUnsafe();
                 _frameVersion++;
@@ -194,7 +194,7 @@ public sealed class CreatiVisionEmulatorSession : IRasterMachineSession, IMediaH
             {
                 _cartridgeImage = rom;
                 _cartridgePath = filePath;
-                _machine = CreatiVisionMachine.Create(cartridgeRom: _cartridgeImage);
+                _machine = CreateMachine(_cartridgeImage);
                 ApplyInputsUnsafe();
                 _frameVersion++;
                 BreakpointHit = false;
@@ -215,7 +215,7 @@ public sealed class CreatiVisionEmulatorSession : IRasterMachineSession, IMediaH
         {
             _cartridgeImage = null;
             _cartridgePath = null;
-            _machine = CreatiVisionMachine.Create();
+            _machine = CreateMachine();
             ApplyInputsUnsafe();
             _frameVersion++;
             BreakpointHit = false;
@@ -236,7 +236,7 @@ public sealed class CreatiVisionEmulatorSession : IRasterMachineSession, IMediaH
         }
     }
 
-    public void SetKey(string keyName, bool pressed) { }
+    public static void SetKey(string keyName, bool pressed) { }
 
     private void ApplyInputsUnsafe()
     {
@@ -257,6 +257,17 @@ public sealed class CreatiVisionEmulatorSession : IRasterMachineSession, IMediaH
 
     public void StartWavRecording(string filePath) => _wavRecorder.Start(filePath, _machine.SampleRate);
     public string StopWavRecording() => _wavRecorder.Stop() ?? string.Empty;
+
+    private static CreatiVisionMachine CreateMachine(byte[]? cartridgeRom = null) =>
+        CreatiVisionMachine.Create(
+            biosRom: TryLoadLocalRom("bios.rom"),
+            cartridgeRom: cartridgeRom);
+
+    private static byte[]? TryLoadLocalRom(string fileName)
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "roms", "creativision", fileName);
+        return File.Exists(path) ? File.ReadAllBytes(path) : null;
+    }
 
     public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
     {
@@ -294,16 +305,13 @@ public sealed class CreatiVisionEmulatorSession : IRasterMachineSession, IMediaH
     {
         lock (_sync)
         {
-            if (_breakpoints.Contains(address))
-            {
-                _breakpoints.Remove(address);
-                return false;
-            }
-            else
+            if (!_breakpoints.Remove(address))
             {
                 _breakpoints.Add(address);
                 return true;
             }
+
+            return false;
         }
     }
 

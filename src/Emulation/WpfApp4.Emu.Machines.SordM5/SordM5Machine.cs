@@ -57,6 +57,8 @@ public sealed class SordM5Machine : IMachineFrameDisplay, IAudioStreamSource, IJ
         CpuZ80 cpu = new(bus, bus);
         SordM5CpuCore core = new(cpu, bus);
         bus.AttachCpu(core);
+        bus.AttachVectorInterrupt(cpu.RaiseInterrupt);
+        cpu.InterruptAcknowledged += bus.AcknowledgeInterrupt;
         Machine machine = new(core, bus, [bus], new MachineTiming(SordM5Bus.ClockHz), continueWhenHalted: true);
         machine.Reset();
         Dictionary<string, IDevice> devices = new(StringComparer.Ordinal)

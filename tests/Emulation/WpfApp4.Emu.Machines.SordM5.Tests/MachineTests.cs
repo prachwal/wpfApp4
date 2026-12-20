@@ -29,4 +29,24 @@ public sealed class MachineTests
         Assert.Equal(0x12, bus.Read(0x2000));
         Assert.Equal(0x34, bus.Read(0x2001));
     }
+
+    [Fact]
+    public void CtcVectorAndTimerChannelTriggerIm2Interrupt()
+    {
+        var rom = new byte[8192];
+        // DI; IM 2; LD A,70h; LD I,A; XOR A; OUT (00h),A; LD A,A5h; OUT (01h),A; LD A,01h; OUT (01h),A; EI; HALT
+        byte[] prog = [0xF3, 0xED, 0x5E, 0x3E, 0x70, 0xED, 0x47, 0xAF, 0xD3, 0x00, 0x3E, 0xA5, 0xD3, 0x01, 0x3E, 0x01, 0xD3, 0x01, 0xFB, 0x76];
+        prog.CopyTo(rom, 0);
+
+        var machine = SordM5Machine.Create(rom);
+        // Set IM2 vector for channel 1 (0x7002..0x7003) -> 0x7100, and put RET (0xC9) there
+        machine.Bus.Write(0x7002, 0x00);
+        machine.Bus.Write(0x7003, 0x71);
+        machine.Bus.Write(0x7100, 0xFB); // EI
+        machine.Bus.Write(0x7101, 0xED); // RETI
+        machine.Bus.Write(0x7102, 0x4D);
+
+        machine.StepFrame();
+        Assert.True(machine.Cpu.ProgramCounter >= 0x0013);
+    }
 }

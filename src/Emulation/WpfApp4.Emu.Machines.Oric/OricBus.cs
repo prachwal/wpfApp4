@@ -88,7 +88,7 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         }
         else
         {
-            BuildStubRom(_rom, _is48k);
+            BuildStubRom(_rom);
             _usingBuiltInRom = true;
         }
 
@@ -239,11 +239,6 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         _typeQueue.Clear();
         _activeTypedKey = null;
         _typeHoldFrames = 0;
-
-        if (_usingBuiltInRom)
-        {
-            InitializeBuiltInBootState();
-        }
 
         UpdateViaInputs();
         UpdateCpuInterrupts();
@@ -804,26 +799,7 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         }
     }
 
-    private void InitializeBuiltInBootState()
-    {
-        OricUla.PopulateBuiltInCharset(_ram);
-        Array.Fill(_ram, (byte)0x20, _is48k ? OricUla.TextBaseAddress : (OricUla.TextBaseAddress & 0x3FFF), OricUla.TextColumns * OricUla.TextRows);
-        WriteTextLine(0, _is48k ? "\u0003ORIC EXTENDED BASIC V1.1" : "\u0003ORIC-1 BASIC V1.0");
-        WriteTextLine(1, "\u0007(C) 1983 TANGERINE");
-        WriteTextLine(3, _is48k ? "\u000747872 BYTES FREE" : "\u000715872 BYTES FREE");
-        WriteTextLine(5, "\u0007Ready");
-    }
-
-    private void WriteTextLine(int row, string text)
-    {
-        int baseAddr = (_is48k ? OricUla.TextBaseAddress : (OricUla.TextBaseAddress & 0x3FFF)) + row * OricUla.TextColumns;
-        for (int i = 0; i < text.Length && i < OricUla.TextColumns; i++)
-        {
-            _ram[baseAddr + i] = (byte)text[i];
-        }
-    }
-
-    private static void BuildStubRom(byte[] rom, bool is48k)
+    private static void BuildStubRom(byte[] rom)
     {
         Array.Fill(rom, (byte)0xEA); // NOP
 
@@ -841,9 +817,6 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         rom[0x3FFA] = 0x00; rom[0x3FFB] = 0xF1; // NMI -> $F100
         rom[0x3FFC] = 0x00; rom[0x3FFD] = 0xF0; // RESET -> $F000
         rom[0x3FFE] = 0x00; rom[0x3FFF] = 0xF1; // IRQ -> $F100
-
-        byte[] sig = Encoding.ASCII.GetBytes(is48k ? "ORIC ATMOS BASIC V1.1" : "ORIC-1 BASIC V1.0");
-        Array.Copy(sig, 0, rom, 0x0000, sig.Length);
     }
 
     private static bool TryMapKeyName(string keyName, out int row, out int col)

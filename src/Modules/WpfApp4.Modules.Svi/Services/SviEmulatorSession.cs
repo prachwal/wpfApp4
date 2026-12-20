@@ -51,7 +51,7 @@ public sealed class SviEmulatorSession : IRasterMachineSession, IMediaHolder, IW
             new(SviMachine.ProfileSvi328, "SVI-328"),
             new(SviMachine.ProfileSvi318, "SVI-318")
         ];
-        _machine = SviMachine.Create(profile: _currentProfile);
+        _machine = CreateMachine(_currentProfile);
         MediaLocks.Register(this);
     }
 
@@ -96,7 +96,7 @@ public sealed class SviEmulatorSession : IRasterMachineSession, IMediaHolder, IW
             {
                 _currentProfile = SviMachine.ProfileSvi328;
             }
-            _machine = SviMachine.Create(cartridgeRom: _cartridgeImage, profile: _currentProfile);
+            _machine = CreateMachine(_currentProfile, _cartridgeImage);
             ApplyInputsUnsafe();
             _frameVersion++;
             BreakpointHit = false;
@@ -109,7 +109,7 @@ public sealed class SviEmulatorSession : IRasterMachineSession, IMediaHolder, IW
     {
         lock (_sync)
         {
-            _machine = SviMachine.Create(cartridgeRom: _cartridgeImage, profile: _currentProfile);
+            _machine = CreateMachine(_currentProfile, _cartridgeImage);
             ApplyInputsUnsafe();
             _frameVersion++;
             BreakpointHit = false;
@@ -210,7 +210,7 @@ public sealed class SviEmulatorSession : IRasterMachineSession, IMediaHolder, IW
                 {
                     _cartridgePath = state.CartridgePath;
                     _cartridgeImage = state.CartridgeImage;
-                    _machine = SviMachine.Create(cartridgeRom: _cartridgeImage, profile: _currentProfile);
+                    _machine = CreateMachine(_currentProfile, _cartridgeImage);
                     _machine.Restore(state.Machine);
                     _frameVersion++;
                 }
@@ -232,7 +232,7 @@ public sealed class SviEmulatorSession : IRasterMachineSession, IMediaHolder, IW
             {
                 _cartridgeImage = data;
                 _cartridgePath = path;
-                _machine = SviMachine.Create(cartridgeRom: data, profile: _currentProfile);
+                _machine = CreateMachine(_currentProfile, data);
                 ApplyInputsUnsafe();
                 _frameVersion++;
             }
@@ -252,7 +252,7 @@ public sealed class SviEmulatorSession : IRasterMachineSession, IMediaHolder, IW
         {
             _cartridgeImage = null;
             _cartridgePath = null;
-            _machine = SviMachine.Create(profile: _currentProfile);
+            _machine = CreateMachine(_currentProfile);
             ApplyInputsUnsafe();
             _frameVersion++;
         }
@@ -360,6 +360,18 @@ public sealed class SviEmulatorSession : IRasterMachineSession, IMediaHolder, IW
 
     public void StartWavRecording(string filePath) => _wavRecorder.Start(filePath, AudioSampleRate, 1);
     public string? StopWavRecording() => _wavRecorder.Stop();
+
+    private static SviMachine CreateMachine(string profile, byte[]? cartridgeRom = null) =>
+        SviMachine.Create(
+            biosRom: TryLoadLocalRom("bios.rom"),
+            cartridgeRom: cartridgeRom,
+            profile: profile);
+
+    private static byte[]? TryLoadLocalRom(string fileName)
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "roms", "svi", fileName);
+        return File.Exists(path) ? File.ReadAllBytes(path) : null;
+    }
 
     public event Action? StateChanged;
 

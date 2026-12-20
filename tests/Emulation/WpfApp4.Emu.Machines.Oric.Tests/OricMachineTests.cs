@@ -124,6 +124,12 @@ public class OricMachineTests
         Assert.Equal(0xFF00FFFFu, frame[3 * 6 + 0]);
         Assert.Equal(0xFF0000FFu, frame[3 * 6 + 3]);
 
+        // Col 4 has 'E' -> row 1 has vertical bar on the left (px + 1), not mirrored to the right (px + 5)
+        ram[OricUla.TextBaseAddress + 4] = (byte)'E';
+        ula.RenderFrame(ram, frame, flashPhase: true);
+        Assert.Equal(0xFFFFFF00u, frame[OricUla.FrameWidth + (4 * 6) + 1]);
+        Assert.Equal(0xFFFF0000u, frame[OricUla.FrameWidth + (4 * 6) + 5]);
+
         // Hires mode: 0x1E in 0xBFDF switches scanlines 0..199 to hires (0xA000..0xBF3F)
         ram[0xBFDF] = 0x1E;
         ram[OricUla.HiresBaseAddress + 0] = 0x02; // Green ink
@@ -249,20 +255,24 @@ public class OricMachineTests
     }
 
     [Fact]
-    public void StepFrameAdvancesAndExposesBootBannerText()
+    public void StepFrameAdvancesAndExecutesRomCode()
     {
-        var machine = OricMachine.Create();
+        byte[] rom = new byte[OricBus.SystemRomSize];
+        // Reset at $F000 (offset 0x3000): LDA #$4F ('O'); STA $BB80; JMP $F005
+        rom[0x3000] = 0xA9; rom[0x3001] = 0x4F;
+        rom[0x3002] = 0x8D; rom[0x3003] = 0x80; rom[0x3004] = 0xBB;
+        rom[0x3005] = 0x4C; rom[0x3006] = 0x05; rom[0x3007] = 0xF0;
+        rom[0x3FFC] = 0x00; rom[0x3FFD] = 0xF0;
+
+        var machine = OricMachine.Create(rom: rom);
         long initialVersion = machine.FrameVersion;
         machine.StepFrame();
 
         Assert.True(machine.FrameVersion > initialVersion);
-        string text = machine.ReadScreenText();
-        Assert.Contains("ORIC EXTENDED BASIC V1.1", text);
-        Assert.Contains("47872 BYTES FREE", text);
+        Assert.Equal((byte)'O', machine.Bus.Read(OricUla.TextBaseAddress));
 
         uint[] argb = new uint[OricUla.FrameSize];
         long copiedVersion = machine.CopyFrameTo(argb);
         Assert.Equal(machine.FrameVersion, copiedVersion);
-        Assert.Contains(argb, px => px != 0xFF000000);
     }
 }

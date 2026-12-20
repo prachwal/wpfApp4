@@ -103,7 +103,12 @@ public sealed class CreatiVisionBus : IBus, IPortBus, IDevice, IMachineFrameDisp
         else if (address < 0x3000)
         {
             ushort reg = (ushort)(address & 1);
-            return Vdp.Read(reg);
+            byte val = Vdp.Read(reg);
+            if (reg == 1)
+            {
+                _cpu?.SetIrq(Vdp.IntPending);
+            }
+            return val;
         }
         else if (address < 0x4000)
         {
@@ -140,6 +145,10 @@ public sealed class CreatiVisionBus : IBus, IPortBus, IDevice, IMachineFrameDisp
         {
             ushort reg = (ushort)(address & 1);
             Vdp.Write(reg, value);
+            if (reg == 1)
+            {
+                _cpu?.SetIrq(Vdp.IntPending);
+            }
         }
         else if (address >= 0xC000 && address < 0xE000)
         {
@@ -206,6 +215,7 @@ public sealed class CreatiVisionBus : IBus, IPortBus, IDevice, IMachineFrameDisp
                 if (++_nextLine == 192)
                 {
                     Vdp.EndFrame(_indices);
+                    _cpu?.SetIrq(Vdp.IntPending);
                     PublishFrame();
                 }
             }

@@ -26,7 +26,7 @@ public sealed class AtomMachine : IMachineFrameDisplay, IAudioStreamAvailability
     public AtomBus Bus { get; }
     public Cpu6502 Cpu { get; }
     public IReadOnlyDictionary<string, IDevice> Devices { get; }
-    public string Name => "Acorn Atom";
+    public static string Name => "Acorn Atom";
 
     public (int Width, int Height) FrameSize => Bus.FrameSize;
     public long FrameVersion => Bus.FrameVersion;

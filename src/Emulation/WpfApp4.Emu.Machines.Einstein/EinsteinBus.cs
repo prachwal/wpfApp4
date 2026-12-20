@@ -67,7 +67,7 @@ public sealed class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrameDisplay,
         Psg = new Ay38910(ClockHz, AyVariant.Ay38910);
         Psg.AttachOutput(_pcmRing);
         Pio = new Z80Pio();
-        Fdc = new Wd1793();
+        Fdc = new Wd1793(cpuClockHz: ClockHz, doubleDensity: true);
 
         Reset();
     }
@@ -165,23 +165,13 @@ public sealed class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrameDisplay,
 
     public void Write(ushort address, byte value)
     {
-        if (address < 0x8000)
-        {
-            if (!_romPagedIn || address >= RomSize)
-            {
-                _ram[address] = value;
-            }
-        }
-        else
-        {
-            _ram[address] = value;
-        }
+        _ram[address] = value;
     }
 
     public byte In(ushort port)
     {
         byte p = (byte)(port & 0xFF);
-        if (p == 0x03)
+        if (p is 0x02 or 0x03)
         {
             return Psg.Read(_ayRegisterSelect);
         }
@@ -228,13 +218,23 @@ public sealed class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrameDisplay,
         {
             Fdc.Out((ushort)(p - 0x18), value);
         }
-        else if (p == 0x20)
+        else if (p == 0x24)
         {
-            _romPagedIn = (value & 0x01) == 0;
+            _romPagedIn = !_romPagedIn;
         }
         else if (p == 0x23)
         {
-            Fdc.SelectedDrive = value & 0x03;
+            int driveMask = value & 0x0F;
+            if (driveMask != 0)
+            {
+                Fdc.SelectedDrive = System.Numerics.BitOperations.TrailingZeroCount((uint)driveMask);
+                Fdc.MotorOn = true;
+            }
+            else
+            {
+                Fdc.MotorOn = false;
+            }
+            Fdc.SelectedSide = (value & 0x10) != 0 ? 1 : 0;
         }
         else if (p >= 0x30 && p <= 0x33)
         {
@@ -281,6 +281,7 @@ public sealed class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrameDisplay,
 
     public JoystickButtons GetJoystick(int port) => port is 1 or 2 ? _joysticks[port - 1] : 0;
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "Stub for future keyboard matrix support")]
     public void SetKey(string keyName, bool pressed)
     {
     }
@@ -288,6 +289,20 @@ public sealed class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrameDisplay,
     public void InsertDisk(byte[] diskData)
     {
         _floppyDisk = diskData ?? [];
+        if (_floppyDisk.Length == 0)
+        {
+            Fdc.Eject(0);
+            return;
+        }
+
+        if (DskImage.IsDsk(_floppyDisk))
+        {
+            Fdc.Insert(0, new CpcDskDiskImage(DskImage.Load(_floppyDisk, writable: true)));
+        }
+        else
+        {
+            Fdc.Eject(0);
+        }
     }
 
     public void EjectDisk() => InsertDisk([]);
@@ -306,9 +321,48 @@ public sealed class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrameDisplay,
         ArgumentNullException.ThrowIfNull(snapshot);
         snapshot.Ram.CopyTo(_ram, 0);
         snapshot.Rom.CopyTo(_rom, 0);
-        _floppyDisk = (byte[])snapshot.FloppyDisk.Clone();
+        InsertDisk((byte[])snapshot.FloppyDisk.Clone());
         _frameCycle = snapshot.FrameCycle;
         _nextLine = snapshot.NextLine;
         _romPagedIn = snapshot.RomPagedIn;
+    }
+
+    private sealed class CpcDskDiskImage(DskImage dsk) : IDiskImage
+    {
+        private readonly DskTrack? _track0 = dsk.Track(0, 0);
+        public int Tracks => dsk.TrackCount;
+        public int Sides => dsk.HeadCount;
+        public int SectorsPerTrack => _track0?.Sectors.Count ?? 10;
+        public int SectorSize => _track0?.Sectors.FirstOrDefault()?.Data.Length ?? 512;
+        public int FirstSector => _track0?.Sectors.Min(static s => (int)s.R) ?? 0;
+        public bool IsWritable => dsk.IsWritable;
+
+        public ReadOnlyMemory<byte> ReadSector(int track, int side, int sector)
+        {
+            var t = dsk.Track(track, side) ?? throw new ArgumentOutOfRangeException(nameof(track));
+            foreach (var s in t.Sectors)
+            {
+                if (s.R == sector)
+                {
+                    return s.Data;
+                }
+            }
+            throw new ArgumentOutOfRangeException(nameof(sector));
+        }
+
+        public void WriteSector(int track, int side, int sector, ReadOnlySpan<byte> data)
+        {
+            if (!dsk.IsWritable) throw new InvalidOperationException("Disk is write-protected.");
+            var t = dsk.Track(track, side) ?? throw new ArgumentOutOfRangeException(nameof(track));
+            foreach (var s in t.Sectors)
+            {
+                if (s.R == sector)
+                {
+                    data.CopyTo(s.Data.AsSpan(0, Math.Min(data.Length, s.Data.Length)));
+                    return;
+                }
+            }
+            throw new ArgumentOutOfRangeException(nameof(sector));
+        }
     }
 }

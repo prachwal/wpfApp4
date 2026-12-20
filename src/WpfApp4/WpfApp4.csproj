@@ -477,6 +477,30 @@
     <_C128LocalRom Include="..\..\roms\c64\c64-kernal.bin" Condition="Exists('..\..\roms\c64\c64-kernal.bin')">
       <RomDirectory>c64</RomDirectory>
     </_C128LocalRom>
+    <_C128LocalRom Include="..\..\roms\oric\*.rom">
+      <RomDirectory>oric</RomDirectory>
+    </_C128LocalRom>
+    <_C128LocalRom Include="..\..\roms\atom\*.rom">
+      <RomDirectory>atom</RomDirectory>
+    </_C128LocalRom>
+    <_C128LocalRom Include="..\..\roms\svi\*.rom">
+      <RomDirectory>svi</RomDirectory>
+    </_C128LocalRom>
+    <_C128LocalRom Include="..\..\roms\creativision\*.rom">
+      <RomDirectory>creativision</RomDirectory>
+    </_C128LocalRom>
+    <_C128LocalRom Include="..\..\roms\sordm5\*.rom">
+      <RomDirectory>sordm5</RomDirectory>
+    </_C128LocalRom>
+    <_C128LocalRom Include="..\..\roms\einstein\*.rom">
+      <RomDirectory>einstein</RomDirectory>
+    </_C128LocalRom>
+    <_C128LocalRom Include="..\..\roms\mtx\*.rom">
+      <RomDirectory>mtx</RomDirectory>
+    </_C128LocalRom>
+    <_C128LocalRom Include="..\..\roms\bbcmicro\*.rom">
+      <RomDirectory>bbcmicro</RomDirectory>
+    </_C128LocalRom>
   </ItemGroup>
 
   <Target Name="CopyLocalC128Roms" AfterTargets="Build;Publish" Condition="'@(_C128LocalRom)' != ''">

@@ -12,7 +12,7 @@ namespace WpfApp4.Modules.Mtx.Tests;
 public class MtxModuleTests
 {
     [Fact]
-    public void MtxModule_HasCorrectIdAndOrder()
+    public void MtxModuleHasCorrectIdAndOrder()
     {
         var module = new MtxModule();
         Assert.Equal("mtx", MtxModule.ModuleId);
