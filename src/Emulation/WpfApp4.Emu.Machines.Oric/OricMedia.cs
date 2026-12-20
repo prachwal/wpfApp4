@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Devices.Fdc;
 
 namespace WpfApp4.Emu.Machines.Oric;
@@ -87,6 +88,10 @@ public sealed class OricDiskImage : IDiskImage
 
     private readonly byte[] _sectors;
     private readonly bool _sideMajor;
+    private byte[]? _fileImage;
+    private MediaFileVersion? _version;
+    private string? _path;
+    private bool _backupCreated;
 
     private OricDiskImage(int tracks, int sides, int sectorsPerTrack, int sectorSize, int firstSector, byte[] sectors, bool sideMajor)
     {
@@ -104,9 +109,10 @@ public sealed class OricDiskImage : IDiskImage
     public int SectorsPerTrack { get; }
     public int SectorSize { get; }
     public int FirstSector { get; }
-    public bool IsWritable => false;
+    public bool IsWritable => _version is not null;
+    public string? FilePath => _path;
 
-    public static IDiskImage Open(string path)
+    public static IDiskImage Open(string path, bool writable = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         string fullPath = Path.GetFullPath(path);
@@ -120,7 +126,15 @@ public sealed class OricDiskImage : IDiskImage
             byte[] payload = new byte[tracks * sides * sectorsPerTrack * SectorBytes];
             int available = Math.Min(payload.Length, data.Length - HeaderSize);
             data.AsSpan(HeaderSize, available).CopyTo(payload);
-            return new OricDiskImage(tracks, sides, sectorsPerTrack, SectorBytes, 1, payload, sideMajor: true);
+            OricDiskImage image = new(tracks, sides, sectorsPerTrack, SectorBytes, 1, payload, sideMajor: true);
+            if (writable && data.Length >= HeaderSize + payload.Length && !new FileInfo(fullPath).IsReadOnly)
+            {
+                image._path = fullPath;
+                image._version = MediaFileVersion.Of(fullPath);
+                image._fileImage = data;
+                image._backupCreated = File.Exists(fullPath + ".bak");
+            }
+            return image;
         }
 
         if (data.Length >= HeaderSize && data.AsSpan(0, 8).SequenceEqual("MFM_DISK"u8))
@@ -135,7 +149,7 @@ public sealed class OricDiskImage : IDiskImage
 
         // Fallback to raw sector image (e.g. 40/80 tracks, 1/2 sides, 9/17 sectors, 256 bytes)
         DiskGeometry geometry = ResolveRawGeometry(data.Length);
-        return RawDiskImage.Open(fullPath, geometry, writable: false);
+        return RawDiskImage.Open(fullPath, geometry, writable && !new FileInfo(fullPath).IsReadOnly);
     }
 
     public ReadOnlyMemory<byte> ReadSector(int track, int side, int sector)
@@ -144,8 +158,26 @@ public sealed class OricDiskImage : IDiskImage
         return _sectors.AsMemory(offset, SectorSize);
     }
 
-    public void WriteSector(int track, int side, int sector, ReadOnlySpan<byte> data) =>
-        throw new InvalidOperationException("Oric disk image is opened read-only.");
+    public void WriteSector(int track, int side, int sector, ReadOnlySpan<byte> data)
+    {
+        if (_version is null || _path is null || _fileImage is null)
+            throw new InvalidOperationException("Oric disk image is opened read-only.");
+        if (data.Length != SectorSize) throw new ArgumentException("Invalid sector size.", nameof(data));
+        int offset = GetOffset(track, side, sector);
+        string target = _version.PathToWrite(_path);
+        if (target == _path && !_backupCreated)
+        {
+            File.Copy(_path, _path + ".bak");
+            _backupCreated = true;
+        }
+        byte[] updated = (byte[])_fileImage.Clone();
+        data.CopyTo(updated.AsSpan(HeaderSize + offset, SectorSize));
+        File.WriteAllBytes(target, updated);
+        _version.Wrote(_path, target);
+        _path = target;
+        updated.CopyTo(_fileImage, 0);
+        data.CopyTo(_sectors.AsSpan(offset, SectorSize));
+    }
 
     private int GetOffset(int track, int side, int sector)
     {

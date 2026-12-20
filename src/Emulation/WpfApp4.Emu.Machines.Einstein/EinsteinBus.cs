@@ -16,7 +16,7 @@ public sealed record EinsteinBusSnapshot(
     int NextLine,
     bool RomPagedIn,
     bool Extended256k,
-    EinsteinSerialState? Serial = null);
+    EinsteinSerialState? Serial = null, Z80PioStateSnapshot? Pio = null);
 
 public sealed partial class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IAudioStreamSource, IJoystickInput
 {
@@ -106,6 +106,8 @@ public sealed partial class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrame
         Vdp.Reset();
         Psg.Reset();
         Pio.Reset();
+        Pio.PortBInput = 0xff;
+        StrobeUserPort();
         ResetSerial();
         Fdc.Reset();
         _frameCycle = 0;
@@ -198,7 +200,6 @@ public sealed partial class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrame
         else if (p >= 0x30 && p <= 0x33)
         {
             ushort pioPort = (ushort)(((p & 1) << 1) | ((p & 2) >> 1));
-            Pio.PortBInput = (byte)(PrinterReady?.Invoke() == true ? 0x40 : 0x20);
             return Pio.In(pioPort);
         }
         return 0xFF;
@@ -435,7 +436,7 @@ public sealed partial class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrame
         _frameCycle,
         _nextLine,
         _romPagedIn,
-        _extended256k, _serial.Capture());
+        _extended256k, _serial.Capture(), Pio.CaptureState());
 
     public void RestoreState(EinsteinBusSnapshot snapshot)
     {
@@ -447,6 +448,7 @@ public sealed partial class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrame
         _nextLine = snapshot.NextLine;
         _romPagedIn = snapshot.RomPagedIn;
         if (snapshot.Serial is { } serial) _serial.Restore(serial);
+        if (snapshot.Pio is { } pio) Pio.RestoreState(pio);
     }
 
     private sealed class CpcDskDiskImage(DskImage dsk) : IDiskImage

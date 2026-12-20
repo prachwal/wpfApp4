@@ -473,6 +473,17 @@ public sealed partial class AtomEmulatorSession : IRasterMachineSession, IMediaH
         lock (MediaLocks.Sync)
         lock (_sync)
         {
+            if (action.Equals("record", StringComparison.OrdinalIgnoreCase))
+            {
+                _machine.Bus.Cassette.Stop();
+                _machine.Bus.TapeRecorder.Start();
+                return true;
+            }
+            if (action.Equals("stop", StringComparison.OrdinalIgnoreCase) && _machine.Bus.TapeRecorder.IsRecording)
+            {
+                _machine.Bus.TapeRecorder.Stop();
+                return true;
+            }
             if (_tapePath is null) return false;
             switch (action.ToLowerInvariant())
             {
@@ -486,11 +497,21 @@ public sealed partial class AtomEmulatorSession : IRasterMachineSession, IMediaH
         }
     }
 
+    public bool SaveTape(string filePath)
+    {
+        lock (_sync)
+        {
+            var recorder = _machine.Bus.TapeRecorder;
+            return recorder.HasSignal && !recorder.IsRecording && TapeWaveFile.Save(filePath, recorder.ToWave(AtomBus.ClockHz));
+        }
+    }
+
     public void StartWavRecording(string filePath) => _wavRecorder.Start(filePath, AudioSampleRate, 1);
     public string? StopWavRecording() => _wavRecorder.Stop();
 
     private void ReplaceMachine(AtomMachine machine)
     {
+        machine.Bus.TapeRecorder.Restore(_machine.Bus.TapeRecorder.Capture());
         if (_tapePath is not null) machine.Bus.Cassette.Restore(_machine.Bus.Cassette.Capture());
         _machine = machine;
         if (_disk is { } disk) _machine.Bus.Fdc?.Insert(0, disk.Image);

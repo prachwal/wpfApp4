@@ -189,6 +189,12 @@ public sealed class Wd1793 : IPortMapped, IFloppyController
         }
     }
 
+    public byte Peek(ushort port) => (port & 3) switch
+    {
+        0 => ReadStatus(clearInterrupt: false), 1 => _track, 2 => _sector,
+        _ => Drq && _transfer is not null && !_writing && _transferIndex < _transfer.Length ? _transfer[_transferIndex] : _data
+    };
+
     public byte In(ushort port) => (port & 3) switch
     {
         0 => ReadStatus(), 1 => _track, 2 => _sector, 3 => ReadData(),
@@ -291,7 +297,7 @@ public sealed class Wd1793 : IPortMapped, IFloppyController
         _indexPhaseCycles = 0;
     }
 
-    private byte ReadStatus()
+    private byte ReadStatus(bool clearInterrupt = true)
     {
         var status = _status;
         if (!IsReady) status |= NotReady;
@@ -304,7 +310,7 @@ public sealed class Wd1793 : IPortMapped, IFloppyController
             else status &= unchecked((byte)~HeadLoadedOrWriteFault);
             if (IsReady && _drives[_drive] is { IsWritable: false }) status |= WriteProtect;
         }
-        InterruptRequest = false;
+        if (clearInterrupt) InterruptRequest = false;
         return status;
     }
 

@@ -6,16 +6,65 @@ namespace WpfApp4.Emu.Machines.Mtx.Tests;
 
 public sealed class MtxPeripheralTests
 {
-    private sealed class TestDisk(byte[] sector) : IDiskImage
+    [Fact]
+    public void SerialChannelsAndRecordedMotorIntervalsAreIndependent()
+    {
+        MtxBus bus = new();
+        List<byte> a = [], b = [];
+        bus.SerialTransmitted += a.Add;
+        bus.SerialTransmittedB += b.Add;
+        bus.Out(0x0e, 5); bus.Out(0x0e, 8);
+        bus.Out(0x0f, 5); bus.Out(0x0f, 8);
+        bus.Out(0x0c, 0x41); bus.Out(0x0d, 0x42);
+        Assert.Equal(0x41, Assert.Single(a));
+        Assert.Equal(0x42, Assert.Single(b));
+        Assert.True(bus.ReceiveSerial(0x11));
+        Assert.True(bus.ReceiveSerialB(0x22));
+        Assert.Equal(0x11, bus.In(0x0c));
+        Assert.Equal(0x22, bus.In(0x0d));
+
+        bus.TapeRecorder.Start();
+        bus.Out(0x03, 1); bus.Advance(1000);
+        bus.Out(0x1f, 0xaa); bus.Advance(1000);
+        bus.Out(0x03, 0); bus.Advance(1000);
+        bus.Out(0x1f, 0x55); bus.Advance(1000);
+        var state = bus.CaptureState();
+        Assert.Equal(2000, state.Recording!.Cycles);
+        Assert.Equal(2, state.Recording.Edges.Length);
+        bus.TapeRecorder.Stop();
+        bus.RestoreState(state);
+        Assert.True(bus.TapeRecorder.IsRecording);
+    }
+    private sealed class TestDisk(byte[] sector, bool writable = false) : IDiskImage
     {
         public int Tracks => 40;
         public int Sides => 1;
         public int SectorsPerTrack => 10;
         public int SectorSize => 256;
-        public bool IsWritable => false;
+        public bool IsWritable => writable;
         public ReadOnlyMemory<byte> ReadSector(int track, int side, int number) =>
             track == 0 && side == 0 && number == 1 ? sector : throw new ArgumentOutOfRangeException(nameof(number));
-        public void WriteSector(int track, int side, int number, ReadOnlySpan<byte> data) => throw new InvalidOperationException();
+        public void WriteSector(int track, int side, int number, ReadOnlySpan<byte> data)
+        {
+            if (!writable || track != 0 || side != 0 || number != 1) throw new InvalidOperationException();
+            data.CopyTo(sector);
+        }
+    }
+
+    [Fact]
+    public void CpuWritesSelectedSdxSector()
+    {
+        byte[] program = [
+            0x3e, 0x0c, 0xd3, 0x14, 0x3e, 0x01, 0xd3, 0x12,
+            0x21, 0x00, 0xc0, 0x06, 0x00, 0x3e, 0xa0, 0xd3, 0x10,
+            0xdb, 0x14, 0x07, 0x30, 0xfb, 0x7e, 0xd3, 0x13, 0x23, 0x10, 0xf5, 0x76];
+        MtxMachine machine = MtxMachine.Create(osRom: program);
+        machine.Bus.SetSdxRom(new byte[8192]);
+        byte[] sector = new byte[256];
+        machine.Bus.InsertDisk(0, new TestDisk(sector, true));
+        for (int i = 0; i < 256; i++) machine.Bus.Write((ushort)(0xc000 + i), (byte)(i ^ 0xa5));
+        machine.Machine.Run(2_000_000, CancellationToken.None);
+        Assert.Equal(Enumerable.Range(0, 256).Select(i => (byte)(i ^ 0xa5)), sector);
     }
 
     [Fact]

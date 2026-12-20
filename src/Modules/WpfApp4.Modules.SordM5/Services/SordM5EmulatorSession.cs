@@ -317,6 +317,9 @@ public sealed partial class SordM5EmulatorSession : IRasterMachineSession, IMach
         lock (MediaLocks.Sync)
         lock (_sync)
         {
+            if (action.Equals("record", StringComparison.OrdinalIgnoreCase)) { _machine.Bus.TapeRecorder.Start(); return true; }
+            if (action.Equals("stop", StringComparison.OrdinalIgnoreCase) && _machine.Bus.TapeRecorder.IsRecording)
+            { _machine.Bus.TapeRecorder.Stop(); return true; }
             if (_tapePath is null) return false;
             switch (action.ToLowerInvariant())
             {
@@ -327,6 +330,21 @@ public sealed partial class SordM5EmulatorSession : IRasterMachineSession, IMach
                 default: return false;
             }
             return true;
+        }
+    }
+
+    public bool SaveTape(string filePath)
+    {
+        lock (_sync)
+        {
+            var recorder = _machine.Bus.TapeRecorder;
+            if (!recorder.HasSignal) { LastError = "No cassette signal recorded."; return false; }
+            if (!TapeWaveFile.Save(filePath, recorder.ToWave(SordM5Bus.ClockHz)))
+            {
+                LastError = "The recording could not be saved to a new WAV file.";
+                return false;
+            }
+            recorder.Stop(); LastError = null; return true;
         }
     }
 

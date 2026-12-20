@@ -4,6 +4,12 @@ using WpfApp4.Emu.Abstractions.Configuration.Machines;
 
 namespace WpfApp4.Services;
 
+/// <summary>Exports a machine's recorded cassette signal to a new WAV file.</summary>
+public interface IEmulatorTapeWriter
+{
+    bool SaveTape(string filePath);
+}
+
 /// <summary>
 /// Monitor phosphor / monochrome display filter mode shared across all emulated machines.
 /// </summary>

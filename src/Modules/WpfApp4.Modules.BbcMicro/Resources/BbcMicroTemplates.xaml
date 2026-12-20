@@ -45,6 +45,8 @@
           <Button Content="{Binding Loc[Oric_TapePlay]}" Command="{Binding ControlTapeCommand}" CommandParameter="play" Margin="0,4,4,0" />
           <Button Content="{Binding Loc[Oric_TapeStop]}" Command="{Binding ControlTapeCommand}" CommandParameter="stop" Margin="0,4,4,0" />
           <Button Content="{Binding Loc[Oric_TapeRewind]}" Command="{Binding ControlTapeCommand}" CommandParameter="rewind" Margin="0,4,4,0" />
+          <Button Content="{Binding Loc[Cbm_TapeRecordButton]}" Command="{Binding ControlTapeCommand}" CommandParameter="record" Margin="0,4,4,0" />
+          <Button Content="{Binding Loc[Tape_SaveRecording]}" Command="{Binding SaveRecordedTapeCommand}" Margin="0,4,4,0" />
         </WrapPanel>
         <serial:PrinterCard DataContext="{Binding PrinterPanel}" />
         <serial:SerialPortCard DataContext="{Binding Serial}" Margin="0,12,0,0" />

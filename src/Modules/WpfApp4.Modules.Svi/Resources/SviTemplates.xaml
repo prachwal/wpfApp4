@@ -34,6 +34,8 @@
                             HasMedia="{Binding IsTapeLoaded}" ShowWritableCheckBox="False"
                             InsertCommand="{Binding BrowseTapeCommand}" InsertButtonText="{Binding Loc[Svi_InsertTape]}" />
         <WrapPanel>
+          <Button Content="{Binding Loc[Cbm_TapeRecordButton]}" Command="{Binding ControlTapeCommand}" CommandParameter="record" />
+          <Button Content="{Binding Loc[Tape_SaveRecording]}" Command="{Binding SaveRecordedTapeCommand}" />
           <Button Content="{Binding Loc[Svi_TapePlay]}" Command="{Binding ControlTapeCommand}" CommandParameter="play" />
           <Button Content="{Binding Loc[Svi_TapeStop]}" Command="{Binding ControlTapeCommand}" CommandParameter="stop" />
           <Button Content="{Binding Loc[Svi_TapeRewind]}" Command="{Binding ControlTapeCommand}" CommandParameter="rewind" />

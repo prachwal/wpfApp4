@@ -19,7 +19,7 @@ Obowiązuje. Opcjonalny SI-5 udostępnia port szeregowy przez 8251.
 
 ## Ograniczenia
 
-Model SI-5 przesyła bajty w trybie asynchronicznym. ROM terminala SI-5 pozostaje niepotwierdzony. Nie ma obsługi zapisu kasety. Odbiór FD-5 z rzeczywistym ROM i programem dyskowym wymaga osobnego sprawdzenia. Obrazy sektorowe nie zachowują fizycznych danych ścieżek i CRC.
+Nagrywanie kasety przechwytuje MIC portu `0x50` podczas pracy silnika i eksportuje PCM WAV. Model SI-5 przesyła bajty w trybie asynchronicznym. ROM terminala SI-5 pozostaje niepotwierdzony. Odbiór FD-5 z rzeczywistym ROM i programem dyskowym wymaga osobnego sprawdzenia. Obrazy sektorowe nie zachowują fizycznych danych ścieżek i CRC.
 
 ## MCP
 

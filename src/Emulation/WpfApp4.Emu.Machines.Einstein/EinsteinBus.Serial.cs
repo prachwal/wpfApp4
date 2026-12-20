@@ -5,6 +5,17 @@ public sealed partial class EinsteinBus
     private readonly EinsteinSerial _serial = new();
     public event Action<byte>? PrinterByte;
     public Func<bool>? PrinterReady { get; set; }
+    public void SetUserPortInput(byte value) => Pio.PortBInput = value;
+    public void StrobeUserPort()
+    {
+        Pio.SetStrobe(1, true);
+        Pio.SetStrobe(1, false);
+    }
+    public event Action<byte>? UserPortOutput
+    {
+        add => Pio.PortBOutput += value;
+        remove => Pio.PortBOutput -= value;
+    }
     private void PrintByte(byte value)
     {
         if (PrinterReady?.Invoke() != true) return;

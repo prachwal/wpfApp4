@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Buffers.Binary;
 using System.Text;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Serial;
@@ -7,6 +8,7 @@ using WpfApp4.Emu.Devices.Ay;
 using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Devices.MosTechnology;
 using WpfApp4.Emu.Devices.Via6522;
+using WpfApp4.Emu.Runtime;
 
 namespace WpfApp4.Emu.Machines.Oric;
 
@@ -31,7 +33,11 @@ public sealed record OricBusSnapshot(
     int TapeEdgeIndex = 0,
     long TapeEdgeCyclesRemaining = 0,
     bool TapePlaying = false,
-    Mos6551State? Serial = null);
+    Mos6551State? Serial = null,
+    CassetteSignalState? Recording = null,
+    byte[]? JasminRom = null,
+    bool JasminOverlay = false,
+    byte[]? JasminRam = null);
 
 public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IAudioStreamSource, IJoystickInput
 {
@@ -47,6 +53,9 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
     private readonly byte[] _ram;
     private readonly byte[] _rom = new byte[SystemRomSize];
     private readonly byte[] _microdiscEprom = new byte[MicrodiscEpromSize];
+    private byte[]? _jasminRom;
+    private readonly byte[] _jasminRam = new byte[0x4000];
+    private bool _jasminOverlay;
     private readonly uint[] _frame = new uint[OricUla.FrameSize];
     private readonly Lock _frameLock = new();
     private readonly PcmRing _pcmRing = new(Ay38910.SampleRateHz);
@@ -64,6 +73,7 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
     private int _tapeEdgeIndex;
     private long _tapeEdgeCyclesRemaining;
     private bool _tapePlaying;
+    public CassetteSignalRecorder TapeRecorder { get; } = new();
     private bool _printerStrobeLow;
     private int _printerAckPhase;
     public Action<byte>? PrinterByte { get; set; }
@@ -149,6 +159,19 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
     public bool RomDisabled => _romDisabled;
     public bool EpromDisabled => _epromDisabled;
     public byte MicrodiscControl => _microdiscControl;
+    public bool JasminAttached => _jasminRom is not null;
+
+    public void SetJasminRom(byte[]? rom)
+    {
+        if (rom is not null && rom.Length != 0x800)
+            throw new ArgumentException("Jasmin ROM must contain 2048 bytes.", nameof(rom));
+        _jasminRom = rom?.ToArray();
+        _jasminOverlay = false;
+        _romDisabled = false;
+        Fdc.Reset();
+        Fdc.MotorOn = JasminAttached;
+        UpdateCpuInterrupts();
+    }
     public bool HasTape => _tapeEdges.Count > 0;
     public bool IsTapePlaying => _tapePlaying;
 
@@ -192,6 +215,8 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
 
     public bool LoadTape(ReadOnlySpan<byte> tapData)
     {
+        if (tapData.Length >= 44 && tapData[..4].SequenceEqual("RIFF"u8))
+            return LoadTapeWave(tapData);
         IReadOnlyList<OricTapBlock> blocks = OricTapLoader.Parse(tapData);
         if (blocks.Count == 0)
         {
@@ -220,8 +245,55 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         return true;
     }
 
+    private bool LoadTapeWave(ReadOnlySpan<byte> wave)
+    {
+        // The recorder exports mono, 16-bit PCM with a standard 44-byte header.
+        if (!wave.Slice(8, 8).SequenceEqual("WAVEfmt "u8) ||
+            BinaryPrimitives.ReadUInt16LittleEndian(wave[20..]) != 1 ||
+            BinaryPrimitives.ReadUInt16LittleEndian(wave[22..]) != 1 ||
+            BinaryPrimitives.ReadUInt16LittleEndian(wave[34..]) != 16 ||
+            !wave.Slice(36, 4).SequenceEqual("data"u8)) return false;
+        int rate = BinaryPrimitives.ReadInt32LittleEndian(wave[24..]);
+        int bytes = BinaryPrimitives.ReadInt32LittleEndian(wave[40..]);
+        if (rate <= 0 || bytes <= 0 || bytes > wave.Length - 44 || (bytes & 1) != 0) return false;
+        List<(bool Level, int Cycles)> edges = [];
+        int start = 0;
+        bool level = BinaryPrimitives.ReadInt16LittleEndian(wave[44..]) >= 0;
+        int samples = bytes / 2;
+        for (int i = 1; i < samples; i++)
+        {
+            bool next = BinaryPrimitives.ReadInt16LittleEndian(wave[(44 + i * 2)..]) >= 0;
+            if (next == level) continue;
+            int duration = (int)((long)i * ClockHz / rate - (long)start * ClockHz / rate);
+            if (duration > 0) edges.Add((level, duration));
+            start = i;
+            level = next;
+        }
+        int last = (int)((long)samples * ClockHz / rate - (long)start * ClockHz / rate);
+        if (last > 0) edges.Add((level, last));
+        if (edges.Count == 0) return false;
+        _tapeEdges.Clear();
+        _tapeEdges.AddRange(edges);
+        _tapeEdgeIndex = 0;
+        _tapeEdgeCyclesRemaining = edges[0].Cycles;
+        _tapePlaying = true;
+        return true;
+    }
+
     public bool TapeControl(string action)
     {
+        if (string.Equals(action, "record", StringComparison.OrdinalIgnoreCase))
+        {
+            TapeRecorder.Start();
+            _tapePlaying = false;
+            return true;
+        }
+        if (string.Equals(action, "stop", StringComparison.OrdinalIgnoreCase) && TapeRecorder.IsRecording)
+        {
+            TapeRecorder.Stop();
+            return true;
+        }
+        if (TapeRecorder.IsRecording) return false;
         if (string.IsNullOrWhiteSpace(action) || _tapeEdges.Count == 0)
         {
             return false;
@@ -247,15 +319,18 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
     public void Reset()
     {
         Array.Clear(_ram);
+        Array.Clear(_jasminRam);
         Ula.Reset();
         Via.Reset();
         Psg.Reset();
         Fdc.Reset();
+        Fdc.MotorOn = JasminAttached;
         Serial?.Reset();
 
         _microdiscControl = 0;
         _microdiscIrqEnable = false;
         _romDisabled = false;
+        _jasminOverlay = false;
         _epromDisabled = true;
         _lastBdir = false;
         _lastBc1 = false;
@@ -280,6 +355,12 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
     {
         if (address >= 0xC000)
         {
+            if (_jasminRom is { } jasmin)
+            {
+                if (!_jasminOverlay && !_romDisabled) return _rom[address - 0xC000];
+                if (!_jasminOverlay && address >= 0xF800) return jasmin[address - 0xF800];
+                return _is48k ? _ram[address] : _jasminRam[address - 0xC000];
+            }
             if (_romDisabled)
             {
                 if (_microdiscEpromLoaded && !_epromDisabled && address >= 0xE000)
@@ -305,6 +386,7 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
     {
         if (address >= 0xC000)
         {
+            if (JasminAttached) return Read(address);
             if (_romDisabled)
             {
                 if (_microdiscEpromLoaded && !_epromDisabled && address >= 0xE000)
@@ -320,8 +402,17 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
 
         if ((address & 0xFF00) == 0x0300)
         {
+            if (JasminAttached && address is >= 0x03F4 and <= 0x03FF)
+                return address switch
+                {
+                    >= 0x03F4 and <= 0x03F7 => Fdc.Peek((ushort)(address & 3)),
+                    0x03F8 => (byte)Fdc.SelectedSide,
+                    0x03FA => (byte)(_jasminOverlay ? 1 : 0),
+                    0x03FB => (byte)(_romDisabled ? 1 : 0),
+                    _ => 0
+                };
             if (Serial is { } serial && address is >= 0x031C and <= 0x031F) return serial.Peek((uint)(address - 0x031C));
-            if (address >= 0x0310 && address <= 0x031F)
+            if (!JasminAttached && address >= 0x0310 && address <= 0x031F)
             {
                 return address switch
                 {
@@ -344,6 +435,13 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
     {
         if (address >= 0xC000)
         {
+            if (JasminAttached)
+            {
+                if (!_jasminOverlay && (!_romDisabled || address >= 0xF800)) return;
+                if (_is48k) _ram[address] = value;
+                else _jasminRam[address - 0xC000] = value;
+                return;
+            }
             // Writes to 0xC000-0xFFFF write through to overlay RAM on 48 KB models
             if (_is48k)
             {
@@ -379,13 +477,26 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
 
     private byte ReadIo(ushort address)
     {
+        if (JasminAttached && address is >= 0x03F4 and <= 0x03FF)
+        {
+            byte result = address switch
+            {
+                >= 0x03F4 and <= 0x03F7 => Fdc.In((ushort)(address & 3)),
+                0x03F8 => (byte)Fdc.SelectedSide,
+                0x03FA => (byte)(_jasminOverlay ? 1 : 0),
+                0x03FB => (byte)(_romDisabled ? 1 : 0),
+                _ => 0
+            };
+            UpdateCpuInterrupts();
+            return result;
+        }
         if (Serial is { } serial && address is >= 0x031C and <= 0x031F)
         {
             byte serialValue = serial.Read((uint)(address - 0x031C));
             UpdateCpuInterrupts();
             return serialValue;
         }
-        if (address >= 0x0310 && address <= 0x031F)
+        if (!JasminAttached && address >= 0x0310 && address <= 0x031F)
         {
             return ReadMicrodisc(address);
         }
@@ -397,13 +508,27 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
 
     private void WriteIo(ushort address, byte value)
     {
+        if (JasminAttached && address is >= 0x03F4 and <= 0x03FF)
+        {
+            switch (address)
+            {
+                case <= 0x03F7: Fdc.Out((ushort)(address & 3), value); break;
+                case 0x03F8: Fdc.SelectedSide = value & 1; break;
+                case 0x03F9: Fdc.Reset(); Fdc.MotorOn = true; break;
+                case 0x03FA: _jasminOverlay = (value & 1) != 0; break;
+                case 0x03FB: _romDisabled = (value & 1) != 0; break;
+                case >= 0x03FC: Fdc.SelectedDrive = address & 3; break;
+            }
+            UpdateCpuInterrupts();
+            return;
+        }
         if (Serial is { } serial && address is >= 0x031C and <= 0x031F)
         {
             serial.Write((uint)(address - 0x031C), value);
             UpdateCpuInterrupts();
             return;
         }
-        if (address >= 0x0310 && address <= 0x031F)
+        if (!JasminAttached && address >= 0x0310 && address <= 0x031F)
         {
             WriteMicrodisc(address, value);
             return;
@@ -590,7 +715,7 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
 
     private void UpdateCpuInterrupts()
     {
-        _cpu?.SetIrq(Via.Irq || (_microdiscIrqEnable && Fdc.InterruptRequest) || Serial?.Irq == true);
+        _cpu?.SetIrq(Via.Irq || (JasminAttached ? Fdc.Drq : _microdiscIrqEnable && Fdc.InterruptRequest) || Serial?.Irq == true);
     }
 
     public void Advance(long cycles)
@@ -601,6 +726,8 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
             return;
         }
 
+        if (TapeRecorder.IsRecording)
+            TapeRecorder.Advance(cycles, (Via.PortBOutput & 0x80) != 0, (Via.PortBOutput & 0x40) != 0);
         Psg.Advance(cycles);
         Via.Advance(cycles);
         Fdc.Advance(cycles);
@@ -1056,7 +1183,9 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         _tapeEdgeIndex,
         _tapeEdgeCyclesRemaining,
         _tapePlaying,
-        Serial?.CaptureState());
+        Serial?.CaptureState(),
+        TapeRecorder.Capture(), _jasminRom?.ToArray(), _jasminOverlay,
+        JasminAttached && !_is48k ? (byte[])_jasminRam.Clone() : null);
 
     public void RestoreState(OricBusSnapshot snapshot)
     {
@@ -1071,6 +1200,9 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         snapshot.Ram.CopyTo(_ram, 0);
         snapshot.Rom.CopyTo(_rom, 0);
         snapshot.MicrodiscEprom.CopyTo(_microdiscEprom, 0);
+        SetJasminRom(snapshot.JasminRom);
+        _jasminOverlay = snapshot.JasminOverlay;
+        if (snapshot.JasminRam is { Length: 0x4000 } jasminRam) jasminRam.CopyTo(_jasminRam, 0);
 
         _microdiscEpromLoaded = snapshot.MicrodiscEpromLoaded;
         _microdiscControl = snapshot.MicrodiscControl;
@@ -1095,6 +1227,8 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         _tapeEdgeIndex = Math.Clamp(snapshot.TapeEdgeIndex, 0, _tapeEdges.Count);
         _tapeEdgeCyclesRemaining = snapshot.TapeEdgeCyclesRemaining;
         _tapePlaying = snapshot.TapePlaying && _tapeEdgeIndex < _tapeEdges.Count;
+        if (snapshot.Recording is not null) TapeRecorder.Restore(snapshot.Recording);
+        else TapeRecorder.Stop();
 
         UpdateViaInputs();
         UpdateCpuInterrupts();

@@ -21,6 +21,8 @@ Tangerine Oric-1 (1983) and Oric Atmos (1984) are 8-bit home computers designed 
 - Drukarka Centronics korzysta z VIA PA0–PA7, aktywnego niskim poziomem strobe PB4 i potwierdzenia CA1. Wyjście obsługuje wspólny model drukarki.
 - Opcjonalny interfejs 6551 zajmuje `$031C–$031F` i zgłasza IRQ do CPU. Jest dostępny w katalogu rozszerzeń. Nie emuluje wszystkich historycznych kart szeregowych.
 - Microdisc korzysta z WD1793. Weryfikacja startu DOS wymaga lokalnego ROM-u i obrazu dysku. MCP potwierdził wydruk i transmisję 6551 w obu kierunkach z ROM-em diagnostycznym.
+- Opcjonalny Jasmin mapuje WD1793 pod `$03F4–$03F7` i udostępnia cztery napędy. Włączenie wymaga lokalnego `roms/oric/jasmin.rom` o rozmiarze 2048 bajtów. Rozruch DOS pozostaje do sprawdzenia z właściwym ROM-em.
+- Nagrania kasety można zapisać jako WAV i ponownie odtworzyć w emulatorze.
 
 MCP udostępnia nośniki przez `emulator_media`, rozszerzenie przez `set_expansion`, druk przez `printer_raw`/`printer_save`/`printer_clear`, a port szeregowy przez `serial_*`.
 

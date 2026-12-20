@@ -5,6 +5,7 @@ using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Devices.Motorola;
 using WpfApp4.Emu.Devices.TexasInstruments;
 using WpfApp4.Emu.Devices.Via6522;
+using WpfApp4.Emu.Runtime;
 
 namespace WpfApp4.Emu.Machines.BbcMicro;
 
@@ -36,7 +37,9 @@ public sealed record BbcMicroBusSnapshot(
     byte AciaTransmitted = 0,
     byte AciaData = 0,
     byte[]? AciaQueue = null,
-    bool TapeCarrier = false);
+    bool TapeCarrier = false,
+    CassetteSignalState? Recording = null,
+    BbcCassetteTransmitState? CassetteTransmit = null);
 
 public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IAudioStreamSource, IJoystickInput
 {
@@ -80,6 +83,14 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
     private readonly Action _receiveCarrier;
     private bool _tapeCarrierPending;
     private BbcUefTape? _tape;
+    private readonly BbcCassetteTransmitter _cassetteTransmitter = new();
+    public CassetteSignalRecorder TapeRecorder { get; } = new();
+    public void StartTapeRecording()
+    {
+        _cassetteTransmitter.Restore(null);
+        TapeRecorder.Start();
+        if (_tape is not null) _tape.Playing = false;
+    }
     public event Action<byte>? SerialTransmitted;
     public event Action<byte>? PrinterByte;
     public Func<bool>? PrinterReady { get; set; }
@@ -128,6 +139,8 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
         _acia = new Mc6850Acia(onTransmit: value =>
         {
             if ((_serialUla & 0x40) != 0) SerialTransmitted?.Invoke(value);
+            else if (TapeRecorder.IsRecording && (_serialUla & 0x80) != 0)
+                _cassetteTransmitter.Enqueue(value, _acia!.Control);
         });
         _receiveTape = _acia.Enqueue;
         _receiveCarrier = () =>
@@ -526,6 +539,8 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
         }
 
         Fdc.Advance(cycles);
+        if (TapeRecorder.IsRecording && (_serialUla & 0xC0) == 0x80)
+            _cassetteTransmitter.Advance(cycles, (elapsed, level) => TapeRecorder.Advance(elapsed, level, true));
         if ((_serialUla & 0xC0) == 0x80 && _tape is { } tape)
             tape.Advance(cycles, _receiveTape, _receiveCarrier);
         UpdateCpuInterrupts();
@@ -1009,7 +1024,8 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
             SystemVia.CaptureState(),
             UserVia.CaptureState(),
             Psg.Capture(),
-            Fdc.CaptureState(), _serialUla, _acia.Control, _acia.LastTransmitted, _acia.ReceiveData, _acia.CaptureReceiveQueue(), _tapeCarrierPending);
+            Fdc.CaptureState(), _serialUla, _acia.Control, _acia.LastTransmitted, _acia.ReceiveData, _acia.CaptureReceiveQueue(), _tapeCarrierPending,
+            TapeRecorder.Capture(), _cassetteTransmitter.Capture());
     }
 
     public void RestoreState(BbcMicroBusSnapshot snapshot)
@@ -1049,6 +1065,9 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
         Fdc.RestoreState(snapshot.Fdc);
         _serialUla = snapshot.SerialUla;
         _tapeCarrierPending = snapshot.TapeCarrier;
+        if (snapshot.Recording is not null) TapeRecorder.Restore(snapshot.Recording);
+        else TapeRecorder.Stop();
+        _cassetteTransmitter.Restore(snapshot.CassetteTransmit);
         _acia.RestoreState(snapshot.AciaControl, snapshot.AciaTransmitted, snapshot.AciaData, snapshot.AciaQueue ?? []);
 
         UpdateSystemViaInputs();

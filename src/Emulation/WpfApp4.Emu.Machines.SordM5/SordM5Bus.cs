@@ -2,6 +2,7 @@ using WpfApp4.Emu.Devices.TexasInstruments;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Keyboard;
 using WpfApp4.Emu.Devices.Tms9918;
+using WpfApp4.Emu.Runtime;
 
 namespace WpfApp4.Emu.Machines.SordM5;
 
@@ -14,7 +15,7 @@ public sealed record SordM5BusSnapshot(
     bool ExtendedRam,
     SordM5TapeState? Tape = null,
     byte TapeControl = 0,
-    SordFd5State? Fd5 = null, SordSi5State? Si5 = null, SordM5CtcState? Ctc = null);
+    SordFd5State? Fd5 = null, SordSi5State? Si5 = null, SordM5CtcState? Ctc = null, CassetteSignalState? Recording = null);
 
 public sealed record SordM5CtcState(byte Vector, bool[] InterruptEnabled, bool[] CounterMode, int[] Prescaler,
     bool[] AwaitingConstant, byte[] Constant, long[] Counter, bool[] Running, bool[] Pending, int SerialClockPhase, bool SerialRisingEdge = false);
@@ -52,6 +53,7 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
     public Action<byte>? PrinterByteWritten { get; set; }
     public bool PrinterBusy { get; set; }
     public SordM5CassetteDeck Cassette { get; } = new();
+    public CassetteSignalRecorder TapeRecorder { get; } = new();
     public SordSi5? Si5 { get; private set; }
 
     public void SetSi5Attached(bool attached)
@@ -353,6 +355,7 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
         Psg.Advance(cycles * 15, ClockHz * 15);
         Fd5?.Advance(cycles);
         if (CassetteMotorOn) Cassette.Advance(cycles);
+        if (TapeRecorder.IsRecording) TapeRecorder.Advance(cycles, (_tapePrinterStatus & 1) != 0, CassetteMotorOn);
         AdvanceCtc(cycles);
 
         _frameCycle += cycles;
@@ -622,7 +625,7 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
         Si5 is null ? null : new(_ctcVectorBase, (bool[])_ctcIntEnable.Clone(), (bool[])_ctcCounterMode.Clone(),
             (int[])_ctcPrescaler.Clone(), (bool[])_ctcAwaitingConstant.Clone(), (byte[])_ctcTimeConstant.Clone(),
             (long[])_ctcCounter.Clone(), (bool[])_ctcRunning.Clone(), (bool[])_ctcIrqPending.Clone(),
-            _serialClockPhase, _serialRisingEdge));
+            _serialClockPhase, _serialRisingEdge), TapeRecorder.Capture());
 
     public void RestoreState(SordM5BusSnapshot snapshot)
     {
@@ -633,6 +636,7 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
         _frameCycle = snapshot.FrameCycle;
         _nextLine = snapshot.NextLine;
         _tapePrinterStatus = snapshot.TapeControl;
+        TapeRecorder.Restore(snapshot.Recording ?? new(0, false, [], false));
         if (snapshot.Fd5 is not null)
             (Fd5 ?? throw new InvalidOperationException("FD-5 ROM is required to restore the drive.")).RestoreState(snapshot.Fd5);
         else DetachFd5();

@@ -522,6 +522,21 @@ public abstract partial class RasterMachineViewModel :
     }
 
     [RelayCommand]
+    private void SaveRecordedTape()
+    {
+        if (this is not IEmulatorTapeWriter writer) return;
+        SaveFileDialog dialog = new()
+        {
+            Filter = "WAV (*.wav)|*.wav",
+            FileName = $"{MachineId}.wav",
+            AddExtension = true,
+            DefaultExt = ".wav"
+        };
+        if (FileDialogs.Show(dialog) && !writer.SaveTape(dialog.FileName))
+            StatusMessage = Loc.GetString("Tape_SaveFailed");
+    }
+
+    [RelayCommand]
     private void CaptureScreenshot()
     {
         SaveFileDialog dialog = new() { Filter = "PNG (*.png)|*.png", FileName = $"{MachineId}.png" };

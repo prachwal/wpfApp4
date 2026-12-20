@@ -12,7 +12,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.CoCo;
 
-public sealed partial class CoCoViewModel : RasterMachineViewModel, IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler, IEmulatorCopyExpansions, IEmulatorPrinterController, IEmulatorSerialHost, IEmulatorDiskDrives
+public sealed partial class CoCoViewModel : RasterMachineViewModel, IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler, IEmulatorCopyExpansions, IEmulatorPrinterController, IEmulatorSerialHost, IEmulatorDiskDrives, IEmulatorTapeWriter
 {
     private readonly CoCoEmulatorSession _session;
     private readonly ILocalizationService _localization;
@@ -41,7 +41,7 @@ public sealed partial class CoCoViewModel : RasterMachineViewModel, IEmulatorJoy
         SerialLink link = new(serialDevices ?? []);
         session.SerialSocket.Link = link;
         Serial = new SerialPortViewModel(link, localization, () => SerialAvailable);
-        _cocoExpansions = new(this, [CoCoExpansions.All[0]], localization, () => OnPropertyChanged(nameof(Expansions)), () => _ = Reset());
+        _cocoExpansions = new(this, [CoCoExpansions.All[0], CoCoExpansions.All[2]], localization, () => OnPropertyChanged(nameof(Expansions)), () => _ = Reset());
         _dragonExpansions = new(this, [CoCoExpansions.All[1]], localization, () => OnPropertyChanged(nameof(Expansions)), () => _ = Reset());
 
         if (gamepadInputService is not null)
@@ -67,6 +67,8 @@ public sealed partial class CoCoViewModel : RasterMachineViewModel, IEmulatorJoy
     public IReadOnlyList<EmulatorExpansion> Expansions => ExpansionsForProfile.Expansions;
     public IReadOnlyList<string> CopyExpansionIds => ExpansionsForProfile.CopyExpansionIds;
     public bool SetExpansionAttached(string id, bool attached) => ExpansionsForProfile.SetAttached(id, attached);
+    public bool Rs232Attached => _session.Rs232Attached;
+    public bool SetRs232Pak(bool attached) => _session.SetRs232Pak(attached);
     public bool SetDiskController(bool attached)
     {
         bool result = _session.SetDiskController(attached);
@@ -135,6 +137,8 @@ public sealed partial class CoCoViewModel : RasterMachineViewModel, IEmulatorJoy
         return result;
     }
 
+    public bool SaveTape(string filePath) => _session.SaveTape(filePath);
+
     private void NotifyTapeChanged()
     {
         OnPropertyChanged(nameof(IsTapeLoaded));
@@ -156,7 +160,8 @@ public sealed partial class CoCoViewModel : RasterMachineViewModel, IEmulatorJoy
 
     [RelayCommand]
     private void ControlTape(string action) => _ = TapeControl(action);
-    public string? MediaError => _session.LastError == MediaInUseException.MessageKey && _session.CartridgePath is { } path
+    public string? MediaError => _session.LastError == "CoCo_Rs232RomRequired" ? Loc.GetString("CoCo_Rs232RomRequired")
+        : _session.LastError == MediaInUseException.MessageKey && _session.CartridgePath is { } path
         ? MediaInUseException.Describe(_session.LastError, path, _localization)
         : _session.LastError;
     public IReadOnlyList<int> JoystickPorts { get; } = [1, 2];

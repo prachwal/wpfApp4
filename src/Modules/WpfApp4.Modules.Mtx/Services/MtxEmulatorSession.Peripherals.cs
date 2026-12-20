@@ -9,8 +9,31 @@ namespace WpfApp4.Modules.Mtx.Services;
 public sealed partial class MtxEmulatorSession
 {
     private readonly string?[] _diskPaths = new string?[2];
-    private readonly IDiskImage?[] _disks = new IDiskImage?[2];
+    private readonly MtxDiskImage?[] _disks = new MtxDiskImage?[2];
     public string? DiskPath(int drive) { lock (_sync) return drive is >= 0 and < 2 ? _diskPaths[drive] : null; }
+    public (bool Writable, bool Dirty) DiskFlags(int drive)
+    {
+        lock (_sync) return drive is >= 0 and < 2 && _disks[drive] is { } disk ? (disk.IsWritable, disk.Dirty) : (false, false);
+    }
+    public bool SaveDisk(int drive)
+    {
+        if (drive is < 0 or > 1) return false;
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            if (_disks[drive] is not { IsWritable: true } disk) return false;
+            try
+            {
+                if (disk.Dirty) disk.Save();
+                _diskPaths[drive] = disk.FilePath;
+                MediaLocks.Claim(this, $"drive{drive}", disk.FilePath, true);
+                LastError = null;
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            { LastError = ex.Message; return false; }
+        }
+    }
     public bool LoadTape(string path)
     {
         try
@@ -37,6 +60,9 @@ public sealed partial class MtxEmulatorSession
         lock (MediaLocks.Sync)
         lock (_sync)
         {
+            if (action.Equals("record", StringComparison.OrdinalIgnoreCase)) { _machine.Bus.TapeRecorder.Start(); return true; }
+            if (action.Equals("stop", StringComparison.OrdinalIgnoreCase) && _machine.Bus.TapeRecorder.IsRecording)
+            { _machine.Bus.TapeRecorder.Stop(); return true; }
             if (_tape is null) return false;
             switch (action.ToLowerInvariant())
             {
@@ -50,25 +76,33 @@ public sealed partial class MtxEmulatorSession
             return true;
         }
     }
-    public bool InsertDisk(string path, int drive = 0)
+    public bool SaveTape(string filePath)
+    {
+        lock (_sync)
+        {
+            var recorder = _machine.Bus.TapeRecorder;
+            if (!recorder.HasSignal) { LastError = "No cassette signal recorded."; return false; }
+            if (!TapeWaveFile.Save(filePath, recorder.ToWave(MtxBus.ClockHz)))
+            {
+                LastError = "The recording could not be saved to a new WAV file.";
+                return false;
+            }
+            recorder.Stop(); LastError = null; return true;
+        }
+    }
+    public bool InsertDisk(string path, int drive = 0) => InsertDisk(path, drive, null);
+    private bool InsertDisk(string path, int drive, MtxDiskState? state)
     {
         if (drive is < 0 or > 1) return false;
         try
         {
             string fullPath = Path.GetFullPath(path);
-            long size = new FileInfo(fullPath).Length;
-            DiskGeometry geometry = size switch
-            {
-                163840 => new(40, 1, 16, 256),
-                327680 => new(40, 2, 16, 256),
-                655360 => new(80, 2, 16, 256),
-                _ => throw new InvalidDataException("Unsupported SDX disk size.")
-            };
-            RawDiskImage image = RawDiskImage.Open(fullPath, geometry);
+            MtxDiskImage image = new(fullPath, state);
             lock (MediaLocks.Sync)
             lock (_sync)
             {
-                MediaLocks.Claim(this, $"drive{drive}", fullPath, false);
+                if (_disks[drive]?.Dirty == true && !SaveDisk(drive)) return false;
+                MediaLocks.Claim(this, $"drive{drive}", fullPath, image.IsWritable);
                 _disks[drive] = image; _diskPaths[drive] = fullPath;
                 _machine.Bus.InsertDisk(drive, image); LastError = null;
             }
@@ -83,6 +117,7 @@ public sealed partial class MtxEmulatorSession
         lock (MediaLocks.Sync)
         lock (_sync)
         {
+            if (_disks[drive]?.Dirty == true && !SaveDisk(drive)) return false;
             _disks[drive] = null; _diskPaths[drive] = null; _machine.Bus.EjectDisk(drive); LastError = null;
             return true;
         }
@@ -100,5 +135,10 @@ public sealed partial class MtxEmulatorSession
             bus.SerialTransmitted += received;
             return () => bus.SerialTransmitted -= received;
         }, bus.ReceiveSerial);
+        _serialB.Serve(bus, received =>
+        {
+            bus.SerialTransmittedB += received;
+            return () => bus.SerialTransmittedB -= received;
+        }, bus.ReceiveSerialB);
     }
 }

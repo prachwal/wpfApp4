@@ -21,19 +21,26 @@
                             HasMedia="{Binding IsDisk0Inserted}" ShowWritableCheckBox="False"
                             InsertCommand="{Binding InsertDisk0Command}" EjectCommand="{Binding EjectDisk0Command}"
                             InsertButtonText="{Binding Loc[Mtx_InsertDisk]}" EjectButtonText="{Binding Loc[Mtx_EjectDisk]}" />
+        <Button Content="{Binding Loc[Svi_SaveDisk]}" Command="{Binding SaveDisk0Command}" />
         <controls:DriveTile Face="Floppy" Caption="{Binding Loc[Mtx_Disk1Header]}" MediaText="{Binding Disk1Name}"
                             HasMedia="{Binding IsDisk1Inserted}" ShowWritableCheckBox="False"
                             InsertCommand="{Binding InsertDisk1Command}" EjectCommand="{Binding EjectDisk1Command}"
                             InsertButtonText="{Binding Loc[Mtx_InsertDisk]}" EjectButtonText="{Binding Loc[Mtx_EjectDisk]}" />
+        <Button Content="{Binding Loc[Svi_SaveDisk]}" Command="{Binding SaveDisk1Command}" />
         <controls:DriveTile Face="Cassette" Caption="{Binding Loc[Mtx_TapeHeader]}" MediaText="{Binding TapeName}"
                             HasMedia="{Binding IsTapeLoaded}" ShowWritableCheckBox="False"
                             InsertCommand="{Binding BrowseTapeCommand}" InsertButtonText="{Binding Loc[Mtx_InsertTape]}" />
         <WrapPanel>
+          <Button Content="{Binding Loc[Cbm_TapeRecordButton]}" Command="{Binding ControlTapeCommand}" CommandParameter="record" Margin="0,4,4,0" />
+          <Button Content="{Binding Loc[Tape_SaveRecording]}" Command="{Binding SaveRecordedTapeCommand}" Margin="0,4,4,0" />
           <Button Content="{Binding Loc[Oric_TapePlay]}" Command="{Binding ControlTapeCommand}" CommandParameter="play" Margin="0,4,4,0" />
           <Button Content="{Binding Loc[Oric_TapeStop]}" Command="{Binding ControlTapeCommand}" CommandParameter="stop" Margin="0,4,4,0" />
           <Button Content="{Binding Loc[Oric_TapeRewind]}" Command="{Binding ControlTapeCommand}" CommandParameter="rewind" Margin="0,4,4,0" />
         </WrapPanel>
-        <serial:SerialPortCard DataContext="{Binding Serial}" Margin="0,12,0,0" />
+        <TextBlock Text="{Binding Loc[Mtx_SerialA]}" Margin="0,12,0,0" />
+        <serial:SerialPortCard DataContext="{Binding Serial}" />
+        <TextBlock Text="{Binding Loc[Mtx_SerialB]}" Margin="0,12,0,0" />
+        <serial:SerialPortCard DataContext="{Binding SerialB}" />
         <TextBlock Text="{Binding MediaError}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
       </StackPanel>
     </Border>

@@ -35,6 +35,27 @@
                             EjectCommand="{Binding EjectDisk1Command}"
                             InsertButtonText="{Binding Loc[Oric_InsertDisk]}"
                             EjectButtonText="{Binding Loc[Oric_EjectDisk]}" />
+        <Button Content="{Binding Loc[Oric_ToggleJasmin]}" Command="{Binding ToggleJasminCommand}" Margin="0,4,0,4" />
+        <controls:DriveTile Face="Floppy"
+                            Visibility="{Binding JasminAttached, Converter={StaticResource BoolToVis}}"
+                            Caption="{Binding Loc[Oric_Disk2Header]}"
+                            MediaText="{Binding Disk2Name}"
+                            HasMedia="{Binding IsDisk2Inserted}"
+                            ShowWritableCheckBox="False"
+                            InsertCommand="{Binding InsertDisk2Command}"
+                            EjectCommand="{Binding EjectDisk2Command}"
+                            InsertButtonText="{Binding Loc[Oric_InsertDisk]}"
+                            EjectButtonText="{Binding Loc[Oric_EjectDisk]}" />
+        <controls:DriveTile Face="Floppy"
+                            Visibility="{Binding JasminAttached, Converter={StaticResource BoolToVis}}"
+                            Caption="{Binding Loc[Oric_Disk3Header]}"
+                            MediaText="{Binding Disk3Name}"
+                            HasMedia="{Binding IsDisk3Inserted}"
+                            ShowWritableCheckBox="False"
+                            InsertCommand="{Binding InsertDisk3Command}"
+                            EjectCommand="{Binding EjectDisk3Command}"
+                            InsertButtonText="{Binding Loc[Oric_InsertDisk]}"
+                            EjectButtonText="{Binding Loc[Oric_EjectDisk]}" />
         <controls:DriveTile Face="Cassette"
                             Caption="{Binding Loc[Oric_TapeHeader]}"
                             MediaText="{Binding TapeName}"
@@ -46,6 +67,8 @@
           <Button Content="{Binding Loc[Oric_TapePlay]}" Command="{Binding ControlTapeCommand}" CommandParameter="play" Margin="0,4,4,0" />
           <Button Content="{Binding Loc[Oric_TapeStop]}" Command="{Binding ControlTapeCommand}" CommandParameter="stop" Margin="0,4,4,0" />
           <Button Content="{Binding Loc[Oric_TapeRewind]}" Command="{Binding ControlTapeCommand}" CommandParameter="rewind" Margin="0,4,4,0" />
+          <Button Content="{Binding Loc[Cbm_TapeRecordButton]}" Command="{Binding ControlTapeCommand}" CommandParameter="record" Margin="0,4,4,0" />
+          <Button Content="{Binding Loc[Tape_SaveRecording]}" Command="{Binding SaveRecordedTapeCommand}" Margin="0,4,4,0" />
         </WrapPanel>
         <TextBlock Text="{Binding MediaError}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
         <ContentControl Visibility="{Binding SerialAttached, Converter={StaticResource BoolToVis}}">

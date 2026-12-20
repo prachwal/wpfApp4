@@ -19,4 +19,4 @@ The Spectravideo SVI-318 and SVI-328 are Z80-based home computers released in 19
 
 Hardware references include the [service manual](https://www.rigpix.com/vcomp/spectravideo_svi318-328_service.pdf), [port map](https://www.samdal.com/svports.htm), [memory banking](https://www.samdal.com/svmemorybanks.htm), [SV-805 manual](https://hansotten.file-hunter.com/uploads/files/SVI-805_Rs232UsersManual.pdf) and [disk geometry](https://www.kernelcrash.com/blog/emulating-floppy-drives-on-the-spectravideo-sv-318/2020/08/09/).
 
-The cassette is playback-only. Disk density and interrupt signalling are modelled at the register level. Full boot verification requires a compatible local disk image.
+Cassette recording captures PC5 while PC4 is low and exports mono PCM WAV. The recording position is included in save states. A CLOAD test of the exported WAV remains to be verified. Disk density and interrupt signalling are modelled at the register level. Full boot verification requires a compatible local disk image.

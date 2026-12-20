@@ -2,6 +2,7 @@ using System.IO;
 using System.Text.Json;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
+using WpfApp4.Emu.Abstractions.Keyboard;
 using WpfApp4.Emu.Cpu.Mos6502;
 using WpfApp4.Emu.Devices.Tms9918;
 using WpfApp4.Emu.Machines.CreatiVision;
@@ -17,7 +18,7 @@ public sealed record CreatiVisionSaveState(
     byte[]? CartridgeImage,
     string? TapePath = null);
 
-public sealed class CreatiVisionEmulatorSession : IRasterMachineSession, IMediaHolder, IWavRecordingSession, IDisposable
+public sealed class CreatiVisionEmulatorSession : IRasterMachineSession, IMediaHolder, IWavRecordingSession, IDisposable, IMatrixKeyboard
 {
     private const int SaveStateVersion = 1;
     private const int FrameRate = 60;
@@ -147,7 +148,34 @@ public sealed class CreatiVisionEmulatorSession : IRasterMachineSession, IMediaH
         }
     }
 
-    public bool TypeText(string text) => false;
+    public bool TypeText(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        lock (_sync)
+        {
+            List<PcKey> keys = [];
+            foreach (char character in text)
+            {
+                string name = character == ' ' ? "Space" : character is '\r' or '\n' ? "Enter" : character.ToString();
+                if (!PcKeyParser.TryParse(name, out PcKey key) || !_machine.Bus.SetPcKey(key, PcKeyModifiers.None, true))
+                {
+                    _machine.Bus.ReleaseAllKeys();
+                    return false;
+                }
+                _machine.Bus.SetPcKey(key, PcKeyModifiers.None, false);
+                keys.Add(key);
+            }
+            foreach (PcKey key in keys)
+            {
+                _machine.Bus.SetPcKey(key, PcKeyModifiers.None, true);
+                _machine.StepFrame();
+                _machine.StepFrame();
+                _machine.Bus.SetPcKey(key, PcKeyModifiers.None, false);
+                _machine.StepFrame();
+            }
+            return true;
+        }
+    }
     public string ReadScreenText() => string.Empty;
 
     public bool TryRender(ref long lastVersion, Span<uint> bgra)
@@ -271,6 +299,17 @@ public sealed class CreatiVisionEmulatorSession : IRasterMachineSession, IMediaH
         lock (MediaLocks.Sync)
         lock (_sync)
         {
+            if (action.Equals("record", StringComparison.OrdinalIgnoreCase))
+            {
+                if (_machine.Bus.Tape is { } playing) playing.Playing = false;
+                _machine.Bus.TapeRecorder.Start();
+                return true;
+            }
+            if (action.Equals("stop", StringComparison.OrdinalIgnoreCase) && _machine.Bus.TapeRecorder.IsRecording)
+            {
+                _machine.Bus.TapeRecorder.Stop();
+                return true;
+            }
             if (_machine.Bus.Tape is not { } tape) return false;
 
             switch (action.ToLowerInvariant())
@@ -289,11 +328,22 @@ public sealed class CreatiVisionEmulatorSession : IRasterMachineSession, IMediaH
         }
     }
 
+    public bool SaveTape(string filePath)
+    {
+        lock (_sync)
+        {
+            var recorder = _machine.Bus.TapeRecorder;
+            return recorder.HasSignal && !recorder.IsRecording && TapeWaveFile.Save(filePath, recorder.ToWave(CreatiVisionBus.ClockHz));
+        }
+    }
+
     private void RecreateMachine()
     {
         CreatiVisionTape? tape = _machine.Bus.Tape;
+        var recording = _machine.Bus.TapeRecorder.Capture();
         _machine = CreateMachine(_cartridgeImage);
         _machine.Bus.Tape = tape;
+        _machine.Bus.TapeRecorder.Restore(recording);
     }
 
     public void SetJoystick(int port, JoystickButtons buttons)
@@ -308,7 +358,12 @@ public sealed class CreatiVisionEmulatorSession : IRasterMachineSession, IMediaH
         }
     }
 
-    public static void SetKey(string keyName, bool pressed) { }
+    public void SetKey(string keyName, bool pressed) { lock (_sync) _machine.Bus.SetKey(keyName, pressed); }
+    public bool SetPcKey(PcKey key, PcKeyModifiers modifiers, bool pressed)
+    {
+        lock (_sync) return _machine.Bus.SetPcKey(key, modifiers, pressed);
+    }
+    public void ReleaseAllKeys() { lock (_sync) _machine.Bus.ReleaseAllKeys(); }
 
     private void ApplyInputsUnsafe()
     {

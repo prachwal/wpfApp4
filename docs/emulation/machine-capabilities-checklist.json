@@ -1905,7 +1905,7 @@
         "cpuRamDebugger": "implemented"
       },
       "platformSpecificTodo": [
-        "Moduł kasety oraz interfejs Serial & Parallel I/O są udokumentowane. Emulacja kasety i portu szeregowego nie jest podłączona. Format, czasowanie i protokół wymagają weryfikacji. Drukarka i napęd były planowane, brak potwierdzenia wydania. Źródła na karcie maszyny."
+        "Zapis i odczyt kasety oraz klawiatura są podłączone. Weryfikacja ROM BASIC i oryginalnej kasety pozostaje do wykonania. Audio drugiego kanału i protokół Serial & Parallel I/O wymagają potwierdzenia. Wydania drukarki i napędu nie potwierdzono."
       ]
     },
     {
@@ -1946,7 +1946,10 @@
         "saveStatesF5F9": "implemented",
         "cpuRamDebugger": "implemented"
       },
-      "platformSpecificTodo": ["USART is timed by CTC; modem line timing and Einstein 256 printer wiring remain unmodeled.", "Read-only DSK; runtime verification pending."]
+      "platformSpecificTodo": [
+        "USART is timed by CTC; modem line timing and Einstein 256 printer wiring remain unmodeled.",
+        "Read-only DSK; runtime verification pending."
+      ]
     },
     {
       "machineId": "sordm5",
@@ -2033,7 +2036,10 @@
         "saveStatesF5F9": "implemented",
         "cpuRamDebugger": "implemented"
       },
-      "platformSpecificTodo": ["SDX requires local sdx.rom; raw disks are read-only. FDX/HDX and tape recording are not implemented.", "DART uses character-level serial timing; runtime verification pending."]
+      "platformSpecificTodo": [
+        "SDX requires local sdx.rom; raw disks are read-only. FDX/HDX and tape recording are not implemented.",
+        "DART uses character-level serial timing; runtime verification pending."
+      ]
     },
     {
       "machineId": "atom",
@@ -2079,7 +2085,7 @@
       },
       "platformSpecificTodo": [
         "8271 wymaga lokalnego dos.rom; obsługuje sektorowe PIO i NMI. Formatowanie, scan, CRC i opóźnienia mechaniczne pozostają niezaimplementowane.",
-        "Odbiór z rzeczywistym ROM DOS i programem dyskowym wymaga weryfikacji. UEF i WAV obejmują wybrane warianty; nagrywanie kaset nie jest obsługiwane."
+        "Odbiór z rzeczywistym ROM DOS i programem dyskowym oraz SAVE/LOAD nagrania wymaga weryfikacji. UEF i WAV obejmują wybrane warianty."
       ]
     },
     {
@@ -2122,7 +2128,10 @@
         "saveStatesF5F9": "implemented",
         "cpuRamDebugger": "implemented"
       },
-      "platformSpecificTodo": ["UEF supports 0100, 8N1 0104, 0110, 0111 and 0112. Other chunks are rejected.", "Serial and printer handshake timing is simplified; DFS disks are read-only. Runtime verification pending."]
+      "platformSpecificTodo": [
+        "UEF supports 0100, 8N1 0104, 0110, 0111 and 0112. Other chunks are rejected.",
+        "Serial and printer handshake timing is simplified; DFS disks are read-only. Runtime verification pending."
+      ]
     },
     {
       "machineId": "oric",

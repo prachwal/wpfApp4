@@ -12,8 +12,9 @@ using WpfApp4.ViewModels;
 namespace WpfApp4.Modules.CreatiVision.ViewModels;
 
 public sealed partial class CreatiVisionViewModel : RasterMachineViewModel,
-    IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler
+    IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler, IEmulatorTapeWriter
 {
+    public bool SaveTape(string filePath) => _session.SaveTape(filePath);
     private readonly CreatiVisionEmulatorSession _session;
     private readonly ILocalizationService _localization;
     private readonly IUserSettingsService _settings;
@@ -154,9 +155,9 @@ public sealed partial class CreatiVisionViewModel : RasterMachineViewModel,
 
     public IRelayCommand EjectCartridgeCommand => _ejectCartridgeCommand ??= new RelayCommand(() => _ = EjectCartridge());
 
-    public bool HandleKeyDown(Key key, ModifierKeys modifiers) => false;
-    public void HandleKeyUp(Key key) { }
-    public void ReleaseKeys() { }
+    public bool HandleKeyDown(Key key, ModifierKeys modifiers) => PcKeyWpfMapper.ForwardKeyDown(_session, key, modifiers);
+    public void HandleKeyUp(Key key) => PcKeyWpfMapper.ForwardKeyUp(_session, key);
+    public void ReleaseKeys() => _session.ReleaseAllKeys();
 
     private void OnSettingsChanged(object? sender, UserSettings settings) => UpdateAudioSettings(settings);
 

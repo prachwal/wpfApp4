@@ -1,7 +1,9 @@
 using WpfApp4.Emu.Devices.TexasInstruments;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Keyboard;
 using WpfApp4.Emu.Devices.Tms9918;
 using WpfApp4.Emu.Devices.Pia;
+using WpfApp4.Emu.Runtime;
 
 namespace WpfApp4.Emu.Machines.CreatiVision;
 
@@ -13,9 +15,10 @@ public sealed record CreatiVisionBusSnapshot(
     int NextLine,
     bool VdpIntPending,
     Pia6820StateSnapshot? Pia = null,
-    CreatiVisionTapeSnapshot? Tape = null);
+    CreatiVisionTapeSnapshot? Tape = null,
+    CassetteSignalState? TapeRecording = null);
 
-public sealed class CreatiVisionBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IJoystickInput
+public sealed class CreatiVisionBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IJoystickInput, IMatrixKeyboard
 {
     public const int ClockHz = 2_000_000; // 2.0 MHz 6502
     public const int CyclesPerLine = 128;
@@ -32,6 +35,7 @@ public sealed class CreatiVisionBus : IBus, IPortBus, IDevice, IMachineFrameDisp
     private readonly Lock _frameLock = new();
 
     private readonly JoystickButtons[] _joysticks = new JoystickButtons[2];
+    private readonly MatrixKeyboardMap _keyboard = BuildKeyboardMap();
     private byte[] _cartridge = [];
     private IInterruptible? _cpu;
     private long _frameCycle;
@@ -66,6 +70,7 @@ public sealed class CreatiVisionBus : IBus, IPortBus, IDevice, IMachineFrameDisp
     public Tms9918a Vdp { get; }
     public Sn76489Psg Psg { get; }
     public CreatiVisionTape? Tape { get; set; }
+    public CassetteSignalRecorder TapeRecorder { get; } = new();
     public bool HasCartridge => _cartridge.Length > 0;
 
     public (int Width, int Height) FrameSize => (Tms9918a.FrameWidth, Tms9918a.FrameHeight);
@@ -89,6 +94,7 @@ public sealed class CreatiVisionBus : IBus, IPortBus, IDevice, IMachineFrameDisp
         Vdp.Reset();
         Psg.Reset();
         _pia.Reset();
+        TapeRecorder.Stop();
         _pia.SetCb1(true);
         _piaDdra = 0;
         _portAPins = 0xff;
@@ -179,31 +185,73 @@ public sealed class CreatiVisionBus : IBus, IPortBus, IDevice, IMachineFrameDisp
         else if (reg == 2)
         {
             byte input = 0xff;
-            if ((_portAPins & 0x01) == 0) input &= ReadJoystick(_joysticks[0]);
-            if ((_portAPins & 0x04) == 0) input &= ReadJoystick(_joysticks[1]);
+            for (int bank = 0; bank < 4; bank++)
+                if ((_portAPins & (1 << bank)) == 0) input &= ReadKeyboard(bank);
             _pia.PortBInput = input;
         }
 
         return _pia.Read(reg);
     }
 
-    private static byte ReadJoystick(JoystickButtons buttons)
+    private byte ReadKeyboard(int bank)
     {
-        // The PIA's active-low joystick raster encodes the direction in the selected row.
-        int direction = (buttons & (JoystickButtons.Up | JoystickButtons.Down | JoystickButtons.Left | JoystickButtons.Right)) switch
+        // MAME crvision.cpp read_keyboard scans the six raster rows and combines the modifier.
+        int modifier = _keyboard.IsPressed(bank * 8 + 7, 7) ? 0 : 0x80;
+        if ((bank & 1) == 0 && (_joysticks[bank / 2] & JoystickButtons.Fire) != 0) modifier = 0;
+        int value = 0x7f;
+        for (int row = 0; row < 6; row++)
         {
-            JoystickButtons.Down => 0x02,
-            JoystickButtons.Down | JoystickButtons.Right => 0x03,
-            JoystickButtons.Right => 0x04,
-            JoystickButtons.Up | JoystickButtons.Right => 0x44,
-            JoystickButtons.Up => 0x08,
-            JoystickButtons.Up | JoystickButtons.Left => 0x18,
-            JoystickButtons.Left => 0x20,
-            JoystickButtons.Down | JoystickButtons.Left => 0x60,
-            _ => 0
-        };
-        return (byte)~(direction | ((buttons & JoystickButtons.Fire) != 0 ? 0x80 : 0));
+            value = 0x7f;
+            for (int bit = 0; bit < 7; bit++)
+                if (_keyboard.IsPressed(bank * 8 + row, bit)) value &= ~(1 << bit);
+            if ((bank & 1) == 0)
+            {
+                var direction = _joysticks[bank / 2] & (JoystickButtons.Up | JoystickButtons.Down | JoystickButtons.Left | JoystickButtons.Right);
+                (int r, int b) = direction switch
+                {
+                    JoystickButtons.Down => (1, 1),
+                    JoystickButtons.Down | JoystickButtons.Right => (1, 0),
+                    JoystickButtons.Right => (2, 2),
+                    JoystickButtons.Up | JoystickButtons.Right => (2, 6),
+                    JoystickButtons.Up => (3, 3),
+                    JoystickButtons.Up | JoystickButtons.Left => (3, 4),
+                    JoystickButtons.Left => (5, 5),
+                    JoystickButtons.Down | JoystickButtons.Left => (5, 6),
+                    _ => (-1, 0)
+                };
+                if (r == row) value &= ~(1 << b);
+            }
+            if (value < 0x7f)
+            {
+                if (value != 0x7f - (1 << row)) value -= 1 << row;
+                break;
+            }
+        }
+        return (byte)(value | modifier);
     }
+
+    public bool SetPcKey(PcKey key, PcKeyModifiers modifiers, bool pressed) => _keyboard.SetPcKey(key, modifiers, pressed);
+    public void SetKey(string keyName, bool pressed) => _keyboard.SetKeyByName(keyName, pressed);
+    public void ReleaseAllKeys() => _keyboard.ReleaseAll();
+
+    private static MatrixKeyboardMap BuildKeyboardMap() => new MatrixKeyboardMap(32, 8)
+        // PA1 and PA3 are the two hand controllers' keyboard rasters.
+        .Map(PcKey.F, 8, 1).Map(PcKey.G, 8, 2).Map(PcKey.Backspace, 8, 3)
+        .Map(PcKey.A, 8, 4).Map(PcKey.S, 8, 5).Map(PcKey.D, 8, 6)
+        .Map(PcKey.B, 9, 2).Map(PcKey.Z, 9, 3).Map(PcKey.X, 9, 4).Map(PcKey.C, 9, 5).Map(PcKey.V, 9, 6)
+        .Map(PcKey.W, 10, 3).Map(PcKey.E, 10, 4).Map(PcKey.R, 10, 5).Map(PcKey.T, 10, 6)
+        .Map(PcKey.Q, 11, 4).Map(PcKey.D4, 11, 5).Map(PcKey.D5, 11, 6)
+        .Map(PcKey.D2, 12, 5).Map(PcKey.D6, 12, 6).Map(PcKey.D3, 13, 6)
+        .Map(PcKey.LeftShift, 15, 7).Map(PcKey.RightShift, 15, 7)
+        .Map(PcKey.U, 24, 1).Map(PcKey.Y, 24, 2).Map(PcKey.Enter, 24, 3)
+        .Map(PcKey.P, 24, 4).Map(PcKey.O, 24, 5).Map(PcKey.I, 24, 6)
+        .Map(PcKey.D7, 25, 2).Map(PcKey.OemOpenBrackets, 25, 3).Map(PcKey.D0, 25, 4)
+        .Map(PcKey.D9, 25, 5).Map(PcKey.D8, 25, 6)
+        .Map(PcKey.L, 26, 3).Map(PcKey.K, 26, 4).Map(PcKey.J, 26, 5).Map(PcKey.H, 26, 6)
+        .Map(PcKey.OemCloseBrackets, 27, 4).Map(PcKey.OemComma, 27, 5).Map(PcKey.M, 27, 6)
+        .Map(PcKey.OemQuestion, 28, 5).Map(PcKey.N, 28, 6).Map(PcKey.OemPeriod, 29, 6)
+        .Map(PcKey.OemMinus, 31, 7).Map(PcKey.Space, 18, 3).Map(PcKey.D1, 2, 3)
+        .Map(PcKey.LeftCtrl, 7, 7).Map(PcKey.RightCtrl, 7, 7);
 
     private void WritePia(ushort reg, byte value)
     {
@@ -227,6 +275,9 @@ public sealed class CreatiVisionBus : IBus, IPortBus, IDevice, IMachineFrameDisp
         if (cycles == 0) return;
 
         Psg.Advance(cycles * 15, ClockHz * 15);
+        // MAME crvision.cpp uses PA6 for the motor and PA7 for cassette output.
+        if (TapeRecorder.IsRecording)
+            TapeRecorder.Advance(cycles, (_portAPins & 0x80) != 0, (_portAPins & 0x40) == 0);
         if (Tape is { } tape && (_portAPins & 0x40) == 0) tape.Advance(cycles);
 
         _frameCycle += cycles;
@@ -321,7 +372,8 @@ public sealed class CreatiVisionBus : IBus, IPortBus, IDevice, IMachineFrameDisp
         _nextLine,
         false,
         _pia.CaptureState(),
-        Tape?.Capture());
+        Tape?.Capture(),
+        TapeRecorder.Capture());
 
     public void RestoreState(CreatiVisionBusSnapshot snapshot)
     {
@@ -338,5 +390,6 @@ public sealed class CreatiVisionBus : IBus, IPortBus, IDevice, IMachineFrameDisp
             _portAPins = (byte)(pia.Ora | ~pia.Ddra);
         }
         Tape = snapshot.Tape is { } tape ? CreatiVisionTape.Restore(tape) : null;
+        if (snapshot.TapeRecording is { } recording) TapeRecorder.Restore(recording);
     }
 }

@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.Json;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Serial;
 using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Abstractions.Debugging;
@@ -87,9 +88,39 @@ public sealed partial class CoCoEmulatorSession : IRasterMachineSession, IMediaH
     private string? _cartridgePath;
     private string? _tapePath;
     private byte[]? _diskRom;
+    private byte[]? _rs232Rom;
     private readonly CoCoDiskImage?[] _disks = new CoCoDiskImage?[2];
 
     public bool DiskControllerAttached { get { lock (_sync) return _diskRom is not null; } }
+    public bool Rs232Attached { get { lock (_sync) return _rs232Rom is not null; } }
+
+    public bool SetRs232Pak(bool attached)
+    {
+        lock (_sync)
+        {
+            if (attached == (_rs232Rom is not null)) return true;
+            if (!attached)
+            {
+                _machine.Bus.DetachRs232Pak();
+                _rs232Rom = null;
+                _serial.Serve(_machine.Bus.Serial);
+                return true;
+            }
+            if (_selectedProfileId != CoCoMachine.CoCoProfile || _diskRom is not null || _cartridgeImage is not null)
+                return false;
+            byte[]? rom = TryLoadLocalRom("rs232.rom");
+            if (rom is not { Length: 4096 })
+            {
+                LastError = "CoCo_Rs232RomRequired";
+                return false;
+            }
+            _machine.Bus.AttachRs232Pak(rom);
+            _rs232Rom = rom;
+            _serial.Serve(_machine.Bus.Rs232Acia);
+            LastError = null;
+            return true;
+        }
+    }
     public string? DiskPath(int drive) { lock (_sync) return drive is >= 0 and < 2 ? _disks[drive]?.FilePath : null; }
 
     public bool SetDiskController(bool attached)
@@ -106,7 +137,7 @@ public sealed partial class CoCoEmulatorSession : IRasterMachineSession, IMediaH
                 Array.Clear(_disks);
                 return true;
             }
-            if (_cartridgeImage is not null) return false;
+            if (_cartridgeImage is not null || _rs232Rom is not null) return false;
             byte[]? rom = _selectedProfileId == CoCoMachine.Dragon32Profile
                 ? TryLoadLocalRom("ddos10.rom") ?? TryLoadLocalRom("dragon-dos.rom")
                 : TryLoadLocalRom("disk11.rom") ?? TryLoadLocalRom("disk.rom");
@@ -260,10 +291,32 @@ public sealed partial class CoCoEmulatorSession : IRasterMachineSession, IMediaH
         lock (MediaLocks.Sync)
         lock (_sync)
         {
+            if (action.Equals("record", StringComparison.OrdinalIgnoreCase))
+            {
+                _machine.Bus.TapeRecorder.Start();
+                return true;
+            }
+            if (action.Equals("stop", StringComparison.OrdinalIgnoreCase) && _machine.Bus.TapeRecorder.IsRecording)
+            {
+                _machine.Bus.TapeRecorder.Stop();
+                _ = _machine.Bus.Cassette.Control("stop");
+                return true;
+            }
             bool result = _machine.Bus.Cassette.Control(action);
             if (result && action.Equals("eject", StringComparison.OrdinalIgnoreCase)) _tapePath = null;
             return result;
         }
+    }
+
+    public bool SaveTape(string filePath)
+    {
+        byte[] wave;
+        lock (_sync)
+        {
+            if (!_machine.Bus.TapeRecorder.HasSignal) return false;
+            wave = _machine.Bus.TapeRecorder.ToWave(CoCoBus.ClockHz);
+        }
+        return TapeWaveFile.Save(filePath, wave);
     }
     public string? LastError { get; private set; }
     public int AudioSampleRate { get { lock (_sync) return _machine.Bus.SampleRate; } }
@@ -295,7 +348,7 @@ public sealed partial class CoCoEmulatorSession : IRasterMachineSession, IMediaH
 
         lock (_sync)
         {
-            if (_diskRom is not null && match.Id != _selectedProfileId) return false;
+            if ((_diskRom is not null || _rs232Rom is not null) && match.Id != _selectedProfileId) return false;
             _selectedProfileId = match.Id;
             _machine = CreateMachineWithTape(_selectedProfileId, _cartridgeImage);
             ApplyInputsUnsafe();
@@ -333,7 +386,7 @@ public sealed partial class CoCoEmulatorSession : IRasterMachineSession, IMediaH
         JoystickButtons gamepad = HostGamepad?.Invoke() ?? JoystickButtons.None;
         lock (_sync)
         {
-            _serial.Serve(_machine.Bus.Serial);
+            _serial.Serve((ISerialMachinePort?)_machine.Bus.Rs232Acia ?? _machine.Bus.Serial);
             _gamepadButtons[0] = gamepad;
             ApplyInputsUnsafe();
             BreakpointHit = false;
@@ -371,7 +424,7 @@ public sealed partial class CoCoEmulatorSession : IRasterMachineSession, IMediaH
     {
         lock (_sync)
         {
-            _serial.Serve(_machine.Bus.Serial);
+            _serial.Serve((ISerialMachinePort?)_machine.Bus.Rs232Acia ?? _machine.Bus.Serial);
             _ = _machine.Machine.RunInstruction();
             _frameVersion++;
         }
@@ -531,6 +584,7 @@ public sealed partial class CoCoEmulatorSession : IRasterMachineSession, IMediaH
             _selectedProfileId = state.ProfileId;
             _machine = replacement;
             _diskRom = rom;
+            _rs232Rom = state.Machine.Bus.Rs232Rom;
             disks.CopyTo(_disks, 0);
             _cartridgePath = state.CartridgePath;
             _tapePath = state.TapePath;
@@ -699,7 +753,7 @@ public sealed partial class CoCoEmulatorSession : IRasterMachineSession, IMediaH
 
     public bool InsertCartridge(string filePath)
     {
-        if (DiskControllerAttached) return false;
+        if (DiskControllerAttached || Rs232Attached) return false;
         if (string.IsNullOrWhiteSpace(filePath))
         {
             return false;
@@ -805,6 +859,7 @@ public sealed partial class CoCoEmulatorSession : IRasterMachineSession, IMediaH
             CoCoCassetteState tape = _machine.Bus.Cassette.Capture();
             CoCoMachine machine = CreateMachine(profileId, cartridgeImage);
             machine.Bus.Cassette.Restore(tape);
+            if (_rs232Rom is not null) machine.Bus.AttachRs232Pak(_rs232Rom);
             if (_diskRom is not null)
             {
                 machine.Bus.AttachDiskController(_diskRom);

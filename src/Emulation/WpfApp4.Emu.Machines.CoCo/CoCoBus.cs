@@ -3,6 +3,8 @@ using WpfApp4.Emu.Abstractions.Keyboard;
 using WpfApp4.Emu.Abstractions.Serial;
 using WpfApp4.Emu.Devices.Pia;
 using WpfApp4.Emu.Devices.Fdc;
+using WpfApp4.Emu.Runtime;
+using WpfApp4.Emu.Devices.MosTechnology;
 
 namespace WpfApp4.Emu.Machines.CoCo;
 
@@ -41,7 +43,10 @@ public sealed record CoCoBusSnapshot(
     bool LastDiskInterrupt = false,
     bool PrinterStrobe = false,
     bool PrinterAck = false,
-    byte PrinterData = 0);
+    byte PrinterData = 0,
+    CassetteSignalState? TapeRecording = null,
+    byte[]? Rs232Rom = null,
+    Mos6551State? Rs232 = null);
 
 /// <summary>
 /// TRS-80 Color Computer (CoCo 1/2) / Dragon 32 system bus:
@@ -178,6 +183,28 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
     public Pia6820 Pia1 { get; }
     public Pia6820 Pia2 { get; }
     public CoCoCassetteDeck Cassette { get; } = new();
+    public CassetteSignalRecorder TapeRecorder { get; } = new();
+    public Mos6551? Rs232Acia { get; private set; }
+    private byte[]? _rs232Rom;
+
+    public void AttachRs232Pak(byte[] rom)
+    {
+        ArgumentNullException.ThrowIfNull(rom);
+        if (IsDragon32 || rom.Length != 4096 || _diskRom is not null || HasCartridge)
+            throw new ArgumentException("The CoCo RS-232 Pak requires a free cartridge slot and a 4096-byte ROM.", nameof(rom));
+        _rs232Rom = (byte[])rom.Clone();
+        Rs232Acia = new Mos6551(new SerialHostEndpoint(), ClockHz);
+        Rs232Acia.Reset();
+        UpdateRs232Interrupt();
+    }
+
+    public void DetachRs232Pak()
+    {
+        if (Rs232Acia is null) return;
+        Rs232Acia = null;
+        _rs232Rom = null;
+        Pia2.SetCb1(false);
+    }
     public CoCoSerialPort? Serial { get; private set; }
     private Wd1793? _fdc;
     private byte[]? _diskRom;
@@ -192,6 +219,7 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
 
     public void AttachDiskController(byte[] rom)
     {
+        if (Rs232Acia is not null) throw new InvalidOperationException("The cartridge slot is occupied.");
         ArgumentNullException.ThrowIfNull(rom);
         if (rom.Length != 8192) throw new ArgumentException("Disk ROM must contain 8192 bytes.", nameof(rom));
         _diskRom = (byte[])rom.Clone();
@@ -246,6 +274,8 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
 
     public void Reset()
     {
+        TapeRecorder.Restore(new(0, false, [], false));
+        Rs232Acia?.Reset();
         _fdc?.Reset();
         if (_fdc is not null) _fdc.MotorOn = false;
         _diskLatch = 0;
@@ -277,6 +307,7 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         Pia2.Reset();
         Pia2.PortAInput = 0x01;
         Pia2.PortBInput = IsDragon32 ? (byte)0x00 : (byte)0x04;
+        if (Rs232Acia is not null) UpdateRs232Interrupt();
         if (_cartridge.Length > 0)
         {
             Pia2.SetCb1(true);
@@ -317,6 +348,7 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
                 return _ram[address];
             }
 
+            if (_rs232Rom is not null && address < 0xE000) return _rs232Rom[(address - 0xC000) & 0xFFF];
             if (_diskRom is not null && address < 0xE000) return _diskRom[address - 0xC000];
             return _cartridge.Length > 0
                 ? _cartridge[(address - 0xC000) % _cartridge.Length]
@@ -339,6 +371,12 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
             return val;
         }
 
+        if (Rs232Acia is { } acia && address is >= 0xFF68 and <= 0xFF6B)
+        {
+            byte value = acia.Read((uint)(address - 0xFF68));
+            UpdateRs232Interrupt();
+            return value;
+        }
         if (_fdc is not null && TryDiskRegister(address, out uint register)) return _fdc.In((ushort)register);
         if (address >= 0xFFF0)
         {
@@ -362,6 +400,8 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
             return Pia2.Peek((uint)(address & 0x03));
         }
 
+        if (Rs232Acia is { } acia && address is >= 0xFF68 and <= 0xFF6B)
+            return acia.Peek((uint)(address - 0xFF68));
         if (_fdc is not null && TryDiskRegister(address, out _)) return 0xFF;
         return Read(address);
     }
@@ -404,6 +444,12 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
             return;
         }
 
+        if (Rs232Acia is { } acia && address is >= 0xFF68 and <= 0xFF6B)
+        {
+            acia.Write((uint)(address - 0xFF68), value);
+            UpdateRs232Interrupt();
+            return;
+        }
         if (_fdc is not null)
         {
             if (TryDiskRegister(address, out uint register))
@@ -483,6 +529,12 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
             _lastDiskInterrupt = interrupt;
         }
         Cassette.Advance(cycles, CassetteMotorOn);
+        TapeRecorder.Advance(cycles, _dacLevel >= 32, CassetteMotorOn);
+        if (Rs232Acia is { } acia)
+        {
+            acia.Advance(cycles);
+            UpdateRs232Interrupt();
+        }
         UpdateCassetteInput();
         if (Serial is { } serial)
         {
@@ -560,6 +612,7 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
 
     public void LoadCartridge(byte[] romData)
     {
+        if (Rs232Acia is not null) throw new InvalidOperationException("The cartridge slot is occupied.");
         ArgumentNullException.ThrowIfNull(romData);
         if (romData.Length == 0)
         {
@@ -695,7 +748,10 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
             _lastDiskInterrupt,
             _printerStrobe,
             _printerAck,
-            _printerData);
+            _printerData,
+            TapeRecorder.Capture(),
+            _rs232Rom?.ToArray(),
+            Rs232Acia?.CaptureState());
 
     public void RestoreState(CoCoBusSnapshot snapshot)
     {
@@ -738,6 +794,14 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         _audioRingRead = snapshot.AudioRingRead;
         _audioRingCount = snapshot.AudioRingCount;
         Cassette.Restore(snapshot.Cassette ?? new([], 0, 0, false));
+        TapeRecorder.Restore(snapshot.TapeRecording ?? new(0, false, [], false));
+        if (snapshot.Rs232Rom is { } rs232Rom)
+        {
+            AttachRs232Pak(rs232Rom);
+            if (snapshot.Rs232 is { } rs232) Rs232Acia!.RestoreState(rs232);
+            UpdateRs232Interrupt();
+        }
+        else DetachRs232Pak();
         if (_fdc is not null && snapshot.Fdc is not null) _fdc.RestoreState(snapshot.Fdc);
         _diskLatch = snapshot.DiskLatch;
         UpdateDiskDensity();
@@ -850,6 +914,12 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         if ((joy & JoystickButtons.Up) != 0) return 0;
         if ((joy & JoystickButtons.Down) != 0) return 63;
         return 32;
+    }
+
+    private void UpdateRs232Interrupt()
+    {
+        if (Rs232Acia is { } acia) Pia2.SetCb1(!acia.Irq);
+        SyncInterrupts();
     }
 
     private void SyncInterrupts()

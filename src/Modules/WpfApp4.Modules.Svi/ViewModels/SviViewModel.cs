@@ -14,8 +14,9 @@ namespace WpfApp4.Modules.Svi.ViewModels;
 
 public sealed partial class SviViewModel : RasterMachineViewModel,
     IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler,
-    IEmulatorCopyExpansions, IEmulatorPrinterController, IEmulatorSerialHost, IEmulatorDiskDrives
+    IEmulatorCopyExpansions, IEmulatorPrinterController, IEmulatorSerialHost, IEmulatorDiskDrives, IEmulatorTapeWriter
 {
+    public bool SaveTape(string filePath) => _session.SaveTape(filePath);
     private readonly SviEmulatorSession _session;
     private readonly ILocalizationService _localization;
     private readonly IUserSettingsService _settings;

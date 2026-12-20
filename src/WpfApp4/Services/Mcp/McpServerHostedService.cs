@@ -583,7 +583,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 ["properties"] = new JsonObject
                 {
                     ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800', 'console6502', 'apple1', 'apple2', 'cpm', 'trs80', 'pc' (IBM PC/XT), 'vic20', 'plus4', 'pet', 'gameboy', 'nes'). A second copy on the start page is 'vic20-2', 'gameboy-2', 'nes-2' and so on (see 'machines' in app_get_state); an action on a type that is not on the start page adds it, a read-only one (status, screenshot, serial_read, debug_inspect, debug_read_memory) is refused. Defaults to the active emulator view." },
-                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "disk_insert", "disk_eject", "disk_save", "tape_load", "tape_play", "tape_record", "tape_stop", "tape_rewind", "tape_eject", "cartridge_insert", "cartridge_eject", "microdrive_insert", "microdrive_eject", "microdrive_new", "microdrive_save", "microdrive_protect", "harddisk_insert", "harddisk_eject", "cdrom_insert", "cdrom_eject", "program_load") },
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "disk_insert", "disk_eject", "disk_save", "tape_load", "tape_play", "tape_record", "tape_stop", "tape_save", "tape_rewind", "tape_eject", "cartridge_insert", "cartridge_eject", "microdrive_insert", "microdrive_eject", "microdrive_new", "microdrive_save", "microdrive_protect", "harddisk_insert", "harddisk_eject", "cdrom_insert", "cdrom_eject", "program_load") },
                     ["loadAddress"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 65535, ["description"] = "program_load: RAM address for the raw program (console6502: below $8000; cpm: a .COM file at 256)." },
                     ["startAddress"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 65535, ["description"] = "program_load: start address; defaults to loadAddress." },
                     ["writeProtected"] = new JsonObject { ["type"] = "boolean", ["description"] = "microdrive_protect: set or clear the cartridge write protection. harddisk_insert: true opens the IBM PC hard disk read-only (default: writable)." },
@@ -627,6 +627,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                     ["baud"] = new JsonObject { ["type"] = "integer", ["enum"] = new JsonArray(SerialLineOptions.BaudRates.Select(b => (JsonNode?)JsonValue.Create(b)).ToArray()), ["description"] = "serial_configure: line speed of the far end in bits per second; only the panel's values are accepted (see enum); omitted keeps the current value." },
                     ["format"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray(SerialLineOptions.Formats.Select(f => (JsonNode?)JsonValue.Create(f)).ToArray()), ["description"] = "serial_configure: data bits, parity and stop bits in the usual short form; only the panel's values are accepted (see enum); omitted keeps the current value." },
                     ["flow"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("none", "rtscts"), ["description"] = "serial_configure: RTS/CTS flow control; omitted keeps the current value." },
+                    ["serialPort"] = new JsonObject { ["type"] = "string", ["description"] = "Serial actions on a machine with multiple cables: select a key from serialPorts (MTX: a or b). Defaults to the first port." },
                     ["interfaceId"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray(SerialInterfaceIds.C64.Select(id => (JsonNode?)JsonValue.Create(id)).ToArray()), ["description"] = "serial_interface: C64 serial interface from 'serial.interfaces' in the response. Choosing one rebuilds the machine; a SwiftLink or Turbo232 takes the expansion port and removes a game cartridge; a game cartridge inserted later sets it to 'none'." },
                     ["ciaRevision"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("6526", "6526a"), ["description"] = "set_cia_revision: CIA chip version from 'ciaRevision.available' in the response: '6526' (old chip, interrupt shows one cycle late; default) or '6526a'. Rebuilds the machine, so the disk, tape and cartridge are lost (C64)." },
                     ["attached"] = new JsonObject { ["type"] = "boolean", ["description"] = "set_expansion: plug or unplug the device; many expansions reset the machine, but zxprinter does not." },
@@ -755,6 +756,9 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             // Machines without a recorder return false.
             "tape_record" => controller.TapeControl("record"),
             "tape_stop" => controller.TapeControl("stop"),
+            "tape_save" => !string.IsNullOrWhiteSpace(filePath)
+                ? Require<IEmulatorTapeWriter>(controller).SaveTape(filePath)
+                : throw new ArgumentException("Parameter 'filePath' is required for tape_save."),
             "tape_rewind" => controller.TapeControl("rewind"),
             "tape_eject" => controller.TapeControl("eject"),
             "cartridge_insert" => !string.IsNullOrWhiteSpace(filePath)
@@ -961,14 +965,14 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             "nes_ppu_oam" => (nesPpuData = Require<IEmulatorNesController>(controller).CapturePpuOam()) is not null,
             "nes_ppu_nametables" => (nesPpuData = Require<IEmulatorNesController>(controller).CapturePpuNametables()) is not null,
             "nes_ppu_patterns" => (nesPpuData = Require<IEmulatorNesController>(controller).CapturePpuPatterns()) is not null,
-            "serial_attach" => RequireSerial(controller).AttachSerialDevice(GetOptionalString(args, "peripheralId")),
+            "serial_attach" => RequireSerial(controller, args).AttachSerialDevice(GetOptionalString(args, "peripheralId")),
             "serial_send" => !string.IsNullOrEmpty(text)
-                ? RequireSerial(controller).SendSerial(text)
+                ? RequireSerial(controller, args).SendSerial(text)
                 : throw new ArgumentException("Parameter 'text' is required for serial_send."),
-            "serial_read" => RequireSerial(controller) is not null,
-            "serial_clear" => ClearSerial(RequireSerial(controller)),
-            "serial_configure" => ConfigureSerialLine(RequireSerial(controller), args),
-            "serial_interface" => SelectSerialInterface(RequireSerial(controller), GetOptionalString(args, "interfaceId")),
+            "serial_read" => RequireSerial(controller, args) is not null,
+            "serial_clear" => ClearSerial(RequireSerial(controller, args)),
+            "serial_configure" => ConfigureSerialLine(RequireSerial(controller, args), args),
+            "serial_interface" => SelectSerialInterface(RequireSerial(controller, args), GetOptionalString(args, "interfaceId")),
             "set_cia_revision" => SelectCiaRevision(controller, GetOptionalString(args, "ciaRevision")),
             "set_expansion" => ApplyExpansion(controller, GetOptionalString(args, "expansionId"), GetOptionalBool(args, "attached")),
             "printer_raw" => (printerRaw = Require<IEmulatorPrinterController>(controller).RawPrintout()) is not null,
@@ -1037,6 +1041,8 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             nesPpuData,
             printerRaw = printerRaw is null ? null : Convert.ToBase64String(printerRaw),
             serial = DescribeSerial(controller),
+            serialPorts = (controller as IEmulatorMultiSerialHost)?.SerialControllers
+                .ToDictionary(pair => pair.Key, pair => DescribeSerialController(pair.Value)),
             ciaRevision = (controller as IEmulatorCiaRevision) is { } cia ? new { selected = cia.SelectedCiaRevisionId, available = cia.CiaRevisionIds } : null,
             // Read-only: the user ticks the consent box in the machine's panel; no MCP action sets it.
             hostFolder = controller is IEmulatorHostFolderStatus hostFolder
@@ -1079,10 +1085,19 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         };
     }
 
-    private static IEmulatorSerialController RequireSerial(IEmulatorRuntimeController controller) =>
-        (controller as IEmulatorSerialHost)?.SerialController is { IsSerialAvailable: true } serial
+    private static IEmulatorSerialController RequireSerial(IEmulatorRuntimeController controller, JsonObject args)
+    {
+        string? port = GetOptionalString(args, "serialPort");
+        if (port is not null)
+        {
+            if (controller is IEmulatorMultiSerialHost multi && multi.SerialControllers.TryGetValue(port, out var selected)
+                && selected.IsSerialAvailable) return selected;
+            throw new ArgumentException($"Unknown or unavailable serialPort '{port}'. See serialPorts.");
+        }
+        return (controller as IEmulatorSerialHost)?.SerialController is { IsSerialAvailable: true } serial
             ? serial
             : throw new ArgumentException($"'{controller.MachineId}' has no serial port with the current model.");
+    }
 
     private static bool ClearSerial(IEmulatorSerialController serial)
     {
@@ -1168,6 +1183,11 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             return null;
         }
 
+        return DescribeSerialController(serial);
+    }
+
+    private static object DescribeSerialController(IEmulatorSerialController serial)
+    {
         SerialConfiguration configuration = serial.Configuration;
         SerialLineSnapshot lines = serial.SerialLines;
         return new

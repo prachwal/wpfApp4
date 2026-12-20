@@ -13,7 +13,7 @@ namespace WpfApp4.Modules.Oric.ViewModels;
 
 public sealed partial class OricViewModel : RasterMachineViewModel,
     IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler, IEmulatorPrinterController,
-    IEmulatorSerialHost, IEmulatorCopyExpansions
+    IEmulatorSerialHost, IEmulatorCopyExpansions, IEmulatorTapeWriter, IEmulatorDiskDrives
 {
     private readonly OricEmulatorSession _session;
     private readonly ILocalizationService _localization;
@@ -25,9 +25,20 @@ public sealed partial class OricViewModel : RasterMachineViewModel,
     public SerialPortViewModel Serial { get; }
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
     public bool SerialAttached => _session.SerialAttached;
+    public bool JasminAttached => _session.JasminAttached;
     public IReadOnlyList<EmulatorExpansion> Expansions => _expansions.Expansions;
     public IReadOnlyList<string> CopyExpansionIds => _expansions.CopyExpansionIds;
     public bool SetExpansionAttached(string id, bool attached) => _expansions.SetAttached(id, attached);
+    public bool SetJasminAttached(bool attached)
+    {
+        bool result = _session.SetJasminAttached(attached);
+        OnPropertyChanged(nameof(JasminAttached));
+        NotifyMediaChanged();
+        return result;
+    }
+
+    [RelayCommand]
+    private void ToggleJasmin() => _ = SetExpansionAttached("jasmin", !JasminAttached);
     public bool SetSerialAttached(bool attached)
     {
         bool result = _session.SetSerialAttached(attached);
@@ -69,11 +80,16 @@ public sealed partial class OricViewModel : RasterMachineViewModel,
     public string CartridgeName => _session.CartridgePath is { } path ? Path.GetFileName(path) : Loc.GetString("Oric_NoCartridge");
     public bool IsDisk0Inserted => _session.DiskPath(0) is not null;
     public bool IsDisk1Inserted => _session.DiskPath(1) is not null;
+    public bool IsDisk2Inserted => _session.DiskPath(2) is not null;
+    public bool IsDisk3Inserted => _session.DiskPath(3) is not null;
     public string Disk0Name => _session.DiskPath(0) is { } path ? Path.GetFileName(path) : Loc.GetString("Oric_NoDisk");
     public string Disk1Name => _session.DiskPath(1) is { } path ? Path.GetFileName(path) : Loc.GetString("Oric_NoDisk");
+    public string Disk2Name => _session.DiskPath(2) is { } path ? Path.GetFileName(path) : Loc.GetString("Oric_NoDisk");
+    public string Disk3Name => _session.DiskPath(3) is { } path ? Path.GetFileName(path) : Loc.GetString("Oric_NoDisk");
     public bool IsTapeLoaded => _session.TapePath is not null;
     public string TapeName => _session.TapePath is { } path ? Path.GetFileName(path) : Loc.GetString("Oric_NoTape");
-    public string? MediaError => _session.LastError == MediaInUseException.MessageKey && (_attemptedMediaPath ?? _session.CartridgePath) is { } path
+    public string? MediaError => _session.LastError == "Oric_JasminRomRequired" ? Loc.GetString("Oric_JasminRomRequired")
+        : _session.LastError == MediaInUseException.MessageKey && (_attemptedMediaPath ?? _session.CartridgePath) is { } path
         ? MediaInUseException.Describe(_session.LastError, path, _localization)
         : _session.LastError;
     public IReadOnlyList<int> JoystickPorts { get; } = [1, 2];
@@ -140,6 +156,10 @@ public sealed partial class OricViewModel : RasterMachineViewModel,
     }
 
     public override bool TapeControl(string action) => _session.TapeControl(action);
+    public bool SaveTape(string filePath) => _session.SaveTape(filePath);
+    public IReadOnlyList<EmulatorDiskDriveStatus> DiskDrives => Enumerable.Range(0, JasminAttached ? 4 : 2)
+        .Select(i => new EmulatorDiskDriveStatus(i, _session.DiskPath(i), _session.IsDiskWritable(i), false)).ToArray();
+    public bool SaveDisk(int driveIndex = 0) => _session.IsDiskWritable(driveIndex);
 
     [RelayCommand]
     private void BrowseCartridge()
@@ -169,6 +189,18 @@ public sealed partial class OricViewModel : RasterMachineViewModel,
 
     [RelayCommand]
     private void EjectDisk1() => _ = EjectDisk(1);
+
+    [RelayCommand]
+    private void InsertDisk2() => BrowseAndInsertDisk(2);
+
+    [RelayCommand]
+    private void EjectDisk2() => _ = EjectDisk(2);
+
+    [RelayCommand]
+    private void InsertDisk3() => BrowseAndInsertDisk(3);
+
+    [RelayCommand]
+    private void EjectDisk3() => _ = EjectDisk(3);
 
     [RelayCommand]
     private void BrowseTape()
@@ -218,6 +250,10 @@ public sealed partial class OricViewModel : RasterMachineViewModel,
         OnPropertyChanged(nameof(Disk0Name));
         OnPropertyChanged(nameof(IsDisk1Inserted));
         OnPropertyChanged(nameof(Disk1Name));
+        OnPropertyChanged(nameof(IsDisk2Inserted));
+        OnPropertyChanged(nameof(Disk2Name));
+        OnPropertyChanged(nameof(IsDisk3Inserted));
+        OnPropertyChanged(nameof(Disk3Name));
         OnPropertyChanged(nameof(IsTapeLoaded));
         OnPropertyChanged(nameof(TapeName));
         OnPropertyChanged(nameof(MediaError));

@@ -9,6 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\WpfApp4.Emu.Devices.MosTechnology\WpfApp4.Emu.Devices.MosTechnology.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Devices.WesternDigital\WpfApp4.Emu.Devices.WesternDigital.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Devices.Floppy\WpfApp4.Emu.Devices.Floppy.csproj" />
     <InternalsVisibleTo Include="WpfApp4.Emu.Machines.CoCo.Tests" />

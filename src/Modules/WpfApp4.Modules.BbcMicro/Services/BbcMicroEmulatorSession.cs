@@ -76,7 +76,9 @@ public sealed partial class BbcMicroEmulatorSession : IRasterMachineSession, IMa
     public string SelectedProfileId { get { lock (_sync) return _currentProfile; } }
     public bool IsCartridgeInserted { get { lock (_sync) return _cartridgeImage is not null; } }
     public string? CartridgePath { get { lock (_sync) return _cartridgePath; } }
-    public string? DiskPath(int driveIndex) { lock (_sync) return driveIndex is >= 0 and < 2 ? _diskPaths[driveIndex] : null; }
+    private string? CurrentDiskPath(int driveIndex) => _disks[driveIndex] is RawDiskImage image ? image.FilePath : _diskPaths[driveIndex];
+    public string? DiskPath(int driveIndex) { lock (_sync) return driveIndex is >= 0 and < 2 ? CurrentDiskPath(driveIndex) : null; }
+    public bool IsDiskWritable(int driveIndex) { lock (_sync) return driveIndex is >= 0 and < 2 && _disks[driveIndex]?.IsWritable == true; }
     public string? LastError { get; private set; }
     public int AudioSampleRate { get { lock (_sync) return _machine.SampleRate; } }
     public bool IsRecordingWav => _wavRecorder.IsRecording;
@@ -95,7 +97,7 @@ public sealed partial class BbcMicroEmulatorSession : IRasterMachineSession, IMa
                 }
                 for (int i = 0; i < _diskPaths.Length; i++)
                 {
-                    if (_diskPaths[i] is { } diskPath)
+                    if (CurrentDiskPath(i) is { } diskPath)
                     {
                         uses.Add(new($"drive{i}", diskPath, _disks[i]?.IsWritable ?? false));
                     }
@@ -235,6 +237,17 @@ public sealed partial class BbcMicroEmulatorSession : IRasterMachineSession, IMa
         lock (MediaLocks.Sync)
         lock (_sync)
         {
+            if (string.Equals(action, "record", StringComparison.OrdinalIgnoreCase))
+            {
+                _machine.Bus.StartTapeRecording();
+                return true;
+            }
+            if (string.Equals(action, "stop", StringComparison.OrdinalIgnoreCase) && _machine.Bus.TapeRecorder.IsRecording)
+            {
+                _machine.Bus.TapeRecorder.Stop();
+                return true;
+            }
+            if (_machine.Bus.TapeRecorder.IsRecording) return false;
             if (_tape is null) return false;
             switch (action.ToLowerInvariant())
             {
@@ -250,6 +263,15 @@ public sealed partial class BbcMicroEmulatorSession : IRasterMachineSession, IMa
                 default: return false;
             }
             return true;
+        }
+    }
+
+    public bool SaveTape(string filePath)
+    {
+        lock (_sync)
+        {
+            if (!_machine.Bus.TapeRecorder.HasSignal) return false;
+            return TapeWaveFile.Save(filePath, _machine.Bus.TapeRecorder.ToWave(ClockHz));
         }
     }
 
@@ -437,12 +459,13 @@ public sealed partial class BbcMicroEmulatorSession : IRasterMachineSession, IMa
             string ext = Path.GetExtension(fullPath);
             bool doubleSided = ext.Equals(".dsd", StringComparison.OrdinalIgnoreCase);
             DiskGeometry geometry = ResolveDiskGeometry(length, doubleSided);
-            RawDiskImage image = RawDiskImage.Open(fullPath, geometry, writable: false);
+            bool writable = !new FileInfo(fullPath).IsReadOnly;
+            RawDiskImage image = RawDiskImage.Open(fullPath, geometry, writable);
 
             lock (MediaLocks.Sync)
             lock (_sync)
             {
-                MediaLocks.Claim(this, $"drive{driveIndex}", fullPath, false);
+                MediaLocks.Claim(this, $"drive{driveIndex}", fullPath, writable);
                 _disks[driveIndex] = image;
                 _diskPaths[driveIndex] = fullPath;
                 _machine.InsertDisk(driveIndex, image);

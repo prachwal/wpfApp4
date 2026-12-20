@@ -21,7 +21,7 @@ public sealed record MtxSaveState(
     string? TapePath = null,
     byte[]? TapeImage = null,
     bool TapeCas = false,
-    string?[]? DiskPaths = null);
+    string?[]? DiskPaths = null, MtxDiskState?[]? DiskStates = null);
 
 public sealed partial class MtxEmulatorSession : IRasterMachineSession, IMachineDebugSession, IMediaHolder, IWavRecordingSession, IEmulatorProfileSelector, IDisposable, IMatrixKeyboard
 {
@@ -50,7 +50,9 @@ public sealed partial class MtxEmulatorSession : IRasterMachineSession, IMachine
     private string? _tapePath;
     private bool _tapeCas;
     private readonly SerialSocket _serial = new();
+    private readonly SerialSocket _serialB = new();
     public SerialSocket SerialSocket => _serial;
+    public SerialSocket SerialSocketB => _serialB;
     public string? TapePath { get { lock (_sync) return _tapePath; } }
     private long _frameVersion;
     private bool _disposed;
@@ -98,7 +100,7 @@ public sealed partial class MtxEmulatorSession : IRasterMachineSession, IMachine
                 if (_cartridgePath is not null) uses.Add(new("cartridge", _cartridgePath, false));
                 if (_tapePath is not null) uses.Add(new("tape", _tapePath, false));
                 for (int i = 0; i < _diskPaths.Length; i++)
-                    if (_diskPaths[i] is { } path) uses.Add(new($"drive{i}", path, false));
+                    if (_diskPaths[i] is { } path) uses.Add(new($"drive{i}", path, _disks[i]?.IsWritable == true));
                 return uses;
             }
         }
@@ -221,7 +223,8 @@ public sealed partial class MtxEmulatorSession : IRasterMachineSession, IMachine
                 TotalCycles,
                 _machine.Capture(),
                 _cartridgePath,
-                _cartridgeImage, _tapePath, _tapeImage, _tapeCas, (string?[])_diskPaths.Clone());
+                _cartridgeImage, _tapePath, _tapeImage, _tapeCas, (string?[])_diskPaths.Clone(),
+                _disks.Select(disk => disk?.Capture()).ToArray());
             return JsonSerializer.SerializeToUtf8Bytes(state);
         }
     }
@@ -248,7 +251,8 @@ public sealed partial class MtxEmulatorSession : IRasterMachineSession, IMachine
                     for (int i = 0; i < _disks.Length; i++)
                     {
                         _disks[i] = null; _diskPaths[i] = null;
-                        if (state.DiskPaths is { } paths && i < paths.Length && paths[i] is { } path && !InsertDisk(path, i))
+                        if (state.DiskPaths is { } paths && i < paths.Length && paths[i] is { } path &&
+                            !InsertDisk(path, i, state.DiskStates is { } disks && i < disks.Length ? disks[i] : null))
                             throw new IOException(LastError ?? "Unable to restore SDX disk.");
                     }
                     _machine = CreateMachine(_currentProfile, _cartridgeImage);

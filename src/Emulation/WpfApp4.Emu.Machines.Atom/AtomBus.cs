@@ -4,6 +4,7 @@ using WpfApp4.Emu.Abstractions.Keyboard;
 using WpfApp4.Emu.Devices.Via6522;
 using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Machines.CoCo;
+using WpfApp4.Emu.Runtime;
 
 namespace WpfApp4.Emu.Machines.Atom;
 
@@ -20,7 +21,8 @@ public sealed record AtomBusSnapshot(
     AtomCassetteState? Cassette = null,
     long CassetteClock = 0,
     byte[]? DosRom = null,
-    AtomFdcState? Fdc = null);
+    AtomFdcState? Fdc = null,
+    CassetteSignalState? TapeRecording = null);
 
 public sealed class AtomBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IMatrixKeyboard
 {
@@ -36,6 +38,7 @@ public sealed class AtomBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
     private readonly byte[] _basicRom = new byte[0x4000]; // 16 KB: 0xC000–0xFFFF
     private readonly Ppi8255 _ppi;
     public AtomCassetteDeck Cassette { get; } = new();
+    public CassetteSignalRecorder TapeRecorder { get; } = new();
     public AtomFdc8271? Fdc { get; private set; }
     private byte[]? _dosRom;
     public void AttachDiskController(ReadOnlySpan<byte> dosRom)
@@ -206,7 +209,15 @@ public sealed class AtomBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
                 case 0: _ppiPortA = value; break;
                 case 1: _ppiPortB = value; break;
                 case 2: _ppiPortC = value; break;
-                case 3: _ppiControl = value; break;
+                case 3:
+                    _ppiControl = value;
+                    if ((value & 0x80) != 0) _ppiPortC = 0;
+                    else
+                    {
+                        int mask = 1 << ((value >> 1) & 7);
+                        _ppiPortC = (byte)((value & 1) != 0 ? _ppiPortC | mask : _ppiPortC & ~mask);
+                    }
+                    break;
             }
 
             _ppi.Out((ushort)(address & 3), value);
@@ -237,6 +248,7 @@ public sealed class AtomBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         _via.Reset();
         Fdc?.Reset();
         Cassette.Stop();
+        TapeRecorder.Stop();
         _ppi.Reset();
         _frameCycle = 0;
         _ppi.SetPortCInput(7, true);
@@ -248,6 +260,21 @@ public sealed class AtomBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
     {
         Fdc?.Advance(cycles);
         _via.Advance(cycles);
+        if (TapeRecorder.IsRecording)
+        {
+            long remaining = cycles;
+            long phase = _cassetteClock;
+            while (remaining > 0)
+            {
+                bool carrier = (phase * 4800 / ClockHz & 1) != 0;
+                long nextEdge = ((phase * 4800 / ClockHz + 1) * ClockHz + 4799) / 4800;
+                long step = Math.Min(remaining, nextEdge - phase);
+                bool level = (_ppiPortC & 1) != 0 && ((_ppiPortC & 2) == 0 || carrier);
+                TapeRecorder.Advance(step, level, true);
+                phase = (phase + step) % ClockHz;
+                remaining -= step;
+            }
+        }
         _cassetteClock = (_cassetteClock + cycles) % ClockHz;
         Cassette.Advance(cycles);
         _ppi.SetPortCInput(4, (_cassetteClock * 4800 / ClockHz & 1) != 0);
@@ -386,7 +413,8 @@ public sealed class AtomBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         Cassette.Capture(),
         _cassetteClock,
         _dosRom is null ? null : (byte[])_dosRom.Clone(),
-        Fdc?.CaptureState());
+        Fdc?.CaptureState(),
+        TapeRecorder.Capture());
 
     public void RestoreState(AtomBusSnapshot snapshot)
     {
@@ -408,5 +436,6 @@ public sealed class AtomBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         }
         else DetachDiskController();
         if (snapshot.Cassette is not null) Cassette.Restore(snapshot.Cassette);
+        if (snapshot.TapeRecording is { } recording) TapeRecorder.Restore(recording);
     }
 }

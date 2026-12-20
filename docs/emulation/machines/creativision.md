@@ -18,12 +18,14 @@ VTech CreatiVision is an 8-bit home video game console and computer system relea
 
 ## Kaseta
 
-Moduł odtwarza 8- i 16-bitowe pliki PCM WAV w trybie tylko do odczytu. W panelu kasety zamontuj plik i wybierz odtwarzanie. Program gościa steruje silnikiem aktywnym stanem niskim na PA6 PIA, a odczytuje sygnał danych na PA7. Dla WAV stereo źródłem danych jest pierwszy kanał. Stan maszyny przechowuje przebieg sygnału, położenie taśmy i stan odtwarzania.
+Moduł odtwarza 8- i 16-bitowe pliki PCM WAV. W panelu kasety zamontuj plik i wybierz odtwarzanie. Program gościa steruje silnikiem aktywnym stanem niskim na PA6 PIA i wymienia dane przez PA7. Zapis sygnału można zatrzymać i wyeksportować do mono PCM WAV. Dla WAV stereo źródłem danych jest pierwszy kanał. Stan maszyny przechowuje przebieg sygnału, położenie taśmy i stan odtwarzania oraz zapisu.
+
+Klawiatura korzysta z banków PIA według [MAME](https://github.com/mamedev/mame/blob/master/src/mame/vtech/crvision.cpp). Sesja obsługuje klawisze, modyfikatory i zwalnianie wejścia po utracie fokusu.
 
 W MCP `emulator_media` udostępnia `tape_load`, `tape_play`, `tape_stop`, `tape_rewind`, `tape_eject` i `status`.
 
 ## Peryferia wymagające dalszych prac
 
-Pozostają zapis kasety, odtwarzanie audio drugiego kanału, obsługa klawiatury do interaktywnego wywołania `CLOAD` w BASIC-u oraz weryfikacja odczytu oryginalnej kasety w gościu. Interfejs Serial & Parallel I/O wymaga udokumentowania protokołu przed emulacją. Drukarka, modem i dysk były przewidziane dla interfejsu I/O, lecz ich wydania nie potwierdzono.
+Pozostają odtwarzanie audio drugiego kanału oraz weryfikacja odczytu oryginalnej kasety i klawiatury z ROM BASIC. Interfejs Serial & Parallel I/O wymaga udokumentowania protokołu przed emulacją. Drukarka, modem i dysk były przewidziane dla interfejsu I/O, lecz ich wydania nie potwierdzono.
 
 Źródła — [inwentarz sprzętu CreatiVision](https://www.madrigaldesign.it/creativemu/hardware.php), [opis modułu i interfejsu](https://www.classic-consoles-center.at/creativision/the-creativision-cassette-storage-module), [sygnały fizycznego złącza kasety](https://www.8bit-homecomputermuseum.at/repair/creativision_datasette_interface/Creativision_datasette_interface.html), [mapa PIA w MAME](https://github.com/mamedev/mame/blob/master/src/mame/vtech/crvision.cpp).

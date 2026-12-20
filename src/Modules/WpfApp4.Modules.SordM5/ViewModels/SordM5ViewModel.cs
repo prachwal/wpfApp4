@@ -14,7 +14,7 @@ namespace WpfApp4.Modules.SordM5.ViewModels;
 
 public sealed partial class SordM5ViewModel : RasterMachineViewModel,
     IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler, IEmulatorPrinterController, IEmulatorPrinterNotifications, IEmulatorDiskDrives,
-    IEmulatorCopyExpansions, IEmulatorSerialHost
+    IEmulatorCopyExpansions, IEmulatorSerialHost, IEmulatorTapeWriter
 {
     private readonly SordM5EmulatorSession _session;
     private readonly ILocalizationService _localization;
@@ -22,6 +22,7 @@ public sealed partial class SordM5ViewModel : RasterMachineViewModel,
     private readonly WinMmPcmPlayer _audioPlayer;
     private IRelayCommand? _ejectCartridgeCommand;
     private readonly ExpansionSet<SordM5ViewModel> _expansions;
+    public bool SaveTape(string filePath) => _session.SaveTape(filePath);
 
     public SordM5ViewModel(
         SordM5EmulatorSession session,

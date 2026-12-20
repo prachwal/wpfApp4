@@ -13,7 +13,7 @@ using WpfApp4.ViewModels;
 namespace WpfApp4.Modules.Mtx.ViewModels;
 
 public sealed partial class MtxViewModel : RasterMachineViewModel,
-    IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler, IEmulatorPrinterController, IEmulatorSerialHost, IEmulatorDiskDrives
+    IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler, IEmulatorPrinterController, IEmulatorMultiSerialHost, IEmulatorDiskDrives, IEmulatorTapeWriter
 {
     private readonly MtxEmulatorSession _session;
     private readonly ILocalizationService _localization;
@@ -35,6 +35,14 @@ public sealed partial class MtxViewModel : RasterMachineViewModel,
         SerialLink link = new(serialDevices ?? []);
         session.SerialSocket.Link = link;
         Serial = new SerialPortViewModel(link, localization, () => true);
+        SerialLink linkB = new(serialDevices ?? []);
+        session.SerialSocketB.Link = linkB;
+        SerialB = new SerialPortViewModel(linkB, localization, () => true);
+        SerialControllers = new Dictionary<string, IEmulatorSerialController>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["a"] = Serial,
+            ["b"] = SerialB
+        };
         PrinterPanel = new PrinterPanelViewModel(this, localization,
             [.. PrinterProfiles.For(PrinterTransport.Centronics).Select(p => new PrinterPanelChoice(p.Id, p.Name))],
             SetPrinterPanel, "MtxPrinter", "Mtx", titleKey: "Emulator_PrinterCentronicsTitle");
@@ -46,6 +54,8 @@ public sealed partial class MtxViewModel : RasterMachineViewModel,
 
     public override PrinterPanelViewModel PrinterPanel { get; }
     public SerialPortViewModel Serial { get; }
+    public SerialPortViewModel SerialB { get; }
+    public IReadOnlyDictionary<string, IEmulatorSerialController> SerialControllers { get; }
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
     public PrinterStatus? PrinterStatus => _session.PrinterStatus;
     public byte[] RawPrintout() => _session.RawPrintout();

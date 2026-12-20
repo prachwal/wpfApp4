@@ -543,6 +543,12 @@ public interface IEmulatorSerialHost
     IEmulatorSerialController SerialController { get; }
 }
 
+/// <summary>Machines with multiple independent serial cables.</summary>
+public interface IEmulatorMultiSerialHost : IEmulatorSerialHost
+{
+    IReadOnlyDictionary<string, IEmulatorSerialController> SerialControllers { get; }
+}
+
 /// <summary>
 /// The computer's end of the cable. A machine session calls <see cref="Serve(ISerialMachinePort?)"/> or
 /// <see cref="Serve(object?, Func{Action{byte}, Action}, Func{byte, bool})"/> from its emulation loop with the port of

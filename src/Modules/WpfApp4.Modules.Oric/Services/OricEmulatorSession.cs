@@ -30,14 +30,34 @@ public sealed partial class OricEmulatorSession : IRasterMachineSession, IMachin
     private readonly WavStreamRecorder _wavRecorder = new();
     private readonly JoystickButtons[] _remoteButtons = new JoystickButtons[2];
     private readonly JoystickButtons[] _gamepadButtons = new JoystickButtons[2];
-    private readonly string?[] _diskPaths = new string?[2];
-    private readonly IDiskImage?[] _disks = new IDiskImage?[2];
+    private readonly string?[] _diskPaths = new string?[4];
+    private readonly IDiskImage?[] _disks = new IDiskImage?[4];
+    private byte[]? _jasminRom;
 
     private OricMachine _machine;
     private bool _serialAttached;
     private readonly SerialSocket _serial = new();
     public SerialSocket SerialSocket => _serial;
     public bool SerialAttached { get { lock (_sync) return _machine.Bus.Serial is not null; } }
+    public bool JasminAttached { get { lock (_sync) return _jasminRom is not null; } }
+    public bool SetJasminAttached(bool attached)
+    {
+        lock (_sync)
+        {
+            if (attached == (_jasminRom is not null)) return true;
+            if (!attached && (_disks[2] is not null || _disks[3] is not null)) return false;
+            byte[]? rom = attached ? TryLoadLocalRom("jasmin.rom") : null;
+            if (attached && rom is not { Length: 2048 })
+            {
+                LastError = "Oric_JasminRomRequired";
+                return false;
+            }
+            _machine.Bus.SetJasminRom(rom);
+            _jasminRom = rom;
+            LastError = null;
+            return true;
+        }
+    }
     public bool SetSerialAttached(bool attached)
     {
         lock (_sync)
@@ -87,7 +107,14 @@ public sealed partial class OricEmulatorSession : IRasterMachineSession, IMachin
     public string SelectedProfileId { get { lock (_sync) return _currentProfile; } }
     public bool IsCartridgeInserted { get { lock (_sync) return _cartridgeImage is not null; } }
     public string? CartridgePath { get { lock (_sync) return _cartridgePath; } }
-    public string? DiskPath(int driveIndex) { lock (_sync) return driveIndex is >= 0 and < 2 ? _diskPaths[driveIndex] : null; }
+    private string? CurrentDiskPath(int driveIndex) => _disks[driveIndex] switch
+    {
+        RawDiskImage raw => raw.FilePath,
+        OricDiskImage oric => oric.FilePath ?? _diskPaths[driveIndex],
+        _ => _diskPaths[driveIndex]
+    };
+    public string? DiskPath(int driveIndex) { lock (_sync) return driveIndex is >= 0 and < 4 ? CurrentDiskPath(driveIndex) : null; }
+    public bool IsDiskWritable(int driveIndex) { lock (_sync) return driveIndex is >= 0 and < 4 && _disks[driveIndex]?.IsWritable == true; }
     public string? TapePath { get { lock (_sync) return _tapePath; } }
     public string? LastError { get; private set; }
     public int AudioSampleRate { get { lock (_sync) return _machine.SampleRate; } }
@@ -112,7 +139,7 @@ public sealed partial class OricEmulatorSession : IRasterMachineSession, IMachin
 
                 for (int i = 0; i < _diskPaths.Length; i++)
                 {
-                    if (_diskPaths[i] is { } diskPath)
+                    if (CurrentDiskPath(i) is { } diskPath)
                     {
                         uses.Add(new($"drive{i}", diskPath, _disks[i]?.IsWritable ?? false));
                     }
@@ -300,6 +327,7 @@ public sealed partial class OricEmulatorSession : IRasterMachineSession, IMachin
                     _tapeData = state.TapeData;
                     _machine = CreateMachine(_currentProfile, _cartridgeImage);
                     _serialAttached = state.Machine.Bus.Serial is not null;
+                    _jasminRom = state.Machine.Bus.JasminRom;
                     ReattachMediaUnsafe();
                     _machine.Restore(state.Machine);
                     ApplyInputsUnsafe();
@@ -380,7 +408,7 @@ public sealed partial class OricEmulatorSession : IRasterMachineSession, IMachin
 
     public bool InsertDisk(string path, int driveIndex = 0)
     {
-        if (driveIndex is < 0 or > 1 || string.IsNullOrWhiteSpace(path))
+        if (driveIndex is < 0 or > 3 || (driveIndex > 1 && !JasminAttached) || string.IsNullOrWhiteSpace(path))
         {
             return false;
         }
@@ -393,12 +421,12 @@ public sealed partial class OricEmulatorSession : IRasterMachineSession, IMachin
                 return false;
             }
 
-            IDiskImage image = OricDiskImage.Open(fullPath);
+            IDiskImage image = OricDiskImage.Open(fullPath, writable: true);
 
             lock (MediaLocks.Sync)
             lock (_sync)
             {
-                MediaLocks.Claim(this, $"drive{driveIndex}", fullPath, false);
+                MediaLocks.Claim(this, $"drive{driveIndex}", fullPath, image.IsWritable);
                 _disks[driveIndex] = image;
                 _diskPaths[driveIndex] = fullPath;
                 _machine.InsertDisk(driveIndex, image);
@@ -422,7 +450,7 @@ public sealed partial class OricEmulatorSession : IRasterMachineSession, IMachin
 
     public bool EjectDisk(int driveIndex = 0)
     {
-        if (driveIndex is < 0 or > 1)
+        if (driveIndex is < 0 or > 3)
         {
             return false;
         }
@@ -495,6 +523,15 @@ public sealed partial class OricEmulatorSession : IRasterMachineSession, IMachin
         }
     }
 
+    public bool SaveTape(string filePath)
+    {
+        lock (_sync)
+        {
+            if (!_machine.Bus.TapeRecorder.HasSignal) return false;
+            return TapeWaveFile.Save(filePath, _machine.Bus.TapeRecorder.ToWave(ClockHz));
+        }
+    }
+
     public void SetJoystick(int port, JoystickButtons buttons)
     {
         lock (_sync)
@@ -527,6 +564,7 @@ public sealed partial class OricEmulatorSession : IRasterMachineSession, IMachin
     private void ReattachMediaUnsafe()
     {
         if (_serialAttached) _machine.Bus.SetSerialAttached(true);
+        if (_jasminRom is not null) _machine.Bus.SetJasminRom(_jasminRom);
         for (int i = 0; i < _disks.Length; i++)
         {
             if (_disks[i] is { } disk)

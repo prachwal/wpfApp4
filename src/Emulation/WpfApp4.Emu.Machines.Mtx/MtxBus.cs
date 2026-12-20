@@ -4,6 +4,7 @@ using WpfApp4.Emu.Devices.TexasInstruments;
 using WpfApp4.Emu.Devices.Tms9918;
 using WpfApp4.Emu.Devices.Z80Sio;
 using WpfApp4.Emu.Devices.Fdc;
+using WpfApp4.Emu.Runtime;
 
 namespace WpfApp4.Emu.Machines.Mtx;
 
@@ -20,7 +21,7 @@ public sealed record MtxBusSnapshot(
     MtxCtcSnapshot? Ctc = null,
     Wd1793Snapshot? Fdc = null,
     byte SdxControl = 0,
-    bool TapeMotor = false);
+    bool TapeMotor = false, bool TapeOutput = false, CassetteSignalState? Recording = null);
 
 public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IAudioStreamSource, IJoystickInput, IMatrixKeyboard
 {
@@ -77,6 +78,19 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
     }
     private MtxTape? _tape;
     private bool _tapeMotor;
+    private bool _tapeOutput;
+    public CassetteSignalRecorder TapeRecorder { get; } = new();
+    public event Action<byte>? SerialTransmittedB
+    {
+        add => _serial.TransmitB += value;
+        remove => _serial.TransmitB -= value;
+    }
+    public bool ReceiveSerialB(byte value)
+    {
+        bool accepted = _serial.TryReceive(1, value);
+        UpdateInterrupt();
+        return accepted;
+    }
     private bool _lastVdpInterrupt;
     public event Action<byte>? SerialTransmitted
     {
@@ -371,7 +385,11 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         {
             _printerData = value;
         }
-        else if (p == 0x03) _tape?.WriteSignal((value & 1) != 0);
+        else if (p == 0x03)
+        {
+            _tapeOutput = (value & 1) != 0;
+            _tape?.WriteSignal(_tapeOutput);
+        }
         else if (p == 0x1f)
         {
             if (value is 0xaa or 0x55)
@@ -416,6 +434,7 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         _ctc.Advance(cycles);
         _fdc.Advance(cycles);
         _tape?.Advance(cycles, () => _ctc.Trigger(3));
+        if (TapeRecorder.IsRecording) TapeRecorder.Advance(cycles, _tapeOutput, _tapeMotor);
         UpdateInterrupt();
 
         _frameCycle += cycles;
@@ -561,7 +580,8 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         _pageRegister,
         _frameCycle,
         _nextLine,
-        _is512, _serial.CaptureState(), _tape?.Capture(), _ctc.Capture(), _fdc.CaptureState(), _sdxControl, _tapeMotor);
+        _is512, _serial.CaptureState(), _tape?.Capture(), _ctc.Capture(), _fdc.CaptureState(), _sdxControl, _tapeMotor,
+        _tapeOutput, TapeRecorder.Capture());
 
     public void RestoreState(MtxBusSnapshot snapshot)
     {
@@ -576,6 +596,8 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         if (snapshot.Ctc is { } ctc) _ctc.Restore(ctc);
         if (snapshot.Tape is { } tape) _tape?.Restore(tape);
         _tapeMotor = snapshot.Tape?.Motor ?? snapshot.TapeMotor;
+        _tapeOutput = snapshot.TapeOutput;
+        TapeRecorder.Restore(snapshot.Recording ?? new(0, false, [], false));
         if (snapshot.Fdc is { } fdc) _fdc.RestoreState(fdc);
         _sdxControl = snapshot.SdxControl;
     }

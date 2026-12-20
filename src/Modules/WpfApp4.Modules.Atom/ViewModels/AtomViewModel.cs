@@ -12,7 +12,7 @@ using WpfApp4.Emu.Abstractions;
 
 namespace WpfApp4.Modules.Atom.ViewModels;
 
-public sealed partial class AtomViewModel : RasterMachineViewModel, IEmulatorCartridgeController, IConsoleKeyHandler, IEmulatorPrinterController, IEmulatorPrinterNotifications, IEmulatorDiskDrives
+public sealed partial class AtomViewModel : RasterMachineViewModel, IEmulatorCartridgeController, IConsoleKeyHandler, IEmulatorPrinterController, IEmulatorPrinterNotifications, IEmulatorDiskDrives, IEmulatorTapeWriter
 {
     private readonly AtomEmulatorSession _session;
     private readonly ILocalizationService _localization;
@@ -76,6 +76,8 @@ public sealed partial class AtomViewModel : RasterMachineViewModel, IEmulatorCar
         NotifyTape();
         return result;
     }
+
+    public bool SaveTape(string filePath) => _session.SaveTape(filePath);
 
     private void NotifyTape()
     {

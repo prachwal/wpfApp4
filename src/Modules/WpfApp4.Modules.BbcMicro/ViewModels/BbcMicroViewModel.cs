@@ -13,7 +13,7 @@ using WpfApp4.ViewModels;
 namespace WpfApp4.Modules.BbcMicro.ViewModels;
 
 public sealed partial class BbcMicroViewModel : RasterMachineViewModel,
-    IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler, IEmulatorSerialHost, IEmulatorPrinterController, IEmulatorDiskDrives
+    IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler, IEmulatorSerialHost, IEmulatorPrinterController, IEmulatorDiskDrives, IEmulatorTapeWriter
 {
     private readonly BbcMicroEmulatorSession _session;
     private readonly ILocalizationService _localization;
@@ -72,6 +72,8 @@ public sealed partial class BbcMicroViewModel : RasterMachineViewModel,
         NotifyMediaChanged();
         return result;
     }
+
+    public bool SaveTape(string filePath) => _session.SaveTape(filePath);
     [RelayCommand]
     private void BrowseTape()
     {
@@ -91,8 +93,8 @@ public sealed partial class BbcMicroViewModel : RasterMachineViewModel,
     public bool IsCartridgeInserted => _session.IsCartridgeInserted;
     public string CartridgeName => _session.CartridgePath is { } path ? Path.GetFileName(path) : Loc.GetString("BbcMicro_NoCartridge");
     public bool IsDisk0Inserted => _session.DiskPath(0) is not null;
-    public IReadOnlyList<EmulatorDiskDriveStatus> DiskDrives => [new(0, _session.DiskPath(0), false, false), new(1, _session.DiskPath(1), false, false)];
-    public bool SaveDisk(int driveIndex = 0) => false;
+    public IReadOnlyList<EmulatorDiskDriveStatus> DiskDrives => [new(0, _session.DiskPath(0), _session.IsDiskWritable(0), false), new(1, _session.DiskPath(1), _session.IsDiskWritable(1), false)];
+    public bool SaveDisk(int driveIndex = 0) => _session.IsDiskWritable(driveIndex);
     public bool IsDisk1Inserted => _session.DiskPath(1) is not null;
     public string Disk0Name => _session.DiskPath(0) is { } path ? Path.GetFileName(path) : Loc.GetString("BbcMicro_NoDisk");
     public string Disk1Name => _session.DiskPath(1) is { } path ? Path.GetFileName(path) : Loc.GetString("BbcMicro_NoDisk");

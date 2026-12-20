@@ -126,9 +126,29 @@ public sealed partial class SviEmulatorSession
         lock (MediaLocks.Sync)
         lock (_sync)
         {
+            if (action.Equals("record", StringComparison.OrdinalIgnoreCase))
+            {
+                _machine.Bus.Cassette.Control("stop");
+                _machine.Bus.TapeRecorder.Start();
+                return true;
+            }
+            if (action.Equals("stop", StringComparison.OrdinalIgnoreCase) && _machine.Bus.TapeRecorder.IsRecording)
+            {
+                _machine.Bus.TapeRecorder.Stop();
+                return true;
+            }
             bool result = _machine.Bus.Cassette.Control(action);
             if (result && action.Equals("eject", StringComparison.OrdinalIgnoreCase)) _tapePath = null;
             return result;
+        }
+    }
+
+    public bool SaveTape(string filePath)
+    {
+        lock (_sync)
+        {
+            var recorder = _machine.Bus.TapeRecorder;
+            return recorder.HasSignal && !recorder.IsRecording && TapeWaveFile.Save(filePath, recorder.ToWave(SviBus.ClockHz));
         }
     }
 

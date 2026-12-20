@@ -38,8 +38,10 @@
                             InsertButtonText="{Binding Loc[CoCo_InsertTape]}" />
         <WrapPanel>
           <Button Content="{Binding Loc[CoCo_TapePlay]}" Command="{Binding ControlTapeCommand}" CommandParameter="play" Margin="0,4,4,0" />
+          <Button Content="{Binding Loc[Cbm_TapeRecordButton]}" Command="{Binding ControlTapeCommand}" CommandParameter="record" Margin="0,4,4,0" />
           <Button Content="{Binding Loc[CoCo_TapeStop]}" Command="{Binding ControlTapeCommand}" CommandParameter="stop" Margin="0,4,4,0" />
           <Button Content="{Binding Loc[CoCo_TapeRewind]}" Command="{Binding ControlTapeCommand}" CommandParameter="rewind" Margin="0,4,4,0" />
+          <Button Content="{Binding Loc[Tape_SaveRecording]}" Command="{Binding SaveRecordedTapeCommand}" Margin="0,4,4,0" />
         </WrapPanel>
         <TextBlock Text="{Binding MediaError}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
         <ContentControl Visibility="{Binding SerialAvailable, Converter={StaticResource BoolToVis}}">

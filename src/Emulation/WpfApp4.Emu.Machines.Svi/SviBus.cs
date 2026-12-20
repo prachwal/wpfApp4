@@ -6,6 +6,7 @@ using WpfApp4.Emu.Devices.Ay;
 using WpfApp4.Emu.Devices.Audio;
 using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Devices.Pc;
+using WpfApp4.Emu.Runtime;
 
 namespace WpfApp4.Emu.Machines.Svi;
 
@@ -26,7 +27,8 @@ public sealed record SviBusSnapshot(
     bool PrinterStrobe = true,
     byte PpiPortC = 0,
     bool SerialEnabled = false,
-    bool PrinterEnabled = false);
+    bool PrinterEnabled = false,
+    CassetteSignalState? TapeRecording = null);
 
 public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IAudioStreamSource, IJoystickInput, IMatrixKeyboard
 {
@@ -98,6 +100,7 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
     public Tms9918a Vdp { get; }
     public Ay38910 Psg { get; }
     public SviCassetteDeck Cassette { get; } = new();
+    public CassetteSignalRecorder TapeRecorder { get; } = new();
     public Wd1793 Fdc { get; private set; }
     public Uart8250 Uart { get; private set; }
     public bool DiskEnabled => _diskEnabled;
@@ -169,6 +172,7 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         Fdc = new Wd1793(byteCycles: FdcByteCycles, cpuClockHz: ClockHz) { MotorOn = false };
         Uart = new Uart8250(() => { }, ClockHz, 0x28, 3_072_000);
         Cassette.Control("stop");
+        TapeRecorder.Stop();
         Vdp.RenderFramePreserveStatus(_indices);
         _cpu?.SetIrq(false);
         PublishFrame();
@@ -330,6 +334,8 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         if (cycles == 0) return;
 
         Psg.Advance(cycles);
+        if (TapeRecorder.IsRecording)
+            TapeRecorder.Advance(cycles, (_ppiPortCOut & 0x20) != 0, (_ppiPortCOut & 0x10) == 0);
         if (Cassette.Playing) Cassette.Advance(cycles, (_ppiPortCOut & 0x10) == 0);
         if (_diskEnabled) Fdc.Advance(cycles);
         if (SerialEnabled) Uart.Advance(cycles);
@@ -483,7 +489,7 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         _frameCycle,
         _nextLine,
         false, Cassette.Capture(), Fdc.CaptureState(), Uart.CaptureState(), _diskEnabled,
-        _diskSelect, _density, _printerData, _printerStrobe, _ppiPortCOut, SerialEnabled, PrinterEnabled);
+        _diskSelect, _density, _printerData, _printerStrobe, _ppiPortCOut, SerialEnabled, PrinterEnabled, TapeRecorder.Capture());
 
     public void RestoreState(SviBusSnapshot snapshot)
     {
@@ -495,6 +501,7 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         _frameCycle = snapshot.FrameCycle;
         _nextLine = snapshot.NextLine;
         if (snapshot.Cassette is not null) Cassette.Restore(snapshot.Cassette);
+        if (snapshot.TapeRecording is { } recording) TapeRecorder.Restore(recording);
         _diskEnabled = snapshot.DiskEnabled;
         UpdateCartridgeRom();
         _diskSelect = snapshot.DiskSelect;

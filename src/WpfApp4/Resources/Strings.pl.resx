@@ -3743,8 +3743,13 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Oric_EjectCartridge" xml:space="preserve"><value>Wysuń</value></data>
   <data name="Oric_CartridgeBrowseTitle" xml:space="preserve"><value>Wybierz ROM Oric</value></data>
   <data name="Oric_CartridgeFilter" xml:space="preserve"><value>Obrazy ROM Oric (*.rom;*.bin)|*.rom;*.bin|Wszystkie pliki (*.*)|*.*</value></data>
-  <data name="Oric_Disk0Header" xml:space="preserve"><value>Stacja 0 (Microdisc)</value></data>
-  <data name="Oric_Disk1Header" xml:space="preserve"><value>Stacja 1 (Microdisc)</value></data>
+  <data name="Oric_Disk0Header" xml:space="preserve"><value>Stacja 0</value></data>
+  <data name="Oric_Disk1Header" xml:space="preserve"><value>Stacja 1</value></data>
+  <data name="Oric_Disk2Header" xml:space="preserve"><value>Stacja 2 (Jasmin)</value></data>
+  <data name="Oric_Disk3Header" xml:space="preserve"><value>Stacja 3 (Jasmin)</value></data>
+  <data name="Oric_ToggleJasmin" xml:space="preserve"><value>Przełącz Jasmin</value></data>
+  <data name="Oric_JasminRomRequired" xml:space="preserve"><value>Jasmin wymaga lokalnego pliku jasmin.rom o rozmiarze 2048 bajtów.</value></data>
+  <data name="CoCo_Rs232RomRequired" xml:space="preserve"><value>RS-232 Pak wymaga lokalnego pliku rs232.rom o rozmiarze 4096 bajtów.</value></data>
   <data name="Oric_NoDisk" xml:space="preserve"><value>Brak dyskietki</value></data>
   <data name="Oric_InsertDisk" xml:space="preserve"><value>Włóż</value></data>
   <data name="Oric_EjectDisk" xml:space="preserve"><value>Wysuń</value></data>
@@ -3848,4 +3853,8 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="SordM5_SerialCard" xml:space="preserve"><value>Port szeregowy SI-5 (RS-232)</value></data>
   <data name="CreatiVision_NoTape" xml:space="preserve"><value>Brak kasety</value></data>
   <data name="CreatiVision_TapeBrowseTitle" xml:space="preserve"><value>Wczytaj kasetę CreatiVision</value></data>
+  <data name="Tape_SaveRecording" xml:space="preserve"><value>Zapisz nagranie</value></data>
+  <data name="Tape_SaveFailed" xml:space="preserve"><value>Nie udało się zapisać nagrania. Wybierz nowy plik WAV.</value></data>
+  <data name="Mtx_SerialA" xml:space="preserve"><value>RS-232 kanał A</value></data>
+  <data name="Mtx_SerialB" xml:space="preserve"><value>RS-232 kanał B</value></data>
 </root>
