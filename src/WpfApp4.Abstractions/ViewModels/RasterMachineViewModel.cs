@@ -274,8 +274,23 @@ public abstract partial class RasterMachineViewModel :
 
     public void TypeText(string text) => _ = SendText(text);
 
-    public virtual EmulatorRuntimeStatus GetStatus() => new(
-        MachineId, SelectedProfile?.DisplayName ?? MachineId, IsRunning, null, null, null, _session.ReadScreenText(), IsPoweredOn);
+    public virtual EmulatorRuntimeStatus GetStatus()
+    {
+        string? disk = null;
+        string? tape = null;
+        if (_session is IMediaHolder holder)
+        {
+            lock (MediaLocks.Sync)
+            {
+                foreach (MediaUse media in holder.MediaInUse)
+                {
+                    if (media.Slot == "tape") tape = media.Path;
+                    if (media.Slot is "drive0" or "disk") disk = media.Path;
+                }
+            }
+        }
+        return new(MachineId, SelectedProfile?.DisplayName ?? MachineId, IsRunning, disk, tape, null, _session.ReadScreenText(), IsPoweredOn);
+    }
 
     public bool SelectProfile(string profileId)
     {

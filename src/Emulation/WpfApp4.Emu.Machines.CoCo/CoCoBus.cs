@@ -1,5 +1,6 @@
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Keyboard;
+using WpfApp4.Emu.Abstractions.Serial;
 using WpfApp4.Emu.Devices.Pia;
 using WpfApp4.Emu.Devices.Fdc;
 
@@ -34,7 +35,13 @@ public sealed record CoCoBusSnapshot(
     int AudioRingCount,
     CoCoCassetteState? Cassette = null,
     Wd1793Snapshot? Fdc = null,
-    byte DiskLatch = 0);
+    byte DiskLatch = 0,
+    CoCoSerialState? Serial = null,
+    bool SerialTxd = true,
+    bool LastDiskInterrupt = false,
+    bool PrinterStrobe = false,
+    bool PrinterAck = false,
+    byte PrinterData = 0);
 
 /// <summary>
 /// TRS-80 Color Computer (CoCo 1/2) / Dragon 32 system bus:
@@ -659,7 +666,13 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
             _audioRingCount,
             Cassette.Capture(),
             _fdc?.CaptureState(),
-            _diskLatch);
+            _diskLatch,
+            Serial?.CaptureState(),
+            _serialTxd,
+            _lastDiskInterrupt,
+            _printerStrobe,
+            _printerAck,
+            _printerData);
 
     public void RestoreState(CoCoBusSnapshot snapshot)
     {
@@ -704,6 +717,13 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         Cassette.Restore(snapshot.Cassette ?? new([], 0, 0, false));
         if (_fdc is not null && snapshot.Fdc is not null) _fdc.RestoreState(snapshot.Fdc);
         _diskLatch = snapshot.DiskLatch;
+        if (snapshot.Serial is { } serial) Serial?.RestoreState(serial);
+        else Serial?.Reset();
+        _serialTxd = snapshot.SerialTxd;
+        _lastDiskInterrupt = snapshot.LastDiskInterrupt;
+        _printerStrobe = snapshot.PrinterStrobe;
+        _printerAck = snapshot.PrinterAck;
+        _printerData = snapshot.PrinterData;
         UpdateCassetteInput();
         _ = Interlocked.Exchange(ref _resetRequested, 0);
 

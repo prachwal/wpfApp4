@@ -17,9 +17,9 @@ public sealed partial class MtxEmulatorSession
         {
             string fullPath = Path.GetFullPath(path);
             string ext = Path.GetExtension(fullPath).ToLowerInvariant();
-            if (ext is not (".mtx" or ".cas")) throw new NotSupportedException("MTX tape must be .mtx or .cas.");
+            if (ext is not (".mtx" or ".cas" or ".wav")) throw new NotSupportedException("MTX tape must be .mtx, .cas or .wav.");
             byte[] image = File.ReadAllBytes(fullPath);
-            MtxTape tape = new(image, ext == ".cas");
+            MtxTape tape = new(image, ext == ".cas", ext == ".wav");
             lock (MediaLocks.Sync)
             lock (_sync)
             {

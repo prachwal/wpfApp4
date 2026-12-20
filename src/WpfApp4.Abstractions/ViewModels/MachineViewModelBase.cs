@@ -99,6 +99,9 @@ public abstract partial class MachineViewModelBase : ViewModelBase, IDisposable
         set => _unlimited = value;
     }
 
+    /// <summary>Allows a machine to keep host keyboard holds at their natural duration.</summary>
+    protected virtual bool RequiresRealtimeInput => false;
+
     protected bool IsLoopActive => _loopThread is not null;
 
     /// <summary>True while the machine's own view is shown. Only then is it drawn and heard.</summary>
@@ -438,7 +441,7 @@ public abstract partial class MachineViewModelBase : ViewModelBase, IDisposable
                     continue;
                 }
 
-                if (_unlimited)
+                if (_unlimited && !RequiresRealtimeInput)
                 {
                     next = Stopwatch.GetTimestamp();
                     continue;

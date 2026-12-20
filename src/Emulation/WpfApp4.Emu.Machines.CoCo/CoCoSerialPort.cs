@@ -2,6 +2,8 @@ using WpfApp4.Emu.Abstractions.Serial;
 
 namespace WpfApp4.Emu.Machines.CoCo;
 
+public sealed record CoCoSerialState(SerialLineUartState Uart, byte[] Pending, bool Rxd, bool HonorRts, bool WirePlug);
+
 /// <summary>CoCo's software-driven RS-232 cable at the far end of PIA PA1/PB0.</summary>
 public sealed class CoCoSerialPort : ISerialMachinePort
 {
@@ -29,6 +31,19 @@ public sealed class CoCoSerialPort : ISerialMachinePort
 
     public void DiscardPending() => _pending.Clear();
     public void SetDeviceLines(SerialDeviceLines? lines) { }
+
+    public CoCoSerialState CaptureState() => new(_uart.CaptureState(), _pending.ToArray(), Rxd, HonorRts, WirePlug);
+
+    public void RestoreState(CoCoSerialState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        _uart.RestoreState(state.Uart);
+        _pending.Clear();
+        foreach (byte value in state.Pending) _pending.Enqueue(value);
+        Rxd = state.Rxd;
+        HonorRts = state.HonorRts;
+        WirePlug = state.WirePlug;
+    }
 
     public void Advance(long cycles, bool txd)
     {

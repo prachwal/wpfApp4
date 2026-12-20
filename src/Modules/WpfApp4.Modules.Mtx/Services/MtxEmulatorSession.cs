@@ -243,7 +243,8 @@ public sealed partial class MtxEmulatorSession : IRasterMachineSession, IMachine
                     _tapePath = state.TapePath;
                     _tapeImage = state.TapeImage;
                     _tapeCas = state.TapeCas;
-                    _tape = _tapeImage is null ? null : new MtxTape(_tapeImage, _tapeCas);
+                    _tape = _tapeImage is null ? null : new MtxTape(_tapeImage, _tapeCas,
+                        string.Equals(Path.GetExtension(_tapePath), ".wav", StringComparison.OrdinalIgnoreCase));
                     for (int i = 0; i < _disks.Length; i++)
                     {
                         _disks[i] = null; _diskPaths[i] = null;

@@ -21,6 +21,10 @@ public sealed partial class BbcMicroViewModel : RasterMachineViewModel,
     private readonly WinMmPcmPlayer _audioPlayer;
     private string? _attemptedMediaPath;
     private IRelayCommand? _ejectCartridgeCommand;
+    private readonly HashSet<Key> _pressedKeys = [];
+    private volatile bool _keyboardActive;
+
+    protected override bool RequiresRealtimeInput => _keyboardActive;
 
     public BbcMicroViewModel(
         BbcMicroEmulatorSession session,
@@ -212,16 +216,32 @@ public sealed partial class BbcMicroViewModel : RasterMachineViewModel,
 
     public bool HandleKeyDown(Key key, ModifierKeys modifiers)
     {
-        _session.SetKey(key.ToString(), true);
+        if (_pressedKeys.Add(key))
+        {
+            _keyboardActive = true;
+            _session.SetKey(key.ToString(), true);
+        }
         return true;
     }
 
     public void HandleKeyUp(Key key)
     {
-        _session.SetKey(key.ToString(), false);
+        if (_pressedKeys.Remove(key))
+        {
+            _session.SetKey(key.ToString(), false);
+            _keyboardActive = _pressedKeys.Count != 0;
+        }
     }
 
-    public void ReleaseKeys() { }
+    public void ReleaseKeys()
+    {
+        foreach (Key key in _pressedKeys)
+        {
+            _session.SetKey(key.ToString(), false);
+        }
+        _pressedKeys.Clear();
+        _keyboardActive = false;
+    }
 
     private void OnSettingsChanged(object? sender, UserSettings settings) => UpdateAudioSettings(settings);
 

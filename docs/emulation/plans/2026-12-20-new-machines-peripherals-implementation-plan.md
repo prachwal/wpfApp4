@@ -8,6 +8,10 @@ Na podstawie [specyfikacji](2026-12-20-new-machines-peripherals-design.md) i [an
 
 Aktualizacja 2026-12-20. Wdrożono obsługę potwierdzonych interfejsów oraz testy maszyn, modułów i urządzeń. Zakres sprzętowy i ograniczenia opisują [karty maszyn](../machines/README.md).
 
+Weryfikacja BBC Micro objęła wpisanie `*LOAD TEST 1900`, odtworzenie UEF i porównanie bajtów w RAM przez MCP. Sprawdzono także pojedyncze naciśnięcia przy 100% i w trybie Unlimited. Na czas fizycznego naciśnięcia BBC pracuje w tempie rzeczywistym. Utrata fokusu zwalnia klawisze.
+
+Przegląd Terra wskazał, że przed dalszymi pracami trzeba porównać zadania z istniejącą implementacją. Szczegółowy przegląd pozostałych ośmiu maszyn pozostał niepełny. Odbiór rozruchu z rzeczywistych dysków i brakujących ROM-ów nadal wymaga odpowiednich obrazów.
+
 Kompilacja projektów objętych zmianami i testy xUnit przeszły. MCP sprawdzono na wszystkich dziewięciu profilach, w tym montowanie nośników i odtwarzanie stanów. Dla kontrolerów bez lokalnych ROM-ów użyto tymczasowych ROM-ów diagnostycznych. Programy diagnostyczne SVI i BBC Micro potwierdziły wydruk oraz dwukierunkową transmisję portu szeregowego. Sprawdzenie rozruchu z rzeczywistych dysków i brakujących ROM-ów pozostaje otwarte.
 
 Pomiar SVI-328 w kompilacji Release obejmował 120 klatek bez rozszerzeń. Najlepszy z pięciu przebiegów wyniósł 90,108 ms i 158272 bajty alokacji, wobec 82,877 ms i 157992 bajtów przed zmianami. Pomiar obejmuje wywołania refleksyjne i wykazuje duży rozrzut czasu.

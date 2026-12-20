@@ -6,6 +6,15 @@ namespace WpfApp4.Emu.Machines.BbcMicro.Tests;
 public sealed class BbcMicroPeripheralTests
 {
     [Fact]
+    public void TextInputAcceptsOsCommandsAndRejectsUnsupportedCharacters()
+    {
+        BbcMicroBus bus = new();
+        Assert.False(bus.TypeText("LOAD €"));
+        Assert.True(bus.TypeText("*LOAD \"TEST\" 1900\r"));
+        Assert.True(bus.TypeText("!\"#$%&'()*=+<>?:@^"));
+    }
+
+    [Fact]
     public void PrinterUserViaStrobeCapturesDataAndSignalsAck()
     {
         BbcMicroBus bus = new();
@@ -59,5 +68,21 @@ public sealed class BbcMicroPeripheralTests
     {
         byte[] image = [.. "UEF File!\0"u8, 0, 0, 0, 1, 8, 0, 0, 0, 0x41];
         Assert.Throws<InvalidDataException>(() => BbcUefTape.Parse(image));
+    }
+
+    [Fact]
+    public void CassetteCarrierSignalsAciaUntilDataRegisterIsRead()
+    {
+        byte[] image = [.. "UEF File!\0"u8, 0, 0, 0x10, 0x01, 2, 0, 0, 0, 10, 0];
+        BbcUefTape tape = BbcUefTape.Parse(image);
+        tape.Playing = true;
+        BbcMicroBus bus = new();
+        bus.SetTape(tape);
+        bus.Write((ushort)0xfe08, 0x80);
+        bus.Write((ushort)0xfe10, 0x80);
+        bus.Advance(BbcMicroBus.ClockHz);
+        Assert.Equal(0x84, bus.Read((ushort)0xfe08) & 0x84);
+        _ = bus.Read((ushort)0xfe09);
+        Assert.Equal(0, bus.Read((ushort)0xfe08) & 0x84);
     }
 }

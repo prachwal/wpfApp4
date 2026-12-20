@@ -35,7 +35,8 @@ public sealed record BbcMicroBusSnapshot(
     byte AciaControl = 0,
     byte AciaTransmitted = 0,
     byte AciaData = 0,
-    byte[]? AciaQueue = null);
+    byte[]? AciaQueue = null,
+    bool TapeCarrier = false);
 
 public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IAudioStreamSource, IJoystickInput
 {
@@ -63,6 +64,7 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
     private readonly Queue<(int Row, int Col, bool Shift)> _typeQueue = new();
     private (int Row, int Col, bool Shift)? _activeTypedKey;
     private int _typeHoldFrames;
+    private int _typeReleaseFrames;
 
     private readonly bool _isModelB;
     private readonly bool _usingBuiltInOs;
@@ -75,7 +77,9 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
     private byte _serialUla;
     private readonly Mc6850Acia _acia;
     private readonly Action<byte> _receiveTape;
+    private readonly Action _detectTapeCarrier;
     private BbcUefTape? _tape;
+    private bool _tapeCarrier;
     public event Action<byte>? SerialTransmitted;
     public event Action<byte>? PrinterByte;
     public Func<bool>? PrinterReady { get; set; }
@@ -125,6 +129,7 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
             if ((_serialUla & 0x40) != 0) SerialTransmitted?.Invoke(value);
         });
         _receiveTape = _acia.Enqueue;
+        _detectTapeCarrier = () => _tapeCarrier = true;
 
         SystemVia.PortAOutputChanged += _ => UpdateSystemViaInputs();
         SystemVia.PortBOutputChanged += OnSystemViaPortBChanged;
@@ -222,6 +227,7 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
         Psg.Reset();
         Fdc.Reset();
         _acia.Reset();
+        _tapeCarrier = false;
         _serialUla = 0;
 
         _romSelect = 0;
@@ -238,6 +244,7 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
         _typeQueue.Clear();
         _activeTypedKey = null;
         _typeHoldFrames = 0;
+        _typeReleaseFrames = 0;
 
         if (_usingBuiltInOs)
         {
@@ -338,7 +345,7 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
         return (address & 0xFF) switch
         {
             <= 0x07 => Crtc.Read((uint)(address & 0x01)),
-            <= 0x0F => _acia.Read(address & 1),
+            <= 0x0F => ReadAcia(address & 1),
             <= 0x1F => _serialUla,
             <= 0x2F => 0xFF, // Video ULA is write-only
             <= 0x3F => 0xFF, // ROMSEL is write-only
@@ -365,6 +372,7 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
                 break;
             case <= 0x0F:
                 _acia.Write(address & 1, value);
+                if ((address & 1) == 0 && (value & 3) == 3) _tapeCarrier = false;
                 UpdateCpuInterrupts();
                 break;
             case <= 0x1F:
@@ -515,7 +523,7 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
 
         Fdc.Advance(cycles);
         if ((_serialUla & 0xC0) == 0x80 && _tape is { } tape)
-            tape.Advance(cycles, _receiveTape);
+            tape.Advance(cycles, _receiveTape, _detectTapeCarrier);
         UpdateCpuInterrupts();
         UpdateFdcNmi();
 
@@ -608,7 +616,17 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
 
     private void UpdateCpuInterrupts()
     {
-        _cpu?.SetIrq(SystemVia.Irq || UserVia.Irq || _acia.IrqActive);
+        _cpu?.SetIrq(SystemVia.Irq || UserVia.Irq || _acia.IrqActive || (_tapeCarrier && _acia.RxIrqEnabled));
+    }
+
+    private byte ReadAcia(int register)
+    {
+        byte value = _acia.Read(register);
+        if (register == 0)
+            return (byte)(value | (_tapeCarrier ? 0x04 : 0) | (_tapeCarrier && _acia.RxIrqEnabled ? 0x80 : 0));
+        _tapeCarrier = false;
+        UpdateCpuInterrupts();
+        return value;
     }
 
     private void UpdateFdcNmi()
@@ -701,6 +719,9 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
         }
 
         foreach (char ch in text)
+            if (!TryMapChar(ch, out _, out _, out _)) return false;
+
+        foreach (char ch in text)
         {
             if (TryMapChar(ch, out int row, out int col, out bool shift))
             {
@@ -763,14 +784,16 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
                 _keyMatrix[0, 0] = false;
             }
             _activeTypedKey = null;
+            _typeReleaseFrames = 4;
             UpdateSystemViaInputs();
             return;
         }
 
+        if (_typeReleaseFrames > 0) { _typeReleaseFrames--; return; }
         if (_typeQueue.TryDequeue(out var next))
         {
             _activeTypedKey = next;
-            _typeHoldFrames = 2;
+            _typeHoldFrames = 5;
             if (next.Shift)
             {
                 _keyMatrix[0, 0] = true;
@@ -855,14 +878,14 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
             case "F7": row = 1; col = 6; return true;
             case "OEMMINUS" or "-": row = 1; col = 7; return true;
             case "LEFT": row = 1; col = 9; return true;
-            case "F1": row = 2; col = 1; return true;
-            case "W": row = 2; col = 2; return true;
-            case "E": row = 2; col = 3; return true;
-            case "T": row = 2; col = 4; return true;
-            case "D7" or "7": row = 2; col = 5; return true;
-            case "I": row = 2; col = 6; return true;
-            case "D9" or "9": row = 2; col = 7; return true;
-            case "D0" or "0": row = 2; col = 8; return true;
+            case "F1": row = 7; col = 1; return true;
+            case "W": row = 2; col = 1; return true;
+            case "E": row = 2; col = 2; return true;
+            case "T": row = 2; col = 3; return true;
+            case "D7" or "7": row = 2; col = 4; return true;
+            case "I": row = 2; col = 5; return true;
+            case "D9" or "9": row = 2; col = 6; return true;
+            case "D0" or "0": row = 2; col = 7; return true;
             case "DOWN": row = 2; col = 9; return true;
             case "D1" or "1": row = 3; col = 0; return true;
             case "D2" or "2": row = 3; col = 1; return true;
@@ -913,6 +936,18 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
     private static bool TryMapChar(char ch, out int row, out int col, out bool shift)
     {
         shift = false;
+        if (ch == '*') { row = 4; col = 8; shift = true; return true; }
+        const string shifted = "!\"#$%&'()=+<>?";
+        const string unshifted = "123456789-;,./";
+        int index = shifted.IndexOf(ch, StringComparison.Ordinal);
+        if (index >= 0)
+        {
+            shift = true;
+            return TryMapKeyName(unshifted[index].ToString(), out row, out col);
+        }
+        if (ch == ':') { row = 4; col = 8; return true; }
+        if (ch == '@') { row = 4; col = 7; return true; }
+        if (ch == '^') { row = 1; col = 8; return true; }
         if (ch is >= 'a' and <= 'z')
         {
             return TryMapKeyName(char.ToUpperInvariant(ch).ToString(), out row, out col);
@@ -969,7 +1004,7 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
             SystemVia.CaptureState(),
             UserVia.CaptureState(),
             Psg.Capture(),
-            Fdc.CaptureState(), _serialUla, _acia.Control, _acia.LastTransmitted, _acia.ReceiveData, _acia.CaptureReceiveQueue());
+            Fdc.CaptureState(), _serialUla, _acia.Control, _acia.LastTransmitted, _acia.ReceiveData, _acia.CaptureReceiveQueue(), _tapeCarrier);
     }
 
     public void RestoreState(BbcMicroBusSnapshot snapshot)
@@ -1008,6 +1043,7 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
         Psg.Restore(snapshot.Psg);
         Fdc.RestoreState(snapshot.Fdc);
         _serialUla = snapshot.SerialUla;
+        _tapeCarrier = snapshot.TapeCarrier;
         _acia.RestoreState(snapshot.AciaControl, snapshot.AciaTransmitted, snapshot.AciaData, snapshot.AciaQueue ?? []);
 
         UpdateSystemViaInputs();

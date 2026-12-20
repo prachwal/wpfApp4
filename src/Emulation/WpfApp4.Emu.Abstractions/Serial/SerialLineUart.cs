@@ -1,5 +1,9 @@
 namespace WpfApp4.Emu.Abstractions.Serial;
 
+public sealed record SerialLineUartState(SerialLineSettings Settings, SerialLineSettings ReceiveSettings,
+    SerialLineSettings SendSettings, bool PreviousTxd, bool Receiving, long ReceiveTime, int ReceiveBit,
+    int ReceiveShift, bool[]? Frame, long SendTime, bool Rxd);
+
 /// <summary>
 /// The UART at the far end of the cable, clocked by the machine. Its bit time comes only from its own settings.
 /// Time is counted in units of 1/(2 * baud * clock) so no rounding accumulates. A level is taken as constant during one
@@ -34,6 +38,25 @@ public sealed class SerialLineUart
     public bool IsSending => _frame is not null;
 
     public event Action<SerialByte>? Received;
+
+    public SerialLineUartState CaptureState() => new(Settings, _receiveSettings, _sendSettings, _previousTxd,
+        _receiving, _receiveTime, _receiveBit, _receiveShift, _frame?.ToArray(), _sendTime, Rxd);
+
+    public void RestoreState(SerialLineUartState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        Settings = state.Settings;
+        _receiveSettings = state.ReceiveSettings;
+        _sendSettings = state.SendSettings;
+        _previousTxd = state.PreviousTxd;
+        _receiving = state.Receiving;
+        _receiveTime = state.ReceiveTime;
+        _receiveBit = state.ReceiveBit;
+        _receiveShift = state.ReceiveShift;
+        _frame = state.Frame?.ToArray();
+        _sendTime = state.SendTime;
+        Rxd = state.Rxd;
+    }
 
     public bool TrySend(byte value)
     {

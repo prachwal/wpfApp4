@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.IO;
 using WpfApp4.Configuration;
 using WpfApp4.Modules.BbcMicro.Services;
 using WpfApp4.Modules.BbcMicro.ViewModels;
@@ -116,5 +117,26 @@ public class BbcMicroModuleTests
         Assert.Contains(nameof(BbcMicroViewModel.IsDisk0Inserted), changed);
         Assert.Contains(nameof(BbcMicroViewModel.Disk0Name), changed);
         Assert.Contains(nameof(BbcMicroViewModel.MediaError), changed);
+    }
+
+    [Fact]
+    public void RuntimeStatusReportsMountedTape()
+    {
+        string path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllBytes(path, [.. "UEF File!\0"u8, 0, 0]);
+            var loc = new StubLocalizationService();
+            using var session = new BbcMicroEmulatorSession(loc);
+            using var vm = new BbcMicroViewModel(session, new StubSettingsService(), loc);
+            Assert.True(session.LoadTape(path));
+            Assert.Equal(path, vm.GetStatus().MountedTapePath);
+            Assert.True(session.TapeControl("eject"));
+            Assert.Null(vm.GetStatus().MountedTapePath);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 }

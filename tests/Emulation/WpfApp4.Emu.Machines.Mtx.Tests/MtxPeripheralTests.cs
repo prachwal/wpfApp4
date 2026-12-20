@@ -22,6 +22,26 @@ public sealed class MtxPeripheralTests
     }
 
     [Fact]
+    public void WaveCassetteClocksTransitionsAndRestoresPosition()
+    {
+        byte[] wave = [
+            0x52, 0x49, 0x46, 0x46, 40, 0, 0, 0, 0x57, 0x41, 0x56, 0x45,
+            0x66, 0x6d, 0x74, 0x20, 16, 0, 0, 0, 1, 0, 1, 0,
+            0xa0, 0x0f, 0, 0, 0xa0, 0x0f, 0, 0, 1, 0, 8, 0,
+            0x64, 0x61, 0x74, 0x61, 4, 0, 0, 0, 0, 255, 0, 255];
+        MtxTape tape = new(wave, false, true);
+        int pulses = 0;
+        tape.Advance(1000, () => pulses++);
+        Assert.Equal(1, pulses);
+        MtxTapeSnapshot state = tape.Capture();
+        tape.Advance(2000, () => pulses++);
+        Assert.Equal(3, pulses);
+        tape.Restore(state);
+        tape.Advance(2000, () => pulses++);
+        Assert.Equal(5, pulses);
+    }
+
+    [Fact]
     public void DartTransmitsThroughChannelARegisters()
     {
         MtxBus bus = new();
