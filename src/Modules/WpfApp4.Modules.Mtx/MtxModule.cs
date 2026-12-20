@@ -20,7 +20,8 @@ public sealed class MtxModule : MachineModuleBase
                 BadgeForeground: "#FF6600",
                 BadgeOverride: "pack://application:,,,/WpfApp4.Modules.Mtx;component/Resources/MtxBadge.xaml"),
             typeof(MtxEmulatorSession), typeof(MtxViewModel),
-            typeof(IEmulatorRuntimeController), typeof(IEmulatorCartridgeController), typeof(IEmulatorJoystickController), typeof(IEmulatorProfileSelector))
+            typeof(IEmulatorRuntimeController), typeof(IEmulatorCartridgeController), typeof(IEmulatorJoystickController), typeof(IEmulatorProfileSelector),
+            typeof(IEmulatorDiskDrives), typeof(IEmulatorPrinterController), typeof(IEmulatorSerialHost))
     {
     }
 

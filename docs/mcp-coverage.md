@@ -25,6 +25,10 @@ Commodore 128 udostępnia wybór wyjścia VIC-IIe/VDC przez `emulator_control` z
 | Raster Display | `raster_display` w serwerze runtime | Pełne: `raster_display`, `renderer_capture` | Strona demonstracyjna i bezpośredni zrzut framebufferu. |
 | Import funkcji | [import/README.md](import/README.md) | Osobny serwer `wpfapp4-import` | To narzędzia procesu migracji (`import_next`, `import_task`, `import_check`, `import_verify`), a nie funkcje aplikacji runtime. |
 
+## Peryferia nowych maszyn
+
+Operacje `emulator_media` i `emulator_control` korzystają ze wspólnych kontraktów sesji dla nośników, rozszerzeń, drukarek i portów szeregowych. Dostępność zależy od profilu sprzętowego i podłączonych kart. Zakres poszczególnych maszyn oraz ograniczenia formatów i ROM-ów opisuje [roadmapa](emulation/machines-roadmap.md#peryferia-nowych-maszyn).
+
 ## Wnioski i prace do wykonania
 
 1. Pokrycie nie jest pełne dla standardowego klienta MCP: `terminal_control`, `chip_demos` i `machine_configure` mają dispatch do handlerów, lecz nie mają wpisów w `tools/list`.

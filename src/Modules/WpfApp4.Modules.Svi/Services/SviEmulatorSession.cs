@@ -4,6 +4,7 @@ using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Abstractions.Keyboard;
 using WpfApp4.Emu.Cpu.Z80;
+using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Devices.Tms9918;
 using WpfApp4.Emu.Machines.Svi;
 using WpfApp4.Services;
@@ -15,9 +16,11 @@ public sealed record SviSaveState(
     long TotalCycles,
     SviSnapshot Machine,
     string? CartridgePath,
-    byte[]? CartridgeImage);
+    byte[]? CartridgeImage,
+    string? TapePath = null,
+    SviDiskState?[]? Disks = null);
 
-public sealed class SviEmulatorSession : IRasterMachineSession, IMediaHolder, IWavRecordingSession, IDisposable, IMatrixKeyboard
+public sealed partial class SviEmulatorSession : IRasterMachineSession, IMediaHolder, IWavRecordingSession, IDisposable, IMatrixKeyboard
 {
     private const int SaveStateVersion = 1;
     private const int FrameRate = 60;
@@ -47,12 +50,15 @@ public sealed class SviEmulatorSession : IRasterMachineSession, IMediaHolder, IW
     public SviEmulatorSession(ILocalizationService localization)
     {
         ArgumentNullException.ThrowIfNull(localization);
+        _printerHost = new(PrinterTransport.Centronics, (_, capture) => _printCapture = capture);
+        _ = _printerHost.SetPrinter("fx80");
         Profiles =
         [
             new(SviMachine.ProfileSvi328, "SVI-328"),
             new(SviMachine.ProfileSvi318, "SVI-318")
         ];
         _machine = CreateMachine(_currentProfile);
+        ConnectPeripheralsUnsafe();
         MediaLocks.Register(this);
     }
 
@@ -80,7 +86,12 @@ public sealed class SviEmulatorSession : IRasterMachineSession, IMediaHolder, IW
         {
             lock (_sync)
             {
-                return _cartridgePath is null ? [] : [new("cartridge", _cartridgePath, false)];
+                List<MediaUse> media = [];
+                if (_cartridgePath is not null) media.Add(new("cartridge", _cartridgePath, false));
+                if (_tapePath is not null) media.Add(new("tape", _tapePath, false));
+                for (int i = 0; i < _disks.Length; i++)
+                    if (_disks[i] is { } disk) media.Add(new($"drive{i}", disk.Path, disk.Image.IsWritable));
+                return media;
             }
         }
     }
@@ -97,7 +108,7 @@ public sealed class SviEmulatorSession : IRasterMachineSession, IMediaHolder, IW
             {
                 _currentProfile = SviMachine.ProfileSvi328;
             }
-            _machine = CreateMachine(_currentProfile, _cartridgeImage);
+            RecreateMachineUnsafe(_cartridgeImage);
             ApplyInputsUnsafe();
             _frameVersion++;
             BreakpointHit = false;
@@ -110,7 +121,7 @@ public sealed class SviEmulatorSession : IRasterMachineSession, IMediaHolder, IW
     {
         lock (_sync)
         {
-            _machine = CreateMachine(_currentProfile, _cartridgeImage);
+            RecreateMachineUnsafe(_cartridgeImage);
             ApplyInputsUnsafe();
             _frameVersion++;
             BreakpointHit = false;
@@ -122,6 +133,7 @@ public sealed class SviEmulatorSession : IRasterMachineSession, IMediaHolder, IW
         lock (_sync)
         {
             _machine.Reset();
+            ConnectPeripheralsUnsafe();
             ApplyInputsUnsafe();
             _frameVersion++;
             BreakpointHit = false;
@@ -133,6 +145,7 @@ public sealed class SviEmulatorSession : IRasterMachineSession, IMediaHolder, IW
         JoystickButtons gamepad = HostGamepad?.Invoke() ?? JoystickButtons.None;
         lock (_sync)
         {
+            _serial.Serve(_machine.Bus.SerialEnabled ? _machine.Bus.Uart : null);
             _gamepadButtons[0] = gamepad;
             ApplyInputsUnsafe();
             BreakpointHit = false;
@@ -219,7 +232,8 @@ public sealed class SviEmulatorSession : IRasterMachineSession, IMediaHolder, IW
                 TotalCycles,
                 _machine.Capture(),
                 _cartridgePath,
-                _cartridgeImage);
+                _cartridgeImage, _tapePath, _disks.Select(d => d is null ? null :
+                    new SviDiskState(d.Path, d.Image.ToArray(), d.Image.IsWritable, d.Image.Dirty)).ToArray());
             return JsonSerializer.SerializeToUtf8Bytes(state);
         }
     }
@@ -231,11 +245,20 @@ public sealed class SviEmulatorSession : IRasterMachineSession, IMediaHolder, IW
             var state = JsonSerializer.Deserialize<SviSaveState>(data);
             if (state is not null)
             {
+                lock (MediaLocks.Sync)
                 lock (_sync)
                 {
+                    if (state.CartridgePath is not null) MediaLocks.Claim(this, "cartridge", state.CartridgePath, false);
+                    if (state.TapePath is not null) MediaLocks.Claim(this, "tape", state.TapePath, false);
+                    RestoreDisksUnsafe(state.Disks);
                     _cartridgePath = state.CartridgePath;
                     _cartridgeImage = state.CartridgeImage;
                     _machine = CreateMachine(_currentProfile, _cartridgeImage);
+                    _diskEnabled = state.Machine.Bus.DiskEnabled;
+                    _serialEnabled = state.Machine.Bus.SerialEnabled;
+                    _printerEnabled = state.Machine.Bus.PrinterEnabled;
+                    _tapePath = state.TapePath;
+                    ConnectPeripheralsUnsafe();
                     _machine.Restore(state.Machine);
                     _frameVersion++;
                 }
@@ -253,11 +276,13 @@ public sealed class SviEmulatorSession : IRasterMachineSession, IMediaHolder, IW
         {
             if (!File.Exists(path)) return false;
             byte[] data = File.ReadAllBytes(path);
+            lock (MediaLocks.Sync)
             lock (_sync)
             {
+                MediaLocks.Claim(this, "cartridge", Path.GetFullPath(path), false);
                 _cartridgeImage = data;
                 _cartridgePath = path;
-                _machine = CreateMachine(_currentProfile, data);
+                RecreateMachineUnsafe(data);
                 ApplyInputsUnsafe();
                 _frameVersion++;
             }
@@ -273,11 +298,12 @@ public sealed class SviEmulatorSession : IRasterMachineSession, IMediaHolder, IW
 
     public bool EjectCartridge()
     {
+        lock (MediaLocks.Sync)
         lock (_sync)
         {
             _cartridgeImage = null;
             _cartridgePath = null;
-            _machine = CreateMachine(_currentProfile);
+            RecreateMachineUnsafe(null);
             ApplyInputsUnsafe();
             _frameVersion++;
         }
@@ -405,6 +431,8 @@ public sealed class SviEmulatorSession : IRasterMachineSession, IMediaHolder, IW
         if (_disposed) return;
         _disposed = true;
         MediaLocks.Unregister(this);
+        _serial.Serve(null);
+        _printerHost.Dispose();
         _wavRecorder.Dispose();
     }
 }

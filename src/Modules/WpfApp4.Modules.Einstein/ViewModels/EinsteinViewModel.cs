@@ -5,6 +5,7 @@ using Microsoft.Win32;
 using WpfApp4.Behaviors;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Modules.Einstein.Services;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
@@ -12,24 +13,30 @@ using WpfApp4.ViewModels;
 namespace WpfApp4.Modules.Einstein.ViewModels;
 
 public sealed partial class EinsteinViewModel : RasterMachineViewModel,
-    IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler
+    IEmulatorJoystickController, IEmulatorProfileSelector, IConsoleKeyHandler, IEmulatorSerialHost, IEmulatorPrinterController
 {
     private readonly EinsteinEmulatorSession _session;
     private readonly ILocalizationService _localization;
     private readonly IUserSettingsService _settings;
     private readonly WinMmPcmPlayer _audioPlayer;
-    private IRelayCommand? _ejectCartridgeCommand;
 
     public EinsteinViewModel(
         EinsteinEmulatorSession session,
         IUserSettingsService settings,
         ILocalizationService localization,
-        IWindowFullscreenService? fullscreenService = null)
+        IWindowFullscreenService? fullscreenService = null,
+        IEnumerable<ISerialPeripheralFactory>? serialDevices = null)
         : base(session, settings, localization, EinsteinModule.ModuleId, "Nav_Einstein", "8000", fullscreenService)
     {
         _session = session;
         _settings = settings;
         _localization = localization;
+        SerialLink link = new(serialDevices ?? []);
+        session.SerialSocket.Link = link;
+        Serial = new SerialPortViewModel(link, localization, () => true);
+        PrinterPanel = new PrinterPanelViewModel(this, localization,
+            [.. PrinterProfiles.For(PrinterTransport.Centronics).Select(p => new PrinterPanelChoice(p.Id, p.Name))],
+            session.SetPrinter, "EinsteinPrinter", "Einstein", titleKey: "Emulator_PrinterCentronicsTitle");
 
         _audioPlayer = new WinMmPcmPlayer(session.ReadAudioSamples, session.AudioSampleRate, "Einstein-Audio");
         _settings.SettingsChanged += OnSettingsChanged;
@@ -37,12 +44,22 @@ public sealed partial class EinsteinViewModel : RasterMachineViewModel,
     }
 
     public override string StateFileExtension => ".einstate";
+    public SerialPortViewModel Serial { get; }
+    IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
+    public override PrinterPanelViewModel PrinterPanel { get; }
+    public PrinterStatus? PrinterStatus => _session.PrinterStatus;
+    public bool SetPrinter(string? id) => _session.SetPrinter(id);
+    public byte[] RawPrintout() => _session.RawPrintout();
+    public IReadOnlyList<PrintoutPage> RenderPrintout() => _session.RenderPrintout();
+    public IReadOnlyList<string> SavePrintout(string filePath) => _session.SavePrintout(filePath);
+    public void ClearPrintout() => _session.ClearPrintout();
+    protected override void OnMachineTick() { OnPropertyChanged(nameof(PrinterStatus)); PrinterPanel.Refresh(); }
     public override string InputLabel => Loc.GetString("Einstein_InputLabel");
     public override string DebuggerButtonText => Loc.GetString("Debugger_DebugZ80");
 
-    public bool IsCartridgeInserted => _session.IsCartridgeInserted;
-    public string CartridgeName => _session.CartridgePath is { } path ? Path.GetFileName(path) : Loc.GetString("Einstein_NoDisk");
-    public string? MediaError => _session.LastError == MediaInUseException.MessageKey && _session.CartridgePath is { } path
+    public bool IsDiskInserted => _session.DiskPath(0) is not null;
+    public string DiskName => _session.DiskPath(0) is { } path ? Path.GetFileName(path) : Loc.GetString("Einstein_NoDisk");
+    public string? MediaError => _session.LastError == MediaInUseException.MessageKey && _session.DiskPath(0) is { } path
         ? MediaInUseException.Describe(_session.LastError, path, _localization)
         : _session.LastError;
     public IReadOnlyList<int> JoystickPorts { get; } = [1, 2];
@@ -64,40 +81,41 @@ public sealed partial class EinsteinViewModel : RasterMachineViewModel,
         return true;
     }
 
-    public bool InsertCartridge(string filePath)
+    public override bool InsertDisk(string filePath, int driveIndex = 0)
     {
-        bool result = _session.InsertCartridge(filePath);
-        OnPropertyChanged(nameof(IsCartridgeInserted));
-        OnPropertyChanged(nameof(CartridgeName));
-        OnPropertyChanged(nameof(MediaError));
+        bool result = _session.InsertDisk(filePath, driveIndex);
+        NotifyDiskChanged();
         return result;
     }
 
-    public bool EjectCartridge()
+    public override bool EjectDisk(int driveIndex = 0)
     {
-        bool result = _session.EjectCartridge();
-        OnPropertyChanged(nameof(IsCartridgeInserted));
-        OnPropertyChanged(nameof(CartridgeName));
-        OnPropertyChanged(nameof(MediaError));
+        bool result = _session.EjectDisk(driveIndex);
+        NotifyDiskChanged();
         return result;
+    }
+
+    private void NotifyDiskChanged()
+    {
+        OnPropertyChanged(nameof(IsDiskInserted));
+        OnPropertyChanged(nameof(DiskName));
+        OnPropertyChanged(nameof(MediaError));
     }
 
     [RelayCommand]
-    private void BrowseCartridge()
+    private void BrowseDisk()
     {
         OpenFileDialog dialog = new()
         {
-            Title = _localization.GetString("Einstein_CartridgeBrowseTitle"),
-            Filter = _localization.GetString("Einstein_CartridgeFilter"),
+            Title = _localization.GetString("Einstein_DiskBrowseTitle"),
+            Filter = _localization.GetString("Einstein_DiskFilter"),
             CheckFileExists = true
         };
-        if (FileDialogs.Show(dialog))
-        {
-            _ = InsertCartridge(dialog.FileName);
-        }
+        if (FileDialogs.Show(dialog)) _ = InsertDisk(dialog.FileName);
     }
 
-    public IRelayCommand EjectCartridgeCommand => _ejectCartridgeCommand ??= new RelayCommand(() => _ = EjectCartridge());
+    [RelayCommand]
+    private void EjectDisk0() => _ = EjectDisk();
 
     public bool HandleKeyDown(Key key, ModifierKeys modifiers)
     {
@@ -119,6 +137,8 @@ public sealed partial class EinsteinViewModel : RasterMachineViewModel,
 
     protected override void OnDisposing()
     {
+        Serial.Dispose();
+        PrinterPanel.Dispose();
         _ = _session.StopWavRecording();
         _audioPlayer.Dispose();
         _settings.SettingsChanged -= OnSettingsChanged;

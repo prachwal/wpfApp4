@@ -12,7 +12,8 @@ using WpfApp4.ViewModels;
 namespace WpfApp4.Modules.Oric.ViewModels;
 
 public sealed partial class OricViewModel : RasterMachineViewModel,
-    IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler
+    IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler, IEmulatorPrinterController,
+    IEmulatorSerialHost, IEmulatorCopyExpansions
 {
     private readonly OricEmulatorSession _session;
     private readonly ILocalizationService _localization;
@@ -20,17 +21,35 @@ public sealed partial class OricViewModel : RasterMachineViewModel,
     private readonly WinMmPcmPlayer _audioPlayer;
     private string? _attemptedMediaPath;
     private IRelayCommand? _ejectCartridgeCommand;
+    private readonly ExpansionSet<OricViewModel> _expansions;
+    public SerialPortViewModel Serial { get; }
+    IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
+    public bool SerialAttached => _session.SerialAttached;
+    public IReadOnlyList<EmulatorExpansion> Expansions => _expansions.Expansions;
+    public IReadOnlyList<string> CopyExpansionIds => _expansions.CopyExpansionIds;
+    public bool SetExpansionAttached(string id, bool attached) => _expansions.SetAttached(id, attached);
+    public bool SetSerialAttached(bool attached)
+    {
+        bool result = _session.SetSerialAttached(attached);
+        OnPropertyChanged(nameof(SerialAttached));
+        return result;
+    }
 
     public OricViewModel(
         OricEmulatorSession session,
         IUserSettingsService settings,
         ILocalizationService localization,
-        IWindowFullscreenService? fullscreenService = null)
+        IWindowFullscreenService? fullscreenService = null,
+        IEnumerable<ISerialPeripheralFactory>? serialDevices = null)
         : base(session, settings, localization, OricModule.ModuleId, "Nav_Oric", "BB80", fullscreenService)
     {
         _session = session;
         _settings = settings;
         _localization = localization;
+        _expansions = new(this, OricExpansions.All, localization, () => OnPropertyChanged(nameof(Expansions)), () => _ = Reset());
+        SerialLink link = new(serialDevices ?? []);
+        session.SerialSocket.Link = link;
+        Serial = new SerialPortViewModel(link, localization, () => SerialAttached);
 
         _audioPlayer = new WinMmPcmPlayer(session.ReadAudioSamples, session.AudioSampleRate, "Oric-Audio");
         _settings.SettingsChanged += OnSettingsChanged;
@@ -38,6 +57,11 @@ public sealed partial class OricViewModel : RasterMachineViewModel,
     }
 
     public override string StateFileExtension => ".oricstate";
+    public PrinterStatus? PrinterStatus => _session.PrinterStatus;
+    public IReadOnlyList<string> SavePrintout(string filePath) => _session.SavePrintout(filePath);
+    public void ClearPrintout() => _session.ClearPrintout();
+    public IReadOnlyList<PrintoutPage> RenderPrintout() => _session.RenderPrintout();
+    public byte[] RawPrintout() => _session.RawPrintout();
     public override string InputLabel => Loc.GetString("Oric_InputLabel");
     public override string DebuggerButtonText => Loc.GetString("Debugger_Debug6502");
 
@@ -178,7 +202,13 @@ public sealed partial class OricViewModel : RasterMachineViewModel,
         }
     }
 
-    protected override void OnMachineTick() => NotifyMediaChanged();
+    protected override void OnMachineTick()
+    {
+        Serial.Refresh();
+        NotifyMediaChanged();
+        OnPropertyChanged(nameof(SerialAttached));
+        OnPropertyChanged(nameof(Expansions));
+    }
 
     private void NotifyMediaChanged()
     {
@@ -213,6 +243,7 @@ public sealed partial class OricViewModel : RasterMachineViewModel,
 
     protected override void OnDisposing()
     {
+        Serial.Dispose();
         _ = _session.StopWavRecording();
         _audioPlayer.Dispose();
         _settings.SettingsChanged -= OnSettingsChanged;

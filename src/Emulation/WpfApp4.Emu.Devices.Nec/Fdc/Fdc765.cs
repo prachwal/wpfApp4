@@ -119,6 +119,17 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
     public int DataRateKbps => _dataRateKbps;
     public bool MotorOn => _transferMode == FdcTransferMode.Pio ? _motor : _motors != 0;
 
+    /// <summary>Interrupt output of the controller, cleared by reading the result or sensing a seek.</summary>
+    public bool InterruptRequest => _pendingInterrupts.Count != 0
+        || (_pioPhase == PioPhase.Result && _pioResultCount == 7 && _pioResultIndex == 0);
+
+    /// <summary>Assert the external terminal-count line on a PIO controller.</summary>
+    public void TerminalCount()
+    {
+        if (_transferMode == FdcTransferMode.Pio && _pioPhase == PioPhase.Execution)
+            PioFinish(0, 0, 0);
+    }
+
     /// <summary>Rejestry 3F2h–3F5h (oraz 3F7h rejestru prędkości na kontrolerze zgodnym z AT).</summary>
     public IReadOnlyList<PortRange> Ports => _hasDataRateRegister
         ? [new(0x3F2, 0x3F5), new(0x3F7, 0x3F7)]
@@ -145,7 +156,19 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
         ArgumentOutOfRangeException.ThrowIfNegative(drive);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(drive, _driveCount);
         _dskImages[drive] = image;
+        _images[drive] = null;
         _readIdIndex[drive] = 0;
+    }
+
+    /// <summary>Mount a sector image immediately, on the emulation thread or before restoring state.</summary>
+    public void Insert(int drive, IDiskImage? image)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(drive);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(drive, _driveCount);
+        _images[drive] = image;
+        _dskImages[drive] = null;
+        _readIdIndex[drive] = 0;
+        _diskChanged[drive] = true;
     }
 
     public DskImage? Disk(int drive)
@@ -226,11 +249,13 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
             if (change.IsDsk)
             {
                 _dskImages[change.Drive] = change.Dsk;
+                _images[change.Drive] = null;
                 _readIdIndex[change.Drive] = 0;
             }
             else
             {
                 _images[change.Drive] = change.Image;
+                _dskImages[change.Drive] = null;
                 _diskChanged[change.Drive] = true;
             }
         }
@@ -252,13 +277,19 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
     /// <summary>True while a command runs (its completion is a closure in DMA mode, so it cannot be saved).</summary>
     public bool IsBusy => _transferMode == FdcTransferMode.Pio ? _pioPhase != PioPhase.Idle : _executing;
 
-    /// <summary>Migawka stanu bezczynnego kontrolera. Trwające polecenie nie ma migawki: najpierw trzeba poczekać, aż skończy.</summary>
+    /// <summary>PIO transfers are saved with their byte position. DMA completion callbacks cannot be saved.</summary>
     public Fdc765State CaptureState()
     {
-        if (IsBusy) throw new InvalidOperationException("Kontroler dyskietek wykonuje polecenie; migawkę można zapisać po jego zakończeniu.");
+        if (_transferMode == FdcTransferMode.Dma && IsBusy)
+            throw new InvalidOperationException("Cannot save an active DMA command.");
+        Fdc765PioState? pio = _transferMode == FdcTransferMode.Pio
+            ? new((int)_pioPhase, (byte[])_pioCommand.Clone(), (byte[])_pioResult.Clone(),
+                _pioCommandLength, _pioCommandIndex, _pioResultCount, _pioResultIndex,
+                (byte[])_pioBuffer.Clone(), _pioBufferLength, _pioBufferIndex, _overrunCycles, _motor, (int[])_readIdIndex.Clone())
+            : null;
         return new Fdc765State(_dor, _motors, _command, _expectedParameters, _parameters.ToArray(), _result.ToArray(),
             _pendingInterrupts.ToArray(), Volatile.Read(ref _clock), _dataRateKbps, (byte[])_cylinder.Clone(), (bool[])_diskChanged.Clone(),
-            (bool[])_eightyTrack.Clone(), (long[])_lastBusyClock.Clone(), (bool[])_lastBusyWrite.Clone());
+            (bool[])_eightyTrack.Clone(), (long[])_lastBusyClock.Clone(), (bool[])_lastBusyWrite.Clone(), pio);
     }
 
     /// <summary>Przywraca stan z <see cref="CaptureState"/>. Obrazy dysków i kolejka zmian nośnika nie są częścią stanu.</summary>
@@ -293,6 +324,28 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
         state.EightyTrack.CopyTo(_eightyTrack, 0);
         state.LastBusyClock.CopyTo(_lastBusyClock, 0);
         state.LastBusyWrite.CopyTo(_lastBusyWrite, 0);
+        if (state.Pio is { } pio && _transferMode == FdcTransferMode.Pio)
+        {
+            if (!Enum.IsDefined((PioPhase)pio.Phase) || pio.Command.Length != _pioCommand.Length
+                || pio.Result.Length != _pioResult.Length || pio.ReadIdIndex.Length != Drives
+                || pio.BufferLength < 0 || pio.BufferLength > pio.Buffer.Length
+                || pio.BufferIndex < 0 || pio.BufferIndex > pio.BufferLength
+                || pio.CommandIndex < 0 || pio.CommandIndex > _pioCommand.Length
+                || pio.ResultIndex < 0 || pio.ResultIndex > pio.ResultCount || pio.ResultCount > _pioResult.Length)
+                throw new InvalidDataException("Invalid PIO controller state.");
+            _pioPhase = (PioPhase)pio.Phase;
+            pio.Command.CopyTo(_pioCommand, 0);
+            pio.Result.CopyTo(_pioResult, 0);
+            _pioCommandLength = pio.CommandLength; _pioCommandIndex = pio.CommandIndex;
+            _pioResultCount = pio.ResultCount; _pioResultIndex = pio.ResultIndex;
+            _pioBuffer = (byte[])pio.Buffer.Clone(); _pioBufferLength = pio.BufferLength; _pioBufferIndex = pio.BufferIndex;
+            _overrunCycles = pio.OverrunCycles; _motor = pio.Motor;
+            pio.ReadIdIndex.CopyTo(_readIdIndex, 0);
+            if (_pioPhase == PioPhase.Execution && PioOpcode != 0x0D && PioSelectedDriveIndex is var drive && drive >= 0)
+                _pioSector = FindPioSector(drive);
+            if (_pioPhase == PioPhase.Execution && PioOpcode != 0x0D && _pioSector is null)
+                throw new InvalidDataException("The saved PIO sector is not mounted.");
+        }
     }
 
     public void Reset()
@@ -560,8 +613,23 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
     /// <summary>Linia US1 w CPC/ZX+3 nie jest podłączona – jednostki 2/3 mapują na 0/1; -1 gdy napęd niepodłączony.</summary>
     private int PioSelectedDriveIndex => (PioUnit & 1) < _driveCount ? (PioUnit & 1) : -1;
 
-    private bool PioReady(int driveIndex) =>
-        driveIndex >= 0 && _dskImages[driveIndex] is { } dsk && _motor && PioHeadSelect < dsk.HeadCount;
+    private bool PioReady(int driveIndex) => driveIndex >= 0 && _motor
+        && ((_dskImages[driveIndex] is { } dsk && PioHeadSelect < dsk.HeadCount)
+            || (_images[driveIndex] is { } image && PioHeadSelect < image.Sides));
+
+    private bool PioWritable(int drive) => _dskImages[drive]?.IsWritable ?? _images[drive]?.IsWritable ?? false;
+
+    private DskSector? FindPioSector(int drive)
+    {
+        int track = _cylinder[drive], side = PioHeadSelect;
+        byte c = _pioCommand[2], h = _pioCommand[3], r = _pioCommand[4], n = _pioCommand[5];
+        if (_dskImages[drive]?.Track(track, side)?.Sectors is { } sectors)
+            return sectors.FirstOrDefault(s => s.C == c && s.H == h && s.R == r && s.N == n);
+        if (_images[drive] is not { } image || track >= image.Tracks || c != track || h != side
+            || r < image.FirstSector || r >= image.FirstSector + image.GetSectorCount(track, side)
+            || SizeCode(image.GetSectorSize(track, side, r)) != n) return null;
+        return new DskSector(c, h, r, n, 0, 0, image.ReadSector(track, side, r).ToArray());
+    }
 
     private void AdvancePio(long cycles)
     {
@@ -667,12 +735,12 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
                 break;
             case 0x05 or 0x06 or 0x09 or 0x0C: // Write / Read (Deleted) Data
                 if (!PioReady(driveIndex)) { PioFinish(0x48, 0, 0); return; }
-                if (PioOpcode is 0x05 or 0x09 && !_dskImages[driveIndex]!.IsWritable) { PioFinish(0x40, 0x02, 0); return; }
+                if (PioOpcode is 0x05 or 0x09 && !PioWritable(driveIndex)) { PioFinish(0x40, 0x02, 0); return; }
                 PioStartSector(driveIndex);
                 break;
             case 0x0D: // Format Track: CPU podaje SC × (C, H, R, N)
                 if (!PioReady(driveIndex)) { PioFinish(0x48, 0, 0); return; }
-                if (!_dskImages[driveIndex]!.IsWritable) { PioFinish(0x40, 0x02, 0); return; }
+                if (!PioWritable(driveIndex)) { PioFinish(0x40, 0x02, 0); return; }
                 MarkBusy(driveIndex, write: true);
                 var total = _pioCommand[3] * 4;
                 EnsurePioBuffer(total);
@@ -699,6 +767,11 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
                 if (dsk.HeadCount > 1) st3 |= 0x08;
                 if (!dsk.IsWritable) st3 |= 0x40;
             }
+            else if (_images[driveIndex] is { } image)
+            {
+                if (image.Sides > 1) st3 |= 0x08;
+                if (!image.IsWritable) st3 |= 0x40;
+            }
         }
         SetPioResult(st3);
     }
@@ -707,6 +780,14 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
     {
         if (!PioReady(driveIndex)) { SetPioResult((byte)(0x48 | PioUnitHead), 0, 0, 0, 0, 0, 0); return; }
         MarkBusy(driveIndex, write: false);
+        if (_images[driveIndex] is { } image)
+        {
+            int track = _cylinder[driveIndex], side = PioHeadSelect;
+            if (track >= image.Tracks) { SetPioResult((byte)(0x40 | PioUnitHead), 1, 0, 0, 0, 0, 0); return; }
+            int sectorNumber = image.FirstSector + _readIdIndex[driveIndex]++ % image.GetSectorCount(track, side);
+            SetPioResult(PioUnitHead, 0, 0, (byte)track, (byte)side, (byte)sectorNumber, (byte)SizeCode(image.GetSectorSize(track, side, sectorNumber)));
+            return;
+        }
         var sectors = _dskImages[driveIndex]!.Track(_cylinder[driveIndex], PioHeadSelect)?.Sectors;
         if (sectors is not { Count: > 0 }) { SetPioResult((byte)(0x40 | PioUnitHead), 0x01, 0, 0, 0, 0, 0); return; }
         var sector = sectors[_readIdIndex[driveIndex]++ % sectors.Count];
@@ -717,18 +798,17 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
     {
         var write = !IsPioReadCommand;
         MarkBusy(driveIndex, write);
-        var sectors = _dskImages[driveIndex]!.Track(_cylinder[driveIndex], PioHeadSelect)?.Sectors;
-        if (sectors is not { Count: > 0 }) { PioFinish(0x40, 0x01, 0); return; }
+        var sectors = _dskImages[driveIndex]?.Track(_cylinder[driveIndex], PioHeadSelect)?.Sectors;
+        if (_dskImages[driveIndex] is not null && sectors is not { Count: > 0 }) { PioFinish(0x40, 0x01, 0); return; }
 
-        DskSector? sector = null;
+        DskSector? sector = FindPioSector(driveIndex);
         var wrongCylinder = false;
         byte c = _pioCommand[2], h = _pioCommand[3], r = _pioCommand[4], n = _pioCommand[5];
-        for (var i = 0; i < sectors.Count; i++)
+        for (var i = 0; sectors is not null && i < sectors.Count; i++)
         {
             var candidate = sectors[i];
             if (candidate.C == c && candidate.H == h && candidate.R == r && candidate.N == n)
             {
-                sector = candidate;
                 break;
             }
             if (candidate.R == r && candidate.C != c) wrongCylinder = true;
@@ -759,11 +839,15 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
     {
         var sector = _pioSector!;
         var driveIndex = PioSelectedDriveIndex;
-        var dsk = _dskImages[driveIndex]!;
         if (!IsPioReadCommand)
         {
-            _pioBuffer.AsSpan(0, Math.Min(_pioBufferLength, sector.Data.Length)).CopyTo(sector.Data);
-            dsk.MarkChanged();
+            if (_images[driveIndex] is { } image)
+                image.WriteSector(_cylinder[driveIndex], PioHeadSelect, sector.R, _pioBuffer.AsSpan(0, _pioBufferLength));
+            else
+            {
+                _pioBuffer.AsSpan(0, Math.Min(_pioBufferLength, sector.Data.Length)).CopyTo(sector.Data);
+                _dskImages[driveIndex]!.MarkChanged();
+            }
         }
         // Błędy CRC zapisane w obrazie (ST1 DE / ST2 DD) i znacznik usuniętych danych niezgodny z poleceniem kończą transfer.
         var deleted = (sector.Status2 & 0x40) != 0;
@@ -791,7 +875,18 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
         var driveIndex = PioSelectedDriveIndex;
         var ids = new List<(byte, byte, byte, byte)>(_pioBufferLength / 4);
         for (var i = 0; i + 3 < _pioBufferLength; i += 4) ids.Add((_pioBuffer[i], _pioBuffer[i + 1], _pioBuffer[i + 2], _pioBuffer[i + 3]));
-        _dskImages[driveIndex]!.FormatTrack(_cylinder[driveIndex], PioHeadSelect, ids, _pioCommand[5]);
+        if (_dskImages[driveIndex] is { } dsk)
+            dsk.FormatTrack(_cylinder[driveIndex], PioHeadSelect, ids, _pioCommand[5]);
+        else if (_images[driveIndex] is { } image)
+            foreach (var id in ids)
+            {
+                if (id.Item1 != _cylinder[driveIndex] || id.Item2 != PioHeadSelect
+                    || id.Item4 != SizeCode(image.GetSectorSize(id.Item1, id.Item2, id.Item3))
+                    || id.Item3 < image.FirstSector || id.Item3 >= image.FirstSector + image.GetSectorCount(id.Item1, id.Item2)) continue;
+                byte[] fill = new byte[image.GetSectorSize(id.Item1, id.Item2, id.Item3)];
+                Array.Fill(fill, _pioCommand[5]);
+                image.WriteSector(id.Item1, id.Item2, id.Item3, fill);
+            }
         _readIdIndex[driveIndex] = 0;
         PioFinish(0, 0, 0);
     }

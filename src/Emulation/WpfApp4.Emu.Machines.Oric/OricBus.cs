@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Text;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Serial;
 using WpfApp4.Emu.Devices.Audio;
 using WpfApp4.Emu.Devices.Ay;
 using WpfApp4.Emu.Devices.Fdc;
@@ -26,7 +27,11 @@ public sealed record OricBusSnapshot(
     OricUlaState Ula,
     Via6522State Via,
     Ay38910StateSnapshot Psg,
-    Wd1793Snapshot Fdc);
+    Wd1793Snapshot Fdc,
+    int TapeEdgeIndex = 0,
+    long TapeEdgeCyclesRemaining = 0,
+    bool TapePlaying = false,
+    Mos6551State? Serial = null);
 
 public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IAudioStreamSource, IJoystickInput
 {
@@ -58,6 +63,15 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
     private int _tapeEdgeIndex;
     private long _tapeEdgeCyclesRemaining;
     private bool _tapePlaying;
+    private bool _printerStrobeLow;
+    private int _printerAckPhase;
+    public Action<byte>? PrinterByte { get; set; }
+    public Mos6551? Serial { get; private set; }
+    public void SetSerialAttached(bool attached)
+    {
+        Serial = attached ? new Mos6551(new SerialHostEndpoint(), ClockHz) : null;
+        UpdateCpuInterrupts();
+    }
 
     private readonly bool _is48k;
     private readonly bool _usingBuiltInRom;
@@ -106,7 +120,18 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
 
         Via.Ca2OutputChanged += _ => OnViaControlLineChanged();
         Via.Cb2OutputChanged += _ => OnViaControlLineChanged();
-        Via.PortBOutputChanged += _ => UpdateViaInputs();
+        Via.PortBOutputChanged += _ =>
+        {
+            bool low = (Via.PortBDirection & 0x10) != 0 && (Via.PortBOutput & 0x10) == 0;
+            if (low && !_printerStrobeLow && PrinterByte is { } send)
+            {
+                send(Via.PortAOutput);
+                Via.SetCa1(false);
+                _printerAckPhase = 1;
+            }
+            _printerStrobeLow = low;
+            UpdateViaInputs();
+        };
         Psg.PortAOutput += _ => UpdateViaInputs();
 
         Reset();
@@ -225,6 +250,7 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         Via.Reset();
         Psg.Reset();
         Fdc.Reset();
+        Serial?.Reset();
 
         _microdiscControl = 0;
         _microdiscIrqEnable = false;
@@ -292,6 +318,7 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
 
         if ((address & 0xFF00) == 0x0300)
         {
+            if (Serial is { } serial && address is >= 0x031C and <= 0x031F) return serial.Peek((uint)(address - 0x031C));
             if (address >= 0x0310 && address <= 0x031F)
             {
                 return address switch
@@ -350,6 +377,12 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
 
     private byte ReadIo(ushort address)
     {
+        if (Serial is { } serial && address is >= 0x031C and <= 0x031F)
+        {
+            byte serialValue = serial.Read((uint)(address - 0x031C));
+            UpdateCpuInterrupts();
+            return serialValue;
+        }
         if (address >= 0x0310 && address <= 0x031F)
         {
             return ReadMicrodisc(address);
@@ -362,6 +395,12 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
 
     private void WriteIo(ushort address, byte value)
     {
+        if (Serial is { } serial && address is >= 0x031C and <= 0x031F)
+        {
+            serial.Write((uint)(address - 0x031C), value);
+            UpdateCpuInterrupts();
+            return;
+        }
         if (address >= 0x0310 && address <= 0x031F)
         {
             WriteMicrodisc(address, value);
@@ -549,7 +588,7 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
 
     private void UpdateCpuInterrupts()
     {
-        _cpu?.SetIrq(Via.Irq || (_microdiscIrqEnable && Fdc.InterruptRequest));
+        _cpu?.SetIrq(Via.Irq || (_microdiscIrqEnable && Fdc.InterruptRequest) || Serial?.Irq == true);
     }
 
     public void Advance(long cycles)
@@ -563,6 +602,17 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         Psg.Advance(cycles);
         Via.Advance(cycles);
         Fdc.Advance(cycles);
+        Serial?.Advance(cycles);
+        if (_printerAckPhase == 1)
+        {
+            Via.SetCa1(true);
+            _printerAckPhase = 2;
+        }
+        else if (_printerAckPhase == 2)
+        {
+            Via.SetCa1(false);
+            _printerAckPhase = 0;
+        }
 
         // PB6 = tape motor relay
         if (_tapePlaying && (Via.PortBOutput & 0x40) != 0 && _tapeEdgeIndex < _tapeEdges.Count)
@@ -971,7 +1021,11 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         Ula.Capture(),
         Via.CaptureState(),
         Psg.CaptureState(),
-        Fdc.CaptureState());
+        Fdc.CaptureState(),
+        _tapeEdgeIndex,
+        _tapeEdgeCyclesRemaining,
+        _tapePlaying,
+        Serial?.CaptureState());
 
     public void RestoreState(OricBusSnapshot snapshot)
     {
@@ -1001,6 +1055,15 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         Via.RestoreState(snapshot.Via);
         Psg.RestoreState(snapshot.Psg);
         Fdc.RestoreState(snapshot.Fdc);
+        if (snapshot.Serial is not null)
+        {
+            if (Serial is null) SetSerialAttached(true);
+            Serial!.RestoreState(snapshot.Serial);
+        }
+        else SetSerialAttached(false);
+        _tapeEdgeIndex = Math.Clamp(snapshot.TapeEdgeIndex, 0, _tapeEdges.Count);
+        _tapeEdgeCyclesRemaining = snapshot.TapeEdgeCyclesRemaining;
+        _tapePlaying = snapshot.TapePlaying && _tapeEdgeIndex < _tapeEdges.Count;
 
         UpdateViaInputs();
         UpdateCpuInterrupts();

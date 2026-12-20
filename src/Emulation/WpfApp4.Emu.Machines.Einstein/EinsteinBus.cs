@@ -15,9 +15,10 @@ public sealed record EinsteinBusSnapshot(
     long FrameCycle,
     int NextLine,
     bool RomPagedIn,
-    bool Extended256k);
+    bool Extended256k,
+    EinsteinSerialState? Serial = null);
 
-public sealed class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IAudioStreamSource, IJoystickInput
+public sealed partial class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IAudioStreamSource, IJoystickInput
 {
     public const int ClockHz = 4_000_000; // 4.0 MHz Z80
     public const int CyclesPerLine = 256;
@@ -68,6 +69,7 @@ public sealed class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrameDisplay,
         Psg.AttachOutput(_pcmRing);
         Psg.PortAOutput += _ => UpdateKeyboardInputs();
         Pio = new Z80Pio();
+        Pio.PortAOutput += PrintByte;
         Fdc = new Wd1793(cpuClockHz: ClockHz, doubleDensity: true);
 
         Reset();
@@ -104,6 +106,7 @@ public sealed class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrameDisplay,
         Vdp.Reset();
         Psg.Reset();
         Pio.Reset();
+        ResetSerial();
         Fdc.Reset();
         _frameCycle = 0;
         _nextLine = 0;
@@ -120,6 +123,7 @@ public sealed class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrameDisplay,
         if (cycles == 0) return;
 
         Psg.Advance(cycles);
+        AdvanceSerial(cycles);
         Fdc.Advance(cycles);
 
         _frameCycle += cycles;
@@ -173,6 +177,8 @@ public sealed class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrameDisplay,
     public byte In(ushort port)
     {
         byte p = (byte)(port & 0xFF);
+        if (p is >= 0x10 and <= 0x17) return ReadUsart((p & 1) != 0);
+        if (p is >= 0x28 and <= 0x2f) return ReadCtc(p & 3);
         if (p is 0x02 or 0x03)
         {
             return Psg.ReadRegister(_ayRegisterSelect);
@@ -191,7 +197,8 @@ public sealed class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrameDisplay,
         }
         else if (p >= 0x30 && p <= 0x33)
         {
-            ushort pioPort = (ushort)(p - 0x30);
+            ushort pioPort = (ushort)(((p & 1) << 1) | ((p & 2) >> 1));
+            Pio.PortBInput = (byte)(PrinterReady?.Invoke() == true ? 0x40 : 0x20);
             return Pio.In(pioPort);
         }
         return 0xFF;
@@ -200,6 +207,8 @@ public sealed class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrameDisplay,
     public void Out(ushort port, byte value)
     {
         byte p = (byte)(port & 0xFF);
+        if (p is >= 0x10 and <= 0x17) { WriteUsart((p & 1) != 0, value); return; }
+        if (p is >= 0x28 and <= 0x2f) { WriteCtc(p & 3, value); return; }
         if (p == 0x02)
         {
             _ayRegisterSelect = value;
@@ -241,7 +250,7 @@ public sealed class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrameDisplay,
         }
         else if (p >= 0x30 && p <= 0x33)
         {
-            ushort pioPort = (ushort)(p - 0x30);
+            ushort pioPort = (ushort)(((p & 1) << 1) | ((p & 2) >> 1));
             Pio.Out(pioPort, value);
         }
     }
@@ -409,7 +418,7 @@ public sealed class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrameDisplay,
 
         if (DskImage.IsDsk(_floppyDisk))
         {
-            Fdc.Insert(0, new CpcDskDiskImage(DskImage.Load(_floppyDisk, writable: true)));
+            Fdc.Insert(0, new CpcDskDiskImage(DskImage.Load(_floppyDisk, writable: false)));
         }
         else
         {
@@ -426,7 +435,7 @@ public sealed class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrameDisplay,
         _frameCycle,
         _nextLine,
         _romPagedIn,
-        _extended256k);
+        _extended256k, _serial.Capture());
 
     public void RestoreState(EinsteinBusSnapshot snapshot)
     {
@@ -437,6 +446,7 @@ public sealed class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrameDisplay,
         _frameCycle = snapshot.FrameCycle;
         _nextLine = snapshot.NextLine;
         _romPagedIn = snapshot.RomPagedIn;
+        if (snapshot.Serial is { } serial) _serial.Restore(serial);
     }
 
     private sealed class CpcDskDiskImage(DskImage dsk) : IDiskImage

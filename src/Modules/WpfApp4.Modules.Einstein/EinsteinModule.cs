@@ -20,7 +20,8 @@ public sealed class EinsteinModule : MachineModuleBase
                 BadgeForeground: "#00FF66",
                 BadgeOverride: "pack://application:,,,/WpfApp4.Modules.Einstein;component/Resources/EinsteinBadge.xaml"),
             typeof(EinsteinEmulatorSession), typeof(EinsteinViewModel),
-            typeof(IEmulatorRuntimeController), typeof(IEmulatorCartridgeController), typeof(IEmulatorJoystickController), typeof(IEmulatorProfileSelector))
+            typeof(IEmulatorRuntimeController), typeof(IEmulatorJoystickController), typeof(IEmulatorProfileSelector),
+            typeof(IEmulatorPrinterController), typeof(IEmulatorSerialHost))
     {
     }
 

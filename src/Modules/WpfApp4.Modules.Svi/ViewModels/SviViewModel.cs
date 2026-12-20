@@ -5,6 +5,7 @@ using Microsoft.Win32;
 using WpfApp4.Behaviors;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Modules.Svi.Services;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
@@ -12,7 +13,8 @@ using WpfApp4.ViewModels;
 namespace WpfApp4.Modules.Svi.ViewModels;
 
 public sealed partial class SviViewModel : RasterMachineViewModel,
-    IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler
+    IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler,
+    IEmulatorCopyExpansions, IEmulatorPrinterController, IEmulatorSerialHost, IEmulatorDiskDrives
 {
     private readonly SviEmulatorSession _session;
     private readonly ILocalizationService _localization;
@@ -24,12 +26,20 @@ public sealed partial class SviViewModel : RasterMachineViewModel,
         SviEmulatorSession session,
         IUserSettingsService settings,
         ILocalizationService localization,
-        IWindowFullscreenService? fullscreenService = null)
+        IWindowFullscreenService? fullscreenService = null,
+        IEnumerable<ISerialPeripheralFactory>? serialDevices = null)
         : base(session, settings, localization, SviModule.ModuleId, "Nav_Svi", "8000", fullscreenService)
     {
         _session = session;
         _settings = settings;
         _localization = localization;
+        _expansions = new(this, SviExpansions.All, localization, () => OnPropertyChanged(nameof(Expansions)), () => _ = Reset());
+        SerialLink link = new(serialDevices ?? []);
+        session.SerialSocket.Link = link;
+        Serial = new SerialPortViewModel(link, localization, () => true);
+        PrinterPanel = new PrinterPanelViewModel(this, localization,
+            [.. PrinterProfiles.For(PrinterTransport.Centronics).Select(p => new PrinterPanelChoice(p.Id, p.Name))],
+            session.SetPrinter, "SviPrinter", "Svi", titleKey: "Emulator_PrinterCentronicsTitle");
 
         _audioPlayer = new WinMmPcmPlayer(session.ReadAudioSamples, session.AudioSampleRate, "SVI-Audio");
         _settings.SettingsChanged += OnSettingsChanged;
@@ -114,6 +124,8 @@ public sealed partial class SviViewModel : RasterMachineViewModel,
     {
         _ = _session.StopWavRecording();
         _audioPlayer.Dispose();
+        Serial.Dispose();
+        PrinterPanel.Dispose();
         _settings.SettingsChanged -= OnSettingsChanged;
         base.OnDisposing();
     }

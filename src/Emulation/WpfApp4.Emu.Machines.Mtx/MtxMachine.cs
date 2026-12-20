@@ -58,6 +58,8 @@ public sealed class MtxMachine : IMachineFrameDisplay, IAudioStreamSource, IJoys
         CpuZ80 cpu = new(bus, bus);
         MtxCpuCore core = new(cpu, bus);
         bus.AttachCpu(core);
+        bus.SetInterruptVector = cpu.RaiseInterrupt;
+        cpu.InterruptAcknowledged += bus.AcknowledgeInterrupt;
         Machine machine = new(core, bus, [bus], new MachineTiming(MtxBus.ClockHz), continueWhenHalted: true);
         machine.Reset();
         Dictionary<string, IDevice> devices = new(StringComparer.Ordinal)

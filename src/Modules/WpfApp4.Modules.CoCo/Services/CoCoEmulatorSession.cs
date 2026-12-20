@@ -1,6 +1,8 @@
 using System.IO;
 using System.Text.Json;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Devices.Fdc;
+using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Abstractions.Keyboard;
 using WpfApp4.Emu.Machines.CoCo;
@@ -14,10 +16,14 @@ public sealed record CoCoSaveState(
     long TotalCycles,
     CoCoSnapshot Machine,
     string? CartridgePath,
-    byte[]? CartridgeImage);
+    byte[]? CartridgeImage,
+    string? TapePath = null,
+    bool DiskController = false,
+    string? Disk0 = null,
+    string? Disk1 = null);
 
 /// <summary>Thread-safe TRS-80 Color Computer / Dragon 32 session used by the raster view and debugger.</summary>
-public sealed class CoCoEmulatorSession : IRasterMachineSession, IMediaHolder, IWavRecordingSession, IDisposable, IMatrixKeyboard
+public sealed partial class CoCoEmulatorSession : IRasterMachineSession, IMediaHolder, IWavRecordingSession, IDisposable, IMatrixKeyboard
 {
     private const int SaveStateVersion = 1;
     private const int MaxStateBytes = 16 * 1024 * 1024;
@@ -71,14 +77,90 @@ public sealed class CoCoEmulatorSession : IRasterMachineSession, IMediaHolder, I
     private readonly JoystickButtons[] _keyboardButtons = new JoystickButtons[2];
     private readonly JoystickButtons[] _gamepadButtons = new JoystickButtons[2];
     private CoCoMachine _machine;
+    private readonly SerialSocket _serial = new();
+    public SerialSocket SerialSocket => _serial;
+    public bool SerialAvailable { get { lock (_sync) return _machine.Bus.Serial is not null; } }
     private string _selectedProfileId = CoCoMachine.CoCoProfile;
     private byte[]? _cartridgeImage;
     private string? _cartridgePath;
+    private string? _tapePath;
+    private byte[]? _diskRom;
+    private readonly CoCoDiskImage?[] _disks = new CoCoDiskImage?[2];
+
+    public bool DiskControllerAttached { get { lock (_sync) return _diskRom is not null; } }
+    public string? DiskPath(int drive) { lock (_sync) return drive is >= 0 and < 2 ? _disks[drive]?.FilePath : null; }
+
+    public bool SetDiskController(bool attached)
+    {
+        lock (_sync)
+        {
+            if (attached == (_diskRom is not null)) return true;
+            if (!attached)
+            {
+                _machine.Bus.DetachDiskController();
+                _diskRom = null;
+                Array.Clear(_disks);
+                return true;
+            }
+            if (_cartridgeImage is not null) return false;
+            byte[]? rom = _selectedProfileId == CoCoMachine.Dragon32Profile
+                ? TryLoadLocalRom("ddos10.rom") ?? TryLoadLocalRom("dragon-dos.rom")
+                : TryLoadLocalRom("disk11.rom") ?? TryLoadLocalRom("disk.rom");
+            if (rom is not { Length: 8192 })
+            {
+                LastError = "An 8192-byte local disk controller ROM is required.";
+                return false;
+            }
+            _diskRom = rom;
+            _machine.Bus.AttachDiskController(rom);
+            LastError = null;
+            return true;
+        }
+    }
+
+    public bool InsertDisk(string path, int drive)
+    {
+        if (drive is < 0 or > 1 || !IsDiskPath(path)) return false;
+        try
+        {
+            string full = Path.GetFullPath(path);
+            CoCoDiskImage image = OpenDisk(full);
+            lock (MediaLocks.Sync)
+            lock (_sync)
+            {
+                if (_diskRom is null) return false;
+                MediaLocks.Claim(this, $"drive{drive}", full, false);
+                _machine.Bus.InsertDisk(drive, image);
+                _disks[drive] = image;
+                LastError = null;
+                return true;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            LastError = ex is MediaInUseException ? MediaInUseException.MessageKey : ex.Message;
+            return false;
+        }
+    }
+
+    public bool EjectDisk(int drive)
+    {
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            if (drive is < 0 or > 1 || _disks[drive] is null) return false;
+            _machine.Bus.EjectDisk(drive);
+            _disks[drive] = null;
+            return true;
+        }
+    }
     private long _frameVersion;
     private bool _disposed;
 
     public CoCoEmulatorSession(ILocalizationService? localization = null)
     {
+        _printerHost = new(PrinterTransport.Centronics, (_, capture) => _printerCapture = capture);
+        _ = _printerHost.SetPrinter("fx80");
         string cocoLabel = localization?.GetString("CoCo_ProfileCoCo") ?? "TRS-80 Color Computer 2";
         string dragonLabel = localization?.GetString("CoCo_ProfileDragon32") ?? "Dragon 32";
         Profiles = [new(CoCoMachine.CoCoProfile, cocoLabel), new(CoCoMachine.Dragon32Profile, dragonLabel)];
@@ -100,6 +182,44 @@ public sealed class CoCoEmulatorSession : IRasterMachineSession, IMediaHolder, I
     public string SelectedProfileId { get { lock (_sync) return _selectedProfileId; } }
     public bool IsCartridgeInserted { get { lock (_sync) return _cartridgeImage is not null; } }
     public string? CartridgePath { get { lock (_sync) return _cartridgePath; } }
+    public string? TapePath { get { lock (_sync) return _tapePath; } }
+
+    public bool LoadTape(string path)
+    {
+        try
+        {
+            string fullPath = Path.GetFullPath(path);
+            string extension = Path.GetExtension(fullPath).ToLowerInvariant();
+            if (extension is not (".cas" or ".wav")) return false;
+            byte[] data = File.ReadAllBytes(fullPath);
+            lock (MediaLocks.Sync)
+            lock (_sync)
+            {
+                MediaLocks.Claim(this, "tape", fullPath, false);
+                bool loaded = extension == ".wav" ? _machine.Bus.Cassette.LoadWave(data) : _machine.Bus.Cassette.Load(data);
+                if (!loaded) return false;
+                _tapePath = fullPath;
+                LastError = null;
+                return true;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            LastError = ex is MediaInUseException ? MediaInUseException.MessageKey : ex.Message;
+            return false;
+        }
+    }
+
+    public bool TapeControl(string action)
+    {
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            bool result = _machine.Bus.Cassette.Control(action);
+            if (result && action.Equals("eject", StringComparison.OrdinalIgnoreCase)) _tapePath = null;
+            return result;
+        }
+    }
     public string? LastError { get; private set; }
     public int AudioSampleRate { get { lock (_sync) return _machine.Bus.SampleRate; } }
     public bool IsRecordingWav => _wavRecorder.IsRecording;
@@ -110,7 +230,12 @@ public sealed class CoCoEmulatorSession : IRasterMachineSession, IMediaHolder, I
         {
             lock (_sync)
             {
-                return _cartridgePath is null ? [] : [new("cartridge", _cartridgePath, false)];
+                List<MediaUse> media = [];
+                if (_cartridgePath is not null) media.Add(new("cartridge", _cartridgePath, false));
+                if (_tapePath is not null) media.Add(new("tape", _tapePath, false));
+                for (int i = 0; i < _disks.Length; i++)
+                    if (_disks[i] is { } disk) media.Add(new($"drive{i}", disk.FilePath, false));
+                return media;
             }
         }
     }
@@ -125,8 +250,9 @@ public sealed class CoCoEmulatorSession : IRasterMachineSession, IMediaHolder, I
 
         lock (_sync)
         {
+            if (_diskRom is not null && match.Id != _selectedProfileId) return false;
             _selectedProfileId = match.Id;
-            _machine = CreateMachine(_selectedProfileId, _cartridgeImage);
+            _machine = CreateMachineWithTape(_selectedProfileId, _cartridgeImage);
             ApplyInputsUnsafe();
             _frameVersion++;
             BreakpointHit = false;
@@ -139,7 +265,7 @@ public sealed class CoCoEmulatorSession : IRasterMachineSession, IMediaHolder, I
     {
         lock (_sync)
         {
-            _machine = CreateMachine(_selectedProfileId, _cartridgeImage);
+            _machine = CreateMachineWithTape(_selectedProfileId, _cartridgeImage);
             ApplyInputsUnsafe();
             _frameVersion++;
             BreakpointHit = false;
@@ -162,6 +288,7 @@ public sealed class CoCoEmulatorSession : IRasterMachineSession, IMediaHolder, I
         JoystickButtons gamepad = HostGamepad?.Invoke() ?? JoystickButtons.None;
         lock (_sync)
         {
+            _serial.Serve(_machine.Bus.Serial);
             _gamepadButtons[0] = gamepad;
             ApplyInputsUnsafe();
             BreakpointHit = false;
@@ -199,6 +326,7 @@ public sealed class CoCoEmulatorSession : IRasterMachineSession, IMediaHolder, I
     {
         lock (_sync)
         {
+            _serial.Serve(_machine.Bus.Serial);
             _ = _machine.Machine.RunInstruction();
             _frameVersion++;
         }
@@ -278,7 +406,8 @@ public sealed class CoCoEmulatorSession : IRasterMachineSession, IMediaHolder, I
                 _machine.Machine.TotalCpuCycles,
                 _machine.Capture(),
                 _cartridgePath,
-                _cartridgeImage is null ? null : (byte[])_cartridgeImage.Clone()));
+                _cartridgeImage is null ? null : (byte[])_cartridgeImage.Clone(),
+                _tapePath, _diskRom is not null, _disks[0]?.FilePath, _disks[1]?.FilePath));
         }
     }
 
@@ -311,6 +440,13 @@ public sealed class CoCoEmulatorSession : IRasterMachineSession, IMediaHolder, I
         try
         {
             replacement = CreateMachine(state.ProfileId, state.CartridgeImage);
+            if (state.DiskController)
+            {
+                byte[] rom = LoadDiskRom(state.ProfileId) ?? throw new InvalidDataException("Disk controller ROM is missing.");
+                replacement.Bus.AttachDiskController(rom);
+                if (state.Disk0 is { } disk0) replacement.Bus.InsertDisk(0, OpenDisk(disk0));
+                if (state.Disk1 is { } disk1) replacement.Bus.InsertDisk(1, OpenDisk(disk1));
+            }
             replacement.Restore(state.Machine);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
@@ -325,10 +461,25 @@ public sealed class CoCoEmulatorSession : IRasterMachineSession, IMediaHolder, I
             {
                 MediaLocks.Claim(this, "cartridge", state.CartridgePath, false);
             }
+            if (state.TapePath is not null) MediaLocks.Claim(this, "tape", state.TapePath, false);
+            CoCoDiskImage?[] disks = new CoCoDiskImage?[2];
+            if (state.DiskController)
+            {
+                string?[] paths = [state.Disk0, state.Disk1];
+                for (int i = 0; i < paths.Length; i++)
+                {
+                    if (paths[i] is not { } path) continue;
+                    MediaLocks.Claim(this, $"drive{i}", path, false);
+                    disks[i] = OpenDisk(path);
+                }
+            }
 
             _selectedProfileId = state.ProfileId;
             _machine = replacement;
+            _diskRom = state.DiskController ? LoadDiskRom(state.ProfileId) : null;
+            disks.CopyTo(_disks, 0);
             _cartridgePath = state.CartridgePath;
+            _tapePath = state.TapePath;
             _cartridgeImage = state.CartridgeImage is null ? null : (byte[])state.CartridgeImage.Clone();
             ApplyInputsUnsafe();
             _frameVersion++;
@@ -488,6 +639,7 @@ public sealed class CoCoEmulatorSession : IRasterMachineSession, IMediaHolder, I
 
     public bool InsertCartridge(string filePath)
     {
+        if (DiskControllerAttached) return false;
         if (string.IsNullOrWhiteSpace(filePath))
         {
             return false;
@@ -505,7 +657,7 @@ public sealed class CoCoEmulatorSession : IRasterMachineSession, IMediaHolder, I
             }
 
             byte[] image = File.ReadAllBytes(fullPath);
-            CoCoMachine machine = CreateMachine(_selectedProfileId, image);
+            CoCoMachine machine = CreateMachineWithTape(_selectedProfileId, image);
 
             lock (MediaLocks.Sync)
             lock (_sync)
@@ -539,7 +691,7 @@ public sealed class CoCoEmulatorSession : IRasterMachineSession, IMediaHolder, I
         lock (MediaLocks.Sync)
         lock (_sync)
         {
-            _machine = CreateMachine(_selectedProfileId);
+            _machine = CreateMachineWithTape(_selectedProfileId);
             _cartridgeImage = null;
             _cartridgePath = null;
             ApplyInputsUnsafe();
@@ -582,16 +734,48 @@ public sealed class CoCoEmulatorSession : IRasterMachineSession, IMediaHolder, I
             _disposed = true;
         }
 
+        _printerHost.Dispose();
         _wavRecorder.Dispose();
     }
 
-    private static CoCoMachine CreateMachine(string profileId, byte[]? cartridgeImage = null)
+    private CoCoMachine CreateMachineWithTape(string profileId, byte[]? cartridgeImage = null)
+    {
+        lock (_sync)
+        {
+            CoCoCassetteState tape = _machine.Bus.Cassette.Capture();
+            CoCoMachine machine = CreateMachine(profileId, cartridgeImage);
+            machine.Bus.Cassette.Restore(tape);
+            if (_diskRom is not null)
+            {
+                machine.Bus.AttachDiskController(_diskRom);
+                for (int i = 0; i < _disks.Length; i++)
+                    if (_disks[i] is { } disk) machine.Bus.InsertDisk(i, disk);
+            }
+            return machine;
+        }
+    }
+
+    private static byte[]? LoadDiskRom(string profileId) => profileId == CoCoMachine.Dragon32Profile
+        ? TryLoadLocalRom("ddos10.rom") ?? TryLoadLocalRom("dragon-dos.rom")
+        : TryLoadLocalRom("disk11.rom") ?? TryLoadLocalRom("disk.rom");
+
+    private static bool IsDiskPath(string path) =>
+        string.Equals(Path.GetExtension(path), ".dsk", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(Path.GetExtension(path), ".vdk", StringComparison.OrdinalIgnoreCase);
+
+    private static CoCoDiskImage OpenDisk(string path) => IsDiskPath(path)
+        ? new CoCoDiskImage(path)
+        : throw new InvalidDataException("Unsupported CoCo disk image.");
+
+    private CoCoMachine CreateMachine(string profileId, byte[]? cartridgeImage = null)
     {
         byte[]? systemRom = string.Equals(profileId, CoCoMachine.Dragon32Profile, StringComparison.OrdinalIgnoreCase)
             ? TryLoadLocalRom("d32.rom") ?? TryLoadLocalRom("dragon32.rom") ?? TryLoadLocalRom("d64rom1.rom") ?? TryLoadLocalRom("system.rom")
             : LoadCoCoSystemRom();
 
-        return CoCoMachine.Create(profileId, cartridgeImage, systemRom);
+        CoCoMachine machine = CoCoMachine.Create(profileId, cartridgeImage, systemRom);
+        machine.Bus.PrinterByte = value => _printerCapture?.Add(value);
+        return machine;
     }
 
     private static byte[]? LoadCoCoSystemRom()

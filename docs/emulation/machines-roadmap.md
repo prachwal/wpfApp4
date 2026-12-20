@@ -4,6 +4,10 @@ Dokument opisuje aktualny stan emulowanych maszyn w `WpfApp4`, macierz zaimpleme
 
 Maszynowo czytelna checklista oczekiwań znajduje się w [machine-capabilities-checklist.json](machine-capabilities-checklist.json).
 
+## Peryferia nowych maszyn
+
+Zakres i kryteria odbioru opisuje [plan wdrożenia](plans/2026-12-20-new-machines-peripherals-implementation-plan.md). Szczegóły map portów, formatów i ograniczeń zawierają karty [SVI](machines/svi.md), [Atom](machines/atom.md), [CreatiVision](machines/creativision.md), [Sord M5](machines/sordm5.md), [Einstein](machines/einstein.md), [MTX](machines/mtx.md), [BBC Micro](machines/bbcmicro.md), [Oric](machines/oric.md) i [CoCo/Dragon](machines/coco.md). Odbiór rozruchu wymaga zgodnych lokalnych ROM-ów i obrazów nośników.
+
 Nowe procesory można budować na wspólnej bazie `CpuBase` (konfiguracja, tabela opkodów, punkty nadpisania; pilot Intel 8080/8085), opisanej w [mechanizmie Custom CPU](custom-cpu-framework.md); żadna maszyna z tabeli poniżej jeszcze z niej nie korzysta.
 
 ---

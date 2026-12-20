@@ -4,6 +4,8 @@ using WpfApp4.Emu.Abstractions.Keyboard;
 using WpfApp4.Emu.Devices.Tms9918;
 using WpfApp4.Emu.Devices.Ay;
 using WpfApp4.Emu.Devices.Audio;
+using WpfApp4.Emu.Devices.Fdc;
+using WpfApp4.Emu.Devices.Pc;
 
 namespace WpfApp4.Emu.Machines.Svi;
 
@@ -13,7 +15,18 @@ public sealed record SviBusSnapshot(
     int SelectedRomBank,
     long FrameCycle,
     int NextLine,
-    bool VdpIntPending);
+    bool VdpIntPending,
+    SviCassetteState? Cassette = null,
+    Wd1793Snapshot? Fdc = null,
+    Uart8250State? Uart = null,
+    bool DiskEnabled = false,
+    byte DiskSelect = 0,
+    byte Density = 0,
+    byte PrinterData = 0,
+    bool PrinterStrobe = true,
+    byte PpiPortC = 0,
+    bool SerialEnabled = false,
+    bool PrinterEnabled = false);
 
 public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IAudioStreamSource, IJoystickInput, IMatrixKeyboard
 {
@@ -44,6 +57,9 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
     private long _frameVersion;
     private int _resetRequested;
     private int _selectedRomBank;
+    private byte _diskSelect, _density, _printerData;
+    private bool _printerStrobe = true;
+    private bool _diskEnabled;
 
     public SviBus(byte[]? biosRom = null, bool isSvi318 = false)
     {
@@ -62,6 +78,9 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         Vdp = new Tms9918a();
         Psg = new Ay38910(ClockHz);
         Psg.AttachOutput(_pcm);
+        Fdc = new Wd1793(cpuClockHz: ClockHz);
+        Uart = new Uart8250(() => { }, ClockHz, 0x28, 3_072_000);
+        Psg.PortBOutput += value => _selectedRomBank = value;
         _keyboardMap = BuildKeyboardMap();
         Reset();
     }
@@ -69,6 +88,20 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
     public string Name => "Spectravideo SVI Bus";
     public Tms9918a Vdp { get; }
     public Ay38910 Psg { get; }
+    public SviCassetteDeck Cassette { get; } = new();
+    public Wd1793 Fdc { get; private set; }
+    public Uart8250 Uart { get; private set; }
+    public bool DiskEnabled => _diskEnabled;
+    public bool SerialEnabled { get; set; }
+    public bool PrinterEnabled { get; set; }
+    public Action<byte>? PrinterByte { get; set; }
+    public Func<bool>? PrinterReady { get; set; }
+
+    public void SetDiskEnabled(bool enabled)
+    {
+        _diskEnabled = enabled;
+        if (!enabled) Fdc.MotorOn = false;
+    }
     public bool IsSvi318 => _isSvi318;
     public bool HasCartridge => _cartridge.Length > 0;
 
@@ -94,7 +127,13 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         Psg.Reset();
         _frameCycle = 0;
         _nextLine = 0;
-        _selectedRomBank = 0;
+        _selectedRomBank = 0xFF;
+        _ppiPortCOut = 0x10;
+        _diskSelect = _density = _printerData = 0;
+        _printerStrobe = true;
+        Fdc = new Wd1793(cpuClockHz: ClockHz) { MotorOn = false };
+        Uart = new Uart8250(() => { }, ClockHz, 0x28, 3_072_000);
+        Cassette.Control("stop");
         Vdp.RenderFramePreserveStatus(_indices);
         _cpu?.SetIrq(false);
         PublishFrame();
@@ -106,6 +145,8 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
     {
         if (address < 0x8000)
         {
+            if ((_selectedRomBank & 2) == 0 && (!_isSvi318 || _diskEnabled))
+                return _ram[0x8000 + address];
             if (_cartridge.Length > 0 && address >= 0x4000)
             {
                 return _cartridge[(address - 0x4000) % _cartridge.Length];
@@ -127,6 +168,11 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
 
     public void Write(ushort address, byte value)
     {
+        if (address < 0x8000 && (_selectedRomBank & 2) == 0 && (!_isSvi318 || _diskEnabled))
+        {
+            _ram[0x8000 + address] = value;
+            return;
+        }
         if (address >= 0x8000)
         {
             int ramAddr = address - 0x8000;
@@ -142,12 +188,16 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         byte p = (byte)(port & 0xFF);
         return p switch
         {
+            0x12 when PrinterEnabled => (byte)(PrinterReady?.Invoke() == false ? 1 : 0),
+            >= 0x28 and <= 0x2F when SerialEnabled => Uart.In(p),
+            >= 0x30 and <= 0x33 when _diskEnabled => Fdc.In(p),
+            0x34 when _diskEnabled => (byte)((Fdc.Drq ? 0x80 : 0) | (Fdc.InterruptRequest ? 0x40 : 0)),
             0x84 => Vdp.Read((ushort)(p & 1)),
             0x85 => ReadVdpStatus(),
-            0x90 => Psg.In(0),
+            0x90 => ReadPsg(),
             0x98 => ReadPpiPortA(),
             0x99 => ReadPpiPortB(),
-            0x9A => _ppiPortCOut,
+            0x9A => 0x92,
             _ => 0xFF
         };
     }
@@ -157,6 +207,24 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         byte p = (byte)(port & 0xFF);
         switch (p)
         {
+            case 0x10 when PrinterEnabled: _printerData = value; break;
+            case 0x11 when PrinterEnabled:
+                bool strobe = (value & 1) != 0;
+                if (_printerStrobe && !strobe) PrinterByte?.Invoke(_printerData);
+                _printerStrobe = strobe;
+                break;
+            case >= 0x28 and <= 0x2F when SerialEnabled: Uart.Out(p, value); break;
+            case >= 0x30 and <= 0x33 when _diskEnabled: Fdc.Out(p, value); break;
+            case 0x34 when _diskEnabled:
+                _diskSelect = value;
+                if ((value & 1) != 0) Fdc.SelectedDrive = 0;
+                else if ((value & 2) != 0) Fdc.SelectedDrive = 1;
+                Fdc.MotorOn = (value & ((value & 1) != 0 ? 4 : 8)) != 0 && (value & 3) != 0;
+                break;
+            case 0x38 when _diskEnabled:
+                _density = value;
+                Fdc.SelectedSide = (value >> 1) & 1;
+                break;
             case 0x80 or 0x81:
                 Vdp.Write((ushort)(p & 1), value);
                 _cpu?.SetIrq(Vdp.IntPending);
@@ -186,19 +254,27 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
 
     private byte ReadPpiPortA()
     {
-        int b = 0xFF;
-        var j1 = _joysticks[0];
-        if ((j1 & JoystickButtons.Up) != 0) b &= ~1;
-        if ((j1 & JoystickButtons.Down) != 0) b &= ~2;
-        if ((j1 & JoystickButtons.Left) != 0) b &= ~4;
-        if ((j1 & JoystickButtons.Right) != 0) b &= ~8;
-        if ((j1 & JoystickButtons.Fire) != 0) b &= ~16;
-
-        var j2 = _joysticks[1];
-        if ((j2 & JoystickButtons.Up) != 0) b &= ~32;
-        if ((j2 & JoystickButtons.Down) != 0) b &= ~64;
-        if ((j2 & JoystickButtons.Left) != 0) b &= ~128;
+        int b = 0xCF;
+        if ((_joysticks[0] & JoystickButtons.Fire) == 0) b |= 0x10;
+        if ((_joysticks[1] & JoystickButtons.Fire) == 0) b |= 0x20;
+        if (!Cassette.InputHigh) b &= ~0x80;
+        if (!Cassette.HasTape) b &= ~0x40;
         return (byte)b;
+    }
+
+    private byte ReadPsg()
+    {
+        int value = 0xFF;
+        for (int i = 0; i < 2; i++)
+        {
+            JoystickButtons j = _joysticks[i];
+            if ((j & JoystickButtons.Up) != 0) value &= ~(1 << (i * 4));
+            if ((j & JoystickButtons.Down) != 0) value &= ~(2 << (i * 4));
+            if ((j & JoystickButtons.Left) != 0) value &= ~(4 << (i * 4));
+            if ((j & JoystickButtons.Right) != 0) value &= ~(8 << (i * 4));
+        }
+        Psg.PortAInput = (byte)value;
+        return Psg.In(0);
     }
 
     private byte ReadPpiPortB()
@@ -224,6 +300,9 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         if (cycles == 0) return;
 
         Psg.Advance(cycles);
+        Cassette.Advance(cycles, (_ppiPortCOut & 0x10) == 0);
+        if (_diskEnabled) Fdc.Advance(cycles);
+        if (SerialEnabled) Uart.Advance(cycles);
 
         _frameCycle += cycles;
         while (true)
@@ -371,7 +450,8 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         _selectedRomBank,
         _frameCycle,
         _nextLine,
-        false);
+        false, Cassette.Capture(), Fdc.CaptureState(), Uart.CaptureState(), _diskEnabled,
+        _diskSelect, _density, _printerData, _printerStrobe, _ppiPortCOut, SerialEnabled, PrinterEnabled);
 
     public void RestoreState(SviBusSnapshot snapshot)
     {
@@ -381,5 +461,16 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         _selectedRomBank = snapshot.SelectedRomBank;
         _frameCycle = snapshot.FrameCycle;
         _nextLine = snapshot.NextLine;
+        if (snapshot.Cassette is not null) Cassette.Restore(snapshot.Cassette);
+        _diskEnabled = snapshot.DiskEnabled;
+        _diskSelect = snapshot.DiskSelect;
+        _density = snapshot.Density;
+        _printerData = snapshot.PrinterData;
+        _printerStrobe = snapshot.PrinterStrobe;
+        _ppiPortCOut = snapshot.PpiPortC;
+        SerialEnabled = snapshot.SerialEnabled;
+        PrinterEnabled = snapshot.PrinterEnabled;
+        if (snapshot.Fdc is not null) Fdc.RestoreState(snapshot.Fdc);
+        if (snapshot.Uart is not null) Uart.RestoreState(snapshot.Uart);
     }
 }

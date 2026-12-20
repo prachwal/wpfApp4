@@ -2,6 +2,8 @@ using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Keyboard;
 using WpfApp4.Emu.Devices.TexasInstruments;
 using WpfApp4.Emu.Devices.Tms9918;
+using WpfApp4.Emu.Devices.Z80Sio;
+using WpfApp4.Emu.Devices.Fdc;
 
 namespace WpfApp4.Emu.Machines.Mtx;
 
@@ -12,7 +14,12 @@ public sealed record MtxBusSnapshot(
     byte PageRegister,
     long FrameCycle,
     int NextLine,
-    bool Is512);
+    bool Is512,
+    Z80SioStateSnapshot? Serial = null,
+    MtxTapeSnapshot? Tape = null,
+    MtxCtcSnapshot? Ctc = null,
+    Wd1793Snapshot? Fdc = null,
+    byte SdxControl = 0);
 
 public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IAudioStreamSource, IJoystickInput, IMatrixKeyboard
 {
@@ -45,6 +52,55 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
 
     private byte _pageRegister; // Port 0x00: RELCPMH (bit 7) + ROM page (bits 4..6) + RAM page (bits 0..3)
     private byte _keyboardRowMask = 0xFF; // Active-low row select written to port 0x05
+    private byte _printerData;
+    private bool _printerStrobe;
+    private readonly Z80Sio _serial = new();
+    private readonly MtxCtc _ctc = new();
+    private readonly Wd1793 _fdc = new(cpuClockHz: ClockHz);
+    private readonly IDiskImage?[] _disks = new IDiskImage?[2];
+    private byte _sdxControl;
+    private byte[]? _sdxRom;
+    public void SetSdxRom(byte[]? rom) => _sdxRom = rom is null ? null : (byte[])rom.Clone();
+    public void InsertDisk(int drive, IDiskImage image)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)drive, 1u);
+        _disks[drive] = image;
+        _fdc.Insert(drive, image);
+    }
+    public void EjectDisk(int drive)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)drive, 1u);
+        _disks[drive] = null;
+        _fdc.Eject(drive);
+    }
+    private MtxTape? _tape;
+    private bool _lastVdpInterrupt;
+    public event Action<byte>? SerialTransmitted
+    {
+        add => _serial.TransmitA += value;
+        remove => _serial.TransmitA -= value;
+    }
+    public bool ReceiveSerial(byte value)
+    {
+        bool accepted = _serial.TryReceive(0, value);
+        UpdateInterrupt();
+        return accepted;
+    }
+    public void SetTape(MtxTape? tape) => _tape = tape;
+    public Action<byte>? SetInterruptVector { get; set; }
+    public void AcknowledgeInterrupt()
+    {
+        _ctc.Acknowledge();
+        UpdateInterrupt();
+    }
+    private void UpdateInterrupt()
+    {
+        if (_ctc.InterruptVector is { } vector) SetInterruptVector?.Invoke(vector);
+        else if (_serial.InterruptRequested && SetInterruptVector is { } setVector) setVector(0xff);
+        else _cpu?.SetIrq(false);
+    }
+    public event Action<byte>? PrinterByte;
+    public Func<bool>? PrinterReady { get; set; }
 
     public MtxBus(byte[]? osRom = null, byte[]? pagedRom = null, bool is512 = true)
     {
@@ -99,6 +155,13 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         Array.Clear(_ram);
         Vdp.Reset();
         Psg.Reset();
+        _serial.Reset();
+        _ctc.Reset();
+        _fdc.Reset();
+        _sdxControl = 0;
+        _fdc.MotorOn = false;
+        _lastVdpInterrupt = false;
+        _tape?.ResetMotor();
         _frameCycle = 0;
         _nextLine = 0;
         _pageRegister = 0;
@@ -138,6 +201,7 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
             {
                 return _pagedRom[PagedRomSize + offset];
             }
+            if (romPage == 5 && _sdxRom is { } sdx && offset < sdx.Length) return sdx[offset];
 
             return 0xFF;
         }
@@ -190,6 +254,32 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
     public byte In(ushort port)
     {
         byte p = (byte)(port & 0xFF);
+        if (_sdxRom is not null && p is >= 0x10 and <= 0x14)
+        {
+            if (p != 0x14) return _fdc.In((ushort)(p - 0x10));
+            IDiskImage? disk = _disks[_sdxControl & 1];
+            return (byte)(0x10 | (disk?.Sides == 1 ? 2 : 0) | (disk?.Tracks == 40 ? 4 : 0)
+                | (_fdc.MotorOn && disk is not null ? 0x20 : 0) | (_fdc.InterruptRequest ? 0x40 : 0) | (_fdc.Drq ? 0x80 : 0));
+        }
+        if (p is >= 0x08 and <= 0x0b) return _ctc.Read(p - 0x08);
+        if (p is >= 0x0c and <= 0x0f)
+        {
+            byte value = _serial.In((ushort)(p - 0x0c));
+            UpdateInterrupt();
+            return value;
+        }
+        // MTX manual, I/O ports: IN(0) asserts STROBE, IN(4) releases it.
+        if (p == 0x00)
+        {
+            _printerStrobe = true;
+            return 0xff;
+        }
+        if (p == 0x04)
+        {
+            if (_printerStrobe) PrinterByte?.Invoke(_printerData);
+            _printerStrobe = false;
+            return PrinterReady?.Invoke() == true ? (byte)0x0a : (byte)0xff;
+        }
         if (p == 0x01)
         {
             // VRAM data read
@@ -199,7 +289,8 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         {
             // VDP status read
             byte status = Vdp.Read(1);
-            _cpu?.SetIrq(Vdp.IntPending);
+            _lastVdpInterrupt = Vdp.IntPending;
+            UpdateInterrupt();
             return status;
         }
         else if (p == 0x05)
@@ -239,10 +330,44 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
     public void Out(ushort port, byte value)
     {
         byte p = (byte)(port & 0xFF);
+        if (_sdxRom is not null && p is >= 0x10 and <= 0x14)
+        {
+            if (p == 0x14)
+            {
+                _sdxControl = value;
+                _fdc.SelectedDrive = value & 1;
+                _fdc.SelectedSide = (value >> 1) & 1;
+                _fdc.MotorOn = (value & 0x0c) == 0x0c;
+            }
+            else _fdc.Out((ushort)(p - 0x10), value);
+            return;
+        }
+        if (p is >= 0x08 and <= 0x0b)
+        {
+            _ctc.Write(p - 0x08, value);
+            UpdateInterrupt();
+            return;
+        }
+        if (p is >= 0x0c and <= 0x0f)
+        {
+            _serial.Out((ushort)(p - 0x0c), value);
+            UpdateInterrupt();
+            return;
+        }
         if (p == 0x00)
         {
             // Memory page / ROM enable register (RELCPMH + ROM page + RAM page)
             _pageRegister = value;
+        }
+        else if (p == 0x04)
+        {
+            _printerData = value;
+        }
+        else if (p == 0x03) _tape?.WriteSignal((value & 1) != 0);
+        else if (p == 0x1f)
+        {
+            if (value == 0xaa) _tape?.SetMotor(true);
+            else if (value == 0x55) _tape?.SetMotor(false);
         }
         else if (p == 0x01)
         {
@@ -253,7 +378,7 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         {
             // VDP control write
             Vdp.Write(1, value);
-            _cpu?.SetIrq(Vdp.IntPending);
+            UpdateInterrupt();
         }
         else if (p == 0x05)
         {
@@ -277,6 +402,10 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         if (cycles == 0) return;
 
         Psg.Advance(cycles * 15, ClockHz * 15);
+        _ctc.Advance(cycles);
+        _fdc.Advance(cycles);
+        _tape?.Advance(cycles, () => _ctc.Trigger(3));
+        UpdateInterrupt();
 
         _frameCycle += cycles;
         while (true)
@@ -287,7 +416,9 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
                 if (++_nextLine == 192)
                 {
                     Vdp.EndFrame(_indices);
-                    _cpu?.SetIrq(Vdp.IntPending);
+                    if (Vdp.IntPending && !_lastVdpInterrupt) _ctc.Trigger(0);
+                    _lastVdpInterrupt = Vdp.IntPending;
+                    UpdateInterrupt();
                     PublishFrame();
                 }
             }
@@ -416,7 +547,7 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         _pageRegister,
         _frameCycle,
         _nextLine,
-        _is512);
+        _is512, _serial.CaptureState(), _tape?.Capture(), _ctc.Capture(), _fdc.CaptureState(), _sdxControl);
 
     public void RestoreState(MtxBusSnapshot snapshot)
     {
@@ -427,5 +558,10 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         _pageRegister = snapshot.PageRegister;
         _frameCycle = snapshot.FrameCycle;
         _nextLine = snapshot.NextLine;
+        if (snapshot.Serial is { } serial) _serial.RestoreState(serial);
+        if (snapshot.Ctc is { } ctc) _ctc.Restore(ctc);
+        if (snapshot.Tape is { } tape) _tape?.Restore(tape);
+        if (snapshot.Fdc is { } fdc) _fdc.RestoreState(fdc);
+        _sdxControl = snapshot.SdxControl;
     }
 }

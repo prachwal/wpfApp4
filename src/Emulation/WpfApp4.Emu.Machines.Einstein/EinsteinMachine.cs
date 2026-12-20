@@ -56,6 +56,8 @@ public sealed class EinsteinMachine : IMachineFrameDisplay, IAudioStreamSource, 
         CpuZ80 cpu = new(bus, bus);
         EinsteinCpuCore core = new(cpu);
         bus.AttachCpu(core);
+        bus.SetInterruptVector = cpu.RaiseInterrupt;
+        cpu.InterruptAcknowledged += bus.AcknowledgeSerialInterrupt;
         Machine machine = new(core, bus, [bus], new MachineTiming(EinsteinBus.ClockHz), continueWhenHalted: true);
         machine.Reset();
         Dictionary<string, IDevice> devices = new(StringComparer.Ordinal)

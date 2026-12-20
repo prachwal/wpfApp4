@@ -3452,7 +3452,8 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Einstein_InsertCartridge" xml:space="preserve"><value>Włóż</value></data>
   <data name="Einstein_EjectCartridge" xml:space="preserve"><value>Wysuń</value></data>
   <data name="Einstein_CartridgeBrowseTitle" xml:space="preserve"><value>Wybierz dyskietkę / obraz Tatung Einstein</value></data>
-  <data name="Einstein_CartridgeFilter" xml:space="preserve"><value>Obrazy Tatung Einstein (*.dsk;*.img;*.bin)|*.dsk;*.img;*.bin|Wszystkie pliki (*.*)|*.*</value></data>
+<data name="Einstein_CartridgeFilter" xml:space="preserve"><value>Obrazy Tatung Einstein (*.dsk;*.img;*.bin)|*.dsk;*.img;*.bin|Wszystkie pliki (*.*)|*.*</value></data>
+<data name="Einstein_DiskFilter" xml:space="preserve"><value>Dyski Einstein (*.dsk)|*.dsk|Wszystkie pliki (*.*)|*.*</value></data>
   <data name="Nav_SordM5" xml:space="preserve"><value>Sord M5</value></data>
   <data name="SordM5_InputLabel" xml:space="preserve"><value>Wejście kontrolera</value></data>
   <data name="SordM5_NoCartridge" xml:space="preserve"><value>Brak kartridża</value></data>
@@ -3757,4 +3758,91 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Oric_TapePlay" xml:space="preserve"><value>Odtwarzaj</value></data>
   <data name="Oric_TapeStop" xml:space="preserve"><value>Stop</value></data>
   <data name="Oric_TapeRewind" xml:space="preserve"><value>Przewiń</value></data>
+  <data name="CoCo_TapeHeader" xml:space="preserve"><value>Magnetofon</value></data>
+  <data name="CoCo_NoTape" xml:space="preserve"><value>Brak kasety</value></data>
+  <data name="CoCo_InsertTape" xml:space="preserve"><value>Wczytaj kasetę…</value></data>
+  <data name="CoCo_TapeBrowseTitle" xml:space="preserve"><value>Wczytaj kasetę CoCo</value></data>
+  <data name="CoCo_TapeFilter" xml:space="preserve"><value>Kasety CoCo (*.cas;*.wav)|*.cas;*.wav|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="CoCo_TapePlay" xml:space="preserve"><value>Odtwarzaj</value></data>
+  <data name="CoCo_TapeStop" xml:space="preserve"><value>Stop</value></data>
+  <data name="CoCo_TapeRewind" xml:space="preserve"><value>Przewiń</value></data>
+  <data name="Einstein_DiskHeader" xml:space="preserve"><value>Stacja dyskietek</value></data>
+  <data name="Einstein_InsertDisk" xml:space="preserve"><value>Włóż</value></data>
+  <data name="Einstein_EjectDisk" xml:space="preserve"><value>Wysuń</value></data>
+  <data name="Einstein_DiskBrowseTitle" xml:space="preserve"><value>Wybierz dyskietkę Einstein</value></data>
+  <data name="Atom_TapeHeader" xml:space="preserve"><value>Magnetofon</value></data>
+  <data name="Atom_NoTape" xml:space="preserve"><value>Brak kasety</value></data>
+  <data name="Atom_InsertTape" xml:space="preserve"><value>Wczytaj kasetę…</value></data>
+  <data name="Atom_TapePlay" xml:space="preserve"><value>Odtwarzaj</value></data>
+  <data name="Atom_TapeStop" xml:space="preserve"><value>Stop</value></data>
+  <data name="Atom_TapeRewind" xml:space="preserve"><value>Przewiń</value></data>
+  <data name="Atom_TapeBrowseTitle" xml:space="preserve"><value>Wczytaj kasetę Atom</value></data>
+  <data name="Atom_TapeFilter" xml:space="preserve"><value>Kasety Atom (*.tap;*.wav)|*.tap;*.wav|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="BbcMicro_TapeHeader" xml:space="preserve"><value>Magnetofon</value></data>
+  <data name="BbcMicro_InsertTape" xml:space="preserve"><value>Wczytaj kasetę…</value></data>
+  <data name="BbcMicro_TapeBrowseTitle" xml:space="preserve"><value>Wczytaj kasetę BBC Micro</value></data>
+  <data name="BbcMicro_TapeFilter" xml:space="preserve"><value>Kasety BBC Micro (*.uef)|*.uef|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="BbcMicro_NoTape" xml:space="preserve"><value>Brak kasety</value></data>
+  <data name="SordM5_TapeHeader" xml:space="preserve"><value>Magnetofon</value></data>
+  <data name="SordM5_NoTape" xml:space="preserve"><value>Brak kasety</value></data>
+  <data name="SordM5_InsertTape" xml:space="preserve"><value>Wczytaj kasetę…</value></data>
+  <data name="SordM5_TapePlay" xml:space="preserve"><value>Odtwarzaj</value></data>
+  <data name="SordM5_TapeStop" xml:space="preserve"><value>Stop</value></data>
+  <data name="SordM5_TapeRewind" xml:space="preserve"><value>Przewiń</value></data>
+  <data name="SordM5_TapeBrowseTitle" xml:space="preserve"><value>Wczytaj kasetę Sord M5</value></data>
+  <data name="SordM5_TapeFilter" xml:space="preserve"><value>Kasety Sord M5 (*.cas)|*.cas|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="CoCo_DiskController" xml:space="preserve"><value>Kontroler dysków</value></data>
+  <data name="CoCo_Disk0Header" xml:space="preserve"><value>Stacja dyskietek 0</value></data>
+  <data name="CoCo_Disk1Header" xml:space="preserve"><value>Stacja dyskietek 1</value></data>
+  <data name="CoCo_InsertDisk" xml:space="preserve"><value>Włóż</value></data>
+  <data name="CoCo_EjectDisk" xml:space="preserve"><value>Wysuń</value></data>
+  <data name="CoCo_NoDisk" xml:space="preserve"><value>Brak dyskietki</value></data>
+  <data name="CoCo_DiskBrowseTitle" xml:space="preserve"><value>Wybierz dyskietkę CoCo</value></data>
+  <data name="CoCo_DiskFilter" xml:space="preserve"><value>Obrazy dyskietek (*.dsk;*.vdk)|*.dsk;*.vdk|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="Svi_DiskController" xml:space="preserve"><value>Kontroler dysków SVI-801</value></data>
+  <data name="Svi_NoDisk" xml:space="preserve"><value>Brak dysku</value></data>
+  <data name="Svi_Disk0Header" xml:space="preserve"><value>Napęd dyskietek 0</value></data>
+  <data name="Svi_Disk1Header" xml:space="preserve"><value>Napęd dyskietek 1</value></data>
+  <data name="Svi_InsertDisk" xml:space="preserve"><value>Włóż</value></data>
+  <data name="Svi_EjectDisk" xml:space="preserve"><value>Wyjmij</value></data>
+  <data name="Svi_SaveDisk" xml:space="preserve"><value>Zapisz dysk</value></data>
+  <data name="Svi_DiskBrowseTitle" xml:space="preserve"><value>Wybierz dysk SVI</value></data>
+  <data name="Svi_DiskFilter" xml:space="preserve"><value>Obrazy dysków SVI (*.dsk)|*.dsk|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="Svi_TapeHeader" xml:space="preserve"><value>Kaseta</value></data>
+  <data name="Svi_NoTape" xml:space="preserve"><value>Brak kasety</value></data>
+  <data name="Svi_InsertTape" xml:space="preserve"><value>Wczytaj kasetę</value></data>
+  <data name="Svi_TapePlay" xml:space="preserve"><value>Odtwórz</value></data>
+  <data name="Svi_TapeStop" xml:space="preserve"><value>Stop</value></data>
+  <data name="Svi_TapeRewind" xml:space="preserve"><value>Przewiń</value></data>
+  <data name="Svi_TapeEject" xml:space="preserve"><value>Wyjmij</value></data>
+  <data name="Svi_TapeBrowseTitle" xml:space="preserve"><value>Wczytaj kasetę SVI</value></data>
+  <data name="Svi_TapeFilter" xml:space="preserve"><value>Kasety SVI (*.cas)|*.cas|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="Mtx_TapeHeader" xml:space="preserve"><value>Kaseta</value></data>
+  <data name="Mtx_NoTape" xml:space="preserve"><value>Brak kasety</value></data>
+  <data name="Mtx_InsertTape" xml:space="preserve"><value>Wczytaj kasetę</value></data>
+  <data name="Mtx_TapeBrowseTitle" xml:space="preserve"><value>Wczytaj kasetę MTX</value></data>
+  <data name="Mtx_TapeFilter" xml:space="preserve"><value>Kasety MTX (*.mtx;*.cas;*.wav)|*.mtx;*.cas;*.wav|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="Mtx_Disk0Header" xml:space="preserve"><value>Napęd dyskietek 0</value></data>
+  <data name="Mtx_Disk1Header" xml:space="preserve"><value>Napęd dyskietek 1</value></data>
+  <data name="Mtx_NoDisk" xml:space="preserve"><value>Brak dysku</value></data>
+  <data name="Mtx_InsertDisk" xml:space="preserve"><value>Włóż</value></data>
+  <data name="Mtx_EjectDisk" xml:space="preserve"><value>Wyjmij</value></data>
+  <data name="Mtx_DiskBrowseTitle" xml:space="preserve"><value>Wybierz dysk MTX</value></data>
+  <data name="Mtx_DiskFilter" xml:space="preserve"><value>Dyski MTX (*.dsk)|*.dsk|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="SordM5_DiskHeader" xml:space="preserve"><value>Napęd dyskietek FD-5</value></data>
+  <data name="SordM5_DiskBrowseTitle" xml:space="preserve"><value>Wybierz dysk Sord M5</value></data>
+  <data name="SordM5_DiskFilter" xml:space="preserve"><value>Dyski Sord M5 (*.dsk)|*.dsk|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="SordM5_NoDisk" xml:space="preserve"><value>Brak dysku</value></data>
+  <data name="SordM5_InsertDisk" xml:space="preserve"><value>Włóż</value></data>
+  <data name="SordM5_EjectDisk" xml:space="preserve"><value>Wyjmij</value></data>
+  <data name="SordM5_SaveDisk" xml:space="preserve"><value>Zapisz dysk</value></data>
+  <data name="Svi_SerialCard" xml:space="preserve"><value>Interfejs RS-232 SV-805</value></data>
+  <data name="Svi_PrinterCard" xml:space="preserve"><value>Interfejs Centronics SV-802</value></data>
+  <data name="Atom_DiskHeader" xml:space="preserve"><value>Napęd dyskietek Atom</value></data>
+  <data name="Atom_DiskBrowseTitle" xml:space="preserve"><value>Wybierz dysk Atom</value></data>
+  <data name="Atom_DiskFilter" xml:space="preserve"><value>Dyski Atom (*.ssd;*.dsk)|*.ssd;*.dsk|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="Atom_NoDisk" xml:space="preserve"><value>Brak dysku</value></data>
+  <data name="Atom_InsertDisk" xml:space="preserve"><value>Włóż</value></data>
+  <data name="Atom_EjectDisk" xml:space="preserve"><value>Wyjmij</value></data>
+  <data name="Atom_SaveDisk" xml:space="preserve"><value>Zapisz dysk</value></data>
 </root>

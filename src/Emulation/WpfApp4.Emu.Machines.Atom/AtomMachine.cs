@@ -98,6 +98,8 @@ public sealed class AtomMachine : IMachineFrameDisplay, IAudioStreamAvailability
         public CpuStepResult Step()
         {
             bus.Advance(1);
+            cpu.SetIrq(bus.ViaIrq);
+            cpu.NmiLine = bus.Fdc?.Interrupt == true;
             return cpu.Step();
         }
 

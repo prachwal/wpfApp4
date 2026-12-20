@@ -2,6 +2,7 @@ using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Chips;
 using WpfApp4.Emu.Abstractions.Keyboard;
 using WpfApp4.Emu.Devices.Via6522;
+using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Machines.CoCo;
 
 namespace WpfApp4.Emu.Machines.Atom;
@@ -15,7 +16,11 @@ public sealed record AtomBusSnapshot(
     byte PpiPortB,
     byte PpiPortC,
     byte PpiControl,
-    Via6522State Via);
+    Via6522State Via,
+    AtomCassetteState? Cassette = null,
+    long CassetteClock = 0,
+    byte[]? DosRom = null,
+    AtomFdcState? Fdc = null);
 
 public sealed class AtomBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IMatrixKeyboard
 {
@@ -30,7 +35,22 @@ public sealed class AtomBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
     private readonly byte[] _utilityRom = new byte[0x1000]; // 4 KB: 0xA000–0xAFFF
     private readonly byte[] _basicRom = new byte[0x4000]; // 16 KB: 0xC000–0xFFFF
     private readonly Ppi8255 _ppi;
+    public AtomCassetteDeck Cassette { get; } = new();
+    public AtomFdc8271? Fdc { get; private set; }
+    private byte[]? _dosRom;
+    public void AttachDiskController(ReadOnlySpan<byte> dosRom)
+    {
+        if (dosRom.Length != 0x1000) throw new ArgumentException("Atom DOS ROM must be 4 KB.", nameof(dosRom));
+        _dosRom = dosRom.ToArray();
+        Fdc = new AtomFdc8271();
+        Fdc.Reset();
+    }
+
+    public void DetachDiskController() { Fdc = null; _dosRom = null; }
+    private long _cassetteClock;
     private readonly Via6522 _via;
+    public Action<byte>? PrinterByteWritten { get; set; }
+    public bool ViaIrq => _via.Irq;
     private readonly Mc6847Vdg _vdg = new();
 
     private byte _ppiPortA;
@@ -56,6 +76,16 @@ public sealed class AtomBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
 
         _ppi = new Ppi8255();
         _via = new Via6522();
+        _via.Ca2OutputChanged += high =>
+        {
+            // Atom PL5: PA data, CA2 /STROBE, CA1 /ACK.
+            if (!high)
+            {
+                PrinterByteWritten?.Invoke(_via.PortAOutput);
+                _via.SetCa1(false);
+                _via.SetCa1(true);
+            }
+        };
         _keyboardMap = BuildKeyboardMap();
     }
 
@@ -107,6 +137,10 @@ public sealed class AtomBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
 
     public byte Read(ushort address)
     {
+        if (Fdc is not null && address is >= 0x0A00 and <= 0x0A7F)
+            return Fdc.Read((address & 4) != 0 ? 4 : address & 3);
+        if (_dosRom is not null && address is >= 0xE000 and <= 0xEFFF)
+            return _dosRom[address - 0xE000];
         if (address < 0x8000)
         {
             return address < _ramSize ? _ram[address] : (byte)0xFF;
@@ -140,6 +174,11 @@ public sealed class AtomBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
 
     public void Write(ushort address, byte value)
     {
+        if (Fdc is not null && address is >= 0x0A00 and <= 0x0A7F)
+        {
+            Fdc.Write((address & 4) != 0 ? 4 : address & 3, value);
+            return;
+        }
         if (address < 0x8000)
         {
             if (address < _ramSize)
@@ -189,6 +228,8 @@ public sealed class AtomBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
     public void Reset()
     {
         _via.Reset();
+        Fdc?.Reset();
+        Cassette.Stop();
         _ppi.Reset();
         _frameCycle = 0;
         _ppi.SetPortCInput(7, true);
@@ -198,7 +239,12 @@ public sealed class AtomBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
 
     public void Advance(long cycles)
     {
+        Fdc?.Advance(cycles);
         _via.Advance(cycles);
+        _cassetteClock = (_cassetteClock + cycles) % ClockHz;
+        Cassette.Advance(cycles);
+        _ppi.SetPortCInput(4, (_cassetteClock * 4800 / ClockHz & 1) != 0);
+        _ppi.SetPortCInput(5, Cassette.Level);
         _frameCycle = (_frameCycle + cycles) % CyclesPerFrame;
         _ppi.SetPortCInput(7, _frameCycle < (CyclesPerFrame * 4) / 5);
     }
@@ -317,8 +363,12 @@ public sealed class AtomBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         _ppiPortA,
         _ppiPortB,
         _ppiPortC,
-        _ppiPortC,
-        _via.CaptureState());
+        _ppiControl,
+        _via.CaptureState(),
+        Cassette.Capture(),
+        _cassetteClock,
+        _dosRom is null ? null : (byte[])_dosRom.Clone(),
+        Fdc?.CaptureState());
 
     public void RestoreState(AtomBusSnapshot snapshot)
     {
@@ -332,5 +382,13 @@ public sealed class AtomBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         _ppiPortC = snapshot.PpiPortC;
         _ppiControl = snapshot.PpiControl;
         _via.RestoreState(snapshot.Via);
+        _cassetteClock = snapshot.CassetteClock;
+        if (snapshot.DosRom is { } dos)
+        {
+            AttachDiskController(dos);
+            if (snapshot.Fdc is { } fdc) Fdc!.RestoreState(fdc);
+        }
+        else DetachDiskController();
+        if (snapshot.Cassette is not null) Cassette.Restore(snapshot.Cassette);
     }
 }

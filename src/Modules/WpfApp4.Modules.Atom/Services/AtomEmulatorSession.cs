@@ -3,6 +3,7 @@ using System.Text.Json;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Abstractions.Keyboard;
 using WpfApp4.Emu.Cpu.Mos6502;
+using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Machines.Atom;
 using WpfApp4.Services;
 
@@ -14,10 +15,12 @@ public sealed record AtomSaveState(
     long TotalCycles,
     AtomSnapshot Machine,
     string? CartridgePath,
-    byte[]? CartridgeImage);
+    byte[]? CartridgeImage,
+    string? TapePath = null,
+    AtomDiskMediaState? Disk = null);
 
 /// <summary>Thread-safe Acorn Atom session used by the raster view and debugger.</summary>
-public sealed class AtomEmulatorSession : IRasterMachineSession, IMediaHolder, IWavRecordingSession, IDisposable, IMatrixKeyboard
+public sealed partial class AtomEmulatorSession : IRasterMachineSession, IMediaHolder, IWavRecordingSession, IDisposable, IMatrixKeyboard
 {
     private const int SaveStateVersion = 1;
     private const int MaxStateBytes = 16 * 1024 * 1024;
@@ -31,6 +34,8 @@ public sealed class AtomEmulatorSession : IRasterMachineSession, IMediaHolder, I
     private string _selectedProfileId = AtomMachine.AtomProfile;
     private byte[]? _cartridgeImage;
     private string? _cartridgePath;
+    private string? _tapePath;
+    public string? TapePath { get { lock (_sync) return _tapePath; } }
     private long _frameVersion;
     private bool _disposed;
 
@@ -44,6 +49,8 @@ public sealed class AtomEmulatorSession : IRasterMachineSession, IMediaHolder, I
             new(AtomMachine.Atom2kProfile, atom2kLabel)
         ];
         _machine = CreateMachine(_selectedProfileId);
+        _printerHost = new(PrinterTransport.Centronics, AttachPrinter);
+        _printerHost.Changed += OnPrinterChanged;
         MediaLocks.Register(this);
     }
 
@@ -70,7 +77,11 @@ public sealed class AtomEmulatorSession : IRasterMachineSession, IMediaHolder, I
         {
             lock (_sync)
             {
-                return _cartridgePath is null ? [] : [new("cartridge", _cartridgePath, false)];
+                List<MediaUse> uses = [];
+                if (_cartridgePath is not null) uses.Add(new("cartridge", _cartridgePath, false));
+                if (_tapePath is not null) uses.Add(new("tape", _tapePath, false));
+                if (_disk is { } disk) uses.Add(new("drive0", disk.Path, disk.Image.IsWritable));
+                return uses;
             }
         }
     }
@@ -86,7 +97,7 @@ public sealed class AtomEmulatorSession : IRasterMachineSession, IMediaHolder, I
         lock (_sync)
         {
             _selectedProfileId = match.Id;
-            _machine = CreateMachine(_selectedProfileId, _cartridgeImage);
+            ReplaceMachine(CreateMachine(_selectedProfileId, _cartridgeImage));
             _frameVersion++;
             BreakpointHit = false;
         }
@@ -98,7 +109,7 @@ public sealed class AtomEmulatorSession : IRasterMachineSession, IMediaHolder, I
     {
         lock (_sync)
         {
-            _machine = CreateMachine(_selectedProfileId, _cartridgeImage);
+            ReplaceMachine(CreateMachine(_selectedProfileId, _cartridgeImage));
             _frameVersion++;
             BreakpointHit = false;
         }
@@ -221,7 +232,7 @@ public sealed class AtomEmulatorSession : IRasterMachineSession, IMediaHolder, I
                 _machine.Machine.TotalCpuCycles,
                 _machine.Capture(),
                 _cartridgePath,
-                _cartridgeImage is null ? null : (byte[])_cartridgeImage.Clone()));
+                _cartridgeImage is null ? null : (byte[])_cartridgeImage.Clone(), _tapePath, CaptureDisk()));
         }
     }
 
@@ -268,10 +279,14 @@ public sealed class AtomEmulatorSession : IRasterMachineSession, IMediaHolder, I
             {
                 MediaLocks.Claim(this, "cartridge", state.CartridgePath, false);
             }
+            if (state.TapePath is not null) MediaLocks.Claim(this, "tape", state.TapePath, false);
 
             _selectedProfileId = state.ProfileId;
             _machine = replacement;
+            RestoreDisk(state.Disk);
+            AttachPrinter(null, _printerHost.Capture);
             _cartridgePath = state.CartridgePath;
+            _tapePath = state.TapePath;
             _cartridgeImage = state.CartridgeImage is null ? null : (byte[])state.CartridgeImage.Clone();
             _frameVersion++;
             BreakpointHit = false;
@@ -393,7 +408,7 @@ public sealed class AtomEmulatorSession : IRasterMachineSession, IMediaHolder, I
             lock (_sync)
             {
                 MediaLocks.Claim(this, "cartridge", fullPath, false);
-                _machine = machine;
+                ReplaceMachine(machine);
                 _cartridgeImage = image;
                 _cartridgePath = fullPath;
                 LastError = null;
@@ -420,7 +435,7 @@ public sealed class AtomEmulatorSession : IRasterMachineSession, IMediaHolder, I
         lock (MediaLocks.Sync)
         lock (_sync)
         {
-            _machine = CreateMachine(_selectedProfileId);
+            ReplaceMachine(CreateMachine(_selectedProfileId));
             _cartridgeImage = null;
             _cartridgePath = null;
             LastError = null;
@@ -430,15 +445,68 @@ public sealed class AtomEmulatorSession : IRasterMachineSession, IMediaHolder, I
         }
     }
 
+    public bool LoadTape(string path)
+    {
+        try
+        {
+            string fullPath = Path.GetFullPath(path);
+            string extension = Path.GetExtension(fullPath).ToLowerInvariant();
+            if (extension is not (".tap" or ".wav" or ".uef")) return false;
+            byte[] data = File.ReadAllBytes(fullPath);
+            lock (MediaLocks.Sync)
+            lock (_sync)
+            {
+                MediaLocks.Claim(this, "tape", fullPath, false);
+                _machine.Bus.Cassette.Load(data, extension == ".wav", extension == ".uef");
+                _tapePath = fullPath;
+                LastError = null;
+            }
+            return true;
+        }
+        catch (MediaInUseException) { LastError = MediaInUseException.MessageKey; return false; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        { LastError = ex.Message; return false; }
+    }
+
+    public bool TapeControl(string action)
+    {
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            if (_tapePath is null) return false;
+            switch (action.ToLowerInvariant())
+            {
+                case "play": _machine.Bus.Cassette.Play(); break;
+                case "stop": _machine.Bus.Cassette.Stop(); break;
+                case "rewind": _machine.Bus.Cassette.Rewind(); break;
+                case "eject": _machine.Bus.Cassette.Rewind(); _tapePath = null; break;
+                default: return false;
+            }
+            return true;
+        }
+    }
+
     public void StartWavRecording(string filePath) => _wavRecorder.Start(filePath, AudioSampleRate, 1);
     public string? StopWavRecording() => _wavRecorder.Stop();
 
-    private static AtomMachine CreateMachine(string profile, byte[]? program = null) =>
-        AtomMachine.Create(
+    private void ReplaceMachine(AtomMachine machine)
+    {
+        if (_tapePath is not null) machine.Bus.Cassette.Restore(_machine.Bus.Cassette.Capture());
+        _machine = machine;
+        if (_disk is { } disk) _machine.Bus.Fdc?.Insert(0, disk.Image);
+        AttachPrinter(null, _printerHost.Capture);
+    }
+
+    private static AtomMachine CreateMachine(string profile, byte[]? program = null)
+    {
+        AtomMachine machine = AtomMachine.Create(
             profile: profile,
             utilityRom: TryLoadLocalRom("utility.rom"),
             basicRom: TryLoadLocalRom("basic.rom"),
             program: program);
+        if (TryLoadLocalRom("dos.rom") is { } dos) machine.Bus.AttachDiskController(dos);
+        return machine;
+    }
 
     private static byte[]? TryLoadLocalRom(string fileName)
     {
@@ -475,5 +543,7 @@ public sealed class AtomEmulatorSession : IRasterMachineSession, IMediaHolder, I
         }
 
         _wavRecorder.Dispose();
+        _printerHost.Changed -= OnPrinterChanged;
+        _printerHost.Dispose();
     }
 }

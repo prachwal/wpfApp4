@@ -15,6 +15,25 @@
                             EjectCommand="{Binding EjectCartridgeCommand}"
                             InsertButtonText="{Binding Loc[Atom_InsertCartridge]}"
                             EjectButtonText="{Binding Loc[Atom_EjectCartridge]}" />
+        <controls:DriveTile Face="Floppy" IsEnabled="{Binding DiskControllerAttached}"
+                            Caption="{Binding Loc[Atom_DiskHeader]}" MediaText="{Binding DiskName}"
+                            HasMedia="{Binding IsDiskInserted}" ShowWritableCheckBox="False"
+                            InsertCommand="{Binding BrowseDiskCommand}" EjectCommand="{Binding RemoveDiskCommand}"
+                            InsertButtonText="{Binding Loc[Atom_InsertDisk]}" EjectButtonText="{Binding Loc[Atom_EjectDisk]}" />
+        <Button Content="{Binding Loc[Atom_SaveDisk]}" Command="{Binding SaveDiskImageCommand}" IsEnabled="{Binding IsDiskInserted}" />
+        <controls:DriveTile Face="Cassette"
+                            Caption="{Binding Loc[Atom_TapeHeader]}"
+                            MediaText="{Binding TapeName}"
+                            HasMedia="{Binding IsTapeLoaded}"
+                            ShowWritableCheckBox="False"
+                            InsertCommand="{Binding BrowseTapeCommand}"
+                            InsertButtonText="{Binding Loc[Atom_InsertTape]}" />
+        <WrapPanel>
+          <Button Content="{Binding Loc[Atom_TapePlay]}" Command="{Binding ControlTapeCommand}" CommandParameter="play" Margin="0,4,4,0" />
+          <Button Content="{Binding Loc[Atom_TapeStop]}" Command="{Binding ControlTapeCommand}" CommandParameter="stop" Margin="0,4,4,0" />
+          <Button Content="{Binding Loc[Atom_TapeRewind]}" Command="{Binding ControlTapeCommand}" CommandParameter="rewind" Margin="0,4,4,0" />
+        </WrapPanel>
+        <views:PrinterCard DataContext="{Binding PrinterPanel}" />
         <TextBlock Text="{Binding MediaError}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
       </StackPanel>
     </Border>

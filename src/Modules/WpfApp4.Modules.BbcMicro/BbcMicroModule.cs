@@ -19,7 +19,8 @@ public sealed class BbcMicroModule : MachineModuleBase
                 BadgeForeground: "#FFD200",
                 BadgeOverride: "pack://application:,,,/WpfApp4.Modules.BbcMicro;component/Resources/BbcMicroBadge.xaml"),
             typeof(BbcMicroEmulatorSession), typeof(BbcMicroViewModel),
-            typeof(IEmulatorRuntimeController), typeof(IEmulatorCartridgeController), typeof(IEmulatorJoystickController), typeof(IEmulatorProfileSelector))
+            typeof(IEmulatorRuntimeController), typeof(IEmulatorCartridgeController), typeof(IEmulatorJoystickController), typeof(IEmulatorProfileSelector),
+            typeof(IEmulatorDiskDrives), typeof(IEmulatorPrinterController), typeof(IEmulatorSerialHost))
     {
     }
 

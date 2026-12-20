@@ -24,6 +24,7 @@ public sealed class Uart8250 : IPortMapped, ISerialMachinePort
 
     private readonly Action _raiseIrq;
     private readonly long _clockHz;
+    private readonly int _baudBase;
     private readonly Queue<byte> _incoming = new();
 
     private byte _ier, _lcr, _mcr, _scratch, _rbr, _thr, _shift;
@@ -41,11 +42,13 @@ public sealed class Uart8250 : IPortMapped, ISerialMachinePort
     /// <param name="raiseIrq">Raises the interrupt line (PIC IRQ 4 for COM1).</param>
     /// <param name="clockHz">The machine's clock; a frame lasts its bit count in cycles of this clock.</param>
     /// <param name="basePort">3F8h for COM1; eight registers from the base.</param>
-    public Uart8250(Action raiseIrq, long clockHz, ushort basePort = 0x3F8)
+    public Uart8250(Action raiseIrq, long clockHz, ushort basePort = 0x3F8, int inputClockHz = 1_843_200)
     {
         _raiseIrq = raiseIrq ?? throw new ArgumentNullException(nameof(raiseIrq));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(clockHz);
+        ArgumentOutOfRangeException.ThrowIfLessThan(inputClockHz, 16);
         _clockHz = clockHz;
+        _baudBase = inputClockHz / 16;
         BasePort = basePort;
     }
 
@@ -329,7 +332,7 @@ public sealed class Uart8250 : IPortMapped, ISerialMachinePort
     {
         var divisor = _dlm << 8 | _dll;
         if (divisor == 0) return null;
-        var baud = 115_200 / divisor;
+        var baud = Math.Max(1, _baudBase / divisor);
         var parity = (_lcr & 0x08) == 0 ? SerialParity.None
             : (_lcr & 0x20) != 0 ? ((_lcr & 0x10) != 0 ? SerialParity.Space : SerialParity.Mark)
             : ((_lcr & 0x10) != 0 ? SerialParity.Even : SerialParity.Odd);

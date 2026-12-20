@@ -5,6 +5,7 @@ using Microsoft.Win32;
 using WpfApp4.Behaviors;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Modules.BbcMicro.Services;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
@@ -12,7 +13,7 @@ using WpfApp4.ViewModels;
 namespace WpfApp4.Modules.BbcMicro.ViewModels;
 
 public sealed partial class BbcMicroViewModel : RasterMachineViewModel,
-    IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler
+    IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler, IEmulatorSerialHost, IEmulatorPrinterController, IEmulatorDiskDrives
 {
     private readonly BbcMicroEmulatorSession _session;
     private readonly ILocalizationService _localization;
@@ -25,12 +26,19 @@ public sealed partial class BbcMicroViewModel : RasterMachineViewModel,
         BbcMicroEmulatorSession session,
         IUserSettingsService settings,
         ILocalizationService localization,
-        IWindowFullscreenService? fullscreenService = null)
+        IWindowFullscreenService? fullscreenService = null,
+        IEnumerable<ISerialPeripheralFactory>? serialDevices = null)
         : base(session, settings, localization, BbcMicroModule.ModuleId, "Nav_BbcMicro", "8000", fullscreenService)
     {
         _session = session;
         _settings = settings;
         _localization = localization;
+        SerialLink link = new(serialDevices ?? []);
+        session.SerialSocket.Link = link;
+        Serial = new SerialPortViewModel(link, localization, () => true);
+        PrinterPanel = new PrinterPanelViewModel(this, localization,
+            [.. PrinterProfiles.For(PrinterTransport.Centronics).Select(p => new PrinterPanelChoice(p.Id, p.Name))],
+            session.SetPrinter, "BbcMicroPrinter", "BbcMicro", titleKey: "Emulator_PrinterCentronicsTitle");
 
         _audioPlayer = new WinMmPcmPlayer(session.ReadAudioSamples, session.AudioSampleRate, "BbcMicro-Audio");
         _settings.SettingsChanged += OnSettingsChanged;
@@ -38,12 +46,49 @@ public sealed partial class BbcMicroViewModel : RasterMachineViewModel,
     }
 
     public override string StateFileExtension => ".bbcstate";
+    public SerialPortViewModel Serial { get; }
+    public override PrinterPanelViewModel PrinterPanel { get; }
+    public PrinterStatus? PrinterStatus => _session.PrinterStatus;
+    public byte[] RawPrintout() => _session.RawPrintout();
+    public IReadOnlyList<PrintoutPage> RenderPrintout() => _session.RenderPrintout();
+    public IReadOnlyList<string> SavePrintout(string filePath) => _session.SavePrintout(filePath);
+    public void ClearPrintout() => _session.ClearPrintout();
+    IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
+    public bool IsTapeLoaded => _session.TapePath is not null;
+    public string TapeName => _session.TapePath is { } path ? Path.GetFileName(path) : Loc.GetString("BbcMicro_NoTape");
+    public override bool LoadTape(string filePath)
+    {
+        bool result = _session.LoadTape(filePath);
+        NotifyMediaChanged();
+        return result;
+    }
+    public override bool TapeControl(string action)
+    {
+        bool result = _session.TapeControl(action);
+        NotifyMediaChanged();
+        return result;
+    }
+    [RelayCommand]
+    private void BrowseTape()
+    {
+        OpenFileDialog dialog = new()
+        {
+            Title = _localization.GetString("BbcMicro_TapeBrowseTitle"),
+            Filter = _localization.GetString("BbcMicro_TapeFilter"),
+            CheckFileExists = true
+        };
+        if (FileDialogs.Show(dialog)) _ = LoadTape(dialog.FileName);
+    }
+    [RelayCommand]
+    private void ControlTape(string action) => _ = TapeControl(action);
     public override string InputLabel => Loc.GetString("BbcMicro_InputLabel");
     public override string DebuggerButtonText => Loc.GetString("Debugger_Debug6502");
 
     public bool IsCartridgeInserted => _session.IsCartridgeInserted;
     public string CartridgeName => _session.CartridgePath is { } path ? Path.GetFileName(path) : Loc.GetString("BbcMicro_NoCartridge");
     public bool IsDisk0Inserted => _session.DiskPath(0) is not null;
+    public IReadOnlyList<EmulatorDiskDriveStatus> DiskDrives => [new(0, _session.DiskPath(0), false, false), new(1, _session.DiskPath(1), false, false)];
+    public bool SaveDisk(int driveIndex = 0) => false;
     public bool IsDisk1Inserted => _session.DiskPath(1) is not null;
     public string Disk0Name => _session.DiskPath(0) is { } path ? Path.GetFileName(path) : Loc.GetString("BbcMicro_NoDisk");
     public string Disk1Name => _session.DiskPath(1) is { } path ? Path.GetFileName(path) : Loc.GetString("BbcMicro_NoDisk");
@@ -152,6 +197,10 @@ public sealed partial class BbcMicroViewModel : RasterMachineViewModel,
 
     private void NotifyMediaChanged()
     {
+        OnPropertyChanged(nameof(PrinterStatus));
+        PrinterPanel.Refresh();
+        OnPropertyChanged(nameof(IsTapeLoaded));
+        OnPropertyChanged(nameof(TapeName));
         OnPropertyChanged(nameof(IsCartridgeInserted));
         OnPropertyChanged(nameof(CartridgeName));
         OnPropertyChanged(nameof(IsDisk0Inserted));
@@ -181,6 +230,8 @@ public sealed partial class BbcMicroViewModel : RasterMachineViewModel,
 
     protected override void OnDisposing()
     {
+        Serial.Dispose();
+        PrinterPanel.Dispose();
         _ = _session.StopWavRecording();
         _audioPlayer.Dispose();
         _settings.SettingsChanged -= OnSettingsChanged;

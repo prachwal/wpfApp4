@@ -1,8 +1,7 @@
 namespace WpfApp4.Emu.Devices.Fdc;
 
 /// <summary>
-/// NEC 765 w stanie bezczynności (bez trwającego polecenia): rejestry DOR/silników, kolejka parametrów, wyników i przerwań,
-/// cylindry i flagi zmiany dysku. Trwające polecenie ma domknięcie (delegat), więc kontroler zapisuje stan dopiero po zakończeniu.
+/// Stan NEC 765. Tryb DMA wymaga zakończenia polecenia przed zapisem.
 /// </summary>
 public sealed record Fdc765State(
     byte Dor,
@@ -18,4 +17,9 @@ public sealed record Fdc765State(
     bool[] DiskChanged,
     bool[] EightyTrack,
     long[] LastBusyClock,
-    bool[] LastBusyWrite);
+    bool[] LastBusyWrite,
+    Fdc765PioState? Pio = null);
+
+public sealed record Fdc765PioState(int Phase, byte[] Command, byte[] Result, int CommandLength, int CommandIndex,
+    int ResultCount, int ResultIndex, byte[] Buffer, int BufferLength, int BufferIndex, long OverrunCycles,
+    bool Motor, int[] ReadIdIndex);

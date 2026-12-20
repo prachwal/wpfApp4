@@ -15,3 +15,9 @@ VTech CreatiVision is an 8-bit home video game console and computer system relea
   - `0x4000–0xBFFF`: Cartridge ROM (up to 32 KB)
   - `0xF800–0xFFFF`: 2 KB BIOS ROM (mirrored at `0xE000–0xFFFF`)
 - **Media Formats**: `.rom`, `.bin`
+
+## Peryferia wymagające dalszych prac
+
+Udokumentowano moduł kasety oraz interfejs Serial & Parallel I/O. Mapa sygnałów PIA wskazuje PA6 jako sterowanie silnikiem i PA7 jako dane kasety. Obecny moduł WPF nie udostępnia obsługi kasety ani portu szeregowego. Przed implementacją trzeba potwierdzić format i czasowanie danych, protokół interfejsu oraz dostępność programu testowego. Drukarka, modem i dysk były przewidziane dla interfejsu I/O, lecz ich wydania nie potwierdzono.
+
+Źródła — [inwentarz sprzętu CreatiVision](https://www.madrigaldesign.it/creativemu/hardware.php), [opis modułu i interfejsu](https://www.classic-consoles-center.at/creativision/the-creativision-cassette-storage-module), [mapa PIA w MAME](https://github.com/mamedev/mame/blob/master/src/mame/vtech/crvision.cpp).

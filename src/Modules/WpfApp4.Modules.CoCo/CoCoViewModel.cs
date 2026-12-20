@@ -12,24 +12,37 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.CoCo;
 
-public sealed partial class CoCoViewModel : RasterMachineViewModel, IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler
+public sealed partial class CoCoViewModel : RasterMachineViewModel, IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler, IEmulatorCopyExpansions, IEmulatorPrinterController, IEmulatorSerialHost
 {
     private readonly CoCoEmulatorSession _session;
     private readonly ILocalizationService _localization;
     private readonly IUserSettingsService _settings;
     private readonly WinMmPcmPlayer _audioPlayer;
+    private readonly ExpansionSet<CoCoViewModel> _cocoExpansions;
+    private readonly ExpansionSet<CoCoViewModel> _dragonExpansions;
+    private ExpansionSet<CoCoViewModel> ExpansionsForProfile => _session.SelectedProfileId == CoCoMachine.Dragon32Profile
+        ? _dragonExpansions : _cocoExpansions;
+    public SerialPortViewModel Serial { get; }
+    IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
+    public bool SerialAvailable => _session.SerialAvailable;
 
     public CoCoViewModel(
         CoCoEmulatorSession session,
         IUserSettingsService settings,
         ILocalizationService localization,
         IGamepadInputService? gamepadInputService = null,
-        IWindowFullscreenService? fullscreenService = null)
+        IWindowFullscreenService? fullscreenService = null,
+        IEnumerable<ISerialPeripheralFactory>? serialDevices = null)
         : base(session, settings, localization, CoCoModule.ModuleId, "Nav_CoCo", "0400", fullscreenService)
     {
         _session = session;
         _settings = settings;
         _localization = localization;
+        SerialLink link = new(serialDevices ?? []);
+        session.SerialSocket.Link = link;
+        Serial = new SerialPortViewModel(link, localization, () => SerialAvailable);
+        _cocoExpansions = new(this, [CoCoExpansions.All[0]], localization, () => OnPropertyChanged(nameof(Expansions)), () => _ = Reset());
+        _dragonExpansions = new(this, [CoCoExpansions.All[1]], localization, () => OnPropertyChanged(nameof(Expansions)), () => _ = Reset());
 
         if (gamepadInputService is not null)
         {
@@ -45,7 +58,96 @@ public sealed partial class CoCoViewModel : RasterMachineViewModel, IEmulatorJoy
     public override string InputLabel => Loc.GetString("CoCo_InputLabel");
     public override string DebuggerButtonText => Loc.GetString("Debugger_Debug6809");
     public bool IsCartridgeInserted => _session.IsCartridgeInserted;
+    public PrinterStatus? PrinterStatus => _session.PrinterStatus;
+    public IReadOnlyList<string> SavePrintout(string filePath) => _session.SavePrintout(filePath);
+    public void ClearPrintout() => _session.ClearPrintout();
+    public IReadOnlyList<PrintoutPage> RenderPrintout() => _session.RenderPrintout();
+    public byte[] RawPrintout() => _session.RawPrintout();
+    public bool DiskControllerAttached => _session.DiskControllerAttached;
+    public IReadOnlyList<EmulatorExpansion> Expansions => ExpansionsForProfile.Expansions;
+    public IReadOnlyList<string> CopyExpansionIds => ExpansionsForProfile.CopyExpansionIds;
+    public bool SetExpansionAttached(string id, bool attached) => ExpansionsForProfile.SetAttached(id, attached);
+    public bool SetDiskController(bool attached)
+    {
+        bool result = _session.SetDiskController(attached);
+        OnPropertyChanged(nameof(DiskControllerAttached));
+        OnPropertyChanged(nameof(MediaError));
+        NotifyDisksChanged();
+        return result;
+    }
+
+    public bool IsDisk0Inserted => _session.DiskPath(0) is not null;
+    public bool IsDisk1Inserted => _session.DiskPath(1) is not null;
+    public string Disk0Name => _session.DiskPath(0) is { } path ? Path.GetFileName(path) : Loc.GetString("CoCo_NoDisk");
+    public string Disk1Name => _session.DiskPath(1) is { } path ? Path.GetFileName(path) : Loc.GetString("CoCo_NoDisk");
+    private void NotifyDisksChanged()
+    {
+        OnPropertyChanged(nameof(IsDisk0Inserted)); OnPropertyChanged(nameof(IsDisk1Inserted));
+        OnPropertyChanged(nameof(Disk0Name)); OnPropertyChanged(nameof(Disk1Name));
+    }
+    public override bool InsertDisk(string filePath, int driveIndex = 0)
+    {
+        bool result = _session.InsertDisk(filePath, driveIndex);
+        NotifyDisksChanged(); OnPropertyChanged(nameof(MediaError));
+        return result;
+    }
+    public override bool EjectDisk(int driveIndex = 0)
+    {
+        bool result = _session.EjectDisk(driveIndex);
+        NotifyDisksChanged();
+        return result;
+    }
+    private void BrowseDisk(int drive)
+    {
+        OpenFileDialog dialog = new() { Title = Loc.GetString("CoCo_DiskBrowseTitle"), Filter = Loc.GetString("CoCo_DiskFilter"), CheckFileExists = true };
+        if (FileDialogs.Show(dialog)) _ = InsertDisk(dialog.FileName, drive);
+    }
+    [RelayCommand] private void InsertDisk0() => BrowseDisk(0);
+    [RelayCommand] private void InsertDisk1() => BrowseDisk(1);
+    [RelayCommand] private void EjectDisk0() => _ = EjectDisk(0);
+    [RelayCommand] private void EjectDisk1() => _ = EjectDisk(1);
+    [RelayCommand] private void ToggleDiskController() => _ = SetExpansionAttached(
+        _session.SelectedProfileId == CoCoMachine.Dragon32Profile ? CoCoExpansions.DragonDiskId : CoCoExpansions.CoCoDiskId,
+        !DiskControllerAttached);
     public string CartridgeName => _session.CartridgePath is { } path ? Path.GetFileName(path) : Loc.GetString("CoCo_NoCartridge");
+    public bool IsTapeLoaded => _session.TapePath is not null;
+    public string TapeName => _session.TapePath is { } path ? Path.GetFileName(path) : Loc.GetString("CoCo_NoTape");
+
+    public override bool LoadTape(string filePath)
+    {
+        bool result = _session.LoadTape(filePath);
+        NotifyTapeChanged();
+        return result;
+    }
+
+    public override bool TapeControl(string action)
+    {
+        bool result = _session.TapeControl(action);
+        NotifyTapeChanged();
+        return result;
+    }
+
+    private void NotifyTapeChanged()
+    {
+        OnPropertyChanged(nameof(IsTapeLoaded));
+        OnPropertyChanged(nameof(TapeName));
+        OnPropertyChanged(nameof(MediaError));
+    }
+
+    [RelayCommand]
+    private void BrowseTape()
+    {
+        OpenFileDialog dialog = new()
+        {
+            Title = _localization.GetString("CoCo_TapeBrowseTitle"),
+            Filter = _localization.GetString("CoCo_TapeFilter"),
+            CheckFileExists = true
+        };
+        if (FileDialogs.Show(dialog)) _ = LoadTape(dialog.FileName);
+    }
+
+    [RelayCommand]
+    private void ControlTape(string action) => _ = TapeControl(action);
     public string? MediaError => _session.LastError == MediaInUseException.MessageKey && _session.CartridgePath is { } path
         ? MediaInUseException.Describe(_session.LastError, path, _localization)
         : _session.LastError;
@@ -150,8 +252,17 @@ public sealed partial class CoCoViewModel : RasterMachineViewModel, IEmulatorJoy
     private void UpdateAudioSettings(UserSettings settings) =>
         _audioPlayer.UpdateSettings(settings.AudioDeviceId, settings.AudioVolumePercent, settings.AudioMuted);
 
+    protected override void OnMachineTick()
+    {
+        Serial.Refresh();
+        OnPropertyChanged(nameof(SerialAvailable));
+        OnPropertyChanged(nameof(Expansions));
+        OnPropertyChanged(nameof(CopyExpansionIds));
+    }
+
     protected override void OnDisposing()
     {
+        Serial.Dispose();
         _ = _session.StopWavRecording();
         _session.HostGamepad = null;
         _audioPlayer.Dispose();

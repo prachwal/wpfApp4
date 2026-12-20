@@ -4,6 +4,7 @@ using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Abstractions.Keyboard;
 using WpfApp4.Emu.Cpu.Z80;
+using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Devices.Tms9918;
 using WpfApp4.Emu.Machines.SordM5;
 using WpfApp4.Services;
@@ -15,9 +16,11 @@ public sealed record SordM5SaveState(
     long TotalCycles,
     SordM5Snapshot Machine,
     string? CartridgePath,
-    byte[]? CartridgeImage);
+    byte[]? CartridgeImage,
+    string? TapePath = null,
+    SordFd5MediaState? Disk = null);
 
-public sealed class SordM5EmulatorSession : IRasterMachineSession, IMachineDebugSession, IMediaHolder, IWavRecordingSession, IEmulatorProfileSelector, IDisposable, IMatrixKeyboard
+public sealed partial class SordM5EmulatorSession : IRasterMachineSession, IMachineDebugSession, IMediaHolder, IWavRecordingSession, IEmulatorProfileSelector, IDisposable, IMatrixKeyboard
 {
     private const int SaveStateVersion = 1;
     private const int FrameRate = 60;
@@ -39,6 +42,8 @@ public sealed class SordM5EmulatorSession : IRasterMachineSession, IMachineDebug
     private SordM5Machine _machine;
     private byte[]? _cartridgeImage;
     private string? _cartridgePath;
+    private string? _tapePath;
+    public string? TapePath { get { lock (_sync) return _tapePath; } }
     private long _frameVersion;
     private bool _disposed;
     private string _currentProfile = SordM5Machine.ProfileSordM5;
@@ -52,6 +57,8 @@ public sealed class SordM5EmulatorSession : IRasterMachineSession, IMachineDebug
             new(SordM5Machine.ProfileSordM532k, "Sord M5 (32K RAM)")
         ];
         _machine = CreateMachine(_currentProfile);
+        _printerHost = new(PrinterTransport.Centronics, AttachPrinter);
+        _printerHost.Changed += OnPrinterChanged;
         MediaLocks.Register(this);
     }
 
@@ -80,7 +87,11 @@ public sealed class SordM5EmulatorSession : IRasterMachineSession, IMachineDebug
         {
             lock (_sync)
             {
-                return _cartridgePath is null ? [] : [new("cartridge", _cartridgePath, false)];
+                List<MediaUse> uses = [];
+                if (_cartridgePath is not null) uses.Add(new("cartridge", _cartridgePath, false));
+                if (_tapePath is not null) uses.Add(new("tape", _tapePath, false));
+                if (_disk is { } disk) uses.Add(new("drive0", disk.Path, disk.Image.IsWritable));
+                return uses;
             }
         }
     }
@@ -101,7 +112,7 @@ public sealed class SordM5EmulatorSession : IRasterMachineSession, IMachineDebug
         lock (_sync)
         {
             _currentProfile = normalized;
-            _machine = CreateMachine(_currentProfile, _cartridgeImage);
+            ReplaceMachine(CreateMachine(_currentProfile, _cartridgeImage));
             ApplyInputsUnsafe();
             _frameVersion++;
             BreakpointHit = false;
@@ -114,7 +125,7 @@ public sealed class SordM5EmulatorSession : IRasterMachineSession, IMachineDebug
     {
         lock (_sync)
         {
-            _machine = CreateMachine(_currentProfile, _cartridgeImage);
+            ReplaceMachine(CreateMachine(_currentProfile, _cartridgeImage));
             ApplyInputsUnsafe();
             _frameVersion++;
             BreakpointHit = false;
@@ -199,7 +210,7 @@ public sealed class SordM5EmulatorSession : IRasterMachineSession, IMachineDebug
                 TotalCycles,
                 _machine.Capture(),
                 _cartridgePath,
-                _cartridgeImage);
+                _cartridgeImage, _tapePath, CaptureDisk());
             return JsonSerializer.SerializeToUtf8Bytes(state);
         }
     }
@@ -211,11 +222,16 @@ public sealed class SordM5EmulatorSession : IRasterMachineSession, IMachineDebug
             var state = JsonSerializer.Deserialize<SordM5SaveState>(data);
             if (state is not null)
             {
+                lock (MediaLocks.Sync)
                 lock (_sync)
                 {
+                    if (state.TapePath is not null) MediaLocks.Claim(this, "tape", state.TapePath, false);
                     _cartridgePath = state.CartridgePath;
+                    _tapePath = state.TapePath;
                     _cartridgeImage = state.CartridgeImage;
                     _machine = CreateMachine(_currentProfile, _cartridgeImage);
+                    RestoreDisk(state.Disk);
+                    AttachPrinter(null, _printerHost.Capture);
                     _machine.Restore(state.Machine);
                     ApplyInputsUnsafe();
                     _frameVersion++;
@@ -239,7 +255,7 @@ public sealed class SordM5EmulatorSession : IRasterMachineSession, IMachineDebug
             {
                 _cartridgeImage = data;
                 _cartridgePath = path;
-                _machine = CreateMachine(_currentProfile, data);
+                ReplaceMachine(CreateMachine(_currentProfile, data));
                 ApplyInputsUnsafe();
                 LastError = null;
                 _frameVersion++;
@@ -261,7 +277,7 @@ public sealed class SordM5EmulatorSession : IRasterMachineSession, IMachineDebug
         {
             _cartridgeImage = null;
             _cartridgePath = null;
-            _machine = CreateMachine(_currentProfile);
+            ReplaceMachine(CreateMachine(_currentProfile));
             ApplyInputsUnsafe();
             LastError = null;
             _frameVersion++;
@@ -269,6 +285,54 @@ public sealed class SordM5EmulatorSession : IRasterMachineSession, IMachineDebug
         }
         StateChanged?.Invoke();
         return true;
+    }
+
+    public bool LoadTape(string path)
+    {
+        try
+        {
+            string fullPath = Path.GetFullPath(path);
+            if (!string.Equals(Path.GetExtension(fullPath), ".cas", StringComparison.OrdinalIgnoreCase)) return false;
+            byte[] data = File.ReadAllBytes(fullPath);
+            lock (MediaLocks.Sync)
+            lock (_sync)
+            {
+                MediaLocks.Claim(this, "tape", fullPath, false);
+                _machine.Bus.Cassette.Load(data);
+                _tapePath = fullPath;
+                LastError = null;
+            }
+            return true;
+        }
+        catch (MediaInUseException) { LastError = MediaInUseException.MessageKey; return false; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        { LastError = ex.Message; return false; }
+    }
+
+    public bool TapeControl(string action)
+    {
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            if (_tapePath is null) return false;
+            switch (action.ToLowerInvariant())
+            {
+                case "play": _machine.Bus.Cassette.Play(); break;
+                case "stop": _machine.Bus.Cassette.Stop(); break;
+                case "rewind": _machine.Bus.Cassette.Rewind(); break;
+                case "eject": _machine.Bus.Cassette.Rewind(); _tapePath = null; break;
+                default: return false;
+            }
+            return true;
+        }
+    }
+
+    private void ReplaceMachine(SordM5Machine machine)
+    {
+        if (_tapePath is not null) machine.Bus.Cassette.Restore(_machine.Bus.Cassette.Capture());
+        _machine = machine;
+        ConnectDisk();
+        AttachPrinter(null, _printerHost.Capture);
     }
 
     public void SetJoystick(int port, JoystickButtons buttons)
@@ -402,11 +466,16 @@ public sealed class SordM5EmulatorSession : IRasterMachineSession, IMachineDebug
     public void StartWavRecording(string filePath) => _wavRecorder.Start(filePath, AudioSampleRate, 1);
     public string? StopWavRecording() => _wavRecorder.Stop();
 
-    private static SordM5Machine CreateMachine(string profile, byte[]? cartridgeRom = null) =>
-        SordM5Machine.Create(
+    private static SordM5Machine CreateMachine(string profile, byte[]? cartridgeRom = null)
+    {
+        SordM5Machine machine = SordM5Machine.Create(
             biosRom: TryLoadLocalRom("bios.rom"),
             cartridgeRom: cartridgeRom,
             profile: profile);
+        if (TryLoadLocalRom("fd5.rom") is { } fd5Rom)
+            machine.Bus.AttachFd5(fd5Rom);
+        return machine;
+    }
 
     private static byte[]? TryLoadLocalRom(string fileName)
     {
@@ -420,6 +489,8 @@ public sealed class SordM5EmulatorSession : IRasterMachineSession, IMachineDebug
     {
         if (_disposed) return;
         _disposed = true;
+        _printerHost.Changed -= OnPrinterChanged;
+        _printerHost.Dispose();
         MediaLocks.Unregister(this);
         _wavRecorder.Dispose();
     }

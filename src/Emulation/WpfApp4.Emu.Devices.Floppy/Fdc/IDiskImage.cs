@@ -7,6 +7,8 @@ public interface IDiskImage
     int SectorsPerTrack { get; }
     int SectorSize { get; }
     int FirstSector => 1;
+    int GetSectorCount(int track, int side) => SectorsPerTrack;
+    int GetSectorSize(int track, int side, int sector) => SectorSize;
     bool IsWritable { get; }
     ReadOnlyMemory<byte> ReadSector(int track, int side, int sector);
     void WriteSector(int track, int side, int sector, ReadOnlySpan<byte> data);

@@ -8,7 +8,7 @@ namespace WpfApp4.Emu.Machines.Svi.Tests;
 public class SviMachineTests
 {
     [Fact]
-    public void CreateSvi328_AndRunFrame()
+    public void CreateSvi328AndRunFrame()
     {
         var machine = SviMachine.Create();
         Assert.NotNull(machine);
@@ -17,7 +17,7 @@ public class SviMachineTests
     }
 
     [Fact]
-    public void TestIoPorts_AndCartridge()
+    public void TestIoPortsAndCartridge()
     {
         var bus = new SviBus();
         bus.Out(0x81, 0x00); // VDP control
@@ -25,7 +25,7 @@ public class SviMachineTests
         bus.Out(0x8C, 0x3F); // PSG data write
         
         byte ppi = bus.In(0x98);
-        Assert.Equal(0xFF, ppi);
+        Assert.Equal(0x3F, ppi);
 
         byte[] cart = [0x3E, 0x42]; // LD A, $42
         bus.InsertCartridge(cart);
@@ -34,7 +34,7 @@ public class SviMachineTests
     }
 
     [Fact]
-    public void CaptureAndRestore_State()
+    public void CaptureAndRestoreState()
     {
         var machine = SviMachine.Create();
         var snapshot = machine.Capture();

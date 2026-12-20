@@ -6,15 +6,17 @@
   <DataTemplate x:Key="EinsteinSidePanel">
     <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12">
       <StackPanel>
-        <controls:DriveTile Face="Cartridge"
-                            Caption="{Binding Loc[Einstein_CartridgeHeader]}"
-                            MediaText="{Binding CartridgeName}"
-                            HasMedia="{Binding IsCartridgeInserted}"
+        <controls:DriveTile Face="Floppy"
+                            Caption="{Binding Loc[Einstein_DiskHeader]}"
+                            MediaText="{Binding DiskName}"
+                            HasMedia="{Binding IsDiskInserted}"
                             ShowWritableCheckBox="False"
-                            InsertCommand="{Binding BrowseCartridgeCommand}"
-                            EjectCommand="{Binding EjectCartridgeCommand}"
-                            InsertButtonText="{Binding Loc[Einstein_InsertCartridge]}"
-                            EjectButtonText="{Binding Loc[Einstein_EjectCartridge]}" />
+                            InsertCommand="{Binding BrowseDiskCommand}"
+                            EjectCommand="{Binding EjectDisk0Command}"
+                            InsertButtonText="{Binding Loc[Einstein_InsertDisk]}"
+                            EjectButtonText="{Binding Loc[Einstein_EjectDisk]}" />
+        <views:PrinterCard DataContext="{Binding PrinterPanel}" />
+        <views:SerialPortCard DataContext="{Binding Serial}" Margin="0,12,0,0" />
         <TextBlock Text="{Binding MediaError}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
       </StackPanel>
     </Border>

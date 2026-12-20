@@ -1,13 +1,32 @@
-# Acorn Atom (`atom`)
+# Acorn Atom
 
-The Acorn Atom emulation module (`WpfApp4.Modules.Atom`) emulates the 1979 Acorn Atom home computer.
+## Cel i zakres
 
-## Specifications
-- **CPU**: MOS Technology 6502 at 1.0 MHz (`WpfApp4.Emu.Cpu.Mos6502`)
-- **Video**: Motorola MC6847 VDG (256×192 ARGB)
-- **Sound**: Speaker bit 2 via 8255 PPI Port C
-- **RAM / ROM**:
-  - Profiles: `"atom"` (32 KB RAM) and `"atom-2k"` (2 KB base RAM)
-  - ROM spaces: Utility extension ROM (`0xA000–0xAFFF`), BASIC / Kernel ROM (`0xC000–0xFFFF`)
-- **Media**: `.rom`, `.bin`, `.atm` program and ROM files
-- **WPF Module**: Fully integrated with standard menu bar, status bar, debuggers, audio, and state saving (`F5`/`F9`).
+Karta modułu `WpfApp4.Modules.Atom` opisuje obsługiwane profile `atom` i `atom-2k`.
+
+## Stan
+
+Obowiązuje. Zakres kontrolera dyskowego jest częściowy.
+
+## Sprzęt i nośniki
+
+- MOS 6502 pracuje przy 1 MHz. Moduł używa MC6847, PPI 8255 i VIA 6522.
+- PPI udostępnia wejście kasety na PC5 i zegar na PC4. Dekoder CUTS odtwarza TAP, mono PCM WAV 8/16-bit i UEF z danymi 300 baud. UEF obsługuje bloki `0100`, `0110`, `0111`, `0112`, `0113` i `0117`. Nieobsługiwane bloki sygnałowe są odrzucane.
+- Drukarka Centronics korzysta z VIA Port A, CA2 jako strobe i CA1 jako ACK. Wydruk odbiera `PrinterHost`.
+- Opcjonalny kontroler 8271 jest podłączany po znalezieniu lokalnego `roms/atom/dos.rom` (4 KB). ROM DOS zajmuje `0xE000–0xEFFF`, a rejestry kontrolera `0x0A00–0x0A7F`. Model obsługuje transfer PIO z NMI, odczyt i zapis sektorów, seek, verify, read ID oraz podstawowe rejestry specjalne.
+- Obrazy SSD mają 40 lub 80 ścieżek, 10 sektorów po 256 bajtów. Zapis jest buforowany do jawnego zapisu obrazu. Stan zawiera pozycję kasety i dane kontrolera w trakcie transferu.
+
+## Ograniczenia
+
+Brakuje formatowania i skanowania 8271, modelowania CRC, znaczników deleted data, czasów mechanicznych oraz dodatkowej pamięci rozszerzenia dyskowego. Odbiór z rzeczywistym ROM DOS i programem dyskowym wymaga osobnego sprawdzenia. Odtwarzanie WAV i UEF obejmuje tylko wskazane warianty. Nagrywanie kaset nie jest obsługiwane.
+
+## MCP
+
+`emulator_media` udostępnia montowanie, wysuwanie i zapis dysku oraz sterowanie kasetą. `emulator_control` obsługuje stan maszyny. Dostępność dysku zależy od lokalnego ROM DOS.
+
+## Źródła
+
+- [Mapa pamięci Atom i rozszerzeń](https://www.vintagecomputer.net/fjkraan/comp/atom/functech.html)
+- [The Advanced Disk User Guide, rozdział 3](https://acorn.huininga.nl/pub/docs/manuals/Cambridge%20Microcomputer%20Centre/The%20Advanced%20Disk%20User%20Guide.pdf)
+- [Atom Disc Pack](https://chrisacorns.computinghistory.org.uk/Computers/AtomDiscPack.html)
+- [Model kontrolera](../../../src/Emulation/WpfApp4.Emu.Machines.Atom/AtomFdc8271.cs) i [testy](../../../tests/Emulation/WpfApp4.Emu.Machines.Atom.Tests/AtomFdc8271Tests.cs)

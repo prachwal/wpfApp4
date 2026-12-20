@@ -15,6 +15,25 @@
                             EjectCommand="{Binding EjectCartridgeCommand}"
                             InsertButtonText="{Binding Loc[SordM5_InsertCartridge]}"
                             EjectButtonText="{Binding Loc[SordM5_EjectCartridge]}" />
+        <controls:DriveTile Face="Floppy" IsEnabled="{Binding Fd5Attached}"
+                            Caption="{Binding Loc[SordM5_DiskHeader]}" MediaText="{Binding DiskName}"
+                            HasMedia="{Binding IsDiskInserted}" ShowWritableCheckBox="False"
+                            InsertCommand="{Binding BrowseDiskCommand}" EjectCommand="{Binding RemoveDiskCommand}"
+                            InsertButtonText="{Binding Loc[SordM5_InsertDisk]}" EjectButtonText="{Binding Loc[SordM5_EjectDisk]}" />
+        <Button Content="{Binding Loc[SordM5_SaveDisk]}" Command="{Binding SaveDiskImageCommand}" IsEnabled="{Binding IsDiskInserted}" />
+        <controls:DriveTile Face="Cassette"
+                            Caption="{Binding Loc[SordM5_TapeHeader]}"
+                            MediaText="{Binding TapeName}"
+                            HasMedia="{Binding IsTapeLoaded}"
+                            ShowWritableCheckBox="False"
+                            InsertCommand="{Binding BrowseTapeCommand}"
+                            InsertButtonText="{Binding Loc[SordM5_InsertTape]}" />
+        <WrapPanel>
+          <Button Content="{Binding Loc[SordM5_TapePlay]}" Command="{Binding ControlTapeCommand}" CommandParameter="play" Margin="0,4,4,0" />
+          <Button Content="{Binding Loc[SordM5_TapeStop]}" Command="{Binding ControlTapeCommand}" CommandParameter="stop" Margin="0,4,4,0" />
+          <Button Content="{Binding Loc[SordM5_TapeRewind]}" Command="{Binding ControlTapeCommand}" CommandParameter="rewind" Margin="0,4,4,0" />
+        </WrapPanel>
+        <views:PrinterCard DataContext="{Binding PrinterPanel}" />
         <TextBlock Text="{Binding MediaError}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
       </StackPanel>
     </Border>

@@ -2,6 +2,7 @@ using System.Text;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Devices.Crtc;
 using WpfApp4.Emu.Devices.Fdc;
+using WpfApp4.Emu.Devices.Motorola;
 using WpfApp4.Emu.Devices.TexasInstruments;
 using WpfApp4.Emu.Devices.Via6522;
 
@@ -29,7 +30,12 @@ public sealed record BbcMicroBusSnapshot(
     Via6522State SystemVia,
     Via6522State UserVia,
     Sn76489Snapshot Psg,
-    Wd1793Snapshot Fdc);
+    Wd1793Snapshot Fdc,
+    byte SerialUla = 0,
+    byte AciaControl = 0,
+    byte AciaTransmitted = 0,
+    byte AciaData = 0,
+    byte[]? AciaQueue = null);
 
 public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IAudioStreamSource, IJoystickInput
 {
@@ -66,6 +72,14 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
     private byte _sysLatch = 0xFF; // IC32 addressable latch (bits 0..7)
     private byte _fdcControl;
     private byte _adcChannel;
+    private byte _serialUla;
+    private readonly Mc6850Acia _acia;
+    private readonly Action<byte> _receiveTape;
+    private BbcUefTape? _tape;
+    public event Action<byte>? SerialTransmitted;
+    public event Action<byte>? PrinterByte;
+    public Func<bool>? PrinterReady { get; set; }
+    private bool _printerStrobe;
     private bool _soundStrobeLow;
     private bool _lastVSync;
     private bool _lastFdcNmi;
@@ -106,9 +120,15 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
         UserVia = new Via6522();
         Psg = new Sn76489Psg();
         Fdc = new Wd1793(cpuClockHz: ClockHz);
+        _acia = new Mc6850Acia(onTransmit: value =>
+        {
+            if ((_serialUla & 0x40) != 0) SerialTransmitted?.Invoke(value);
+        });
+        _receiveTape = _acia.Enqueue;
 
         SystemVia.PortAOutputChanged += _ => UpdateSystemViaInputs();
         SystemVia.PortBOutputChanged += OnSystemViaPortBChanged;
+        UserVia.Ca2OutputChanged += OnPrinterStrobe;
 
         Reset();
     }
@@ -120,6 +140,21 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
     public Via6522 UserVia { get; }
     public Sn76489Psg Psg { get; }
     public Wd1793 Fdc { get; }
+    public bool ReceiveSerial(byte value) => (_serialUla & 0x40) != 0 && _acia.TryEnqueue(value);
+    public void SetTape(BbcUefTape? tape) => _tape = tape;
+
+    // User VIA PA carries printer data, CA2 is STROBE and CA1 receives ACK.
+    private void OnPrinterStrobe(bool high)
+    {
+        if (_printerStrobe && high && PrinterReady?.Invoke() == true)
+        {
+            PrinterByte?.Invoke(UserVia.PortAOutput);
+            UserVia.SetCa1(true);
+            UserVia.SetCa1(false);
+            UserVia.SetCa1(true);
+        }
+        _printerStrobe = !high;
+    }
 
     public bool IsModelB => _isModelB;
     public int RamSize => _isModelB ? RamSizeModelB : RamSizeModelA;
@@ -186,6 +221,8 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
         UserVia.Reset();
         Psg.Reset();
         Fdc.Reset();
+        _acia.Reset();
+        _serialUla = 0;
 
         _romSelect = 0;
         _sysLatch = 0xFF;
@@ -301,8 +338,8 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
         return (address & 0xFF) switch
         {
             <= 0x07 => Crtc.Read((uint)(address & 0x01)),
-            <= 0x0F => (address & 0x01) == 0 ? (byte)0x02 : (byte)0x00, // ACIA 6850 TDRE=1
-            <= 0x1F => 0xFF, // Serial ULA
+            <= 0x0F => _acia.Read(address & 1),
+            <= 0x1F => _serialUla,
             <= 0x2F => 0xFF, // Video ULA is write-only
             <= 0x3F => 0xFF, // ROMSEL is write-only
             <= 0x5F => ReadVia(SystemVia, address),
@@ -327,9 +364,12 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
                 Crtc.Write((uint)(address & 0x01), value);
                 break;
             case <= 0x0F:
-                break; // ACIA 6850
+                _acia.Write(address & 1, value);
+                UpdateCpuInterrupts();
+                break;
             case <= 0x1F:
-                break; // Serial ULA
+                _serialUla = value;
+                break;
             case <= 0x2F:
                 if ((address & 0x01) == 0)
                 {
@@ -474,6 +514,8 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
         }
 
         Fdc.Advance(cycles);
+        if ((_serialUla & 0xC0) == 0x80 && _tape is { } tape)
+            tape.Advance(cycles, _receiveTape);
         UpdateCpuInterrupts();
         UpdateFdcNmi();
 
@@ -566,7 +608,7 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
 
     private void UpdateCpuInterrupts()
     {
-        _cpu?.SetIrq(SystemVia.Irq || UserVia.Irq);
+        _cpu?.SetIrq(SystemVia.Irq || UserVia.Irq || _acia.IrqActive);
     }
 
     private void UpdateFdcNmi()
@@ -927,7 +969,7 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
             SystemVia.CaptureState(),
             UserVia.CaptureState(),
             Psg.Capture(),
-            Fdc.CaptureState());
+            Fdc.CaptureState(), _serialUla, _acia.Control, _acia.LastTransmitted, _acia.ReceiveData, _acia.CaptureReceiveQueue());
     }
 
     public void RestoreState(BbcMicroBusSnapshot snapshot)
@@ -965,6 +1007,8 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
         UserVia.RestoreState(snapshot.UserVia);
         Psg.Restore(snapshot.Psg);
         Fdc.RestoreState(snapshot.Fdc);
+        _serialUla = snapshot.SerialUla;
+        _acia.RestoreState(snapshot.AciaControl, snapshot.AciaTransmitted, snapshot.AciaData, snapshot.AciaQueue ?? []);
 
         UpdateSystemViaInputs();
         UpdateCpuInterrupts();

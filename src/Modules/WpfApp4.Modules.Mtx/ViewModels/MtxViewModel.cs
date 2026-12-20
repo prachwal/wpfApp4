@@ -5,6 +5,7 @@ using Microsoft.Win32;
 using WpfApp4.Behaviors;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Modules.Mtx.Services;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
@@ -12,7 +13,7 @@ using WpfApp4.ViewModels;
 namespace WpfApp4.Modules.Mtx.ViewModels;
 
 public sealed partial class MtxViewModel : RasterMachineViewModel,
-    IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler
+    IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler, IEmulatorPrinterController, IEmulatorSerialHost, IEmulatorDiskDrives
 {
     private readonly MtxEmulatorSession _session;
     private readonly ILocalizationService _localization;
@@ -24,16 +25,39 @@ public sealed partial class MtxViewModel : RasterMachineViewModel,
         MtxEmulatorSession session,
         IUserSettingsService settings,
         ILocalizationService localization,
-        IWindowFullscreenService? fullscreenService = null)
+        IWindowFullscreenService? fullscreenService = null,
+        IEnumerable<ISerialPeripheralFactory>? serialDevices = null)
         : base(session, settings, localization, MtxModule.ModuleId, "Nav_Mtx", "8000", fullscreenService)
     {
         _session = session;
         _settings = settings;
         _localization = localization;
+        SerialLink link = new(serialDevices ?? []);
+        session.SerialSocket.Link = link;
+        Serial = new SerialPortViewModel(link, localization, () => true);
+        PrinterPanel = new PrinterPanelViewModel(this, localization,
+            [.. PrinterProfiles.For(PrinterTransport.Centronics).Select(p => new PrinterPanelChoice(p.Id, p.Name))],
+            SetPrinterPanel, "MtxPrinter", "Mtx", titleKey: "Emulator_PrinterCentronicsTitle");
 
         _audioPlayer = new WinMmPcmPlayer(session.ReadAudioSamples, session.AudioSampleRate, "Mtx-Audio");
         _settings.SettingsChanged += OnSettingsChanged;
         UpdateAudioSettings(_settings.Current);
+    }
+
+    public override PrinterPanelViewModel PrinterPanel { get; }
+    public SerialPortViewModel Serial { get; }
+    IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
+    public PrinterStatus? PrinterStatus => _session.PrinterStatus;
+    public byte[] RawPrintout() => _session.RawPrintout();
+    public IReadOnlyList<PrintoutPage> RenderPrintout() => _session.RenderPrintout();
+    public IReadOnlyList<string> SavePrintout(string filePath) => _session.SavePrintout(filePath);
+    public void ClearPrintout() => _session.ClearPrintout();
+    private bool SetPrinterPanel(string? id) => _session.SetPrinter(id);
+    protected override void OnMachineTick()
+    {
+        OnPropertyChanged(nameof(PrinterStatus));
+        PrinterPanel.Refresh();
+        NotifyPeripherals();
     }
 
     public override string StateFileExtension => ".m5state";
@@ -112,6 +136,8 @@ public sealed partial class MtxViewModel : RasterMachineViewModel,
 
     protected override void OnDisposing()
     {
+        PrinterPanel.Dispose();
+        Serial.Dispose();
         _ = _session.StopWavRecording();
         _audioPlayer.Dispose();
         _settings.SettingsChanged -= OnSettingsChanged;

@@ -11,7 +11,10 @@ public sealed record SordM5BusSnapshot(
     byte[] Cartridge,
     long FrameCycle,
     int NextLine,
-    bool ExtendedRam);
+    bool ExtendedRam,
+    SordM5TapeState? Tape = null,
+    byte TapeControl = 0,
+    SordFd5State? Fd5 = null);
 
 public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IAudioStreamSource, IJoystickInput, IMatrixKeyboard
 {
@@ -42,6 +45,14 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
 
     private byte _keyboardRowSelect;
     private byte _tapePrinterStatus;
+    private byte _printerData;
+    public Action<byte>? PrinterByteWritten { get; set; }
+    public bool PrinterBusy { get; set; }
+    public SordM5CassetteDeck Cassette { get; } = new();
+    public SordFd5? Fd5 { get; private set; }
+    public void AttachFd5(ReadOnlySpan<byte> rom) => Fd5 = new SordFd5(rom);
+    public void DetachFd5() => Fd5 = null;
+    public bool CassetteMotorOn => (_tapePrinterStatus & 2) != 0;
     private Action<byte>? _raiseIrq;
 
     // Z80 CTC (4 channels on ports 0x00..0x03)
@@ -118,6 +129,7 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
 
     public void Reset()
     {
+        Fd5?.Reset();
         Array.Clear(_ram);
         Vdp.Reset();
         Psg.Reset();
@@ -193,6 +205,7 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
     public byte In(ushort port)
     {
         byte p = (byte)(port & 0xFF);
+        if (p is >= 0x70 and <= 0x73 && Fd5 is not null) return Fd5.HostRead(p);
         if (p >= 0x30 && p <= 0x37)
         {
             // Keyboard rows and joystick (0x37)
@@ -245,9 +258,9 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
             // TMS9918a VRAM read
             return Vdp.Read(0);
         }
-        else if (p == 0x40)
+        else if (p == 0x50)
         {
-            return _tapePrinterStatus;
+            return (byte)((_tapePrinterStatus & 0x80) | (Cassette.Level ? 1 : 0) | (PrinterBusy ? 2 : 0));
         }
         return 0xFF;
     }
@@ -255,6 +268,7 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
     public void Out(ushort port, byte value)
     {
         byte p = (byte)(port & 0xFF);
+        if (p is >= 0x70 and <= 0x73 && Fd5 is not null) { Fd5.HostWrite(p, value); return; }
         if (p <= 0x03)
         {
             WriteCtc(p & 0x03, value);
@@ -281,6 +295,12 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
         }
         else if (p == 0x40)
         {
+            _printerData = value;
+        }
+        else if (p == 0x50)
+        {
+            // Sord common output register: bit 0 is printer strobe and tape output, bit 1 is tape remote.
+            if ((_tapePrinterStatus & 1) != 0 && (value & 1) == 0) PrinterByteWritten?.Invoke(_printerData);
             _tapePrinterStatus = value;
         }
     }
@@ -291,6 +311,8 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
         if (cycles == 0) return;
 
         Psg.Advance(cycles * 15, ClockHz * 15);
+        Fd5?.Advance(cycles);
+        if (CassetteMotorOn) Cassette.Advance(cycles);
         AdvanceCtc(cycles);
 
         _frameCycle += cycles;
@@ -518,7 +540,10 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
         (byte[])_cartridge.Clone(),
         _frameCycle,
         _nextLine,
-        _is32k);
+        _is32k,
+        Cassette.Capture(),
+        _tapePrinterStatus,
+        Fd5?.CaptureState());
 
     public void RestoreState(SordM5BusSnapshot snapshot)
     {
@@ -528,5 +553,10 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
         _cartridge = (byte[])snapshot.Cartridge.Clone();
         _frameCycle = snapshot.FrameCycle;
         _nextLine = snapshot.NextLine;
+        _tapePrinterStatus = snapshot.TapeControl;
+        if (snapshot.Fd5 is not null)
+            (Fd5 ?? throw new InvalidOperationException("FD-5 ROM is required to restore the drive.")).RestoreState(snapshot.Fd5);
+        else DetachFd5();
+        if (snapshot.Tape is not null) Cassette.Restore(snapshot.Tape);
     }
 }

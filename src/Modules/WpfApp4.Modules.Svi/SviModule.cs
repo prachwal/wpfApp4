@@ -2,6 +2,8 @@ using WpfApp4.Emu.Abstractions;
 using WpfApp4.Modules.Svi.Services;
 using WpfApp4.Modules.Svi.ViewModels;
 using WpfApp4.Services;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace WpfApp4.Modules.Svi;
 
@@ -20,9 +22,15 @@ public sealed class SviModule : MachineModuleBase
                 BadgeForeground: "#F8F9FA",
                 BadgeOverride: "pack://application:,,,/WpfApp4.Modules.Svi;component/Resources/SviBadge.xaml"),
             typeof(SviEmulatorSession), typeof(SviViewModel),
-            typeof(IEmulatorRuntimeController), typeof(IEmulatorCartridgeController), typeof(IEmulatorJoystickController), typeof(IEmulatorProfileSelector))
+            typeof(IEmulatorRuntimeController), typeof(IEmulatorCartridgeController), typeof(IEmulatorJoystickController), typeof(IEmulatorProfileSelector), typeof(IEmulatorCopyExpansions), typeof(IEmulatorPrinterController))
     {
     }
 
     public override string Name => "Spectravideo SVI";
+
+    public override void RegisterServices(IServiceCollection services, IConfiguration configuration)
+    {
+        base.RegisterServices(services, configuration);
+        services.AddExpansions(SviExpansions.All);
+    }
 }

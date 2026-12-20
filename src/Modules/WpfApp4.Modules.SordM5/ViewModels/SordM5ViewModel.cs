@@ -5,6 +5,7 @@ using Microsoft.Win32;
 using WpfApp4.Behaviors;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Modules.SordM5.Services;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
@@ -12,7 +13,7 @@ using WpfApp4.ViewModels;
 namespace WpfApp4.Modules.SordM5.ViewModels;
 
 public sealed partial class SordM5ViewModel : RasterMachineViewModel,
-    IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler
+    IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler, IEmulatorPrinterController, IEmulatorPrinterNotifications, IEmulatorDiskDrives
 {
     private readonly SordM5EmulatorSession _session;
     private readonly ILocalizationService _localization;
@@ -30,6 +31,9 @@ public sealed partial class SordM5ViewModel : RasterMachineViewModel,
         _session = session;
         _settings = settings;
         _localization = localization;
+        PrinterPanel = new(this, localization, [.. PrinterProfiles.For(PrinterTransport.Centronics).Select(p => new PrinterPanelChoice(p.Id, p.Name))],
+            id => _session.SetPrinter(string.IsNullOrEmpty(id) ? null : id), "SordM5Printer", "SordM5", titleKey: "Emulator_PrinterCentronicsTitle");
+        _session.PrinterChanged += OnPrinterChanged;
 
         _audioPlayer = new WinMmPcmPlayer(session.ReadAudioSamples, session.AudioSampleRate, "SordM5-Audio");
         _settings.SettingsChanged += OnSettingsChanged;
@@ -37,11 +41,21 @@ public sealed partial class SordM5ViewModel : RasterMachineViewModel,
     }
 
     public override string StateFileExtension => ".m5state";
+    public override PrinterPanelViewModel PrinterPanel { get; }
+    public event EventHandler? PrinterChanged;
+    public PrinterStatus? PrinterStatus => _session.PrinterStatus;
+    public byte[] RawPrintout() => _session.RawPrintout();
+    public void ClearPrintout() => _session.ClearPrintout();
+    public IReadOnlyList<PrintoutPage> RenderPrintout() => _session.RenderPrintout();
+    public IReadOnlyList<string> SavePrintout(string filePath) => _session.SavePrintout(filePath);
+    private void OnPrinterChanged(object? sender, EventArgs e) => PrinterChanged?.Invoke(this, e);
     public override string InputLabel => Loc.GetString("SordM5_InputLabel");
     public override string DebuggerButtonText => Loc.GetString("Debugger_DebugZ80");
 
     public bool IsCartridgeInserted => _session.IsCartridgeInserted;
     public string CartridgeName => _session.CartridgePath is { } path ? Path.GetFileName(path) : Loc.GetString("SordM5_NoCartridge");
+    public bool IsTapeLoaded => _session.TapePath is not null;
+    public string TapeName => _session.TapePath is { } path ? Path.GetFileName(path) : Loc.GetString("SordM5_NoTape");
     public string? MediaError => _session.LastError == MediaInUseException.MessageKey && _session.CartridgePath is { } path
         ? MediaInUseException.Describe(_session.LastError, path, _localization)
         : _session.LastError;
@@ -51,6 +65,42 @@ public sealed partial class SordM5ViewModel : RasterMachineViewModel,
     protected override void StartAudio() => _audioPlayer.Start();
     protected override void StopAudio() => _audioPlayer.Stop();
     protected override void SetAudioPaused(bool paused) => _audioPlayer.SetPaused(paused);
+
+    public override bool LoadTape(string filePath)
+    {
+        bool result = _session.LoadTape(filePath);
+        NotifyTape();
+        return result;
+    }
+
+    public override bool TapeControl(string action)
+    {
+        bool result = _session.TapeControl(action);
+        NotifyTape();
+        return result;
+    }
+
+    private void NotifyTape()
+    {
+        OnPropertyChanged(nameof(IsTapeLoaded));
+        OnPropertyChanged(nameof(TapeName));
+        OnPropertyChanged(nameof(MediaError));
+    }
+
+    [RelayCommand]
+    private void BrowseTape()
+    {
+        OpenFileDialog dialog = new()
+        {
+            Title = Loc.GetString("SordM5_TapeBrowseTitle"),
+            Filter = Loc.GetString("SordM5_TapeFilter"),
+            CheckFileExists = true
+        };
+        if (FileDialogs.Show(dialog)) _ = LoadTape(dialog.FileName);
+    }
+
+    [RelayCommand]
+    private void ControlTape(string action) => _ = TapeControl(action);
 
     public bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire)
     {
@@ -112,6 +162,8 @@ public sealed partial class SordM5ViewModel : RasterMachineViewModel,
 
     protected override void OnDisposing()
     {
+        _session.PrinterChanged -= OnPrinterChanged;
+        PrinterPanel.Dispose();
         _ = _session.StopWavRecording();
         _audioPlayer.Dispose();
         _settings.SettingsChanged -= OnSettingsChanged;

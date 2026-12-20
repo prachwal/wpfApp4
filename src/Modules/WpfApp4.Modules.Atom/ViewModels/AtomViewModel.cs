@@ -7,10 +7,12 @@ using WpfApp4.Configuration;
 using WpfApp4.Modules.Atom.Services;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
+using WpfApp4.Emu.Devices.Printers;
+using WpfApp4.Emu.Abstractions;
 
 namespace WpfApp4.Modules.Atom.ViewModels;
 
-public sealed partial class AtomViewModel : RasterMachineViewModel, IEmulatorCartridgeController, IConsoleKeyHandler
+public sealed partial class AtomViewModel : RasterMachineViewModel, IEmulatorCartridgeController, IConsoleKeyHandler, IEmulatorPrinterController, IEmulatorPrinterNotifications, IEmulatorDiskDrives
 {
     private readonly AtomEmulatorSession _session;
     private readonly ILocalizationService _localization;
@@ -27,6 +29,9 @@ public sealed partial class AtomViewModel : RasterMachineViewModel, IEmulatorCar
         _session = session;
         _settings = settings;
         _localization = localization;
+        PrinterPanel = new(this, localization, [.. PrinterProfiles.For(PrinterTransport.Centronics).Select(p => new PrinterPanelChoice(p.Id, p.Name))],
+            id => _session.SetPrinter(string.IsNullOrEmpty(id) ? null : id), "AtomPrinter", "Atom", titleKey: "Emulator_PrinterCentronicsTitle");
+        _session.PrinterChanged += OnPrinterChanged;
 
         _audioPlayer = new WinMmPcmPlayer(session.ReadAudioSamples, session.AudioSampleRate, "Atom-Audio");
         _settings.SettingsChanged += OnSettingsChanged;
@@ -34,11 +39,21 @@ public sealed partial class AtomViewModel : RasterMachineViewModel, IEmulatorCar
     }
 
     public override string StateFileExtension => ".atomstate";
+    public override PrinterPanelViewModel PrinterPanel { get; }
+    public event EventHandler? PrinterChanged;
+    public PrinterStatus? PrinterStatus => _session.PrinterStatus;
+    public byte[] RawPrintout() => _session.RawPrintout();
+    public void ClearPrintout() => _session.ClearPrintout();
+    public IReadOnlyList<PrintoutPage> RenderPrintout() => _session.RenderPrintout();
+    public IReadOnlyList<string> SavePrintout(string filePath) => _session.SavePrintout(filePath);
+    private void OnPrinterChanged(object? sender, EventArgs e) => PrinterChanged?.Invoke(this, e);
     public override string InputLabel => Loc.GetString("Atom_InputLabel");
     public override string DebuggerButtonText => Loc.GetString("Debugger_Debug6502");
 
     public bool IsCartridgeInserted => _session.IsCartridgeInserted;
     public string CartridgeName => _session.CartridgePath is { } path ? Path.GetFileName(path) : Loc.GetString("Atom_NoCartridge");
+    public bool IsTapeLoaded => _session.TapePath is not null;
+    public string TapeName => _session.TapePath is { } path ? Path.GetFileName(path) : Loc.GetString("Atom_NoTape");
     public string? MediaError => _session.LastError == MediaInUseException.MessageKey && _session.CartridgePath is { } path
         ? MediaInUseException.Describe(_session.LastError, path, _localization)
         : _session.LastError;
@@ -47,6 +62,42 @@ public sealed partial class AtomViewModel : RasterMachineViewModel, IEmulatorCar
     protected override void StartAudio() => _audioPlayer.Start();
     protected override void StopAudio() => _audioPlayer.Stop();
     protected override void SetAudioPaused(bool paused) => _audioPlayer.SetPaused(paused);
+
+    public override bool LoadTape(string filePath)
+    {
+        bool result = _session.LoadTape(filePath);
+        NotifyTape();
+        return result;
+    }
+
+    public override bool TapeControl(string action)
+    {
+        bool result = _session.TapeControl(action);
+        NotifyTape();
+        return result;
+    }
+
+    private void NotifyTape()
+    {
+        OnPropertyChanged(nameof(IsTapeLoaded));
+        OnPropertyChanged(nameof(TapeName));
+        OnPropertyChanged(nameof(MediaError));
+    }
+
+    [RelayCommand]
+    private void BrowseTape()
+    {
+        OpenFileDialog dialog = new()
+        {
+            Title = Loc.GetString("Atom_TapeBrowseTitle"),
+            Filter = Loc.GetString("Atom_TapeFilter"),
+            CheckFileExists = true
+        };
+        if (FileDialogs.Show(dialog)) _ = LoadTape(dialog.FileName);
+    }
+
+    [RelayCommand]
+    private void ControlTape(string action) => _ = TapeControl(action);
 
     public bool InsertCartridge(string filePath)
     {
@@ -97,6 +148,8 @@ public sealed partial class AtomViewModel : RasterMachineViewModel, IEmulatorCar
 
     protected override void OnDisposing()
     {
+        _session.PrinterChanged -= OnPrinterChanged;
+        PrinterPanel.Dispose();
         _ = _session.StopWavRecording();
         _audioPlayer.Dispose();
         _settings.SettingsChanged -= OnSettingsChanged;

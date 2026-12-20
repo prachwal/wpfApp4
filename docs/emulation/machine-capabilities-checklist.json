@@ -1712,7 +1712,11 @@
       "mediaFormats": [
         ".ccc",
         ".rom",
-        ".bin"
+        ".bin",
+        ".cas",
+        ".wav",
+        ".dsk",
+        ".vdk"
       ],
       "checklist": {
         "powerOnOff": "implemented",
@@ -1733,10 +1737,13 @@
         "wavAudioRecording": "implemented",
         "monochromePhosphorFilter": "implemented",
         "crtColorAdjustments": "implemented",
-        "saveStatesF5F9": "implemented",
+        "saveStatesF5F9": "partial",
         "cpuRamDebugger": "implemented"
       },
-      "platformSpecificTodo": []
+      "platformSpecificTodo": [
+        "FDC wymaga lokalnego ROM-u 8 KiB. DSK i VDK tylko do odczytu. Start DOS i transmisje przez MCP wymagają odbioru z obrazami testowymi.",
+        "Port szeregowy CoCo jest programowy na PA1/PB0. Stan częściowej ramki nie jest zapisywany. Dragon 32 nie ma emulowanego portu ACIA."
+      ]
     },
     {
       "machineId": "msx2",
@@ -1833,7 +1840,9 @@
       ],
       "mediaFormats": [
         ".rom",
-        ".bin"
+        ".bin",
+        ".cas",
+        ".dsk"
       ],
       "checklist": {
         "powerOnOff": "implemented",
@@ -1895,7 +1904,9 @@
         "saveStatesF5F9": "implemented",
         "cpuRamDebugger": "implemented"
       },
-      "platformSpecificTodo": []
+      "platformSpecificTodo": [
+        "Moduł kasety oraz interfejs Serial & Parallel I/O są udokumentowane. Emulacja kasety i portu szeregowego nie jest podłączona. Format, czasowanie i protokół wymagają weryfikacji. Drukarka i napęd były planowane, brak potwierdzenia wydania. Źródła na karcie maszyny."
+      ]
     },
     {
       "machineId": "einstein",
@@ -1935,7 +1946,7 @@
         "saveStatesF5F9": "implemented",
         "cpuRamDebugger": "implemented"
       },
-      "platformSpecificTodo": []
+      "platformSpecificTodo": ["USART is timed by CTC; modem line timing and Einstein 256 printer wiring remain unmodeled.", "Read-only DSK; runtime verification pending."]
     },
     {
       "machineId": "sordm5",
@@ -1950,7 +1961,9 @@
       ],
       "mediaFormats": [
         ".rom",
-        ".bin"
+        ".bin",
+        ".cas",
+        ".dsk"
       ],
       "checklist": {
         "powerOnOff": "implemented",
@@ -1974,7 +1987,10 @@
         "saveStatesF5F9": "implemented",
         "cpuRamDebugger": "implemented"
       },
-      "platformSpecificTodo": []
+      "platformSpecificTodo": [
+        "FD-5 wymaga lokalnego fd5.rom; obrazy sektorowe 160/320 KiB. Odbiór z rzeczywistym ROM i programem dyskowym wymaga weryfikacji.",
+        "SI-5: układ 8251 jest znany, dekodowanie portów i ROM pozostają do potwierdzenia. Nagrywanie kaset nie jest obsługiwane."
+      ]
     },
     {
       "machineId": "mtx",
@@ -1991,6 +2007,8 @@
         ".rom",
         ".bin",
         ".mtx",
+        ".cas",
+        ".dsk",
         ".run"
       ],
       "checklist": {
@@ -2015,7 +2033,7 @@
         "saveStatesF5F9": "implemented",
         "cpuRamDebugger": "implemented"
       },
-      "platformSpecificTodo": []
+      "platformSpecificTodo": ["SDX requires local sdx.rom; raw disks are read-only. FDX/HDX and tape recording are not implemented.", "DART uses character-level serial timing; runtime verification pending."]
     },
     {
       "machineId": "atom",
@@ -2031,7 +2049,11 @@
       "mediaFormats": [
         ".rom",
         ".bin",
-        ".atm"
+        ".atm",
+        ".tap",
+        ".wav",
+        ".uef",
+        ".ssd"
       ],
       "checklist": {
         "powerOnOff": "implemented",
@@ -2055,7 +2077,10 @@
         "saveStatesF5F9": "implemented",
         "cpuRamDebugger": "implemented"
       },
-      "platformSpecificTodo": []
+      "platformSpecificTodo": [
+        "8271 wymaga lokalnego dos.rom; obsługuje sektorowe PIO i NMI. Formatowanie, scan, CRC, opóźnienia mechaniczne i dodatkowa RAM pozostają niezaimplementowane.",
+        "Odbiór z rzeczywistym ROM DOS i programem dyskowym wymaga weryfikacji. UEF i WAV obejmują wybrane warianty; nagrywanie kaset nie jest obsługiwane."
+      ]
     },
     {
       "machineId": "bbcmicro",
@@ -2072,7 +2097,8 @@
         ".rom",
         ".bin",
         ".ssd",
-        ".dsd"
+        ".dsd",
+        ".uef"
       ],
       "checklist": {
         "powerOnOff": "implemented",
@@ -2096,7 +2122,7 @@
         "saveStatesF5F9": "implemented",
         "cpuRamDebugger": "implemented"
       },
-      "platformSpecificTodo": []
+      "platformSpecificTodo": ["UEF supports 0100, 8N1 0104, 0110, 0111 and 0112. Other chunks are rejected.", "Serial and printer handshake timing is simplified; DFS disks are read-only. Runtime verification pending."]
     },
     {
       "machineId": "oric",
@@ -2133,10 +2159,13 @@
         "wavAudioRecording": "implemented",
         "monochromePhosphorFilter": "implemented",
         "crtColorAdjustments": "implemented",
-        "saveStatesF5F9": "implemented",
+        "saveStatesF5F9": "partial",
         "cpuRamDebugger": "implemented"
       },
-      "platformSpecificTodo": []
+      "platformSpecificTodo": [
+        "Opcjonalny interfejs 6551 pod adresem $031C–$031F i drukarka VIA wymagają odbioru transmisji przez MCP. Start Microdisc wymaga lokalnego ROM-u i obrazu.",
+        "Odtworzenie stanu kasety zapisuje dane i pozycję impulsu. Odtworzenie dysków w nowej sesji wymaga weryfikacji."
+      ]
     }
   ],
   "futureMachinesFromWpfApp": [

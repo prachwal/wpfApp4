@@ -4,7 +4,9 @@ using System.Windows.Input;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Cpu.Z80;
+using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Devices.Tms9918;
+using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Machines.Einstein;
 using WpfApp4.Services;
 
@@ -15,9 +17,11 @@ public sealed record EinsteinSaveState(
     long TotalCycles,
     EinsteinSnapshot Machine,
     string? DiskPath,
-    byte[]? DiskImage);
+    byte[]? DiskImage,
+    string? CartridgePath = null,
+    byte[]? CartridgeImage = null);
 
-public sealed class EinsteinEmulatorSession : IRasterMachineSession, IMachineDebugSession, IMediaHolder, IWavRecordingSession, IEmulatorProfileSelector, IDisposable
+public sealed partial class EinsteinEmulatorSession : IRasterMachineSession, IMachineDebugSession, IMediaHolder, IWavRecordingSession, IEmulatorProfileSelector, IDisposable
 {
     private const int SaveStateVersion = 1;
     private const int FrameRate = 50;
@@ -46,6 +50,7 @@ public sealed class EinsteinEmulatorSession : IRasterMachineSession, IMachineDeb
     public EinsteinEmulatorSession(ILocalizationService localization)
     {
         ArgumentNullException.ThrowIfNull(localization);
+        _printerHost = new PrinterHost(PrinterTransport.Centronics, (_, capture) => _printCapture = capture);
         Profiles =
         [
             new(EinsteinMachine.ProfileEinstein, "Tatung Einstein TC01 64K"),
@@ -68,8 +73,7 @@ public sealed class EinsteinEmulatorSession : IRasterMachineSession, IMachineDeb
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
     public IReadOnlyList<string> AvailableProfileIds { get; } = [EinsteinMachine.ProfileEinstein, EinsteinMachine.ProfileEinstein256];
     public string SelectedProfileId => _currentProfile;
-    public bool IsCartridgeInserted { get { lock (_sync) return _diskImage is not null; } }
-    public string? CartridgePath { get { lock (_sync) return _diskPath; } }
+    public string? DiskPath(int driveIndex) { lock (_sync) return driveIndex == 0 ? _diskPath : null; }
     public string? LastError { get; private set; }
     public int AudioSampleRate { get { lock (_sync) return _machine.SampleRate; } }
     public bool IsRecordingWav => _wavRecorder.IsRecording;
@@ -134,6 +138,7 @@ public sealed class EinsteinEmulatorSession : IRasterMachineSession, IMachineDeb
         JoystickButtons gamepad = HostGamepad?.Invoke() ?? JoystickButtons.None;
         lock (_sync)
         {
+            ServeSerialUnsafe();
             _gamepadButtons[0] = gamepad;
             ApplyInputsUnsafe();
             BreakpointHit = false;
@@ -210,8 +215,8 @@ public sealed class EinsteinEmulatorSession : IRasterMachineSession, IMachineDeb
             {
                 lock (_sync)
                 {
-                    _diskPath = state.DiskPath;
-                    _diskImage = state.DiskImage;
+                    _diskPath = state.DiskPath ?? state.CartridgePath;
+                    _diskImage = state.DiskImage ?? state.CartridgeImage;
                     _machine = CreateMachine(_currentProfile, _diskImage);
                     _machine.Restore(state.Machine);
                     ApplyInputsUnsafe();
@@ -226,17 +231,22 @@ public sealed class EinsteinEmulatorSession : IRasterMachineSession, IMachineDeb
         }
     }
 
-    public bool InsertCartridge(string path)
+    public bool InsertDisk(string path, int driveIndex)
     {
+        if (driveIndex != 0) return false;
         try
         {
             if (!File.Exists(path)) return false;
-            byte[] data = File.ReadAllBytes(path);
+            string fullPath = Path.GetFullPath(path);
+            byte[] data = File.ReadAllBytes(fullPath);
+            _ = DskImage.Load(data, writable: false);
+            lock (MediaLocks.Sync)
             lock (_sync)
             {
+                MediaLocks.Claim(this, "disk", fullPath, false);
                 _diskImage = data;
-                _diskPath = path;
-                _machine = CreateMachine(_currentProfile, data);
+                _diskPath = fullPath;
+                _machine.Bus.InsertDisk(data);
                 ApplyInputsUnsafe();
                 LastError = null;
                 _frameVersion++;
@@ -252,13 +262,14 @@ public sealed class EinsteinEmulatorSession : IRasterMachineSession, IMachineDeb
         }
     }
 
-    public bool EjectCartridge()
+    public bool EjectDisk(int driveIndex)
     {
+        if (driveIndex != 0) return false;
         lock (_sync)
         {
             _diskImage = null;
             _diskPath = null;
-            _machine = CreateMachine(_currentProfile);
+            _machine.Bus.EjectDisk();
             ApplyInputsUnsafe();
             LastError = null;
             _frameVersion++;
@@ -381,11 +392,16 @@ public sealed class EinsteinEmulatorSession : IRasterMachineSession, IMachineDeb
     public void StartWavRecording(string filePath) => _wavRecorder.Start(filePath, AudioSampleRate, 1);
     public string? StopWavRecording() => _wavRecorder.Stop();
 
-    private static EinsteinMachine CreateMachine(string profile, byte[]? diskData = null) =>
-        EinsteinMachine.Create(
+    private EinsteinMachine CreateMachine(string profile, byte[]? diskData = null)
+    {
+        EinsteinMachine machine = EinsteinMachine.Create(
             biosRom: TryLoadLocalRom("bios.rom"),
             diskData: diskData,
             profile: profile);
+        machine.Bus.PrinterByte += value => _printCapture?.Add(value);
+        machine.Bus.PrinterReady = () => _printCapture is not null;
+        return machine;
+    }
 
     private static byte[]? TryLoadLocalRom(string fileName)
     {
@@ -401,5 +417,6 @@ public sealed class EinsteinEmulatorSession : IRasterMachineSession, IMachineDeb
         _disposed = true;
         MediaLocks.Unregister(this);
         _wavRecorder.Dispose();
+        _printerHost.Dispose();
     }
 }

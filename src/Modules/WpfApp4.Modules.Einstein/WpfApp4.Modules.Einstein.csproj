@@ -9,6 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Devices.Nec\WpfApp4.Emu.Devices.Nec.csproj" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
   </ItemGroup>
@@ -25,6 +26,7 @@
     <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Runtime\WpfApp4.Emu.Runtime.csproj" />
     <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Cpu.Z80\WpfApp4.Emu.Cpu.Z80.csproj" />
     <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Devices.TexasInstruments\WpfApp4.Emu.Devices.TexasInstruments.csproj" />
+    <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Devices.Printers\WpfApp4.Emu.Devices.Printers.csproj" />
     <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Machines.Einstein\WpfApp4.Emu.Machines.Einstein.csproj" />
   </ItemGroup>
 

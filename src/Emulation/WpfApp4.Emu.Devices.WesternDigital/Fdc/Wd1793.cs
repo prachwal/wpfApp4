@@ -425,13 +425,13 @@ public sealed class Wd1793 : IPortMapped, IFloppyController
     {
         var image = _drives[_drive];
         if (!IsReady || image is null) { FailRecordNotFound(); return; }
-        if (_headTracks[_drive] != _track || (uint)_track >= image.Tracks || HeadSide >= image.Sides || _sector < image.FirstSector || _sector >= image.FirstSector + image.SectorsPerTrack
+        if (_headTracks[_drive] != _track || (uint)_track >= image.Tracks || HeadSide >= image.Sides || _sector < image.FirstSector || _sector >= image.FirstSector + image.GetSectorCount(_track, HeadSide)
             || !HasMatchingSide(image))
         {
             FailRecordNotFound();
             return;
         }
-        _transfer = new byte[image.SectorSize]; _transferIndex = 0; _status |= DataRequest;
+        _transfer = new byte[image.GetSectorSize(_track, HeadSide, _sector)]; _transferIndex = 0; _status |= DataRequest;
         if (!image.IsWritable) { _status |= WriteProtect; CompleteCommand(); return; }
         _transferStarted = true;
         _cyclesRemaining = _byteCycles;
@@ -440,18 +440,19 @@ public sealed class Wd1793 : IPortMapped, IFloppyController
     private void BeginReadAddress()
     {
         var image = _drives[_drive];
-        var sectorSizeCode = image?.SectorSize switch { 128 => 0, 256 => 1, 512 => 2, 1024 => 3, _ => -1 };
         var headTrack = _headTracks[_drive];
         if (!IsReady || image is null || (uint)headTrack >= image.Tracks || headTrack > byte.MaxValue || HeadSide >= image.Sides
-            || image.SectorsPerTrack <= 0
-            || image.SectorsPerTrack > byte.MaxValue || sectorSizeCode < 0)
+            || image.GetSectorCount(headTrack, HeadSide) is <= 0 or > byte.MaxValue)
         {
             FailRecordNotFound();
             return;
         }
 
-        var sectorOffset = (int)((UInt128)(ulong)_indexPhaseCycles * (uint)image.SectorsPerTrack / (ulong)_indexCyclesPerRevolution);
-        var sector = (byte)Math.Clamp(sectorOffset + image.FirstSector, image.FirstSector, image.FirstSector + image.SectorsPerTrack - 1);
+        int sectorCount = image.GetSectorCount(headTrack, HeadSide);
+        var sectorOffset = (int)((UInt128)(ulong)_indexPhaseCycles * (uint)sectorCount / (ulong)_indexCyclesPerRevolution);
+        var sector = (byte)Math.Clamp(sectorOffset + image.FirstSector, image.FirstSector, image.FirstSector + sectorCount - 1);
+        int sectorSizeCode = image.GetSectorSize(headTrack, HeadSide, sector) switch { 128 => 0, 256 => 1, 512 => 2, 1024 => 3, _ => -1 };
+        if (sectorSizeCode < 0) { FailRecordNotFound(); return; }
         _transfer = [(byte)headTrack, (byte)HeadSide, sector, (byte)sectorSizeCode, 0, 0];
         Span<byte> crcInput = stackalloc byte[8];
         var crcLength = 0;
@@ -489,7 +490,7 @@ public sealed class Wd1793 : IPortMapped, IFloppyController
     private void ContinueMultipleRecord()
     {
         var image = _drives[_drive];
-        if ((_command & 0x10) == 0 || image is null || _sector >= image.FirstSector + image.SectorsPerTrack - 1 || _sector == byte.MaxValue)
+        if ((_command & 0x10) == 0 || image is null || _sector >= image.FirstSector + image.GetSectorCount(_track, HeadSide) - 1 || _sector == byte.MaxValue)
         {
             if ((_command & 0x10) != 0 && _sector < byte.MaxValue) _sector++;
             CompleteCommand();
@@ -500,7 +501,7 @@ public sealed class Wd1793 : IPortMapped, IFloppyController
         _transferIndex = 0;
         if (_writing)
         {
-            _transfer = new byte[image.SectorSize];
+            _transfer = new byte[image.GetSectorSize(_track, HeadSide, _sector)];
         }
         else
         {

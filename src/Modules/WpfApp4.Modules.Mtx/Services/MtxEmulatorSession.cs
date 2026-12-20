@@ -5,6 +5,8 @@ using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Abstractions.Keyboard;
 using WpfApp4.Emu.Cpu.Z80;
 using WpfApp4.Emu.Devices.Tms9918;
+using WpfApp4.Emu.Devices.Printers;
+using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Machines.Mtx;
 using WpfApp4.Services;
 
@@ -15,9 +17,13 @@ public sealed record MtxSaveState(
     long TotalCycles,
     MtxSnapshot Machine,
     string? CartridgePath,
-    byte[]? CartridgeImage);
+    byte[]? CartridgeImage,
+    string? TapePath = null,
+    byte[]? TapeImage = null,
+    bool TapeCas = false,
+    string?[]? DiskPaths = null);
 
-public sealed class MtxEmulatorSession : IRasterMachineSession, IMachineDebugSession, IMediaHolder, IWavRecordingSession, IEmulatorProfileSelector, IDisposable, IMatrixKeyboard
+public sealed partial class MtxEmulatorSession : IRasterMachineSession, IMachineDebugSession, IMediaHolder, IWavRecordingSession, IEmulatorProfileSelector, IDisposable, IMatrixKeyboard
 {
     private const int SaveStateVersion = 1;
     private const int FrameRate = 60;
@@ -39,6 +45,13 @@ public sealed class MtxEmulatorSession : IRasterMachineSession, IMachineDebugSes
     private MtxMachine _machine;
     private byte[]? _cartridgeImage;
     private string? _cartridgePath;
+    private MtxTape? _tape;
+    private byte[]? _tapeImage;
+    private string? _tapePath;
+    private bool _tapeCas;
+    private readonly SerialSocket _serial = new();
+    public SerialSocket SerialSocket => _serial;
+    public string? TapePath { get { lock (_sync) return _tapePath; } }
     private long _frameVersion;
     private bool _disposed;
     private string _currentProfile = MtxMachine.ProfileMtx512;
@@ -46,10 +59,11 @@ public sealed class MtxEmulatorSession : IRasterMachineSession, IMachineDebugSes
     public MtxEmulatorSession(ILocalizationService localization)
     {
         ArgumentNullException.ThrowIfNull(localization);
+        _printerHost = new PrinterHost(PrinterTransport.Centronics, (_, capture) => _printCapture = capture);
         Profiles =
         [
-            new(MtxMachine.ProfileMtx512, "Sord M5"),
-            new(MtxMachine.ProfileMtx500, "Sord M5 (32K RAM)")
+            new(MtxMachine.ProfileMtx512, "MTX512"),
+            new(MtxMachine.ProfileMtx500, "MTX500")
         ];
         _machine = CreateMachine(_currentProfile);
         MediaLocks.Register(this);
@@ -80,7 +94,12 @@ public sealed class MtxEmulatorSession : IRasterMachineSession, IMachineDebugSes
         {
             lock (_sync)
             {
-                return _cartridgePath is null ? [] : [new("cartridge", _cartridgePath, false)];
+                List<MediaUse> uses = [];
+                if (_cartridgePath is not null) uses.Add(new("cartridge", _cartridgePath, false));
+                if (_tapePath is not null) uses.Add(new("tape", _tapePath, false));
+                for (int i = 0; i < _diskPaths.Length; i++)
+                    if (_diskPaths[i] is { } path) uses.Add(new($"drive{i}", path, false));
+                return uses;
             }
         }
     }
@@ -102,6 +121,7 @@ public sealed class MtxEmulatorSession : IRasterMachineSession, IMachineDebugSes
         {
             _currentProfile = normalized;
             _machine = CreateMachine(_currentProfile, _cartridgeImage);
+            AttachPeripherals(_machine);
             ApplyInputsUnsafe();
             _frameVersion++;
             BreakpointHit = false;
@@ -115,6 +135,7 @@ public sealed class MtxEmulatorSession : IRasterMachineSession, IMachineDebugSes
         lock (_sync)
         {
             _machine = CreateMachine(_currentProfile, _cartridgeImage);
+            AttachPeripherals(_machine);
             ApplyInputsUnsafe();
             _frameVersion++;
             BreakpointHit = false;
@@ -137,6 +158,7 @@ public sealed class MtxEmulatorSession : IRasterMachineSession, IMachineDebugSes
         JoystickButtons gamepad = HostGamepad?.Invoke() ?? JoystickButtons.None;
         lock (_sync)
         {
+            ServeSerialUnsafe();
             _gamepadButtons[0] = gamepad;
             ApplyInputsUnsafe();
             BreakpointHit = false;
@@ -199,7 +221,7 @@ public sealed class MtxEmulatorSession : IRasterMachineSession, IMachineDebugSes
                 TotalCycles,
                 _machine.Capture(),
                 _cartridgePath,
-                _cartridgeImage);
+                _cartridgeImage, _tapePath, _tapeImage, _tapeCas, (string?[])_diskPaths.Clone());
             return JsonSerializer.SerializeToUtf8Bytes(state);
         }
     }
@@ -211,11 +233,25 @@ public sealed class MtxEmulatorSession : IRasterMachineSession, IMachineDebugSes
             var state = JsonSerializer.Deserialize<MtxSaveState>(data);
             if (state is not null)
             {
+                lock (MediaLocks.Sync)
                 lock (_sync)
                 {
+                    if (state.TapePath is not null) MediaLocks.Claim(this, "tape", state.TapePath, false);
+                    if (state.CartridgePath is not null) MediaLocks.Claim(this, "cartridge", state.CartridgePath, false);
                     _cartridgePath = state.CartridgePath;
                     _cartridgeImage = state.CartridgeImage;
+                    _tapePath = state.TapePath;
+                    _tapeImage = state.TapeImage;
+                    _tapeCas = state.TapeCas;
+                    _tape = _tapeImage is null ? null : new MtxTape(_tapeImage, _tapeCas);
+                    for (int i = 0; i < _disks.Length; i++)
+                    {
+                        _disks[i] = null; _diskPaths[i] = null;
+                        if (state.DiskPaths is { } paths && i < paths.Length && paths[i] is { } path && !InsertDisk(path, i))
+                            throw new IOException(LastError ?? "Unable to restore SDX disk.");
+                    }
                     _machine = CreateMachine(_currentProfile, _cartridgeImage);
+                    AttachPeripherals(_machine);
                     _machine.Restore(state.Machine);
                     ApplyInputsUnsafe();
                     _frameVersion++;
@@ -240,6 +276,7 @@ public sealed class MtxEmulatorSession : IRasterMachineSession, IMachineDebugSes
                 _cartridgeImage = data;
                 _cartridgePath = path;
                 _machine = CreateMachine(_currentProfile, data);
+                AttachPeripherals(_machine);
                 ApplyInputsUnsafe();
                 LastError = null;
                 _frameVersion++;
@@ -262,6 +299,7 @@ public sealed class MtxEmulatorSession : IRasterMachineSession, IMachineDebugSes
             _cartridgeImage = null;
             _cartridgePath = null;
             _machine = CreateMachine(_currentProfile);
+            AttachPeripherals(_machine);
             ApplyInputsUnsafe();
             LastError = null;
             _frameVersion++;
@@ -402,12 +440,18 @@ public sealed class MtxEmulatorSession : IRasterMachineSession, IMachineDebugSes
     public void StartWavRecording(string filePath) => _wavRecorder.Start(filePath, AudioSampleRate, 1);
     public string? StopWavRecording() => _wavRecorder.Stop();
 
-    private static MtxMachine CreateMachine(string profile, byte[]? cartridgeRom = null) =>
-        MtxMachine.Create(
+    private MtxMachine CreateMachine(string profile, byte[]? cartridgeRom = null)
+    {
+        MtxMachine machine = MtxMachine.Create(
             osRom: TryLoadLocalRom("os.rom"),
             pagedRom: TryLoadLocalRom("paged.rom"),
             cartridgeRom: cartridgeRom,
             profile: profile);
+        machine.Bus.SetSdxRom(TryLoadLocalRom("sdx.rom"));
+        machine.Bus.PrinterByte += value => _printCapture?.Add(value);
+        machine.Bus.PrinterReady = () => _printCapture is not null;
+        return machine;
+    }
 
     private static byte[]? TryLoadLocalRom(string fileName)
     {
@@ -423,5 +467,6 @@ public sealed class MtxEmulatorSession : IRasterMachineSession, IMachineDebugSes
         _disposed = true;
         MediaLocks.Unregister(this);
         _wavRecorder.Dispose();
+        _printerHost.Dispose();
     }
 }

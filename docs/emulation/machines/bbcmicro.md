@@ -8,9 +8,18 @@ Acorn BBC Micro Model A / Model B are 8-bit home computers released by Acorn Com
 - **Audio**: `Sn76489Psg` clocked via System VIA IC32 latch
 - **Memory**: 32 KB RAM (`bbc-b`) or 16 KB RAM (`bbc-a`), 16 KB OS ROM (`0xC000–0xFBFF` / `0xFF00–0xFFFF`), 16×16 KB Paged Sideways ROM (`0x8000–0xBFFF` via `0xFE30`)
 - **I/O (SHEILA `0xFE00–0xFEFF`)**: CRTC (`0xFE00`), Video ULA (`0xFE20–0xFE21`), ROMSEL (`0xFE30`), System VIA (`0xFE40`), User VIA (`0xFE60`), WD1793 FDC (`0xFE80–0xFE87`), ADC (`0xFEC0`)
-- **Media**: Sideways ROMs (`.rom`, `.bin`), Floppy Disks (`.ssd`, `.dsd`)
+- **Media**: Sideways ROMs (`.rom`, `.bin`), floppy disks (`.ssd`, `.dsd`), UEF cassette (`.uef`)
 
 ## Implementation in WpfApp4
 - Emulation library: `WpfApp4.Emu.Machines.BbcMicro`
 - WPF module: `WpfApp4.Modules.BbcMicro` (Module ID `"bbcmicro"`, Order 82)
 - Profiles: `bbc-b` (32 KB RAM) and `bbc-a` (16 KB RAM)
+
+## Peripherals
+
+- The 6850 ACIA at `0xFE08/0xFE09` connects through the Serial ULA at `0xFE10`. Bit 6 selects RS-423; cassette reception uses UEF timing with the motor enabled.
+- UEF supports data blocks `0100`, 8N1 `0104`, carrier `0110/0111` and gap `0112`. Unsupported blocks are rejected. Serial transfers are modeled at byte level, with limited physical handshake timing.
+- User VIA port A and CA2 drive the Centronics printer, with an immediate CA1 acknowledgement. The disk interface supports two read-only DFS images.
+- The sidebar exposes cassette controls, printer and serial devices. Runtime MCP contracts expose the corresponding controls.
+
+The [Acorn BBC Micro advanced user guide](https://www.bbcbasic.co.uk/bbcwin/manual/bbcuserguide.html) and [UEF format documentation](https://electrem.emuunlim.com/UEFSpecs.htm) describe the hardware and tape format.

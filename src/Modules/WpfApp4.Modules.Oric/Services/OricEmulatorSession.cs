@@ -4,6 +4,7 @@ using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Cpu.Mos6502;
 using WpfApp4.Emu.Devices.Fdc;
+using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Machines.Oric;
 using WpfApp4.Services;
 
@@ -15,9 +16,11 @@ public sealed record OricSaveState(
     long TotalCycles,
     OricSnapshot Machine,
     string? CartridgePath,
-    byte[]? CartridgeImage);
+    byte[]? CartridgeImage,
+    string? TapePath = null,
+    byte[]? TapeData = null);
 
-public sealed class OricEmulatorSession : IRasterMachineSession, IMachineDebugSession, IMediaHolder, IWavRecordingSession, IEmulatorProfileSelector, IDisposable
+public sealed partial class OricEmulatorSession : IRasterMachineSession, IMachineDebugSession, IMediaHolder, IWavRecordingSession, IEmulatorProfileSelector, IDisposable
 {
     private const int SaveStateVersion = 1;
     private const int FrameRate = OricBus.FrameRate;
@@ -31,6 +34,21 @@ public sealed class OricEmulatorSession : IRasterMachineSession, IMachineDebugSe
     private readonly IDiskImage?[] _disks = new IDiskImage?[2];
 
     private OricMachine _machine;
+    private bool _serialAttached;
+    private readonly SerialSocket _serial = new();
+    public SerialSocket SerialSocket => _serial;
+    public bool SerialAttached { get { lock (_sync) return _machine.Bus.Serial is not null; } }
+    public bool SetSerialAttached(bool attached)
+    {
+        lock (_sync)
+        {
+            if ((_machine.Bus.Serial is not null) == attached) return true;
+            _serialAttached = attached;
+            _machine.Bus.SetSerialAttached(attached);
+            _serial.Serve(_machine.Bus.Serial);
+            return true;
+        }
+    }
     private byte[]? _cartridgeImage;
     private string? _cartridgePath;
     private byte[]? _tapeData;
@@ -41,6 +59,9 @@ public sealed class OricEmulatorSession : IRasterMachineSession, IMachineDebugSe
 
     public OricEmulatorSession(ILocalizationService localization)
     {
+        _printerHost = new(PrinterTransport.Centronics, (_, capture) => _printerCapture = capture);
+        _printerHost.Changed += OnPrinterChanged;
+        _ = _printerHost.SetPrinter("fx80");
         ArgumentNullException.ThrowIfNull(localization);
         Profiles =
         [
@@ -157,6 +178,7 @@ public sealed class OricEmulatorSession : IRasterMachineSession, IMachineDebugSe
         JoystickButtons gamepad = HostGamepad?.Invoke() ?? JoystickButtons.None;
         lock (_sync)
         {
+            _serial.Serve(_machine.Bus.Serial);
             _gamepadButtons[0] = gamepad;
             ApplyInputsUnsafe();
             BreakpointHit = false;
@@ -194,6 +216,7 @@ public sealed class OricEmulatorSession : IRasterMachineSession, IMachineDebugSe
     {
         lock (_sync)
         {
+            _serial.Serve(_machine.Bus.Serial);
             _ = _machine.Machine.RunInstruction();
             _frameVersion++;
         }
@@ -242,7 +265,9 @@ public sealed class OricEmulatorSession : IRasterMachineSession, IMachineDebugSe
                 TotalCycles,
                 _machine.Capture(),
                 _cartridgePath,
-                _cartridgeImage is null ? null : (byte[])_cartridgeImage.Clone());
+                _cartridgeImage is null ? null : (byte[])_cartridgeImage.Clone(),
+                _tapePath,
+                _tapeData is null ? null : (byte[])_tapeData.Clone());
             return JsonSerializer.SerializeToUtf8Bytes(state);
         }
     }
@@ -266,13 +291,17 @@ public sealed class OricEmulatorSession : IRasterMachineSession, IMachineDebugSe
                     {
                         MediaLocks.Claim(this, "cartridge", state.CartridgePath, false);
                     }
+                    if (state.TapePath is not null) MediaLocks.Claim(this, "tape", state.TapePath, false);
 
                     _currentProfile = profile;
                     _cartridgePath = state.CartridgePath;
                     _cartridgeImage = state.CartridgeImage;
+                    _tapePath = state.TapePath;
+                    _tapeData = state.TapeData;
                     _machine = CreateMachine(_currentProfile, _cartridgeImage);
-                    _machine.Restore(state.Machine);
+                    _serialAttached = state.Machine.Bus.Serial is not null;
                     ReattachMediaUnsafe();
+                    _machine.Restore(state.Machine);
                     ApplyInputsUnsafe();
                     _frameVersion++;
                     BreakpointHit = false;
@@ -497,6 +526,7 @@ public sealed class OricEmulatorSession : IRasterMachineSession, IMachineDebugSe
 
     private void ReattachMediaUnsafe()
     {
+        if (_serialAttached) _machine.Bus.SetSerialAttached(true);
         for (int i = 0; i < _disks.Length; i++)
         {
             if (_disks[i] is { } disk)
@@ -511,7 +541,7 @@ public sealed class OricEmulatorSession : IRasterMachineSession, IMachineDebugSe
         }
     }
 
-    private static OricMachine CreateMachine(string profile, byte[]? customRom)
+    private OricMachine CreateMachine(string profile, byte[]? customRom)
     {
         byte[]? rom = customRom is { Length: > OricBus.MicrodiscEpromSize }
             ? customRom
@@ -523,7 +553,9 @@ public sealed class OricEmulatorSession : IRasterMachineSession, IMachineDebugSe
             ? customRom
             : TryLoadLocalRom("microdis.rom") ?? TryLoadLocalRom("microdisc.rom");
 
-        return OricMachine.Create(rom: rom, microdiscEprom: microdiscEprom, profile: profile);
+        OricMachine machine = OricMachine.Create(rom: rom, microdiscEprom: microdiscEprom, profile: profile);
+        machine.Bus.PrinterByte = value => _printerCapture?.Add(value);
+        return machine;
     }
 
     private static byte[]? TryLoadLocalRom(string fileName)
@@ -651,6 +683,8 @@ public sealed class OricEmulatorSession : IRasterMachineSession, IMachineDebugSe
             _disposed = true;
         }
 
+        _printerHost.Changed -= OnPrinterChanged;
+        _printerHost.Dispose();
         _wavRecorder.Dispose();
     }
 }

@@ -15,9 +15,14 @@ public sealed record BbcMicroSaveState(
     long TotalCycles,
     BbcMicroSnapshot Machine,
     string? CartridgePath,
-    byte[]? CartridgeImage);
+    byte[]? CartridgeImage,
+    string? TapePath = null,
+    byte[]? TapeImage = null,
+    int TapePosition = 0,
+    long TapeRemaining = 0,
+    bool TapePlaying = false);
 
-public sealed class BbcMicroEmulatorSession : IRasterMachineSession, IMachineDebugSession, IMediaHolder, IWavRecordingSession, IEmulatorProfileSelector, IDisposable
+public sealed partial class BbcMicroEmulatorSession : IRasterMachineSession, IMachineDebugSession, IMediaHolder, IWavRecordingSession, IEmulatorProfileSelector, IDisposable
 {
     private const int SaveStateVersion = 1;
     private const int FrameRate = BbcMicroBus.FrameRate;
@@ -31,6 +36,12 @@ public sealed class BbcMicroEmulatorSession : IRasterMachineSession, IMachineDeb
     private readonly IDiskImage?[] _disks = new IDiskImage?[2];
 
     private BbcMicroMachine _machine;
+    private BbcUefTape? _tape;
+    private byte[]? _tapeImage;
+    private string? _tapePath;
+    private readonly SerialSocket _serial = new();
+    public SerialSocket SerialSocket => _serial;
+    public string? TapePath { get { lock (_sync) return _tapePath; } }
     private byte[]? _cartridgeImage;
     private string? _cartridgePath;
     private long _frameVersion;
@@ -40,6 +51,7 @@ public sealed class BbcMicroEmulatorSession : IRasterMachineSession, IMachineDeb
     public BbcMicroEmulatorSession(ILocalizationService localization)
     {
         ArgumentNullException.ThrowIfNull(localization);
+        _printerHost = new( WpfApp4.Emu.Devices.Printers.PrinterTransport.Centronics, (_, capture) => _printCapture = capture);
         Profiles =
         [
             new(BbcMicroMachine.ProfileBbcB, localization.GetString("BbcMicro_ProfileB")),
@@ -76,6 +88,7 @@ public sealed class BbcMicroEmulatorSession : IRasterMachineSession, IMachineDeb
             lock (_sync)
             {
                 List<MediaUse> uses = [];
+                if (_tapePath is not null) uses.Add(new("tape", _tapePath, false));
                 if (_cartridgePath is not null)
                 {
                     uses.Add(new("cartridge", _cartridgePath, false));
@@ -146,6 +159,8 @@ public sealed class BbcMicroEmulatorSession : IRasterMachineSession, IMachineDeb
         JoystickButtons gamepad = HostGamepad?.Invoke() ?? JoystickButtons.None;
         lock (_sync)
         {
+            ServeSerialUnsafe();
+            _machine.Bus.SetTape(_tape);
             _gamepadButtons[0] = gamepad;
             ApplyInputsUnsafe();
             BreakpointHit = false;
@@ -176,6 +191,65 @@ public sealed class BbcMicroEmulatorSession : IRasterMachineSession, IMachineDeb
 
             _frameVersion++;
             return BreakpointHit;
+        }
+    }
+
+    private void ServeSerialUnsafe()
+    {
+        BbcMicroBus bus = _machine.Bus;
+        _serial.Serve(bus, received =>
+        {
+            bus.SerialTransmitted += received;
+            return () => bus.SerialTransmitted -= received;
+        }, bus.ReceiveSerial);
+    }
+
+    public bool LoadTape(string path)
+    {
+        try
+        {
+            string fullPath = Path.GetFullPath(path);
+            byte[] image = File.ReadAllBytes(fullPath);
+            BbcUefTape tape = BbcUefTape.Parse(image);
+            lock (MediaLocks.Sync)
+            lock (_sync)
+            {
+                MediaLocks.Claim(this, "tape", fullPath, false);
+                _tapePath = fullPath;
+                _tapeImage = image;
+                _tape = tape;
+                _machine.Bus.SetTape(tape);
+                LastError = null;
+            }
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or NotSupportedException or UnauthorizedAccessException)
+        {
+            LastError = ex.Message;
+            return false;
+        }
+    }
+
+    public bool TapeControl(string action)
+    {
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            if (_tape is null) return false;
+            switch (action.ToLowerInvariant())
+            {
+                case "play": _tape.Playing = true; break;
+                case "stop": _tape.Playing = false; break;
+                case "rewind": _tape.Rewind(); break;
+                case "eject":
+                    _tape = null;
+                    _tapeImage = null;
+                    _tapePath = null;
+                    _machine.Bus.SetTape(null);
+                    break;
+                default: return false;
+            }
+            return true;
         }
     }
 
@@ -231,7 +305,8 @@ public sealed class BbcMicroEmulatorSession : IRasterMachineSession, IMachineDeb
                 TotalCycles,
                 _machine.Capture(),
                 _cartridgePath,
-                _cartridgeImage is null ? null : (byte[])_cartridgeImage.Clone());
+                _cartridgeImage is null ? null : (byte[])_cartridgeImage.Clone(),
+                _tapePath, _tapeImage, _tape?.Position ?? 0, _tape?.Remaining ?? 0, _tape?.Playing ?? false);
             return JsonSerializer.SerializeToUtf8Bytes(state);
         }
     }
@@ -255,12 +330,19 @@ public sealed class BbcMicroEmulatorSession : IRasterMachineSession, IMachineDeb
                     {
                         MediaLocks.Claim(this, "cartridge", state.CartridgePath, false);
                     }
+                    if (state.TapePath is not null) MediaLocks.Claim(this, "tape", state.TapePath, false);
+                    BbcUefTape? tape = state.TapeImage is null ? null : BbcUefTape.Parse(state.TapeImage);
+                    tape?.Restore(state.TapePosition, state.TapeRemaining, state.TapePlaying);
+                    _tape = tape;
+                    _tapePath = state.TapePath;
+                    _tapeImage = state.TapeImage;
 
                     _currentProfile = profile;
                     _cartridgePath = state.CartridgePath;
                     _cartridgeImage = state.CartridgeImage;
                     _machine = CreateMachine(_currentProfile, _cartridgeImage);
                     _machine.Restore(state.Machine);
+                    _machine.Bus.SetTape(_tape);
                     ReattachDisksUnsafe();
                     ApplyInputsUnsafe();
                     _frameVersion++;
@@ -452,11 +534,14 @@ public sealed class BbcMicroEmulatorSession : IRasterMachineSession, IMachineDeb
         }
     }
 
-    private static BbcMicroMachine CreateMachine(string profile, byte[]? sidewaysRom)
+    private BbcMicroMachine CreateMachine(string profile, byte[]? sidewaysRom)
     {
         byte[]? osRom = TryLoadLocalRom("os12.rom") ?? TryLoadLocalRom("os.rom");
         byte[]? basicRom = TryLoadLocalRom("basic2.rom") ?? TryLoadLocalRom("basic.rom");
-        return BbcMicroMachine.Create(osRom: osRom, basicRom: basicRom, sidewaysRom: sidewaysRom, profile: profile);
+        BbcMicroMachine machine = BbcMicroMachine.Create(osRom: osRom, basicRom: basicRom, sidewaysRom: sidewaysRom, profile: profile);
+        machine.Bus.PrinterByte += value => _printCapture?.Add(value);
+        machine.Bus.PrinterReady = () => _printCapture is not null;
+        return machine;
     }
 
     private static byte[]? TryLoadLocalRom(string fileName)
@@ -585,5 +670,6 @@ public sealed class BbcMicroEmulatorSession : IRasterMachineSession, IMachineDeb
         }
 
         _wavRecorder.Dispose();
+        _printerHost.Dispose();
     }
 }

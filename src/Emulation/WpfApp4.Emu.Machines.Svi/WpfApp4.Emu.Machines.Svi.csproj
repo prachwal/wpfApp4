@@ -20,6 +20,9 @@
     <ProjectReference Include="..\WpfApp4.Emu.Cpu.Z80\WpfApp4.Emu.Cpu.Z80.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Devices.TexasInstruments\WpfApp4.Emu.Devices.TexasInstruments.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Devices.Ay\WpfApp4.Emu.Devices.Ay.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Devices.WesternDigital\WpfApp4.Emu.Devices.WesternDigital.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Devices.Floppy\WpfApp4.Emu.Devices.Floppy.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Devices.Pc\WpfApp4.Emu.Devices.Pc.csproj" />
   </ItemGroup>
 
 </Project>

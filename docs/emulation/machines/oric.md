@@ -14,3 +14,14 @@ Tangerine Oric-1 (1983) and Oric Atmos (1984) are 8-bit home computers designed 
 - Emulation library: `WpfApp4.Emu.Machines.Oric`
 - WPF module: `WpfApp4.Modules.Oric` (Module ID `"oric"`, Order 83)
 - Profiles: `oric-atmos` (48 KB RAM) and `oric-1` (16 KB RAM)
+
+## Peryferia i ograniczenia
+
+- Kaseta `.tap` podaje impulsy na VIA CB1 podczas pracy silnika PB6. Stan zawiera dane taśmy i pozycję impulsu.
+- Drukarka Centronics korzysta z VIA PA0–PA7, aktywnego niskim poziomem strobe PB4 i potwierdzenia CA1. Wyjście obsługuje wspólny model drukarki.
+- Opcjonalny interfejs 6551 zajmuje `$031C–$031F` i zgłasza IRQ do CPU. Jest dostępny w katalogu rozszerzeń. Nie emuluje wszystkich historycznych kart szeregowych.
+- Microdisc korzysta z WD1793. Weryfikacja startu DOS wymaga lokalnego ROM-u i obrazu dysku. Test odbioru druku, transmisji w obu kierunkach i odtwarzania stanu przez MCP pozostaje do wykonania.
+
+MCP udostępnia nośniki przez `emulator_media`, rozszerzenie przez `set_expansion`, druk przez `printer_raw`/`printer_save`/`printer_clear`, a port szeregowy przez `serial_*`.
+
+Źródła sprzętowe — [Getting More From Your Oric](https://www.defence-force.org/computing/oric/library/lib_coding_basic/files/getting_more_from_your_oric.pdf) oraz [mapowanie ACIA w Phosphoric](https://github.com/benedictemarty/Phosphoric/blob/main/README.md).

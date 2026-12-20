@@ -1,6 +1,7 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:controls="clr-namespace:WpfApp4.Controls;assembly=WpfApp4.Abstractions"
+                    xmlns:serial="clr-namespace:WpfApp4.Views;assembly=WpfApp4.Abstractions"
                     xmlns:views="clr-namespace:WpfApp4.Views;assembly=WpfApp4.Abstractions"
                     xmlns:vm="clr-namespace:WpfApp4.Modules.BbcMicro.ViewModels">
   <DataTemplate x:Key="BbcMicroSidePanel">
@@ -33,6 +34,20 @@
                             EjectCommand="{Binding EjectDisk1Command}"
                             InsertButtonText="{Binding Loc[BbcMicro_InsertDisk]}"
                             EjectButtonText="{Binding Loc[BbcMicro_EjectDisk]}" />
+        <controls:DriveTile Face="Cassette"
+                            Caption="{Binding Loc[BbcMicro_TapeHeader]}"
+                            MediaText="{Binding TapeName}"
+                            HasMedia="{Binding IsTapeLoaded}"
+                            ShowWritableCheckBox="False"
+                            InsertCommand="{Binding BrowseTapeCommand}"
+                            InsertButtonText="{Binding Loc[BbcMicro_InsertTape]}" />
+        <WrapPanel>
+          <Button Content="{Binding Loc[Oric_TapePlay]}" Command="{Binding ControlTapeCommand}" CommandParameter="play" Margin="0,4,4,0" />
+          <Button Content="{Binding Loc[Oric_TapeStop]}" Command="{Binding ControlTapeCommand}" CommandParameter="stop" Margin="0,4,4,0" />
+          <Button Content="{Binding Loc[Oric_TapeRewind]}" Command="{Binding ControlTapeCommand}" CommandParameter="rewind" Margin="0,4,4,0" />
+        </WrapPanel>
+        <serial:PrinterCard DataContext="{Binding PrinterPanel}" />
+        <serial:SerialPortCard DataContext="{Binding Serial}" Margin="0,12,0,0" />
         <TextBlock Text="{Binding MediaError}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
       </StackPanel>
     </Border>

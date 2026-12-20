@@ -1,6 +1,7 @@
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Keyboard;
 using WpfApp4.Emu.Devices.Pia;
+using WpfApp4.Emu.Devices.Fdc;
 
 namespace WpfApp4.Emu.Machines.CoCo;
 
@@ -30,7 +31,10 @@ public sealed record CoCoBusSnapshot(
     short LastAudioSample,
     short[] AudioRing,
     int AudioRingRead,
-    int AudioRingCount);
+    int AudioRingCount,
+    CoCoCassetteState? Cassette = null,
+    Wd1793Snapshot? Fdc = null,
+    byte DiskLatch = 0);
 
 /// <summary>
 /// TRS-80 Color Computer (CoCo 1/2) / Dragon 32 system bus:
@@ -120,6 +124,7 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
 
         _profile = normalized;
         IsDragon32 = _profile == Dragon32Profile;
+        if (!IsDragon32) Serial = new CoCoSerialPort(ClockHz);
         int ramSize = IsDragon32 ? Dragon32RamSize : CoCoRamSize;
         _ram = new byte[ramSize];
         _ramMask = ramSize - 1;
@@ -130,12 +135,21 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         Pia1 = new Pia6820();
         Pia2 = new Pia6820();
 
-        Pia1.PortBOutput += _ => UpdatePia1PortAInput();
+        Pia1.PortBOutput += value => { _printerData = value; UpdatePia1PortAInput(); };
         Pia1.Ca2OutputChanged += _ => UpdatePia1PortAInput();
         Pia1.Cb2OutputChanged += _ => UpdatePia1PortAInput();
 
         Pia2.PortAOutput += value =>
         {
+            if (Serial is not null) _serialTxd = (value & 0x02) != 0;
+            bool strobe = (value & 0x02) != 0;
+            if (IsDragon32 && strobe && !_printerStrobe && PrinterByte is { } send)
+            {
+                send(_printerData);
+                Pia2.SetCa1(false);
+                _printerAck = true;
+            }
+            _printerStrobe = strobe;
             _dacLevel = (byte)((value >> 2) & 0x3F);
             UpdatePia1PortAInput();
         };
@@ -156,6 +170,31 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
     public Mc6847Vdg Vdg { get; }
     public Pia6820 Pia1 { get; }
     public Pia6820 Pia2 { get; }
+    public CoCoCassetteDeck Cassette { get; } = new();
+    public CoCoSerialPort? Serial { get; private set; }
+    private Wd1793? _fdc;
+    private byte[]? _diskRom;
+    private byte _diskLatch;
+    private bool _lastDiskInterrupt;
+    private byte _printerData;
+    private bool _printerStrobe;
+    private bool _printerAck;
+    private bool _serialTxd = true;
+    public Action<byte>? PrinterByte { get; set; }
+    public bool DiskControllerAttached => _fdc is not null;
+
+    public void AttachDiskController(byte[] rom)
+    {
+        ArgumentNullException.ThrowIfNull(rom);
+        if (rom.Length != 8192) throw new ArgumentException("Disk ROM must contain 8192 bytes.", nameof(rom));
+        _diskRom = (byte[])rom.Clone();
+        _fdc = new Wd1793(cpuClockHz: ClockHz);
+        _diskLatch = 0;
+    }
+
+    public void DetachDiskController() { _fdc = null; _diskRom = null; _diskLatch = 0; }
+    public void InsertDisk(int drive, IDiskImage image) => (_fdc ?? throw new InvalidOperationException("Disk controller is not attached.")).Insert(drive, image);
+    public void EjectDisk(int drive) => _fdc?.Eject(drive);
     public bool HasCartridge => _cartridge.Length > 0;
     public bool HasSystemRom => _hasSystemRom;
     public ReadOnlyMemory<byte> Cartridge => _cartridge;
@@ -194,6 +233,12 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
 
     public void Reset()
     {
+        _fdc?.Reset();
+        if (_fdc is not null) _fdc.MotorOn = false;
+        _diskLatch = 0;
+        _lastDiskInterrupt = false;
+        _serialTxd = true;
+        Serial?.Reset();
         Array.Clear(_ram);
         Array.Clear(_pressedKeys);
         _typeQueue.Clear();
@@ -258,6 +303,7 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
                 return _ram[address];
             }
 
+            if (_diskRom is not null && address < 0xE000) return _diskRom[address - 0xC000];
             return _cartridge.Length > 0
                 ? _cartridge[(address - 0xC000) % _cartridge.Length]
                 : (byte)0xFF;
@@ -273,11 +319,13 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
 
         if (address < 0xFF40)
         {
+            UpdateCassetteInput();
             byte val = Pia2.Read((uint)(address & 0x03));
             SyncInterrupts();
             return val;
         }
 
+        if (_fdc is not null && TryDiskRegister(address, out uint register)) return _fdc.In((ushort)register);
         if (address >= 0xFFF0)
         {
             return ReadVectorByte(address);
@@ -296,9 +344,11 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
 
         if (address is >= 0xFF20 and < 0xFF40)
         {
+            UpdateCassetteInput();
             return Pia2.Peek((uint)(address & 0x03));
         }
 
+        if (_fdc is not null && TryDiskRegister(address, out _)) return 0xFF;
         return Read(address);
     }
 
@@ -340,6 +390,28 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
             return;
         }
 
+        if (_fdc is not null)
+        {
+            if (TryDiskRegister(address, out uint register)) { _fdc.Out((ushort)register, value); return; }
+            bool latch = IsDragon32 ? address is >= 0xFF48 and <= 0xFF4F : address is >= 0xFF40 and <= 0xFF47;
+            if (latch)
+            {
+                _diskLatch = value;
+                if (IsDragon32)
+                {
+                    _fdc.SelectedDrive = value & 0x03;
+                    _fdc.MotorOn = (value & 0x04) != 0;
+                }
+                else
+                {
+                    int select = (value & 0x07) | ((value & 0x40) >> 3);
+                    if (select != 0) _fdc.SelectedDrive = System.Numerics.BitOperations.TrailingZeroCount((uint)select);
+                    _fdc.MotorOn = (value & 0x08) != 0;
+                }
+                return;
+            }
+        }
+
         if (address is >= 0xFFC0 and <= 0xFFDF)
         {
             int bit = (address - 0xFFC0) >> 1;
@@ -371,6 +443,22 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
 
         Pia1.Advance(cycles);
         Pia2.Advance(cycles);
+        if (_printerAck) { Pia2.SetCa1(true); _printerAck = false; }
+        _fdc?.Advance(cycles);
+        if (_fdc is { } disk)
+        {
+            if (IsDragon32) Pia2.SetCb1(disk.Drq);
+            bool interrupt = disk.InterruptRequest && (_diskLatch & (IsDragon32 ? 0x20 : 0x80)) != 0;
+            if (interrupt && !_lastDiskInterrupt) _cpu?.RaiseNmi();
+            _lastDiskInterrupt = interrupt;
+        }
+        Cassette.Advance(cycles, CassetteMotorOn);
+        UpdateCassetteInput();
+        if (Serial is { } serial)
+        {
+            serial.Advance(cycles, _serialTxd);
+            Pia2.PortBInput = (byte)((Pia2.PortBInput & 0xFE) | (serial.Rxd ? 1 : 0));
+        }
 
         _audioPhase += cycles * AudioSampleRate;
         while (_audioPhase >= ClockHz)
@@ -568,7 +656,10 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
             _lastAudioSample,
             (short[])_audioRing.Clone(),
             _audioRingRead,
-            _audioRingCount);
+            _audioRingCount,
+            Cassette.Capture(),
+            _fdc?.CaptureState(),
+            _diskLatch);
 
     public void RestoreState(CoCoBusSnapshot snapshot)
     {
@@ -610,12 +701,26 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         snapshot.AudioRing.CopyTo(_audioRing, 0);
         _audioRingRead = snapshot.AudioRingRead;
         _audioRingCount = snapshot.AudioRingCount;
+        Cassette.Restore(snapshot.Cassette ?? new([], 0, 0, false));
+        if (_fdc is not null && snapshot.Fdc is not null) _fdc.RestoreState(snapshot.Fdc);
+        _diskLatch = snapshot.DiskLatch;
+        UpdateCassetteInput();
         _ = Interlocked.Exchange(ref _resetRequested, 0);
 
         UpdatePia1PortAInput();
         SyncInterrupts();
         PublishFrame();
     }
+
+    private bool TryDiskRegister(ushort address, out uint register)
+    {
+        int start = IsDragon32 ? 0xFF40 : 0xFF48;
+        register = (uint)(address - start);
+        return address >= start && address <= start + 3;
+    }
+
+    private void UpdateCassetteInput() =>
+        Pia2.PortAInput = (byte)((Pia2.PortAInput & 0xFE) | (Cassette.InputHigh && CassetteMotorOn ? 1 : 0));
 
     private byte ReadVectorByte(ushort address)
     {
