@@ -34,6 +34,10 @@
           <Button Content="{Binding Loc[SordM5_TapeRewind]}" Command="{Binding ControlTapeCommand}" CommandParameter="rewind" Margin="0,4,4,0" />
         </WrapPanel>
         <views:PrinterCard DataContext="{Binding PrinterPanel}" />
+        <CheckBox Content="{Binding Loc[SordM5_SerialCard]}" IsChecked="{Binding Si5Attached, Mode=OneWay}"
+                  Command="{Binding ToggleSi5Command}" Margin="0,8,0,4" />
+        <views:SerialPortCard DataContext="{Binding Serial}"
+                              IsEnabled="{Binding DataContext.Si5Attached, RelativeSource={RelativeSource AncestorType=Border}}" />
         <TextBlock Text="{Binding MediaError}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
       </StackPanel>
     </Border>

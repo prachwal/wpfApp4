@@ -148,6 +148,7 @@ public sealed partial class SordM5EmulatorSession : IRasterMachineSession, IMach
         JoystickButtons gamepad = HostGamepad?.Invoke() ?? JoystickButtons.None;
         lock (_sync)
         {
+            ServeSerial();
             _gamepadButtons[0] = gamepad;
             ApplyInputsUnsafe();
             BreakpointHit = false;
@@ -181,6 +182,7 @@ public sealed partial class SordM5EmulatorSession : IRasterMachineSession, IMach
     {
         lock (_sync)
         {
+            ServeSerial();
             _machine.Machine.RunInstruction();
             _frameVersion++;
         }
@@ -229,6 +231,7 @@ public sealed partial class SordM5EmulatorSession : IRasterMachineSession, IMach
                     _cartridgePath = state.CartridgePath;
                     _tapePath = state.TapePath;
                     _cartridgeImage = state.CartridgeImage;
+                    SerialSocket.Serve(null);
                     _machine = CreateMachine(_currentProfile, _cartridgeImage);
                     RestoreDisk(state.Disk);
                     AttachPrinter(null, _printerHost.Capture);
@@ -330,6 +333,8 @@ public sealed partial class SordM5EmulatorSession : IRasterMachineSession, IMach
     private void ReplaceMachine(SordM5Machine machine)
     {
         if (_tapePath is not null) machine.Bus.Cassette.Restore(_machine.Bus.Cassette.Capture());
+        machine.Bus.SetSi5Attached(_machine.Bus.Si5 is not null);
+        SerialSocket.Serve(null);
         _machine = machine;
         ConnectDisk();
         AttachPrinter(null, _printerHost.Capture);
@@ -490,6 +495,7 @@ public sealed partial class SordM5EmulatorSession : IRasterMachineSession, IMach
         if (_disposed) return;
         _disposed = true;
         _printerHost.Changed -= OnPrinterChanged;
+        SerialSocket.Serve(null);
         _printerHost.Dispose();
         MediaLocks.Unregister(this);
         _wavRecorder.Dispose();

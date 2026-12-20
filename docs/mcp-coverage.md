@@ -27,6 +27,8 @@ Commodore 128 udostępnia wybór wyjścia VIC-IIe/VDC przez `emulator_control` z
 
 ## Peryferia nowych maszyn
 
+Sord M5 udostępnia SI-5 przez `set_expansion` z `expansionId=si-5`. Po podłączeniu `serial_attach`, `serial_send` i `serial_read` obsługują port. Test MCP potwierdził pętlę zwrotną, wejście terminala oraz odtworzenie rozszerzenia ze stanu.
+
 Operacje `emulator_media` i `emulator_control` korzystają ze wspólnych kontraktów sesji dla nośników, rozszerzeń, drukarek i portów szeregowych. Dostępność zależy od profilu sprzętowego i podłączonych kart. Zakres poszczególnych maszyn oraz ograniczenia formatów i ROM-ów opisuje [roadmapa](emulation/machines-roadmap.md#peryferia-nowych-maszyn).
 
 ## Wnioski i prace do wykonania

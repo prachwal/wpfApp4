@@ -14,7 +14,10 @@ public sealed record SordM5BusSnapshot(
     bool ExtendedRam,
     SordM5TapeState? Tape = null,
     byte TapeControl = 0,
-    SordFd5State? Fd5 = null);
+    SordFd5State? Fd5 = null, SordSi5State? Si5 = null, SordM5CtcState? Ctc = null);
+
+public sealed record SordM5CtcState(byte Vector, bool[] InterruptEnabled, bool[] CounterMode, int[] Prescaler,
+    bool[] AwaitingConstant, byte[] Constant, long[] Counter, bool[] Running, bool[] Pending, int SerialClockPhase, bool SerialRisingEdge = false);
 
 public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IAudioStreamSource, IJoystickInput, IMatrixKeyboard
 {
@@ -49,6 +52,22 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
     public Action<byte>? PrinterByteWritten { get; set; }
     public bool PrinterBusy { get; set; }
     public SordM5CassetteDeck Cassette { get; } = new();
+    public SordSi5? Si5 { get; private set; }
+
+    public void SetSi5Attached(bool attached)
+    {
+        if (attached) Si5 ??= new();
+        else if (Si5 is not null)
+        {
+            Si5 = null;
+            _ctcIrqPending[1] = false;
+            UpdateIrqLine();
+        }
+    }
+
+    private int _serialClockPhase;
+    private bool _serialRisingEdge;
+
     public SordFd5? Fd5 { get; private set; }
     public void AttachFd5(ReadOnlySpan<byte> rom) => Fd5 = new SordFd5(rom);
     public void DetachFd5() => Fd5 = null;
@@ -130,6 +149,9 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
     public void Reset()
     {
         Fd5?.Reset();
+        Si5?.Reset();
+        _serialClockPhase = 0;
+        _serialRisingEdge = false;
         Array.Clear(_ram);
         Vdp.Reset();
         Psg.Reset();
@@ -206,6 +228,14 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
     {
         byte p = (byte)(port & 0xFF);
         if (p is >= 0x70 and <= 0x73 && Fd5 is not null) return Fd5.HostRead(p);
+        if ((p & 0xf0) == 0x60 && Si5 is { } serial)
+        {
+            if ((p & 1) != 0) return serial.ReadStatus();
+            bool wasReady = serial.ReceiveReady;
+            byte value = serial.ReadData();
+            if (wasReady && _serialRisingEdge && ClockSerialInterrupt()) UpdateIrqLine();
+            return value;
+        }
         if (p >= 0x30 && p <= 0x37)
         {
             // Keyboard rows and joystick (0x37)
@@ -272,6 +302,16 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
         if (p <= 0x03)
         {
             WriteCtc(p & 0x03, value);
+        }
+        else if ((p & 0xf0) == 0x60 && Si5 is { } serial)
+        {
+            if ((p & 1) == 0) serial.WriteData(value);
+            else
+            {
+                bool wasReady = serial.ReceiveReady;
+                serial.WriteControl(value);
+                if (wasReady && !serial.ReceiveReady && _serialRisingEdge && ClockSerialInterrupt()) UpdateIrqLine();
+            }
         }
         else if (p == 0x10)
         {
@@ -357,6 +397,7 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
             return;
         }
 
+        if (ch == 1) _serialRisingEdge = (value & 0x10) != 0;
         _ctcIntEnable[ch] = (value & 0x80) != 0;
         _ctcCounterMode[ch] = (value & 0x40) != 0;
         _ctcPrescaler[ch] = (value & 0x20) != 0 ? 256 : 16;
@@ -371,19 +412,36 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
 
     private void AdvanceCtc(long cycles)
     {
+        // TMS9918 GROMCLK (CPU clock / 8) feeds CTC 2. CTC 2 ZC clocks the SI-5 8251.
+        // The inverted RxRDY signal feeds CTC 1: https://hardyboy.livedoor.blog/archives/cat_242269.html
+        long serialClock = 0;
+        if (Si5 is not null)
+        {
+            long phase = cycles + _serialClockPhase;
+            serialClock = phase / 8;
+            _serialClockPhase = (int)(phase % 8);
+        }
+
         bool changed = false;
         for (int ch = 0; ch < 4; ch++)
         {
-            if (!_ctcRunning[ch] || _ctcCounterMode[ch])
+            if (!_ctcRunning[ch] || (_ctcCounterMode[ch] && (ch != 2 || Si5 is null)))
             {
                 continue;
             }
 
-            _ctcCounter[ch] -= cycles;
+            _ctcCounter[ch] -= _ctcCounterMode[ch] ? serialClock * _ctcPrescaler[ch] : cycles;
             if (_ctcCounter[ch] <= 0)
             {
                 int count = _ctcTimeConstant[ch] == 0 ? 256 : _ctcTimeConstant[ch];
                 long period = (long)count * _ctcPrescaler[ch];
+                if (ch == 2 && Si5 is { } serial)
+                {
+                    bool receiveReady = serial.ReceiveReady;
+                    serial.Advance(1 - _ctcCounter[ch] / period);
+                    if (!receiveReady && serial.ReceiveReady && !_serialRisingEdge)
+                        changed |= ClockSerialInterrupt();
+                }
                 _ctcCounter[ch] = ((_ctcCounter[ch] % period) + period) % period;
                 if (_ctcCounter[ch] == 0)
                 {
@@ -400,6 +458,22 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
         {
             UpdateIrqLine();
         }
+    }
+
+    private bool ClockSerialInterrupt()
+    {
+        const int channel = 1;
+        if (!_ctcRunning[channel] || !_ctcCounterMode[channel]) return false;
+
+        _ctcCounter[channel] -= _ctcPrescaler[channel];
+        if (_ctcCounter[channel] > 0) return false;
+
+        int constant = _ctcTimeConstant[channel] == 0 ? 256 : _ctcTimeConstant[channel];
+        _ctcCounter[channel] = (long)constant * _ctcPrescaler[channel];
+        if (!_ctcIntEnable[channel]) return false;
+
+        _ctcIrqPending[channel] = true;
+        return true;
     }
 
     private void UpdateIrqLine()
@@ -543,7 +617,12 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
         _is32k,
         Cassette.Capture(),
         _tapePrinterStatus,
-        Fd5?.CaptureState());
+        Fd5?.CaptureState(),
+        Si5?.Capture(),
+        Si5 is null ? null : new(_ctcVectorBase, (bool[])_ctcIntEnable.Clone(), (bool[])_ctcCounterMode.Clone(),
+            (int[])_ctcPrescaler.Clone(), (bool[])_ctcAwaitingConstant.Clone(), (byte[])_ctcTimeConstant.Clone(),
+            (long[])_ctcCounter.Clone(), (bool[])_ctcRunning.Clone(), (bool[])_ctcIrqPending.Clone(),
+            _serialClockPhase, _serialRisingEdge));
 
     public void RestoreState(SordM5BusSnapshot snapshot)
     {
@@ -557,6 +636,22 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
         if (snapshot.Fd5 is not null)
             (Fd5 ?? throw new InvalidOperationException("FD-5 ROM is required to restore the drive.")).RestoreState(snapshot.Fd5);
         else DetachFd5();
+        SetSi5Attached(snapshot.Si5 is not null);
+        if (snapshot.Si5 is { } serial) Si5!.Restore(serial);
+        if (snapshot.Ctc is { } ctc)
+        {
+            _ctcVectorBase = ctc.Vector;
+            ctc.InterruptEnabled.CopyTo(_ctcIntEnable, 0);
+            ctc.CounterMode.CopyTo(_ctcCounterMode, 0);
+            ctc.Prescaler.CopyTo(_ctcPrescaler, 0);
+            ctc.AwaitingConstant.CopyTo(_ctcAwaitingConstant, 0);
+            ctc.Constant.CopyTo(_ctcTimeConstant, 0);
+            ctc.Counter.CopyTo(_ctcCounter, 0);
+            ctc.Running.CopyTo(_ctcRunning, 0);
+            ctc.Pending.CopyTo(_ctcIrqPending, 0);
+            _serialClockPhase = ctc.SerialClockPhase;
+            _serialRisingEdge = ctc.SerialRisingEdge;
+        }
         if (snapshot.Tape is not null) Cassette.Restore(snapshot.Tape);
     }
 }

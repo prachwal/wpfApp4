@@ -3845,4 +3845,5 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Atom_InsertDisk" xml:space="preserve"><value>Włóż</value></data>
   <data name="Atom_EjectDisk" xml:space="preserve"><value>Wyjmij</value></data>
   <data name="Atom_SaveDisk" xml:space="preserve"><value>Zapisz dysk</value></data>
+  <data name="SordM5_SerialCard" xml:space="preserve"><value>Port szeregowy SI-5 (RS-232)</value></data>
 </root>

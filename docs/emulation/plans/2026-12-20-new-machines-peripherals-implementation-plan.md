@@ -12,6 +12,8 @@ Weryfikacja BBC Micro objęła wpisanie `*LOAD TEST 1900`, odtworzenie UEF i por
 
 Kolejna sesja poprawiła odczyt kaset Atom, MTX i Oric oraz mapowanie klawiatury Atom, MTX i Oric. Przez MCP sprawdzono nazwane kasety Atom, MTX i Oric. Testy ROM obejmują również wykonanie programu z kasety w CoCo, Dragon i Oric. Testy CPU odczytują sektory przez kontrolery Atom, BBC, CoCo, Einstein, SVI i MTX. MCP potwierdził odczyt pełnego sektora CoCo w trybach FM i MFM z napędu 1. CoCo i Dragon odtwarzają wybór gęstości z zatrzasku.
 
+SI-5 dla Sord M5 udostępnia 8251 taktowany z CTC. Testy maszyny i modułu przeszły. MCP potwierdził pętlę zwrotną, odbiór z terminala i odtworzenie rozszerzenia ze stanu. ROM terminala SI-5 pozostaje niepotwierdzony.
+
 Przegląd Terra wskazał, że przed dalszymi pracami trzeba porównać zadania z istniejącą implementacją. Szczegółowy przegląd pozostałych ośmiu maszyn pozostał niepełny. Odbiór rozruchu z rzeczywistych dysków i brakujących ROM-ów nadal wymaga odpowiednich obrazów.
 
 Kompilacja projektów objętych zmianami i testy xUnit przeszły. MCP sprawdzono na wszystkich dziewięciu profilach, w tym montowanie nośników i odtwarzanie stanów. Dla kontrolerów bez lokalnych ROM-ów użyto tymczasowych ROM-ów diagnostycznych. Programy diagnostyczne SVI i BBC Micro potwierdziły wydruk oraz dwukierunkową transmisję portu szeregowego. Sprawdzenie rozruchu z rzeczywistych dysków i brakujących ROM-ów pozostaje otwarte.

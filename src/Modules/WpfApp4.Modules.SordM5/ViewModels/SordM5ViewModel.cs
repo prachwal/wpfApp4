@@ -13,24 +13,31 @@ using WpfApp4.ViewModels;
 namespace WpfApp4.Modules.SordM5.ViewModels;
 
 public sealed partial class SordM5ViewModel : RasterMachineViewModel,
-    IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler, IEmulatorPrinterController, IEmulatorPrinterNotifications, IEmulatorDiskDrives
+    IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler, IEmulatorPrinterController, IEmulatorPrinterNotifications, IEmulatorDiskDrives,
+    IEmulatorCopyExpansions, IEmulatorSerialHost
 {
     private readonly SordM5EmulatorSession _session;
     private readonly ILocalizationService _localization;
     private readonly IUserSettingsService _settings;
     private readonly WinMmPcmPlayer _audioPlayer;
     private IRelayCommand? _ejectCartridgeCommand;
+    private readonly ExpansionSet<SordM5ViewModel> _expansions;
 
     public SordM5ViewModel(
         SordM5EmulatorSession session,
         IUserSettingsService settings,
         ILocalizationService localization,
-        IWindowFullscreenService? fullscreenService = null)
+        IWindowFullscreenService? fullscreenService = null,
+        IEnumerable<ISerialPeripheralFactory>? serialDevices = null)
         : base(session, settings, localization, SordM5Module.ModuleId, "Nav_SordM5", "8000", fullscreenService)
     {
         _session = session;
         _settings = settings;
         _localization = localization;
+        _expansions = new(this, SordM5Expansions.All, localization, NotifySerialExpansion, () => _ = Reset());
+        SerialLink link = new(serialDevices ?? []);
+        session.SerialSocket.Link = link;
+        Serial = new SerialPortViewModel(link, localization, () => Si5Attached);
         PrinterPanel = new(this, localization, [.. PrinterProfiles.For(PrinterTransport.Centronics).Select(p => new PrinterPanelChoice(p.Id, p.Name))],
             id => _session.SetPrinter(string.IsNullOrEmpty(id) ? null : id), "SordM5Printer", "SordM5", titleKey: "Emulator_PrinterCentronicsTitle");
         _session.PrinterChanged += OnPrinterChanged;
@@ -38,6 +45,36 @@ public sealed partial class SordM5ViewModel : RasterMachineViewModel,
         _audioPlayer = new WinMmPcmPlayer(session.ReadAudioSamples, session.AudioSampleRate, "SordM5-Audio");
         _settings.SettingsChanged += OnSettingsChanged;
         UpdateAudioSettings(_settings.Current);
+    }
+
+    public SerialPortViewModel Serial { get; }
+    IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
+    public bool Si5Attached => _session.Si5Attached;
+    public IReadOnlyList<EmulatorExpansion> Expansions => _expansions.Expansions;
+    public IReadOnlyList<string> CopyExpansionIds => _expansions.CopyExpansionIds;
+    public bool SetExpansionAttached(string id, bool attached) => _expansions.SetAttached(id, attached);
+    internal bool SetSi5Attached(bool attached) => _session.SetSi5Attached(attached);
+
+    [RelayCommand]
+    private void ToggleSi5() => _ = SetExpansionAttached(SordM5Expansions.SerialId, !Si5Attached);
+
+    private void NotifySerialExpansion()
+    {
+        OnPropertyChanged(nameof(Si5Attached));
+        OnPropertyChanged(nameof(Expansions));
+        Serial.Refresh();
+    }
+
+    protected override void RestoreQuickState(object state)
+    {
+        base.RestoreQuickState(state);
+        NotifySerialExpansion();
+    }
+
+    protected override void RestoreStateBytes(string filePath, byte[] data)
+    {
+        base.RestoreStateBytes(filePath, data);
+        NotifySerialExpansion();
     }
 
     public override string StateFileExtension => ".m5state";
@@ -164,6 +201,7 @@ public sealed partial class SordM5ViewModel : RasterMachineViewModel,
     {
         _session.PrinterChanged -= OnPrinterChanged;
         PrinterPanel.Dispose();
+        Serial.Dispose();
         _ = _session.StopWavRecording();
         _audioPlayer.Dispose();
         _settings.SettingsChanged -= OnSettingsChanged;

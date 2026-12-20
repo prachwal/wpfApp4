@@ -1989,7 +1989,7 @@
       },
       "platformSpecificTodo": [
         "FD-5 wymaga lokalnego fd5.rom; obrazy sektorowe 160/320 KiB. Odbiór z rzeczywistym ROM i programem dyskowym wymaga weryfikacji.",
-        "SI-5: układ 8251 jest znany, dekodowanie portów i ROM pozostają do potwierdzenia. Nagrywanie kaset nie jest obsługiwane."
+        "SI-5: transmisja asynchroniczna przez 8251 i CTC; ROM terminala pozostaje niepotwierdzony. Nagrywanie kaset nie jest obsługiwane."
       ]
     },
     {
