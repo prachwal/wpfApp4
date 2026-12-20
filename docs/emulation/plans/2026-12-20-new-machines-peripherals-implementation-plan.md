@@ -8,7 +8,7 @@ Na podstawie [specyfikacji](2026-12-20-new-machines-peripherals-design.md) i [an
 
 Aktualizacja 2026-12-20. Wdrożono obsługę potwierdzonych interfejsów oraz testy maszyn, modułów i urządzeń. [Macierz sprzętu i odbioru](2026-12-20-new-machines-peripherals-matrix.md) oraz [karty maszyn](../machines/README.md) opisują zakres i ograniczenia.
 
-Weryfikacja BBC Micro objęła wpisanie `*LOAD TEST 1900`, odtworzenie UEF i porównanie bajtów w RAM przez MCP. Sprawdzono także pojedyncze naciśnięcia przy 100% i w trybie Unlimited. Na czas fizycznego naciśnięcia BBC pracuje w tempie rzeczywistym. Utrata fokusu zwalnia klawisze.
+Weryfikacja BBC Micro objęła wpisanie `*LOAD TEST 1900`, odtworzenie UEF, porównanie bajtów w RAM i wykonanie programu przez `CALL &1900` za pomocą MCP. Pilot kasety zgłasza przerwanie ACIA, co pozwala MOS rozpoznać bajt synchronizacji. Sprawdzono także pojedyncze naciśnięcia przy 100% i w trybie Unlimited. Na czas fizycznego naciśnięcia BBC pracuje w tempie rzeczywistym. Utrata fokusu zwalnia klawisze.
 
 Kolejna sesja poprawiła odczyt kaset Atom, MTX i Oric oraz mapowanie klawiatury Atom, MTX i Oric. Przez MCP sprawdzono nazwane kasety Atom, MTX i Oric. Testy ROM obejmują również wykonanie programu z kasety w CoCo, Dragon i Oric. Testy CPU odczytują sektory przez kontrolery Atom, BBC, CoCo, Einstein, SVI i MTX. MCP potwierdził odczyt pełnego sektora CoCo w trybach FM i MFM z napędu 1. CoCo i Dragon odtwarzają wybór gęstości z zatrzasku.
 

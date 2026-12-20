@@ -187,8 +187,8 @@ public class BbcMicroMachineTests
     [Fact]
     public void SetKeyTypesIntoBasicWithOsRom()
     {
-        string osPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "roms", "bbcmicro", "os.rom"));
-        string basicPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "roms", "bbcmicro", "basic.rom"));
+        string osPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", "roms", "bbcmicro", "os.rom"));
+        string basicPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", "roms", "bbcmicro", "basic.rom"));
         if (!File.Exists(osPath) || !File.Exists(basicPath))
         {
             return;

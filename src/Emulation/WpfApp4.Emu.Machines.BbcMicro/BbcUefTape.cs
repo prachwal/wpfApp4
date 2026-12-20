@@ -13,6 +13,9 @@ public sealed class BbcUefTape
     public bool Playing { get; set; }
     public int Position => _index;
     public long Remaining => _remaining;
+    // Keep the pilot visible until the first following byte has finished arriving.
+    public bool IsCarrier => Playing && _index < _segments.Count &&
+        (_segments[_index].Carrier || (_index > 0 && _segments[_index - 1].Carrier && _segments[_index].Data.HasValue));
 
     public static BbcUefTape Parse(byte[] bytes)
     {
@@ -87,13 +90,13 @@ public sealed class BbcUefTape
         Playing = playing;
     }
 
-    public void Advance(long cycles, Action<byte> receive, Action? carrierDetected = null)
+    public void Advance(long cycles, Action<byte> receive, Action carrierEnded)
     {
         while (Playing && _index < _segments.Count && cycles >= _remaining)
         {
             cycles -= _remaining;
             if (_segments[_index].Data is { } data) receive(data);
-            if (_segments[_index].Carrier) carrierDetected?.Invoke();
+            else if (_segments[_index].Carrier) carrierEnded();
             _index++;
             _remaining = _index < _segments.Count ? _segments[_index].Cycles : 0;
         }

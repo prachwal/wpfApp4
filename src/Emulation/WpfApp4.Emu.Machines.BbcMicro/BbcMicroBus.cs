@@ -77,9 +77,9 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
     private byte _serialUla;
     private readonly Mc6850Acia _acia;
     private readonly Action<byte> _receiveTape;
-    private readonly Action _detectTapeCarrier;
+    private readonly Action _receiveCarrier;
+    private bool _tapeCarrierPending;
     private BbcUefTape? _tape;
-    private bool _tapeCarrier;
     public event Action<byte>? SerialTransmitted;
     public event Action<byte>? PrinterByte;
     public Func<bool>? PrinterReady { get; set; }
@@ -130,7 +130,11 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
             if ((_serialUla & 0x40) != 0) SerialTransmitted?.Invoke(value);
         });
         _receiveTape = _acia.Enqueue;
-        _detectTapeCarrier = () => _tapeCarrier = true;
+        _receiveCarrier = () =>
+        {
+            _tapeCarrierPending = true;
+            _acia.Enqueue(0xff);
+        };
 
         SystemVia.PortAOutputChanged += _ => UpdateSystemViaInputs();
         SystemVia.PortBOutputChanged += OnSystemViaPortBChanged;
@@ -228,7 +232,7 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
         Psg.Reset();
         Fdc.Reset();
         _acia.Reset();
-        _tapeCarrier = false;
+        _tapeCarrierPending = false;
         _serialUla = 0;
 
         _romSelect = 0;
@@ -373,7 +377,6 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
                 break;
             case <= 0x0F:
                 _acia.Write(address & 1, value);
-                if ((address & 1) == 0 && (value & 3) == 3) _tapeCarrier = false;
                 UpdateCpuInterrupts();
                 break;
             case <= 0x1F:
@@ -524,7 +527,7 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
 
         Fdc.Advance(cycles);
         if ((_serialUla & 0xC0) == 0x80 && _tape is { } tape)
-            tape.Advance(cycles, _receiveTape, _detectTapeCarrier);
+            tape.Advance(cycles, _receiveTape, _receiveCarrier);
         UpdateCpuInterrupts();
         UpdateFdcNmi();
 
@@ -617,15 +620,16 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
 
     private void UpdateCpuInterrupts()
     {
-        _cpu?.SetIrq(SystemVia.Irq || UserVia.Irq || _acia.IrqActive || (_tapeCarrier && _acia.RxIrqEnabled));
+        _cpu?.SetIrq(SystemVia.Irq || UserVia.Irq || _acia.IrqActive);
     }
 
     private byte ReadAcia(int register)
     {
         byte value = _acia.Read(register);
         if (register == 0)
-            return (byte)(value | (_tapeCarrier ? 0x04 : 0) | (_tapeCarrier && _acia.RxIrqEnabled ? 0x80 : 0));
-        _tapeCarrier = false;
+            return (byte)(value | ((_serialUla & 0xC0) == 0x80 &&
+                (_acia.HasReceiveData ? _tapeCarrierPending : _tape?.IsCarrier == true) ? 0x04 : 0));
+        _tapeCarrierPending = false;
         UpdateCpuInterrupts();
         return value;
     }
@@ -1005,7 +1009,7 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
             SystemVia.CaptureState(),
             UserVia.CaptureState(),
             Psg.Capture(),
-            Fdc.CaptureState(), _serialUla, _acia.Control, _acia.LastTransmitted, _acia.ReceiveData, _acia.CaptureReceiveQueue(), _tapeCarrier);
+            Fdc.CaptureState(), _serialUla, _acia.Control, _acia.LastTransmitted, _acia.ReceiveData, _acia.CaptureReceiveQueue(), _tapeCarrierPending);
     }
 
     public void RestoreState(BbcMicroBusSnapshot snapshot)
@@ -1044,7 +1048,7 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
         Psg.Restore(snapshot.Psg);
         Fdc.RestoreState(snapshot.Fdc);
         _serialUla = snapshot.SerialUla;
-        _tapeCarrier = snapshot.TapeCarrier;
+        _tapeCarrierPending = snapshot.TapeCarrier;
         _acia.RestoreState(snapshot.AciaControl, snapshot.AciaTransmitted, snapshot.AciaData, snapshot.AciaQueue ?? []);
 
         UpdateSystemViaInputs();

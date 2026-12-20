@@ -105,7 +105,7 @@ public sealed class BbcMicroPeripheralTests
     }
 
     [Fact]
-    public void CassetteCarrierSignalsAciaUntilDataRegisterIsRead()
+    public void CassetteCarrierIsVisibleDuringTheTone()
     {
         byte[] image = [.. "UEF File!\0"u8, 0, 0, 0x10, 0x01, 2, 0, 0, 0, 10, 0];
         BbcUefTape tape = BbcUefTape.Parse(image);
@@ -114,9 +114,66 @@ public sealed class BbcMicroPeripheralTests
         bus.SetTape(tape);
         bus.Write((ushort)0xfe08, 0x80);
         bus.Write((ushort)0xfe10, 0x80);
+        Assert.Equal(0x04, bus.Read((ushort)0xfe08) & 0x04);
+        _ = bus.Read((ushort)0xfe09);
+        Assert.Equal(0x04, bus.Read((ushort)0xfe08) & 0x04);
         bus.Advance(BbcMicroBus.ClockHz);
         Assert.Equal(0x84, bus.Read((ushort)0xfe08) & 0x84);
-        _ = bus.Read((ushort)0xfe09);
+        Assert.Equal(0xff, bus.Read((ushort)0xfe09));
         Assert.Equal(0, bus.Read((ushort)0xfe08) & 0x84);
+    }
+
+    [Fact]
+    public void CassetteCarrierChangesWhenTheFollowingByteArrives()
+    {
+        byte[] image = [.. "UEF File!\0"u8, 0, 0,
+            0x10, 0x01, 2, 0, 0, 0, 10, 0,
+            0x00, 0x01, 1, 0, 0, 0, 0x2a,
+            0x10, 0x01, 2, 0, 0, 0, 10, 0];
+        BbcUefTape tape = BbcUefTape.Parse(image);
+        tape.Playing = true;
+        BbcMicroBus bus = new();
+        bus.SetTape(tape);
+        bus.Write((ushort)0xfe10, 0x80);
+        const int byteCycles = BbcMicroBus.ClockHz / 1200 * 10;
+        bus.Advance(byteCycles + 1);
+        Assert.Equal(0x04, bus.Read((ushort)0xfe08) & 0x04);
+        Assert.Equal(0xff, bus.Read((ushort)0xfe09));
+        bus.Advance(byteCycles - 1);
+        Assert.Equal(0x01, bus.Read((ushort)0xfe08) & 0x05);
+        Assert.Equal(0x2a, bus.Read((ushort)0xfe09));
+        Assert.Equal(0x04, bus.Read((ushort)0xfe08) & 0x04);
+    }
+
+    [Fact]
+    public void OsLoadsAndRunsNamedCassetteProgramWhenRomsAreAvailable()
+    {
+        string roms = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", "roms", "bbcmicro"));
+        string os = Path.Combine(roms, "os.rom");
+        string basic = Path.Combine(roms, "basic.rom");
+        if (!File.Exists(os) || !File.Exists(basic)) return;
+
+        var machine = BbcMicroMachine.Create(File.ReadAllBytes(os), File.ReadAllBytes(basic));
+        for (int i = 0; i < 120; i++) machine.StepFrame();
+        Assert.True(machine.TypeText("*TAPE\r"));
+        for (int i = 0; i < 60; i++) machine.StepFrame();
+        Assert.True(machine.TypeText("*LOAD TEST 1900\r"));
+        for (int i = 0; i < 200; i++) machine.StepFrame();
+
+        // BBC header and data CRCs are stored most significant byte first.
+        byte[] image = [.. "UEF File!\0"u8, 0, 0,
+            0x10, 0x01, 2, 0, 0, 0, 0x70, 0x17,
+            0x00, 0x01, 0x21, 0, 0, 0,
+            0x2a, 0x54, 0x45, 0x53, 0x54, 0, 0, 0x19, 0xff, 0xff, 0, 0x19, 0xff, 0xff,
+            0, 0, 6, 0, 0x80, 0, 0, 0, 0, 0xfb, 0xa4, 0xa9, 0x42, 0x8d, 0x08, 0x19, 0x60, 0x64, 0x73,
+            0x10, 0x01, 2, 0, 0, 0, 0xb8, 0x0b];
+        var tape = BbcUefTape.Parse(image);
+        machine.Bus.SetTape(tape);
+        tape.Playing = true;
+        for (int i = 0; i < 400; i++) machine.StepFrame();
+        Assert.Equal(0xa9, machine.Bus.Read((ushort)0x1900));
+        Assert.True(machine.TypeText("CALL &1900\r"));
+        for (int i = 0; i < 150; i++) machine.StepFrame();
+        Assert.Equal(0x42, machine.Bus.Read((ushort)0x1908));
     }
 }
