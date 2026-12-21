@@ -30,6 +30,7 @@ Indeks osobnych planów wynikających z [macierzy sprzętu](../2026-12-20-new-ma
 - [Sord M5 — odbiór rozruchu FD-5](sordm5-fd5-boot.md)
 - [Sord FD-5 — dekodowanie MFM i eksport sektorów](sord-fd5-mfm.md)
 - [Sord M5 — interfejs PI-5](sordm5-parallel-pi5.md)
+- [Sord PI-5 — netlista i wektory trybu 2](sord-pi5-diagnostics.md)
 - [Sord M5 — drukarka PT-5](sordm5-printer-pt5.md)
 - [Sord PT-5 — niezależny podgląd danych BASIC-F](sord-pt5-preview.md)
 - [Sord M5 — oprogramowanie SI-5](sordm5-si5-rom.md)

@@ -26,6 +26,7 @@ MAME `m5.cpp` opisuje PPI FD-5 i mapowanie hosta 0x70–0x73. To połączenie ni
 
 ## Odbiór
 
+- [x] Test resetu obejmuje oczekujące transfery i zachowanie współdzielonego PPI. MCP potwierdził odmowę odłączenia PI-5 przy podłączonym FD-5 i dalszą dostępność PI-5 po odłączeniu napędu.
 - [x] Kierunek portu B, ACK i STB mają testy regresji. Lokalny ślad oryginalnych ROM-ów potwierdza wymianę w obu kierunkach.
 - [x] MCP na obu pojemnościach potwierdził ACK bajtu `55`, jego echo w zatrzasku wejściowym i zachowanie stanu PPI po odtworzeniu. Próba z oryginalnymi ROM-ami dochodzi do włączenia silnika napędu na obu pojemnościach.
 
