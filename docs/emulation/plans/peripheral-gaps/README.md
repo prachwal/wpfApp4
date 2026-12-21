@@ -6,6 +6,8 @@ Indeks osobnych planów wynikających z [macierzy sprzętu](../2026-12-20-new-ma
 
 [Odbiór zgłoszenia #48](sord-mtx-issue-48-acceptance.md) zbiera wyniki prób i otwarte blokady.
 
+[Weryfikacja końcowa #48](sord-mtx-issue-48-final-review.md) obejmuje także regresję rozruchu CP/M na Amstradzie.
+
 [Lokalne materiały testowe Python](python-materials.md) opisują obszar roboczy, manifesty i bezpieczne kopiowanie.
 
 ## SVI
@@ -34,6 +36,7 @@ Indeks osobnych planów wynikających z [macierzy sprzętu](../2026-12-20-new-ma
 - [Sord M5 — drukarka PT-5](sordm5-printer-pt5.md)
 - [Sord PT-5 — niezależny podgląd danych BASIC-F](sord-pt5-preview.md)
 - [Sord M5 — oprogramowanie SI-5](sordm5-si5-rom.md)
+- [SI-5 i CoCo — diagnostyka UART](sord-si5-uart-diagnostics.md)
 - [Sord M5 — zapis kasety](sordm5-tape-write.md)
 
 ## Tatung Einstein
@@ -46,6 +49,7 @@ Indeks osobnych planów wynikających z [macierzy sprzętu](../2026-12-20-new-ma
 ## Memotech MTX
 
 - [MTX — FDX i HDX](mtx-fdx-hdx.md)
+- [MTX HDX — diagnostyka BIOS i SASI](mtx-hdx-diagnostics.md)
 - [MTX FDX — nominalne czasy READY i analiza zboczy](mtx-fdx-ready-timing.md)
 - [MTX — zapis dysków SDX](mtx-sdx-write.md)
 - [MTX — drugi port RS-232](mtx-second-serial.md)

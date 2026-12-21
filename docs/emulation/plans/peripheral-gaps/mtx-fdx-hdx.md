@@ -2,7 +2,7 @@
 
 ## Stan
 
-Dodano kontroler FDCX1 z DMA, mapę portów FDX i kartę obrazu 80-kolumnowego w sesji MTX512 i MCP. Zimny start CP/M potwierdzono dla Type 07 przez monitor oraz dla Type 03 automatycznie. Sprawdzono trwałość zapisu Type 07. Opcjonalny transport SASI obsługuje lokalne obrazy blokowe. Zgodność z oryginalnym CP/M HDX oraz dokładne czasowanie READY pozostają otwarte.
+Dodano kontroler FDCX1 z DMA, mapę portów FDX i kartę obrazu 80-kolumnowego w sesji MTX512 i MCP. Zimny start CP/M potwierdzono dla Type 07 przez monitor oraz dla Type 03 automatycznie. Sprawdzono trwałość zapisu Type 07. Opcjonalny transport SASI obsługuje lokalne obrazy blokowe. Zgodność z oryginalnym CP/M HDX oraz dokładne czasowanie READY pozostają otwarte. [Diagnostyka HDX](mtx-hdx-diagnostics.md) obejmuje analizę BIOS-u i syntetyczne wektory SASI.
 
 ## Zakres
 
@@ -42,7 +42,8 @@ Testy odtwarzają również stan odczytu i zapisu przez DRQ po przesłaniu 17 ba
 - [x] Potwierdzić zimny start FDX z niezmienionym ROM-em przez wybór Type 07 w monitorze.
 - [x] Potwierdzić automatyczny zimny start Type 03 z napędem DS/ST.
 - [x] Potwierdzić zapis CP/M, zapis IMD, ponowne montowanie i zgodność zawartości Type 07.
-- [ ] Odtworzyć czasowanie READY i działanie OUT45 po potwierdzeniu przebiegu układu E2/E3.
+- [x] Odtworzyć przybliżony powrót RY5 po OUT45 na zboczu INDEX i sprawdzić migawki oraz rozruch CP/M.
+- [ ] Potwierdzić dokładne czasowanie READY pomiarem układu E2/E3.
 
 ## Odbiór
 
@@ -69,7 +70,7 @@ Karta 80-kolumnowa obsługuje porty `30h–33h` i `38h–39h`, pamięć znaków 
 
 Przed korektą READY oryginalny E435 z `Dave07Sys.imd` i ustawieniami `EightInch=true, DoubleTrack=false` docierał do BIOS-u CP/M i programu `CONFIG B:07`. Po wysłaniu Enter ciepły start kończył się błędem odczytu. Obraz Type 07 pochodzi z dysku 5,25″ o 80 ścieżkach, więc ustawienie 8″ służyło wyłącznie diagnozie.
 
-Schemat FDC1 prowadzi RY5 do D6 i RY8 do D7. Linie są aktywne nisko. Przy braku gotowego napędu model zwraca `C0h`, przy gotowym 5,25″ zwraca `80h`, a przy gotowym 8″ `40h`. RY5 pochodzi z układu nadzorującego impulsy indeksu, więc model pomija jego czas przejściowy. E435 pod `FE8B` rozpoznaje `C0h` jako stan oczekiwania, a pod `FE51` sprawdza D7 dla typu 07.
+Schemat FDC1 prowadzi RY5 do D6 i RY8 do D7. Linie są aktywne nisko. Przy braku gotowego napędu model zwraca `C0h`, przy gotowym 5,25″ zwraca `80h`, a przy gotowym 8″ `40h`. E435 pod `FE8B` rozpoznaje `C0h` jako stan oczekiwania, a pod `FE51` sprawdza D7 dla typu 07.
 
 Test MCP z niezmienionym E435 i `Dave07Sys.imd` potwierdził zimny start przez `BB07`, pełny wynik `DIR`, wykonanie `STAT` i powrót do `A>`. Napęd przez cały test miał ustawienia 5,25″ DS/DT. Automatyczny start z tym obrazem zgłasza `Bad Sector` po `Boot B03`.
 
@@ -81,13 +82,17 @@ Opcja `--check-persistence` dla Dave07 z `--monitor-type 07` kopiuje `CPMGEN.SUB
 
 `python scripts/check-mtx-fdx-original-mcp.py --disk <plik.imd lub zip> --monitor-type 07` sprawdza zimny start, `DIR` i powrót z `STAT`. Opcjonalne `--rom` wskazuje lokalny ROM 8 KiB. Skrypt zachowuje i przywraca ROM w katalogu wynikowym. Przy wyborze monitora ponawia próbę, jeśli emulator pominie naciśnięcie Enter podczas startu.
 
-Schemat FDC1 pokazuje osobne sygnały `RY5` i `RY8` oraz wejścia przełączników konfiguracji napędu. `OUT 45h` kasuje gotowość 5,25″ przez E2/E3, bez zmiany wyboru w `44h` i bez kasowania `RY8`. Powrót `RY5` zależy od indeksu i układu nadzorującego. Dokładna chwila wymaga pomiaru INDEX, E2 Q i RY5 na płytce. Schemat zawiera ręczną poprawkę wartości C4. Model nie odwzorowuje tego czasu.
+Schemat FDC1 pokazuje osobne sygnały `RY5` i `RY8` oraz wejścia przełączników konfiguracji napędu. `OUT 45h` kasuje gotowość 5,25″ przez E2/E3, bez zmiany wyboru w `44h` i bez kasowania `RY8`. Model przywraca RY5 na następnym nominalnym zboczu INDEX przy obecnym nośniku. Okres 200 ms wynika z nominalnych 300 obr./min w [instrukcji QumeTrak 142](https://www.lo-tech.co.uk/downloads/manuals/qume/QumeTrak-142-floppy-drive.pdf#page=8). Model nie odwzorowuje szerokości impulsów E2, zaniku indeksu ani rozpędzania silnika. Dokładna chwila wymaga pomiaru INDEX, E2 Q i RY5 na płytce. Schemat zawiera ręczną poprawkę wartości C4. [Generator i analizator zboczy](mtx-fdx-ready-timing.md) porównują model z C# i przyjmują ślad sprzętowy.
 
-### Weryfikacja etapów 4 i 6 z #48
+### Weryfikacja FDX i HDX z #48
 
-- **FDX READY — częściowy.** W `MtxFdxController` status `44h` oblicza READY od razu z wyboru napędu, obecności nośnika i konfiguracji 5,25″/8″. Zapis `45h` pomija zmianę stanu. Do wyznaczenia chwili powrotu RY5 w cyklach potrzeba wspólnego śladu I/O oraz przebiegów INDEX, E2 Q, RY5 i RY8, wraz z rewizją FDC1 i rzeczywistą wartością C4. Ślad powinien obejmować zapisy `45h` przed i po INDEX oraz w obu konfiguracjach napędu.
+- **FDX READY — przybliżony.** Testy obejmują OUT45, zbocze INDEX, wybór napędu, reset i odtworzenie fazy. MCP potwierdził rozruch E435, DIR i STAT dla Type 03 i 07 oraz zapis PIP i odczyt po ponownym montowaniu Type 07. Pomiar Release 5 mln bezczynnych wywołań Advance, bez kompilacji warstwowej, dał 51,55 → 52,58 ms i 0 B. Dokładny przebieg wymaga śladu sprzętowego.
 - **Odczyt rysunku FDC1.** Lokalny skan `img000.jpg` z archiwum schematów FDX przedstawia FDC1 Issue 1 z 25.04.1983. Jeden człon E2 (74LS123) podaje wyjście odwrócone na D układu E3 (74LS74). Drugi człon E2 ma `OUT 45` na wejściu kasowania i steruje kasowaniem E3 przez Q. Linia INDEX z J2/31 jest doprowadzona przez F6 (7407) do zegara E3 i wejścia B drugiego członu E2. RY5 wychodzi z odwróconego wyjścia E3. R9 i R12 mają po 100 kΩ, C3 ma 22 µF, a odręczna poprawka przy C4 wygląda na 10 µF. Wartość C4 na płytce i czasy obu członów nadal wymagają pomiaru.
 - **HDX — eksperymentalny.** Powyższy opis portów i faz pochodzi z wcześniejszej analizy formatera. Archiwum `FDX54SYS.zip` odnaleziono w lokalnym katalogu pobierania. Dostępny opis producenta potwierdza CP/M 2.2 i wymaganie Communications Board. Do odbioru poleceń, faz REQ/ACK, formatu bloków oraz geometrii potrzebny jest sterownik HDX lub ślad sprzętu z identyfikacją kontrolera. [Instrukcja użytkownika MTX, opis FDX/HDX](https://www.manualslib.com/manual/4257376/Memotech-Limited-Mtx-Series.html?page=208)
+
+W ponownej analizie `FDX54SYS.zip` sprawdzono listę plików oraz `BIOS.ASM`, `CBIOS.ASM` i `CONTACT.DOC`. Nie znaleziono w tych źródłach sterownika HDX ani oznaczenia SASI. `FORMAT.COM` potwierdza część komunikacji formatera. Odczyt i zapis 256-bajtowych bloków pozostają lokalną konwencją transportu, bez potwierdzenia zgodności ze sterownikiem HDX.
+
+Ponowne wyszukiwanie w źródłach MEMU i FUZIX oraz dostępnych archiwach lokalnych nie dostarczyło sterownika HDX ani tablicy parametrów dysku CP/M. Instrukcja użytkownika i reklama potwierdzają konfiguracje sprzętowe. Do ustalenia rozmiaru sektora, liczby ścieżek, mapowania bloków CP/M i komend zapisu potrzebny jest sterownik, jego listing lub ślad magistrali z oryginalnego HDX.
 
 Ponowny odczyt statyczny lokalnego `FORMAT.COM` (1920 B, SHA-256 `bb7dce752691091ba474e6a4abc8b8ba24b23ed9187085b0c06aefb969758c4c`) potwierdził sekwencję wyboru pod `0410h–042Dh`, oczekiwanie na REQ i odczyt statusu oraz komunikatu pod `042Eh–0458h`, a także wysyłanie bajtu polecenia pod `0461h–0475h`. Adresy zakładają ładowanie pliku COM od `0100h`.
 
@@ -109,6 +114,7 @@ FDX udostępnia cztery napędy w panelu. Obrazy ImageDisk (`.imd`) zachowują ko
 ## Źródła
 
 - [Kod emulatora](https://github.com/Memotech-Bill/MEMU)
+- [Karta katalogowa SN74LS123](https://www.ti.com/lit/ds/symlink/sn74ls123.pdf) opisuje kasowanie i ponowne wyzwalanie. Wartość C4 na płycie pozostaje niepewna.
 - [Obsługa karty 80-kolumnowej w MEMU](https://github.com/Memotech-Bill/MEMU/blob/main/src/memu/mon.c)
 - [Instrukcja techniczna FDX, rozdział 2](http://primrosebank.net/computers/mtx/documents/FDX/FDX_Technical.pdf)
 - [Dekodowanie portów w MEMU](https://github.com/Memotech-Bill/MEMU/blob/main/src/memu/memu.c)

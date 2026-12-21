@@ -348,7 +348,8 @@ public sealed class AmstradViewModelTests
 
         string? cpmScreen = null;
         bool bootedCpm = false;
-        for (int i = 0; i < 300; i++)
+        // Timed PIO transfers take additional emulated frames during CP/M boot.
+        for (int i = 0; i < 600; i++)
         {
             vm.StepSingleFrameForTest();
             cpmScreen = vm.GetStatus().ScreenText;
