@@ -145,6 +145,16 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
     /// <summary>Assert the external terminal-count line on a PIO controller.</summary>
     public void TerminalCount()
     {
+        // TC may arrive just after the final byte, before the CPU reads the
+        // end-of-cylinder result. Treat that boundary as normal termination.
+        if (_transferMode == FdcTransferMode.Pio && _pioPhase == PioPhase.Result
+            && _pioResultCount == 7 && _pioResultIndex == 0
+            && (_pioResult[0] & 0xC0) == 0x40 && _pioResult[1] == 0x80 && _pioResult[2] == 0)
+        {
+            _pioResult[0] &= 0x3F;
+            _pioResult[1] = 0;
+            return;
+        }
         if (_transferMode == FdcTransferMode.Pio && _pioPhase == PioPhase.Execution)
         {
             if (PioOpcode is 0x05 or 0x09 && _pioBufferIndex > 0)

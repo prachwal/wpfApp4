@@ -66,6 +66,24 @@ public sealed class Fdc765PioSeekTests
     }
 
     [Fact]
+    public void TerminalCountAfterLastByteAcknowledgesEndOfCylinder()
+    {
+        var fdc = new Fdc765(1);
+        fdc.Insert(0, new OneSectorDisk());
+        fdc.SetMotor(true);
+        foreach (byte value in new byte[] { 0x46, 0, 0, 0, 1, 0, 1, 0, 128 }) fdc.WriteData(value);
+        fdc.Advance(38 * Fdc765.CyclesPerByte);
+        for (int i = 0; i < 128; i++)
+        {
+            Assert.Equal(0x5a, fdc.ReadData());
+            if (i < 127) fdc.Advance(Fdc765.CyclesPerByte);
+        }
+        fdc.TerminalCount();
+        Assert.Equal(0, fdc.ReadData());
+        Assert.Equal(0, fdc.ReadData());
+    }
+
+    [Fact]
     public void TerminalCountPadsAnActiveWriteAndDoesNotWriteBeforeFirstByte()
     {
         var disk = new OneSectorDisk();

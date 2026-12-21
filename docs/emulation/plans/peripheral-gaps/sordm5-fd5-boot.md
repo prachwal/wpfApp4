@@ -2,7 +2,7 @@
 
 ## Stan
 
-Porównano mapę portów i sygnały PPI z MAME. Test lokalny potwierdza wymianę bajtów w obu kierunkach w trybie 2. Lokalny ROM FD-5 uruchamia CPU napędu i potwierdza odbiór bajtu PI-5. Rozruch systemu dyskowego pozostaje niezweryfikowany.
+Porównano mapę portów i sygnały PPI z MAME. Lokalny ROM FD-5 uruchamia CPU napędu. Oryginalny BASIC-F odczytał plik z wygenerowanego obrazu 160 KiB. Rozruch systemu z dyskietki pozostaje niezweryfikowany.
 
 [Katalog MAME](https://data.spludlow.co.uk/mame/machine/m5) identyfikuje `sordfd5.rom` jako 16384 B, CRC32 `7263BBC5`, SHA-1 `B729500D3D2B2E807D384D44B76EA5AD23996F4A`. [Indeks archiwum](https://www.planetemu.net/en/rom/mame-roms-merged/m5) wymienia ten plik. Licencja na redystrybucję obrazu pozostaje niepotwierdzona. `scripts/rom-readiness.py` sprawdza CRC lokalnego `fd5.rom`.
 
@@ -42,7 +42,17 @@ MAME `fd5_data_r/w` wystawia impulsy ACK na PC6 i STB na PC4. `ppi_pc_r` przesta
 - [x] Próba ze starszym modelem zwracała `Err 107 in 0` po `OPEN "FX:TEST" FOR OUTPUT AS#1`. IRQ pojawiało się przed INI i procedura przerwania odczytywała dane jako wynik. Po rozdzieleniu fazy wykonania od gotowości bajtu ślad oryginalnego firmware pokazuje 256 INI, TC i wynik `00 00 00 00 00 02 01`. Procedura przerwania nie konsumuje danych sektora.
 - [x] MCP potwierdził prompt Ready bez nośnika oraz wpisanie powyższego OPEN po zamontowaniu pustego obrazu 160 KiB. OPEN pozostaje w oczekiwaniu na PI-5. Ślad po odczycie zerowego sektora pokazuje `C3D0=FF`, po czym firmware czeka na flagę drugiego napędu (`C3E7=00`). Po dodatkowych 500 mln cykli host pozostaje w pętli `6E85–6E93`. Pusty obraz nie zawiera zweryfikowanego systemu plików. Rozruch i obsługa plików na sformatowanym nośniku pozostają niezweryfikowane.
 - [x] Porównanie z [matrycą MAME](https://github.com/mamedev/mame/blob/master/src/mame/sord/m5.cpp) potwierdziło Shift na Y0 bity 2 i 3, Func na Y0 bit 1, `2/"` na Y1 bit 1 oraz `;/+` i `:/*` na Y6 bity 5 i 6. Tab przekazuje Func. Klawisze fizyczne Shift są przekazywane osobno. Testy sprawdzają pozycje matrycy.
-- [ ] Rozruch 160 i 320 KiB, odczyt katalogu i pliku; zapis sektora, zapis obrazu i ponowny odczyt. W MCP sprawdzić też restore podczas transferu.
+- [ ] Rozruch systemu z dyskietki 160 i 320 KiB oraz pełna obsługa katalogu i plików obu formatów.
+
+## Nowy obraz testowy 160 KiB
+
+`python scripts/create-sord-fd5.py nowy.fd5` tworzy nowy obraz z plikiem sekwencyjnym `TEST`. Skrypt odmawia nadpisania istniejącego pliku i odczytuje zapisany plik kontrolnie. Wygenerowany obraz można zamontować przez `emulator_media` z akcją `disk_insert`. W BASIC-F polecenia `OPEN "FX:TEST" FOR INPUT AS#1`, `INPUT#1,A$` i `PRINT A$` odczytują `HELLO`. Zamknij plik przez `CLOSE#1`.
+
+Układ odtworzono z lokalnego ROM FD-5. Procedura 1653h–16D8h zapisuje nagłówek z wartości domyślnych 1705h, kopię nagłówka w sektorze 7, tablicę alokacji w sektorach 8–12 i zeruje katalog w sektorach 13–29. Cały obraz porównano bajtowo z obrazem zapisanym przez BASIC-F. Generator obsługuje wyłącznie ten pojedynczy plik i jednostronną geometrię 160 KiB. Nie wymaga ROM-u do uruchomienia.
+
+W bieżącym buildzie MCP potwierdził prompt Ready, otwarcie pliku, odczyt i wyświetlenie `HELLO` oraz zamknięcie pliku. Przy wpisywaniu przez MCP Shift musi być osobnym fizycznym naciśnięciem klawisza.
+
+Ślad ujawnił, że przy ostatnim sektorze kontroler zgłaszał koniec cylindra przed impulsem TC. Model uznaje TC przed odczytem wyniku końca cylindra za normalne zakończenie. Test bez TC nadal sprawdza wynik końca cylindra. Testy generatora uruchamia `python -m unittest discover -s scripts -p test_create_sord_fd5.py`.
 
 ## Czas transferu µPD765
 
@@ -52,7 +62,7 @@ Model zakłada rozpoznane ID na początku pomiaru i pomija czas obrotowego wyszu
 
 ## Obraz generacyjny
 
-[Lista MAME](https://github.com/mamedev/mame/blob/master/hash/m5_flop.xml) opisuje `fd5_gen.mfm` jako rekonstrukcję z listingu (`baddump`), 500459 B, CRC32 `766FF4BB`, SHA-1 `46CD603ED9F65D979F30ABC61B8772F94A7C095A`. [Autor rekonstrukcji](https://dlabi.cz/mame-help/) wskazuje, że programy katalogowania przepisano z drukowanych listingów. [Strona pobierania](https://dlabi.cz/download/m5_flop-7z/) była dostępna, lecz przeglądarka zablokowała bezpośrednie pobranie archiwum. W lokalnych materiałach nie znaleziono obrazu generacyjnego. Model przyjmuje obrazy sektorowe 160/320 KiB, a MAME opisuje dla FD-5 format MFM 40 × 16 × 256 B. Konwersja wymaga sprawdzenia sektorów i CRC na rzeczywistym pliku. Rozruch, katalog i odczyt pliku pozostają niezweryfikowane.
+[Lista MAME](https://github.com/mamedev/mame/blob/master/hash/m5_flop.xml) opisuje `fd5_gen.mfm` jako rekonstrukcję z listingu (`baddump`), 500459 B, CRC32 `766FF4BB`, SHA-1 `46CD603ED9F65D979F30ABC61B8772F94A7C095A`. [Autor rekonstrukcji](https://dlabi.cz/mame-help/) wskazuje, że programy katalogowania przepisano z drukowanych listingów. [Strona pobierania](https://dlabi.cz/download/m5_flop-7z/) była dostępna, lecz przeglądarka zablokowała bezpośrednie pobranie archiwum. W lokalnych materiałach nie znaleziono obrazu generacyjnego. Model przyjmuje obrazy sektorowe 160/320 KiB, a MAME opisuje dla FD-5 format MFM 40 × 16 × 256 B. Konwersja wymaga sprawdzenia sektorów i CRC na rzeczywistym pliku. Rozruch z obrazu generacyjnego i obsługa zawartych w nim programów pozostają niezweryfikowane.
 
 ## Odbiór
 
