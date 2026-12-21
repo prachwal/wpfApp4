@@ -33,6 +33,7 @@ Model 8251 rozdziela rejestr nadawczy i rejestr przesuwny. Test sprawdza kolejk�
 
 ## Odbiór
 
+- [x] Dodatkowy test obejmuje skasowanie przepełnienia odbiornika i reset wewnętrzny 8251, po którym można ponownie wybrać tryb nadawania.
 - [x] Uruchomienie terminala z lokalnego ROM-u; pętla zwrotna TX/RX i stan rozszerzenia przez MCP.
 
 ## Źródła

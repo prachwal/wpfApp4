@@ -5,6 +5,33 @@ namespace WpfApp4.Emu.Machines.SordM5.Tests;
 public sealed class SordSi5Tests
 {
     [Fact]
+    public void ReceiveOverrunCanBeClearedAndInternalResetRestoresModeSelection()
+    {
+        SordM5Bus bus = new();
+        bus.SetSi5Attached(true);
+        bus.Out(2, 0x47);
+        bus.Out(2, 1);
+        bus.Out(0x61, 0x4d);
+        bus.Out(0x61, 0x04);
+        Assert.True(bus.Si5!.TryReceive(0x41));
+        Assert.True(bus.Si5.TryReceive(0x42));
+        bus.Advance(160);
+        Assert.Equal(0x97, bus.In(0x61));
+        Assert.Equal(0x42, bus.In(0x60));
+        bus.Out(0x61, 0x14); // Error reset, receiver still enabled.
+        Assert.Equal(0x85, bus.In(0x61));
+        bus.Out(0x61, 0x40); // Internal reset returns to mode instruction.
+        Assert.Equal(0x85, bus.In(0x61));
+        bus.Out(0x61, 0x4d);
+        bus.Out(0x61, 0x01);
+        bus.Out(0x60, 0x43);
+        byte? sent = null;
+        bus.Si5.Transmitted += value => sent = value;
+        bus.Advance(80);
+        Assert.Equal((byte)0x43, sent);
+    }
+
+    [Fact]
     public void TransmitHoldingRegisterQueuesNextCharacterAndSurvivesRestore()
     {
         SordM5Bus bus = new();
