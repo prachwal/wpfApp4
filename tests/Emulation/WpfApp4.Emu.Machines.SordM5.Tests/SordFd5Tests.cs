@@ -125,7 +125,7 @@ public sealed class SordFd5Tests
         SordFd5DiskImage disk = new(bytes, true);
         SordFd5 board = new(rom);
         board.Fdc.Insert(0, disk);
-        board.Advance(3000);
+        board.Advance(6500);
         var state = board.CaptureState();
         Assert.InRange(state.Fdc.Pio!.BufferIndex, 1, 255);
         board.Advance(100000);

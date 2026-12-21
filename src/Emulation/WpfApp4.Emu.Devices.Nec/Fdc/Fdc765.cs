@@ -67,6 +67,8 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
     private byte[] _pioBuffer = [];
     private int _pioBufferLength, _pioBufferIndex;
     private long _overrunCycles;
+    private long _pioByteDelay;
+    private bool _pioByteReady;
     private DskSector? _pioSector;
     private bool _motor;
     private readonly long[] _pioSeekRemaining = new long[Drives];
@@ -122,10 +124,10 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
     public int DataRateKbps => _dataRateKbps;
     public bool MotorOn => _transferMode == FdcTransferMode.Pio ? _motor : _motors != 0;
 
-    // perf-reviewed 2026-12-21: Release, 5M Advance/IRQ pairs, best of seven, 50.50 -> 53.39 ms, 0 B.
+    // perf-reviewed 2026-12-21: Release, 5M idle Advance/IRQ pairs, best of seven, 53.30 -> 53.72 ms, 0 B.
     /// <summary>Interrupt output of the controller, cleared by reading the result or sensing a seek.</summary>
     public bool InterruptRequest => _pendingInterrupts.Count != 0
-        || (_pioPhase >= PioPhase.Execution && (_pioPhase == PioPhase.Execution
+        || (_pioPhase >= PioPhase.Execution && ((_pioPhase == PioPhase.Execution && _pioByteReady)
             || (_pioPhase == PioPhase.Result && _pioResultCount == 7 && _pioResultIndex == 0)));
 
     /// <summary>Report an external READY transition to the controller's drive polling logic.</summary>
@@ -144,7 +146,14 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
     public void TerminalCount()
     {
         if (_transferMode == FdcTransferMode.Pio && _pioPhase == PioPhase.Execution)
+        {
+            if (PioOpcode is 0x05 or 0x09 && _pioBufferIndex > 0)
+            {
+                _pioBuffer.AsSpan(_pioBufferIndex, _pioBufferLength - _pioBufferIndex).Clear();
+                WritePioSector();
+            }
             PioFinish(0, 0, 0);
+        }
     }
 
     /// <summary>Rejestry 3F2h–3F5h (oraz 3F7h rejestru prędkości na kontrolerze zgodnym z AT).</summary>
@@ -303,7 +312,8 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
             ? new((int)_pioPhase, (byte[])_pioCommand.Clone(), (byte[])_pioResult.Clone(),
                 _pioCommandLength, _pioCommandIndex, _pioResultCount, _pioResultIndex,
                 (byte[])_pioBuffer.Clone(), _pioBufferLength, _pioBufferIndex, _overrunCycles, _motor, (int[])_readIdIndex.Clone(),
-                (long[])_pioSeekRemaining.Clone(), (byte[])_pioSeekTarget.Clone(), (byte[])_pioSeekUnit.Clone())
+                (long[])_pioSeekRemaining.Clone(), (byte[])_pioSeekTarget.Clone(), (byte[])_pioSeekUnit.Clone(),
+                _pioByteReady, _pioByteDelay)
             : null;
         return new Fdc765State(_dor, _motors, _command, _expectedParameters, _parameters.ToArray(), _result.ToArray(),
             _pendingInterrupts.ToArray(), Volatile.Read(ref _clock), _dataRateKbps, (byte[])_cylinder.Clone(), (bool[])_diskChanged.Clone(),
@@ -334,7 +344,8 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
         _complete = null;
         _pioPhase = PioPhase.Idle;
         _pioCommandIndex = _pioCommandLength = _pioResultCount = _pioResultIndex = _pioBufferIndex = _pioBufferLength = 0;
-        _overrunCycles = 0;
+        _overrunCycles = _pioByteDelay = 0;
+        _pioByteReady = false;
         _pioSector = null;
         _motor = false;
         _pioSeekMask = 0;
@@ -351,7 +362,8 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
                 || pio.BufferLength < 0 || pio.BufferLength > pio.Buffer.Length
                 || pio.BufferIndex < 0 || pio.BufferIndex > pio.BufferLength
                 || pio.CommandIndex < 0 || pio.CommandIndex > _pioCommand.Length
-                || pio.ResultIndex < 0 || pio.ResultIndex > pio.ResultCount || pio.ResultCount > _pioResult.Length)
+                || pio.ResultIndex < 0 || pio.ResultIndex > pio.ResultCount || pio.ResultCount > _pioResult.Length
+                || pio.ByteDelay < 0 || pio.OverrunCycles < 0)
                 throw new InvalidDataException("Invalid PIO controller state.");
             _pioPhase = (PioPhase)pio.Phase;
             pio.Command.CopyTo(_pioCommand, 0);
@@ -360,6 +372,9 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
             _pioResultCount = pio.ResultCount; _pioResultIndex = pio.ResultIndex;
             _pioBuffer = (byte[])pio.Buffer.Clone(); _pioBufferLength = pio.BufferLength; _pioBufferIndex = pio.BufferIndex;
             _overrunCycles = pio.OverrunCycles; _motor = pio.Motor;
+            _pioByteReady = _pioPhase == PioPhase.Execution && (pio.ByteReady ?? true);
+            _pioByteDelay = pio.ByteDelay;
+            if (_pioByteReady && _overrunCycles == 0) _overrunCycles = PioByteCycles;
             pio.ReadIdIndex.CopyTo(_readIdIndex, 0);
             if (pio.SeekRemaining is { } remaining && pio.SeekTarget is { } targets && pio.SeekUnit is { } units)
             {
@@ -382,7 +397,8 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
         {
             _pioPhase = PioPhase.Idle;
             _pioCommandIndex = _pioCommandLength = _pioResultCount = _pioResultIndex = _pioBufferIndex = _pioBufferLength = 0;
-            _overrunCycles = 0;
+            _overrunCycles = _pioByteDelay = 0;
+            _pioByteReady = false;
             _pioSector = null;
             _pendingInterrupts.Clear();
             _motor = false;
@@ -676,9 +692,33 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
                 _pendingInterrupts.Enqueue([(byte)(0x20 | _pioSeekUnit[drive]), _cylinder[drive]]);
             }
         }
-        if (_pioPhase != PioPhase.Execution || _overrunCycles <= 0) return;
+        if (_pioPhase != PioPhase.Execution || cycles <= 0) return;
+        if (!_pioByteReady)
+        {
+            if (cycles < _pioByteDelay) { _pioByteDelay -= cycles; return; }
+            cycles -= _pioByteDelay;
+            _pioByteDelay = 0;
+            _pioByteReady = true;
+            _overrunCycles = PioByteCycles;
+        }
         _overrunCycles -= cycles;
         if (_overrunCycles <= 0) PioFinish(0x40, 0x10, 0);
+    }
+
+    private long PioByteCycles => Math.Max(1, (_cpuClockHz * 8 + _dataRateKbps * 1000 - 1) / (_dataRateKbps * 1000));
+
+    private void StartPioByte(long delay)
+    {
+        _pioByteDelay = delay;
+        _pioByteReady = delay == 0;
+        _overrunCycles = _pioByteReady ? PioByteCycles : 0;
+    }
+
+    private void ConsumePioByte()
+    {
+        _pioByteDelay = _overrunCycles;
+        _pioByteReady = false;
+        _overrunCycles = 0;
     }
 
     /// <summary>Main Status Register w trybie PIO: bit 7 RQM, 6 DIO (1 = FDC → CPU), 5 EXM (wykonanie bez DMA), 4 CB (zajęty).</summary>
@@ -686,16 +726,17 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
     {
         PioPhase.Idle => 0x80,
         PioPhase.Command => 0x90,
-        PioPhase.Execution => IsPioReadCommand ? (byte)0xF0 : (byte)0xB0,
+        PioPhase.Execution => IsPioReadCommand ? (_pioByteReady ? (byte)0xF0 : (byte)0x70)
+            : (_pioByteReady ? (byte)0xB0 : (byte)0x30),
         _ => 0xD0,
     }));
 
     private byte ReadPioData()
     {
-        if (_pioPhase == PioPhase.Execution && IsPioReadCommand)
+        if (_pioPhase == PioPhase.Execution && IsPioReadCommand && _pioByteReady)
         {
             var value = _pioBuffer[_pioBufferIndex++];
-            _overrunCycles = CyclesPerByte;
+            ConsumePioByte();
             if (_pioBufferIndex == _pioBufferLength) PioSectorDone();
             return value;
         }
@@ -721,9 +762,9 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
                 _pioCommand[_pioCommandIndex++] = value;
                 if (_pioCommandIndex == _pioCommandLength) ExecutePio();
                 break;
-            case PioPhase.Execution when !IsPioReadCommand:
+            case PioPhase.Execution when !IsPioReadCommand && _pioByteReady:
                 _pioBuffer[_pioBufferIndex++] = value;
-                _overrunCycles = CyclesPerByte;
+                ConsumePioByte();
                 if (_pioBufferIndex == _pioBufferLength)
                 {
                     if (PioOpcode == 0x0D) PioFormatDone();
@@ -787,6 +828,7 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
                 _overrunCycles = 0;
                 _pioPhase = total == 0 ? PioPhase.Idle : PioPhase.Execution;
                 if (total == 0) PioFormatDone();
+                else StartPioByte(0);
                 break;
             default:
                 PioInvalid();
@@ -880,24 +922,18 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
             if (copyLen < length) _pioBuffer.AsSpan(copyLen, length - copyLen).Clear();
         }
         _pioBufferIndex = 0;
-        _overrunCycles = 0; // licznik od pierwszego bajtu: odstęp ID→dane nie jest modelowany
         _pioPhase = PioPhase.Execution;
+        // Po rozpoznaniu ID: MFM gap 2 + synchronizacja i znacznik danych,
+        // FM odpowiednio 11 + 6 + 1 bajtów. Zapis żąda danych na początku gap 2.
+        var mfm = (_pioCommand[0] & 0x40) != 0;
+        StartPioByte(PioByteCycles * (write ? (mfm ? 22 : 11) : (mfm ? 38 : 18)));
     }
 
     private void PioSectorDone()
     {
         var sector = _pioSector!;
         var driveIndex = PioSelectedDriveIndex;
-        if (!IsPioReadCommand)
-        {
-            if (_images[driveIndex] is { } image)
-                image.WriteSector(_cylinder[driveIndex], PioHeadSelect, sector.R, _pioBuffer.AsSpan(0, _pioBufferLength));
-            else
-            {
-                _pioBuffer.AsSpan(0, Math.Min(_pioBufferLength, sector.Data.Length)).CopyTo(sector.Data);
-                _dskImages[driveIndex]!.MarkChanged();
-            }
-        }
+        if (!IsPioReadCommand) WritePioSector();
         // Błędy CRC zapisane w obrazie (ST1 DE / ST2 DD) i znacznik usuniętych danych niezgodny z poleceniem kończą transfer.
         var deleted = (sector.Status2 & 0x40) != 0;
         byte st1 = (byte)(sector.Status1 & 0x20), st2 = (byte)(sector.Status2 & 0x20);
@@ -917,6 +953,19 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
         }
         _pioCommand[4]++;
         PioStartSector(driveIndex);
+    }
+
+    private void WritePioSector()
+    {
+        var sector = _pioSector!;
+        var drive = PioSelectedDriveIndex;
+        if (_images[drive] is { } image)
+            image.WriteSector(_cylinder[drive], PioHeadSelect, sector.R, _pioBuffer.AsSpan(0, _pioBufferLength));
+        else
+        {
+            _pioBuffer.AsSpan(0, Math.Min(_pioBufferLength, sector.Data.Length)).CopyTo(sector.Data);
+            _dskImages[drive]!.MarkChanged();
+        }
     }
 
     private void PioFormatDone()
@@ -956,7 +1005,8 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
         _pioResult[0] = b0;
         _pioResultCount = 1;
         _pioResultIndex = 0;
-        _overrunCycles = 0;
+        _overrunCycles = _pioByteDelay = 0;
+        _pioByteReady = false;
         _pioPhase = PioPhase.Result;
     }
 
@@ -966,7 +1016,8 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
         _pioResult[1] = b1;
         _pioResultCount = 2;
         _pioResultIndex = 0;
-        _overrunCycles = 0;
+        _overrunCycles = _pioByteDelay = 0;
+        _pioByteReady = false;
         _pioPhase = PioPhase.Result;
     }
 
@@ -981,7 +1032,8 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
         _pioResult[6] = b6;
         _pioResultCount = 7;
         _pioResultIndex = 0;
-        _overrunCycles = 0;
+        _overrunCycles = _pioByteDelay = 0;
+        _pioByteReady = false;
         _pioPhase = PioPhase.Result;
     }
 

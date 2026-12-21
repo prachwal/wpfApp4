@@ -12,11 +12,104 @@ public sealed class Fdc765PioSeekTests
         fdc.Insert(0, new OneSectorDisk());
         fdc.SetMotor(true);
         foreach (byte value in new byte[] { 0x06, 0, 0, 0, 1, 0, 1, 0, 128 }) fdc.WriteData(value);
-        Assert.True(fdc.InterruptRequest);
-        for (int i = 0; i < 128; i++) Assert.Equal(0x5a, fdc.ReadData());
+        Assert.False(fdc.InterruptRequest);
+        Assert.Equal(0x70, fdc.ReadStatus());
+        Assert.Equal(0xff, fdc.ReadData());
+        fdc.Advance(18 * Fdc765.CyclesPerByte);
+        for (int i = 0; i < 128; i++)
+        {
+            Assert.True(fdc.InterruptRequest);
+            Assert.Equal(0xF0, fdc.ReadStatus());
+            Assert.Equal(0x5a, fdc.ReadData());
+            if (i == 127) break;
+            Assert.False(fdc.InterruptRequest);
+            fdc.Advance(Fdc765.CyclesPerByte);
+        }
         Assert.True(fdc.InterruptRequest);
         _ = fdc.ReadData();
         Assert.False(fdc.InterruptRequest);
+    }
+
+    [Fact]
+    public void ByteTimingAndOverrunSurviveRestoreAndTerminalCount()
+    {
+        var fdc = new Fdc765(1);
+        fdc.Insert(0, new OneSectorDisk());
+        fdc.SetMotor(true);
+        foreach (byte value in new byte[] { 0x46, 0, 0, 0, 1, 0, 1, 0, 128 }) fdc.WriteData(value);
+        fdc.Advance(38 * Fdc765.CyclesPerByte - 1);
+        var waiting = fdc.CaptureState();
+        fdc.Advance(1);
+        Assert.True(fdc.InterruptRequest);
+        fdc.Advance(64);
+        Assert.Equal(0x5a, fdc.ReadData());
+        var between = fdc.CaptureState();
+        fdc.Advance(63);
+        Assert.False(fdc.InterruptRequest);
+        fdc.Advance(1);
+        Assert.True(fdc.InterruptRequest);
+        fdc.RestoreState(between);
+        fdc.Advance(64 + Fdc765.CyclesPerByte);
+        Assert.Equal(0x10, ReadStatus1(fdc));
+        fdc.RestoreState(waiting);
+        fdc.TerminalCount();
+        Assert.True(fdc.InterruptRequest);
+        Assert.Equal(0, ReadStatus1(fdc));
+        fdc.Reset();
+        Assert.False(fdc.InterruptRequest);
+    }
+
+    private static byte ReadStatus1(Fdc765 fdc)
+    {
+        _ = fdc.ReadData();
+        return fdc.ReadData();
+    }
+
+    [Fact]
+    public void TerminalCountPadsAnActiveWriteAndDoesNotWriteBeforeFirstByte()
+    {
+        var disk = new OneSectorDisk();
+        var fdc = new Fdc765(1);
+        fdc.Insert(0, disk);
+        fdc.SetMotor(true);
+        byte[] command = [0x45, 0, 0, 0, 1, 0, 1, 0, 128];
+        foreach (var value in command) fdc.WriteData(value);
+        fdc.TerminalCount();
+        Assert.All(disk.ReadSector(0, 0, 1).ToArray(), value => Assert.Equal(0x5a, value));
+        for (int i = 0; i < 7; i++) _ = fdc.ReadData();
+        foreach (var value in command) fdc.WriteData(value);
+        fdc.Advance(22 * Fdc765.CyclesPerByte);
+        Assert.Equal(0xB0, fdc.ReadStatus());
+        fdc.WriteData(0x42);
+        fdc.TerminalCount();
+        var data = disk.ReadSector(0, 0, 1).ToArray();
+        Assert.Equal(0x42, data[0]);
+        Assert.All(data.Skip(1), value => Assert.Equal(0, value));
+    }
+
+    [Fact]
+    public void SeekInterruptSurvivesDataAcknowledgementAndLegacyStateRestores()
+    {
+        var fdc = new Fdc765(1);
+        fdc.Insert(0, new OneSectorDisk());
+        fdc.SetMotor(true);
+        foreach (byte value in new byte[] { 0x46, 0, 0, 0, 1, 0, 1, 0, 128 }) fdc.WriteData(value);
+        var waiting = fdc.CaptureState();
+        fdc.SignalReadyChange(0, true);
+        Assert.True(fdc.InterruptRequest);
+        fdc.Advance(38 * Fdc765.CyclesPerByte);
+        _ = fdc.ReadData();
+        Assert.True(fdc.InterruptRequest);
+        fdc.TerminalCount();
+        for (int i = 0; i < 7; i++) _ = fdc.ReadData();
+        Assert.True(fdc.InterruptRequest);
+        fdc.WriteData(0x08);
+        Assert.False(fdc.InterruptRequest);
+        Assert.Equal(0xC0, fdc.ReadData());
+        _ = fdc.ReadData();
+        fdc.RestoreState(waiting with { Pio = waiting.Pio! with { ByteReady = null, ByteDelay = 0 } });
+        Assert.True(fdc.InterruptRequest);
+        Assert.Equal(0x5a, fdc.ReadData());
     }
 
     private sealed class OneSectorDisk : IDiskImage

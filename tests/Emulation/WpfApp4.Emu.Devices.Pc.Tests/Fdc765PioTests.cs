@@ -64,6 +64,18 @@ public sealed class Fdc765PioTests
     private static byte[] Result(Fdc765 fdc, int count) =>
         Enumerable.Range(0, count).Select(_ => fdc.ReadData()).ToArray();
 
+    private static byte[] ReadTransfer(Fdc765 fdc, int count)
+    {
+        fdc.Advance(38 * Fdc765.CyclesPerByte);
+        var data = new byte[count];
+        for (var i = 0; i < count; i++)
+        {
+            data[i] = fdc.ReadData();
+            if (i + 1 < count) fdc.Advance(Fdc765.CyclesPerByte);
+        }
+        return data;
+    }
+
     [Fact]
     public void PioMode_MsrPhases_ReadSector_AndEndOfCylinder_ShouldMatchUpd765()
     {
@@ -83,9 +95,9 @@ public sealed class Fdc765PioTests
         fdc.WriteData(0x46);
         Assert.Equal(0x90, fdc.ReadStatus()); // Command phase
         Command(fdc, 0x00, 0, 0, 0xC1, 2, 0xC1, 0x2A, 0xFF);
-        Assert.Equal(0xF0, fdc.ReadStatus()); // Execution read phase (RQM|DIO|EXM|CB)
+        Assert.Equal(0x70, fdc.ReadStatus()); // Execution, waiting for data
 
-        var bytes = Result(fdc, 512);
+        var bytes = ReadTransfer(fdc, 512);
         Assert.All(bytes, b => Assert.Equal(0xE5, b));
         Assert.Equal(0xD0, fdc.ReadStatus()); // Result phase
 
@@ -110,8 +122,13 @@ public sealed class Fdc765PioTests
 
         // Write Data: unit 2 aliases to unit 0 (US1 unconnected)
         Command(fdc, 0x45, 0x02, 0, 0, 0xC1, 2, 0xC1, 0x2A, 0xFF);
-        Assert.Equal(0xB0, fdc.ReadStatus()); // Execution write phase (RQM|EXM|CB)
-        for (var i = 0; i < 512; i++) fdc.WriteData((byte)(i & 0xFF));
+        Assert.Equal(0x30, fdc.ReadStatus()); // Execution, waiting for data
+        fdc.Advance(22 * Fdc765.CyclesPerByte);
+        for (var i = 0; i < 512; i++)
+        {
+            fdc.WriteData((byte)(i & 0xFF));
+            if (i + 1 < 512) fdc.Advance(Fdc765.CyclesPerByte);
+        }
 
         var st = Result(fdc, 7);
         Assert.Equal(0x42, st[0]); // unit 2 | IC=01
@@ -122,7 +139,13 @@ public sealed class Fdc765PioTests
         // Format Track: SC=1, D=0x5A
         Command(fdc, 0x4D, 0x00, 2, 1, 0x4E, 0x5A);
         Assert.Equal(0xB0, fdc.ReadStatus());
-        Command(fdc, 0, 0, 0x01, 2);
+        Command(fdc, 0);
+        fdc.Advance(Fdc765.CyclesPerByte);
+        Command(fdc, 0);
+        fdc.Advance(Fdc765.CyclesPerByte);
+        Command(fdc, 0x01);
+        fdc.Advance(Fdc765.CyclesPerByte);
+        Command(fdc, 2);
         var fmt = Result(fdc, 7);
         Assert.Equal(0x00, fmt[0]);
         Assert.Equal(2, changedCount);
@@ -158,12 +181,12 @@ public sealed class Fdc765PioTests
         var id2 = Result(fdc, 7);
         Assert.Equal(new byte[] { 0, 0, 0, 1, 0, 0xC2, 2 }, id2);
 
-        // Overrun: counter starts on first byte read, triggers ST1 0x10 after CyclesPerByte
+        // Overrun: the next byte is not serviced within its byte window.
         Command(fdc, 0x46, 0x00, 1, 0, 0xC1, 2, 0xC1, 0x2A, 0xFF);
-        fdc.Advance(500); // before first byte: no overrun
+        fdc.Advance(38 * Fdc765.CyclesPerByte);
         Assert.Equal(0xF0, fdc.ReadStatus());
         _ = fdc.ReadData();
-        fdc.Advance(Fdc765.CyclesPerByte);
+        fdc.Advance(2 * Fdc765.CyclesPerByte);
         Assert.Equal(0xD0, fdc.ReadStatus());
         var overrun = Result(fdc, 7);
         Assert.Equal(0x40, overrun[0]);
