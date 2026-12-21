@@ -39,7 +39,8 @@ public sealed partial class SordM5ViewModel : RasterMachineViewModel,
         SerialLink link = new(serialDevices ?? []);
         session.SerialSocket.Link = link;
         Serial = new SerialPortViewModel(link, localization, () => Si5Attached);
-        PrinterPanel = new(this, localization, [.. PrinterProfiles.For(PrinterTransport.Centronics).Select(p => new PrinterPanelChoice(p.Id, p.Name))],
+        PrinterPanel = new(this, localization, [.. PrinterProfiles.For(PrinterTransport.Centronics)
+            .Append(PrinterProfiles.Find("sord-pt5")!).Select(p => new PrinterPanelChoice(p.Id, p.Name))],
             id => _session.SetPrinter(string.IsNullOrEmpty(id) ? null : id), "SordM5Printer", "SordM5", titleKey: "Emulator_PrinterCentronicsTitle");
         _session.PrinterChanged += OnPrinterChanged;
 

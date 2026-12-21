@@ -31,7 +31,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
 {
     private static readonly string IecPrinterExpansionIds = string.Join(", ", PrinterProfiles.For(PrinterTransport.Iec).Select(profile => $"'printer-{profile.Id}' (device {profile.DeviceNumber})"));
     private static readonly string CentronicsPrinterExpansionIds = string.Join(", ", PrinterProfiles.For(PrinterTransport.Centronics).Select(profile => $"'printer-{profile.Id}'"));
-    private static readonly string PrinterSaveMachineIds = string.Join(", ", ["c64", "vic20", "plus4", "pet", "cpm", "trs80", "amstrad", "msx", "zxspectrum", "kaypro", "atari800", "pc", "apple2"]);
+    private static readonly string PrinterSaveMachineIds = string.Join(", ", ["c64", "vic20", "plus4", "pet", "cpm", "trs80", "amstrad", "msx", "zxspectrum", "kaypro", "atari800", "pc", "apple2", "sordm5"]);
     private const string IecPrinterMachines = "c64, vic20 and plus4";
     private const string ProtocolVersion = "2024-11-05";
 

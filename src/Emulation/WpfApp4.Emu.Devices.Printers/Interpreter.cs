@@ -13,7 +13,7 @@ public static class PrinterInterpreter
         if (!Enum.IsDefined(options.Nl10Mode)) throw new ArgumentOutOfRangeException(nameof(options));
         var (width,height)=options.DimensionsMm;
         if(Math.Ceiling(width*options.Dpi/25.4)*Math.Ceiling(height*options.Dpi/25.4)>100_000_000) throw new ArgumentOutOfRangeException(nameof(options),"Page exceeds 100 million pixels.");
-        return options.Printer switch { PrinterKind.Mps801 => Mps801(input, options), PrinterKind.Mps803 => Mps803Parser.Render(input, options), PrinterKind.StarNl10 => Nl10Parser.Render(input, options), PrinterKind.Fx80 or PrinterKind.Fx100 => Fx80Parser.Render(input, options), PrinterKind.Commodore1520 => Plotter1520.Render(input, options), PrinterKind.Centronics or PrinterKind.Rs232 => throw new ArgumentException("Transport profiles do not render; select a printer profile for rendering."), _ => throw new ArgumentOutOfRangeException(nameof(options)) };
+        return options.Printer switch { PrinterKind.Mps801 => Mps801(input, options), PrinterKind.Mps803 => Mps803Parser.Render(input, options), PrinterKind.StarNl10 => Nl10Parser.Render(input, options), PrinterKind.Fx80 or PrinterKind.Fx100 => Fx80Parser.Render(input, options), PrinterKind.SordPt5 => SordPt5Parser.Render(input, options), PrinterKind.Commodore1520 => Plotter1520.Render(input, options), PrinterKind.Centronics or PrinterKind.Rs232 => throw new ArgumentException("Transport profiles do not render; select a printer profile for rendering."), _ => throw new ArgumentOutOfRangeException(nameof(options)) };
     }
     private static RenderResult Begin(RenderOptions o, out RasterPage page)
     {

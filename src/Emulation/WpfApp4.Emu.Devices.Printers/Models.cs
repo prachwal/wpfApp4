@@ -1,7 +1,7 @@
 
 namespace WpfApp4.Emu.Devices.Printers;
 
-public enum PrinterKind { Mps801, Fx80, Commodore1520, Centronics, Fx100, Mps803, StarNl10, Rs232 }
+public enum PrinterKind { Mps801, Fx80, Commodore1520, Centronics, Fx100, Mps803, StarNl10, Rs232, SordPt5 }
 public enum PrinterTransport { Iec, Centronics, Sio, Ieee488, ZxPrinter }
 public enum Nl10CharacterMode { Cbm, Ascii }
 public enum PaperKind { A4, Letter, Continuous, Fanfold }

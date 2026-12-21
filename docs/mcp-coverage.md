@@ -37,6 +37,8 @@ Commodore 128 udostępnia wybór wyjścia VIC-IIe/VDC przez `emulator_control` z
 
 Sord M5 udostępnia SI-5 przez `set_expansion` z `expansionId=si-5`. Po podłączeniu `serial_attach`, `serial_send` i `serial_read` obsługują port. Test MCP potwierdził pętlę zwrotną, wejście terminala oraz odtworzenie rozszerzenia ze stanu.
 
+Profil Sord PT-5 (BASIC-F preview) w panelu Centronics udostępnia `printer_raw`, `printer_save` i `printer_clear`. Podgląd interpretuje tekst i kolumny ESC K z BASIC-F. Nie odwzorowuje fizycznego mechanizmu ani czasowania BUSY. Test `scripts/check-sord-pt5-mcp.py` sprawdza wybór profilu, dane i zapis PNG.
+
 SVI udostępnia modem i interfejs RS-232 przez `set_expansion` z identyfikatorami `sv-701` i `sv-805`. Akcje `serial_*` przyjmują odpowiedni `serialPort`. Transmisja SV-701 jest modelowana na poziomie znaków, bez analogowego toru telefonicznego.
 
 Operacje `emulator_media` i `emulator_control` korzystają ze wspólnych kontraktów sesji dla nośników, rozszerzeń, drukarek i portów szeregowych. Dostępność zależy od profilu sprzętowego i podłączonych kart. Zakres poszczególnych maszyn oraz ograniczenia formatów i ROM-ów opisuje [roadmapa](emulation/machines-roadmap.md#peryferia-nowych-maszyn).

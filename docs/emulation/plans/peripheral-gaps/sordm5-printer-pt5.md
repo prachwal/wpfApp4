@@ -2,11 +2,11 @@
 
 ## Stan
 
-Instrukcja BASIC-F wymienia PT-5 obok innych drukarek Centronics. Test Z80 sprawdza oczekiwanie na BUSY i przekazanie bajtów, również z ustawionym najstarszym bitem. Stan magistrali zachowuje zatrzaśnięty bajt i BUSY przy odtwarzaniu. Protokół mechanizmu termicznego PT-5 pozostaje niepotwierdzony.
+Instrukcja BASIC-F wymienia PT-5 obok innych drukarek Centronics. Test Z80 sprawdza oczekiwanie na BUSY i przekazanie bajtów, również z ustawionym najstarszym bitem. Stan magistrali zachowuje zatrzaśnięty bajt i BUSY przy odtwarzaniu. Profil Sord PT-5 udostępnia podgląd tekstu i kolumn ESC K z BASIC-F.
 
 ## Zakres
 
-PT-5 to drukarka termiczna. Obecny odbiornik bajtów Centronics nie odtwarza mechanizmu drukarki.
+PT-5 to drukarka termiczna. Podgląd interpretuje strumień BASIC-F, zachowując istniejący odbiornik Centronics. Fizyczny mechanizm, czas BUSY, brak papieru i przewijanie pozostają niezweryfikowane.
 
 ## Pliki i implementacja
 
@@ -16,7 +16,7 @@ Schemat płyty M5 prowadzi PBUSY z P12 przez inwerter IC46 (74LS240) do D1. Podc
 
 W etapie 5 zgłoszenia #48 potwierdzono polecenia porównawcze w §2.06 instrukcji BASIC-F. `LIST "PRT:"` pomija inwersyjne znaki sterujące w listingu. `LIST "PRI:"` zachowuje je w wydruku na PT-5 lub innej drukarce z wyjściem graficznym. Ta para poleceń na tym samym listingu daje próbkę do porównania bajtów portu `40h`, strobe i BUSY portu `50h` oraz wydruku. [Instrukcja BASIC-F, §2.06](https://www.8bity.cz/files/Sord/Sord_Basic-F_CZ.pdf#page=15)
 
-Odbiór pozostaje częściowy. Brakuje instrukcji mechanizmu PT-5 lub śladu z fizycznej drukarki i odpowiadającego mu wydruku. Tych danych potrzeba do ustalenia orientacji bitów grafiki, szerokości wiersza, przewijania i reakcji BUSY na reset lub brak papieru. Ślad z BASIC-F może ustalić bajty nadawane przez komputer, a przebieg BUSY i wydruk wymagają osobnego źródła.
+Odbiór pozostaje częściowy. Podgląd przyjmuje konwencję ESC K z [instrukcji Epson FX-80](https://files.support.epson.com/pdf/fx80__/fx80__uv.pdf#page=168), z najstarszym bitem u góry i odstępami 1/60″ poziomo oraz 1/72″ pionowo. Są to założenia interpretacji strumienia, potwierdzonego śladem BASIC-F, wymagające porównania z wydrukiem PT-5. Litery używają wspólnych przybliżonych glifów. Brakuje instrukcji mechanizmu PT-5 lub śladu z fizycznej drukarki i odpowiadającego mu wydruku. Przebieg BUSY i reakcja na reset lub brak papieru wymagają pomiaru.
 
 W próbie MCP tymczasowa instancja Sord M5 przyjęła kartridż BASIC-F (SHA-1 `9942b8f05a441b5dee7ab31ec5b8a643f7e268b8`) i przez panel drukarki dołączyła odbiornik bajtów Epson FX-80. Polecenia wpisano przez `keyboard_send`, przytrzymując oddzielnie Shift dla cudzysłowu. Po poprawce READY akcja `printer_raw` zwróciła 12 bajtów dla `PRT:` i 122 bajty dla `PRI:`, identyczne z danymi z próby rdzenia opisanej poniżej.
 
@@ -29,11 +29,12 @@ Próba ustala, jakie dane wysyła BIOS przy gotowym odbiorniku. Przyjęcie rastr
 
 - [x] Instrukcja BASIC-F potwierdza połączenie PT-5 przez Centronics. PI-5 służy do podłączenia FD-5.
 - [ ] Ustalić komendy i status mechanizmu z instrukcji PT-5.
-- [ ] Dopiero po ustaleniu protokołu dodać odbiornik bajtów i stan mechanizmu do modułu SordM5; zachować istniejący Centronics.
+- [x] Dodać podgląd strumienia BASIC-F w istniejącym odbiorniku Centronics i testy kolumn, długości oraz urwanego polecenia.
 - [ ] Odtworzyć znaną sekwencję tekstu i grafiki z instrukcji, sprawdzić BUSY i reset.
 
 ## Odbiór
 
+- [x] `python scripts/check-sord-pt5-mcp.py --basic <lokalny-kartridż>` porównuje 12 bajtów tekstu i 122 bajty grafiki. Dla listingu `10 REM PT5` tekst kończy się CR LF, a grafika zawiera dziesięć bloków `1B 4B 08 00` i CR LF. Skrypt wybiera profil podglądu PT-5 i zapisuje PNG przez MCP.
 - [ ] Próbki tekstu i grafiki z oryginalnego programu; sprawdzenie BUSY i resetu.
 
 ## Źródła
