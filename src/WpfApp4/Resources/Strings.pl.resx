@@ -3846,6 +3846,9 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Mtx_CommunicationsCard" xml:space="preserve"><value>Karta komunikacyjna</value></data>
   <data name="Mtx_CommunicationsRequiredByFdx" xml:space="preserve"><value>Przed odłączeniem karty komunikacyjnej odłącz FDX.</value></data>
   <data name="Mtx_NoDisk" xml:space="preserve"><value>Brak dysku</value></data>
+  <data name="Mtx_HdxRequiresFdx" xml:space="preserve"><value>Podłącz FDX przed włożeniem obrazu HDX.</value></data>
+  <data name="Mtx_HdxInvalidImage" xml:space="preserve"><value>Użyj surowego obrazu HDX o blokach po 256 bajtów i rozmiarze do 512 MiB.</value></data>
+  <data name="Mtx_HdxEjectFirst" xml:space="preserve"><value>Wysuń obraz HDX przed odłączeniem FDX.</value></data>
   <data name="Mtx_InsertDisk" xml:space="preserve"><value>Włóż</value></data>
   <data name="Mtx_EjectDisk" xml:space="preserve"><value>Wyjmij</value></data>
   <data name="Mtx_DiskBrowseTitle" xml:space="preserve"><value>Wybierz dysk MTX</value></data>

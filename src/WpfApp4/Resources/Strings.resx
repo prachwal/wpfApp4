@@ -3850,6 +3850,9 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Mtx_CommunicationsCard" xml:space="preserve"><value>Communications board</value></data>
   <data name="Mtx_CommunicationsRequiredByFdx" xml:space="preserve"><value>Disconnect FDX before removing the communications board.</value></data>
   <data name="Mtx_NoDisk" xml:space="preserve"><value>No disk inserted</value></data>
+  <data name="Mtx_HdxRequiresFdx" xml:space="preserve"><value>Connect FDX before inserting an HDX image.</value></data>
+  <data name="Mtx_HdxInvalidImage" xml:space="preserve"><value>Use a raw HDX image with 256-byte blocks, up to 512 MiB.</value></data>
+  <data name="Mtx_HdxEjectFirst" xml:space="preserve"><value>Eject the HDX image before disconnecting FDX.</value></data>
   <data name="Mtx_InsertDisk" xml:space="preserve"><value>Insert</value></data>
   <data name="Mtx_EjectDisk" xml:space="preserve"><value>Eject</value></data>
   <data name="Mtx_DiskBrowseTitle" xml:space="preserve"><value>Select MTX disk</value></data>

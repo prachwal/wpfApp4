@@ -1,5 +1,7 @@
 using System.IO;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Abstractions.Keyboard;
@@ -37,6 +39,8 @@ public sealed partial class MtxEmulatorSession : IRasterMachineSession, IMachine
     ];
 
     private readonly Lock _sync = new();
+    private readonly ILocalizationService _localization;
+    private readonly ILogger<MtxEmulatorSession> _logger;
     private readonly HashSet<uint> _breakpoints = [];
     private readonly WavStreamRecorder _wavRecorder = new();
     private readonly JoystickButtons[] _remoteButtons = new JoystickButtons[2];
@@ -61,9 +65,11 @@ public sealed partial class MtxEmulatorSession : IRasterMachineSession, IMachine
     private bool _fdxAttached;
     private byte[]? _fdxBootRom;
 
-    public MtxEmulatorSession(ILocalizationService localization)
+    public MtxEmulatorSession(ILocalizationService localization, ILogger<MtxEmulatorSession>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(localization);
+        _localization = localization;
+        _logger = logger ?? NullLogger<MtxEmulatorSession>.Instance;
         _printerHost = new PrinterHost(PrinterTransport.Centronics, (_, capture) => _printCapture = capture);
         Profiles =
         [
@@ -74,8 +80,8 @@ public sealed partial class MtxEmulatorSession : IRasterMachineSession, IMachine
         MediaLocks.Register(this);
     }
 
-    public int FrameWidth => Tms9918a.FrameWidth;
-    public int FrameHeight => Tms9918a.FrameHeight;
+    public int FrameWidth { get { lock (_sync) return _machine.FrameSize.Width; } }
+    public int FrameHeight { get { lock (_sync) return _machine.FrameSize.Height; } }
     public int FramesPerSecond => FrameRate;
     public int ClockHz => MtxBus.ClockHz;
     public string CpuArchitecture => "Zilog Z80";
@@ -104,6 +110,7 @@ public sealed partial class MtxEmulatorSession : IRasterMachineSession, IMachine
                 if (_tapePath is not null) uses.Add(new("tape", _tapePath, false));
                 for (int i = 0; i < _diskPaths.Length; i++)
                     if (_diskPaths[i] is { } path) uses.Add(new($"drive{i}", path, _disks[i]?.IsWritable == true));
+                if (_hdxPath is not null) uses.Add(new(HardDiskSlot, _hdxPath, _hdxWritable));
                 return uses;
             }
         }
@@ -208,7 +215,7 @@ public sealed partial class MtxEmulatorSession : IRasterMachineSession, IMachine
         ArgumentNullException.ThrowIfNull(text);
         lock (_sync) return _machine.Bus.TypeText(text);
     }
-    public string ReadScreenText() => string.Empty;
+    public string ReadScreenText() { lock (_sync) return _machine.Bus.ReadFdxText(); }
 
     public bool TryRender(ref long lastVersion, Span<uint> bgra)
     {
@@ -247,6 +254,11 @@ public sealed partial class MtxEmulatorSession : IRasterMachineSession, IMachine
                 lock (MediaLocks.Sync)
                 lock (_sync)
                 {
+                    if (_hdxImage is not null && state.Machine.Bus.Fdx is null)
+                    {
+                        LastError = _localization.GetString("Mtx_HdxEjectFirst");
+                        return;
+                    }
                     if (state.TapePath is not null) MediaLocks.Claim(this, "tape", state.TapePath, false);
                     if (state.CartridgePath is not null) MediaLocks.Claim(this, "cartridge", state.CartridgePath, false);
                     _cartridgePath = state.CartridgePath;
@@ -269,6 +281,7 @@ public sealed partial class MtxEmulatorSession : IRasterMachineSession, IMachine
                     }
                     AttachPeripherals(_machine);
                     _machine.Restore(state.Machine);
+                    RestoreFdxDriveConfigurations();
                     ApplyInputsUnsafe();
                     _frameVersion++;
                     BreakpointHit = false;
@@ -464,7 +477,11 @@ public sealed partial class MtxEmulatorSession : IRasterMachineSession, IMachine
             cartridgeRom: cartridgeRom,
             profile: profile);
         machine.Bus.SetCommunicationsAttached(_communicationsAttached);
-        if (_fdxAttached) machine.Bus.SetFdxAttached(true, _fdxBootRom);
+        if (_fdxAttached)
+        {
+            machine.Bus.SetFdxAttached(true, _fdxBootRom);
+            ConfigureFdxDrives(machine);
+        }
         else machine.Bus.SetSdxRom(TryLoadLocalRom("sdx.rom"));
         machine.Bus.PrinterByte += value => _printCapture?.Add(value);
         machine.Bus.PrinterReady = () => _printCapture is not null;
@@ -481,9 +498,14 @@ public sealed partial class MtxEmulatorSession : IRasterMachineSession, IMachine
 
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
-        MediaLocks.Unregister(this);
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            SaveHardDiskOrBeside();
+            MediaLocks.Unregister(this);
+        }
         _wavRecorder.Dispose();
         _printerHost.Dispose();
     }

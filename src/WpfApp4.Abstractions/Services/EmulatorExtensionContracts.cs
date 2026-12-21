@@ -447,6 +447,15 @@ public interface IEmulatorDiskDrives
     bool SaveDisk(int driveIndex = 0);
 }
 
+/// <summary>Physical floppy drive settings, independent of the inserted disk.</summary>
+public sealed record EmulatorDiskDriveConfiguration(int DriveIndex, bool EightInch, bool DoubleSided, bool DoubleTrack, byte StepRate);
+
+public interface IEmulatorDiskDriveConfiguration
+{
+    IReadOnlyList<EmulatorDiskDriveConfiguration> DiskDriveConfigurations { get; }
+    bool ConfigureDiskDrive(EmulatorDiskDriveConfiguration configuration);
+}
+
 /// <summary>
 /// Optional contract for machines that load a raw program straight into RAM.
 /// </summary>

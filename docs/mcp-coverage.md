@@ -1,5 +1,7 @@
 # Pokrycie dokumentacji przez MCP runtime
 
+MTX FDX udostępnia ustawienia napędów w `emulator_media` przez `disk_configure` i `driveConfigurations`. Szczegóły testu rozruchu oraz ograniczenia opisuje [dokumentacja FDX/HDX](emulation/plans/peripheral-gaps/mtx-fdx-hdx.md).
+
 Profil Dragon 32 udostępnia adapter Maplin przez `set_expansion` z `expansionId: dragon-maplin-rs232`. Po podłączeniu działają akcje `serial_*`. [Odbiór adaptera](emulation/plans/peripheral-gaps/coco-dragon-maplin-serial.md).
 
 Macierz porównuje funkcje i obszary opisane w `docs/` z serwerem `wpfapp4-runtime` skonfigurowanym w `.mcp.json`. Źródłem prawdy o narzędziach jest `src/WpfApp4/Services/Mcp/McpServerHostedService.cs` oraz wyspecjalizowane handlery MCP. Serwer działa pod `http://127.0.0.1:51923/mcp`.

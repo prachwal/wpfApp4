@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Windows.Input;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions.Keyboard;
+using WpfApp4.Emu.Machines.Mtx;
 using WpfApp4.Modules.Mtx;
 using WpfApp4.Modules.Mtx.Services;
 using WpfApp4.Modules.Mtx.ViewModels;
@@ -122,6 +123,54 @@ public class MtxModuleTests
             Assert.True(session.EjectDisk());
             Assert.True(session.InsertDisk(saved));
             Assert.Equal((true, false), session.DiskFlags(0));
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+    }
+
+    [Fact]
+    public void HdxWritesSurvivePowerCycleAndPreserveAnExternallyChangedImage()
+    {
+        string directory = Directory.CreateTempSubdirectory("wpfapp4-mtx-hdx-").FullName;
+        try
+        {
+            string path = Path.Combine(directory, "disk.raw");
+            File.WriteAllBytes(path, new byte[256]);
+            using MtxEmulatorSession session = new(new StubLocalization());
+            Assert.False(session.InsertHardDisk(path, writable: true));
+
+            var machine = MtxMachine.Create();
+            var boot = new byte[MtxBus.RomSize];
+            byte[] program =
+            [
+                0x3e, 1, 0xd3, 0x24, // Select SASI target 0.
+                0x3e, 0x40, 0xd3, 0x22, 0xaf, 0xd3, 0x22,
+                0x3e, 0x0a, 0xd3, 0x24, // WRITE (6), one block at LBA 0.
+                0xaf, 0xd3, 0x24, 0xd3, 0x24, 0xd3, 0x24, 0x3e, 1, 0xd3, 0x24, 0xaf, 0xd3, 0x24,
+                0x06, 0, 0x3e, 0x42, 0xd3, 0x24, 0x10, 0xfc, 0x76
+            ];
+            program.CopyTo(boot, 0);
+            machine.Bus.SetFdxAttached(true, boot);
+            machine.Reset();
+            var state = new MtxSaveState(1, 0, machine.Capture(), null, null);
+            session.LoadState(JsonSerializer.SerializeToUtf8Bytes(state));
+            Assert.True(session.InsertHardDisk(path, writable: false), session.LastError);
+            Assert.False(session.HardDisk!.IsWritable);
+            session.StepFrame();
+            Assert.True(session.EjectHardDisk(), session.LastError);
+            Assert.All(File.ReadAllBytes(path), value => Assert.Equal(0, value));
+
+            Assert.True(session.InsertHardDisk(path, writable: true), session.LastError);
+            session.PowerCycle();
+            session.StepFrame();
+            Assert.False(session.SetFdxAttached(false));
+            File.WriteAllBytes(path, [0x99]);
+            Assert.True(session.EjectHardDisk(), session.LastError);
+            Assert.Equal(0x99, Assert.Single(File.ReadAllBytes(path)));
+            string conflict = Assert.Single(Directory.GetFiles(directory, "disk.conflict-*.raw"));
+            byte[] saved = File.ReadAllBytes(conflict);
+            Assert.Equal(256, saved.Length);
+            Assert.All(saved, value => Assert.Equal(0x42, value));
+            Assert.Null(session.HardDisk!.ImageName);
         }
         finally { Directory.Delete(directory, recursive: true); }
     }

@@ -120,12 +120,50 @@ public sealed class MtxFdxTests
         bus.SetFdxAttached(true);
         bus.Fdx!.Insert(3, new TestDisk(), new(EightInch: true, DoubleSided: false, DoubleTrack: false, StepRate: 3));
         bus.Out(0x44, 7);
-        Assert.Equal(0x83, bus.In(0x44) & 0xcf);
+        Assert.Equal(0x43, bus.In(0x44) & 0xcf);
         Assert.Throws<InvalidOperationException>(() => bus.SetSdxRom(new byte[8192]));
         bus.SetFdxAttached(false);
         Assert.Equal(0xff, bus.In(0x44));
         bus.SetSdxRom(new byte[8192]);
         Assert.Throws<InvalidOperationException>(() => bus.SetFdxAttached(true));
+    }
+
+    [Fact]
+    public void FdxDriveWiringSurvivesMediaChangesAndStateRestore()
+    {
+        var bus = new MtxBus();
+        bus.SetFdxAttached(true);
+        var fdx = bus.Fdx!;
+        fdx.ConfigureDrive(0, new(EightInch: true, DoubleSided: false, DoubleTrack: false, StepRate: 2));
+        bus.Out(0x44, 4);
+        Assert.Equal(0xc2, bus.In(0x44) & 0xcf);
+        bus.InsertDisk(0, new TestDisk());
+        Assert.Equal(0x42, bus.In(0x44) & 0xcf);
+        var state = bus.CaptureState();
+        bus.EjectDisk(0);
+        Assert.Equal(0xc2, bus.In(0x44) & 0xcf);
+        bus.InsertDisk(0, new TestDisk());
+        Assert.Equal(0x42, bus.In(0x44) & 0xcf);
+        fdx.ConfigureDrive(0, new());
+        bus.RestoreState(state);
+        Assert.Equal(0x42, bus.In(0x44) & 0xcf);
+    }
+
+    [Theory]
+    [InlineData(false, false, 0xc0)]
+    [InlineData(false, true, 0x80)]
+    [InlineData(true, false, 0xc0)]
+    [InlineData(true, true, 0x40)]
+    public void FdxReportsSelectedDriveReadyLine(bool eightInch, bool selectedWithMedia, int expected)
+    {
+        var bus = new MtxBus();
+        bus.SetFdxAttached(true);
+        bus.Fdx!.ConfigureDrive(0, new(EightInch: eightInch));
+        if (selectedWithMedia) bus.Fdx.Insert(0, new TestDisk());
+        bus.Out(0x44, 4);
+        Assert.Equal(expected, bus.In(0x44) & 0xc0);
+        bus.Out(0x44, 0);
+        Assert.Equal(0xc0, bus.In(0x44) & 0xc0);
     }
 
     [Fact]
@@ -159,7 +197,7 @@ public sealed class MtxFdxTests
         for (int i = 0; i < disk.Data.Length; i++) disk.Data[i] = (byte)i;
         bus.Fdx!.Insert(2, disk);
         bus.Out(0x44, 0x3e);
-        Assert.Equal(0x4c, bus.In(0x44) & 0x4f);
+        Assert.Equal(0x0c, bus.In(0x44) & 0x4f);
         bus.Out(0x46, 0); bus.Out(0x47, 0xc0);
         bus.Out(0x42, 1); bus.Out(0x40, 0x80);
         for (int i = 0; i < 100_000 && bus.Fdx.Capture().DmaAddress < 0xc010; i++) bus.Advance(32);

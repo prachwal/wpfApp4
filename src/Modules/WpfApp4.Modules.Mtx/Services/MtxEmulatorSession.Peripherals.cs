@@ -126,6 +126,7 @@ public sealed partial class MtxEmulatorSession
     {
         machine.Bus.SetTape(_tape);
         for (int i = 0; i < _disks.Length; i++) if (_disks[i] is { } disk) machine.Bus.InsertDisk(i, disk);
+        if (_hdxImage is not null) machine.Bus.SetHdxImage(_hdxImage, _hdxWritable);
     }
     private void ServeSerialUnsafe()
     {

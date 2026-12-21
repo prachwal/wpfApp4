@@ -13,9 +13,25 @@ public sealed partial class MtxViewModel
     public bool FdxAvailable => _session.FdxAvailable;
     public bool CommunicationsAttached => _session.CommunicationsAttached;
     public bool CanToggleCommunications => !FdxAttached;
+    public IReadOnlyList<EmulatorDiskDriveConfiguration> DiskDriveConfigurations => _session.DiskDriveConfigurations;
+    public bool ConfigureDiskDrive(EmulatorDiskDriveConfiguration configuration) => _session.ConfigureDiskDrive(configuration);
     internal bool SetCommunicationsAttached(bool attached) => _session.SetCommunicationsAttached(attached);
     internal bool SetFdxAttached(bool attached) => _session.SetFdxAttached(attached);
     public bool SetExpansionAttached(string id, bool attached) => _expansions.SetAttached(id, attached);
+    public EmulatorHardDisk? HardDisk => _session.HardDisk;
+    public string? HardDiskError { get; private set; }
+    public bool InsertHardDisk(string filePath, bool writable)
+    {
+        bool result = _session.InsertHardDisk(filePath, writable);
+        HardDiskError = result ? null : MediaInUseException.Describe(_session.LastError, filePath, Loc);
+        return result;
+    }
+    public bool EjectHardDisk()
+    {
+        bool result = _session.EjectHardDisk();
+        HardDiskError = _session.LastError;
+        return result;
+    }
     private void OnFdxStateChanged() => NotifyFdx();
     private void NotifyFdx()
     {

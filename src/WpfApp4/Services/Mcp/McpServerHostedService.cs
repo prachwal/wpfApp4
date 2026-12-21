@@ -583,10 +583,23 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 ["properties"] = new JsonObject
                 {
                     ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800', 'console6502', 'apple1', 'apple2', 'cpm', 'trs80', 'pc' (IBM PC/XT), 'vic20', 'plus4', 'pet', 'gameboy', 'nes'). A second copy on the start page is 'vic20-2', 'gameboy-2', 'nes-2' and so on (see 'machines' in app_get_state); an action on a type that is not on the start page adds it, a read-only one (status, screenshot, serial_read, debug_inspect, debug_read_memory) is refused. Defaults to the active emulator view." },
-                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "disk_insert", "disk_eject", "disk_save", "tape_load", "tape_play", "tape_record", "tape_stop", "tape_save", "tape_rewind", "tape_eject", "cartridge_insert", "cartridge_eject", "microdrive_insert", "microdrive_eject", "microdrive_new", "microdrive_save", "microdrive_protect", "harddisk_insert", "harddisk_eject", "cdrom_insert", "cdrom_eject", "program_load") },
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "disk_insert", "disk_eject", "disk_save", "disk_configure", "tape_load", "tape_play", "tape_record", "tape_stop", "tape_save", "tape_rewind", "tape_eject", "cartridge_insert", "cartridge_eject", "microdrive_insert", "microdrive_eject", "microdrive_new", "microdrive_save", "microdrive_protect", "harddisk_insert", "harddisk_eject", "cdrom_insert", "cdrom_eject", "program_load") },
+                    ["driveConfiguration"] = new JsonObject
+                    {
+                        ["type"] = "object",
+                        ["description"] = "disk_configure: physical floppy drive wiring. All fields are required.",
+                        ["properties"] = new JsonObject
+                        {
+                            ["eightInch"] = new JsonObject { ["type"] = "boolean" },
+                            ["doubleSided"] = new JsonObject { ["type"] = "boolean" },
+                            ["doubleTrack"] = new JsonObject { ["type"] = "boolean" },
+                            ["stepRate"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 3 }
+                        },
+                        ["required"] = new JsonArray("eightInch", "doubleSided", "doubleTrack", "stepRate")
+                    },
                     ["loadAddress"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 65535, ["description"] = "program_load: RAM address for the raw program (console6502: below $8000; cpm: a .COM file at 256)." },
                     ["startAddress"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 65535, ["description"] = "program_load: start address; defaults to loadAddress." },
-                    ["writeProtected"] = new JsonObject { ["type"] = "boolean", ["description"] = "microdrive_protect: set or clear the cartridge write protection. harddisk_insert: true opens the IBM PC hard disk read-only (default: writable)." },
+                    ["writeProtected"] = new JsonObject { ["type"] = "boolean", ["description"] = "microdrive_protect: set or clear the cartridge write protection. harddisk_insert: true opens the hard disk read-only (default: writable)." },
                     ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "Absolute path to a disk (.do/.po: Apple II 16-sector 140 KiB DOS/ProDOS order; .d13: Apple II 13-sector DOS 3.2 raw order, exactly 116480 bytes and requiring the matching 341-0009/0010 Disk II PROM pair; .dsk/.trd/.d64/.atr; Amiga: an .adf image of exactly 901120 bytes, DF0 or DF1 by driveIndex; cpm: a folder; IBM PC: a floppy image .img/.ima/.dsk/.raw of 160 KB to 1.44 MB (format from the file size), or a raw hard disk image for harddisk_insert; Generic PC 386: a CD image for cdrom_insert, .iso or a raw MODE1/2352 .bin, read only so the same file may be in several machines), tape (.cdt/.tap/.t64), cartridge (.crt/.rom/.car; Game Boy DMG: .gb/.gbc; NES: .nes) or Microdrive (.mdr) image." },
                     ["driveIndex"] = new JsonObject { ["type"] = "integer", ["default"] = 0, ["description"] = "Drive number. Apple II: 0 or 1 for Disk II; accepts .do/.po with 16-sector PROMs or .d13 with matching 13-sector PROMs. trs80: 0-3 (fit it first with set_expansion). IBM PC: 0 = A:, 1 = B: for disk_insert and disk_eject. Amiga: 0 = DF0, 1 = DF1 for disk_insert, disk_eject and disk_save (disk_save writes the unsaved changes of that drive back to its .adf). Macintosh: 0 = internal drive, 1 = external drive (same three actions; a raw image of only zero bytes is a blank, unformatted disk the System offers to initialize)." }
                 },
@@ -750,6 +763,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 : throw new ArgumentException("Parameter 'filePath' is required for disk_insert."),
             "disk_eject" => controller.EjectDisk(driveIndex),
             "disk_save" => Require<IEmulatorDiskDrives>(controller).SaveDisk(driveIndex),
+            "disk_configure" => ConfigureDiskDrive(controller, driveIndex, args),
             "tape_load" => !string.IsNullOrWhiteSpace(filePath)
                 ? controller.LoadTape(filePath)
                 : throw new ArgumentException("Parameter 'filePath' is required for tape_load."),
@@ -796,13 +810,29 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             instanceId = InstanceIdOf(controller),
             status = controller.GetStatus(),
             cartridgeInserted = (controller as IEmulatorCartridgeController)?.IsCartridgeInserted,
+            hardDisk = (controller as IEmulatorHardDiskController)?.HardDisk,
+            hardDiskError = (controller as IEmulatorHardDiskController)?.HardDiskError,
             cdRom = (controller as IEmulatorCdRomController)?.CdRom is { } cd ? new { image = cd.ImageName, hasDisc = cd.HasDisc, removalPrevented = cd.RemovalPrevented, description = cd.Description } : null,
             cdRomError = (controller as IEmulatorCdRomController)?.CdRomError,
             disks = (controller as IEmulatorDiskDrives)?.DiskDrives
                 .Select(d => new { driveIndex = d.DriveIndex, path = d.Path, writable = d.Writable, unsavedChanges = d.UnsavedChanges }),
+            driveConfigurations = (controller as IEmulatorDiskDriveConfiguration)?.DiskDriveConfigurations,
             microdrives = (controller as IEmulatorMicrodriveController)?.Microdrives
                 .Select(d => new { driveIndex = d.Index, cartridge = d.CartridgeName, sectors = d.SectorCount, motorOn = d.IsMotorOn, writeProtected = d.IsWriteProtected, unsavedChanges = d.HasUnsavedChanges })
         };
+    }
+
+    private static bool ConfigureDiskDrive(IEmulatorRuntimeController controller, int driveIndex, JsonObject args)
+    {
+        var target = Require<IEmulatorDiskDriveConfiguration>(controller);
+        int? stepRate = args["driveConfiguration"] is JsonObject settings ? GetOptionalInt(settings, "stepRate") : null;
+        if (args["driveConfiguration"] is not JsonObject config ||
+            GetOptionalBool(config, "eightInch") is not { } eightInch ||
+            GetOptionalBool(config, "doubleSided") is not { } doubleSided ||
+            GetOptionalBool(config, "doubleTrack") is not { } doubleTrack ||
+            stepRate is not (>= 0 and <= 3))
+            throw new ArgumentException("disk_configure requires a complete driveConfiguration with stepRate from 0 to 3.");
+        return target.ConfigureDiskDrive(new(driveIndex, eightInch, doubleSided, doubleTrack, (byte)stepRate.Value));
     }
 
     private static bool ApplyProgramLoad(IEmulatorRuntimeController controller, string? filePath, int? loadAddress, int? startAddress)

@@ -22,7 +22,8 @@ public sealed record MtxBusSnapshot(
     Wd1793Snapshot? Fdc = null,
     byte SdxControl = 0,
     bool TapeMotor = false, bool TapeOutput = false, CassetteSignalState? Recording = null, MtxFdxState? Fdx = null,
-    byte[]? FdxBootRom = null, bool FdxBootMapped = false, bool CommunicationsAttached = true);
+    byte[]? FdxBootRom = null, bool FdxBootMapped = false, bool CommunicationsAttached = true,
+    MtxFdxVideoState? FdxVideo = null);
 
 public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IAudioStreamSource, IJoystickInput, IMatrixKeyboard
 {
@@ -79,7 +80,19 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
     private byte[]? _sdxRom;
     private byte[]? _fdxBootRom;
     private bool _fdxBootMapped;
+    private MtxFdxVideo? _fdxVideo;
+    private MtxHdxController? _hdx;
     public MtxFdxController? Fdx { get; private set; }
+
+    public bool HdxImageAttached => _hdx is not null;
+
+    /// <summary>Mounts caller-owned 256-byte SASI blocks. Pass null to eject.</summary>
+    public void SetHdxImage(byte[]? image, bool writable = true)
+    {
+        if (image is not null && Fdx is null)
+            throw new InvalidOperationException("HDX requires the FDX expansion.");
+        _hdx = image is null ? null : new MtxHdxController(image, writable);
+    }
     public void SetSdxRom(byte[]? rom)
     {
         if (rom is not null && Fdx is not null) throw new InvalidOperationException("SDX and FDX cannot be attached together.");
@@ -93,12 +106,15 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         if (attached && Fdx is null)
         {
             Fdx = new();
+            _fdxVideo = new();
             for (int i = 0; i < _disks.Length; i++)
-                if (_disks[i] is { } disk) Fdx.Insert(i, disk, new(EightInch: disk.Tracks == 77, DoubleSided: disk.Sides > 1, DoubleTrack: disk.Tracks > 40 && disk.Tracks != 77));
+                if (_disks[i] is { } disk) Fdx.Insert(i, disk);
         }
         else if (!attached && Fdx is not null)
         {
             Fdx = null;
+            _fdxVideo = null;
+            _hdx = null;
             for (int i = 0; i < 2; i++)
             {
                 if (_disks[i] is { } disk) _fdc.Insert(i, disk);
@@ -107,6 +123,7 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         }
         _fdxBootRom = attached && bootRom is not null ? (byte[])bootRom.Clone() : null;
         _fdxBootMapped = _fdxBootRom is not null;
+        lock (_frameLock) _frameVersion++;
     }
     public void InsertDisk(int drive, IDiskImage image)
     {
@@ -114,7 +131,7 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         {
             ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)drive, 3u);
             _disks[drive] = image;
-            fdx.Insert(drive, image, new(EightInch: image.Tracks == 77, DoubleSided: image.Sides > 1, DoubleTrack: image.Tracks > 40 && image.Tracks != 77));
+            fdx.Insert(drive, image);
             return;
         }
         ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)drive, 1u);
@@ -216,11 +233,13 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
     public bool Is512 => _is512;
     public byte PageRegister => _pageRegister;
 
-    public (int Width, int Height) FrameSize => (Tms9918a.FrameWidth, Tms9918a.FrameHeight);
+    public (int Width, int Height) FrameSize => _fdxVideo is null
+        ? (Tms9918a.FrameWidth, Tms9918a.FrameHeight) : (MtxFdxVideo.Width, MtxFdxVideo.Height);
     public long FrameVersion { get { lock (_frameLock) return _frameVersion; } }
-    public int Columns => 0;
-    public int Rows => 0;
-    public ReadOnlySpan<byte> TextCells => ReadOnlySpan<byte>.Empty;
+    public int Columns => _fdxVideo is null ? 0 : MtxFdxVideo.Columns;
+    public int Rows => _fdxVideo is null ? 0 : MtxFdxVideo.Rows;
+    public ReadOnlySpan<byte> TextCells => _fdxVideo is { } video ? video.VisibleCells() : ReadOnlySpan<byte>.Empty;
+    public string ReadFdxText() => _fdxVideo?.ReadText() ?? string.Empty;
     public int SampleRate => Sn76489Psg.SampleRate;
     public bool HasAudioStream => true;
     public int JoystickPorts => 2;
@@ -241,6 +260,8 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         _ctc.Reset();
         _fdc.Reset();
         Fdx?.Reset();
+        _hdx?.Reset();
+        _fdxVideo?.Reset();
         _fdxBootMapped = _fdxBootRom is not null;
         _sdxControl = 0;
         _fdc.MotorOn = false;
@@ -340,6 +361,9 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
     public byte In(ushort port)
     {
         byte p = (byte)(port & 0xFF);
+        if (_hdx is { } hdx && p is 0x20 or 0x24)
+            return p == 0x20 ? hdx.ReadStatus() : hdx.ReadData();
+        if (_fdxVideo is { } video && (p is >= 0x30 and <= 0x33 or 0x38 or 0x39)) return video.In(p);
         if (Fdx is not null && p is >= 0x40 and <= 0x47) return Fdx.In(p - 0x40);
         if (_sdxRom is not null && p is >= 0x10 and <= 0x14)
         {
@@ -418,6 +442,13 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
     public void Out(ushort port, byte value)
     {
         byte p = (byte)(port & 0xFF);
+        if (_hdx is { } hdx && p is 0x22 or 0x24)
+        {
+            if (p == 0x22) hdx.WriteControl(value);
+            else hdx.WriteData(value);
+            return;
+        }
+        if (_fdxVideo is { } video && (p is >= 0x30 and <= 0x33 or 0x38 or 0x39)) { video.Out(p, value); return; }
         if (Fdx is not null && p is >= 0x40 and <= 0x47) { Fdx.Out(p - 0x40, value); return; }
         if (_sdxRom is not null && p is >= 0x10 and <= 0x14)
         {
@@ -682,6 +713,12 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
     {
         lock (_frameLock)
         {
+            if (_fdxVideo is { } video)
+            {
+                if (argb.Length < MtxFdxVideo.Width * MtxFdxVideo.Height) return 0;
+                video.Render().CopyTo(argb);
+                return _frameVersion;
+            }
             if (argb.Length < _frame.Length)
             {
                 return 0;
@@ -700,7 +737,7 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         _nextLine,
         _is512, _serial.CaptureState(), _tape?.Capture(), _ctc.Capture(), _fdc.CaptureState(), _sdxControl, _tapeMotor,
         _tapeOutput, TapeRecorder.Capture(), Fdx?.Capture(),
-        _fdxBootRom is null ? null : (byte[])_fdxBootRom.Clone(), _fdxBootMapped, CommunicationsAttached);
+        _fdxBootRom is null ? null : (byte[])_fdxBootRom.Clone(), _fdxBootMapped, CommunicationsAttached, _fdxVideo?.Capture());
 
     private byte ReadDmaMemory(ushort address) => _ram[address];
     private void WriteDmaMemory(ushort address, byte value) => _ram[address] = value;
@@ -727,7 +764,9 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         if (snapshot.Fdx is { } fdx)
         {
             SetFdxAttached(true, snapshot.FdxBootRom);
+            _hdx?.Reset();
             Fdx!.Restore(fdx);
+            if (snapshot.FdxVideo is { } video) _fdxVideo!.Restore(video);
             _fdxBootMapped = snapshot.FdxBootMapped && _fdxBootRom is not null;
         }
         else SetFdxAttached(false);

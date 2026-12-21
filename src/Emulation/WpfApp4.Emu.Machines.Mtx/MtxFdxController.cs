@@ -17,15 +17,20 @@ public sealed class MtxFdxController
 
     public MtxFdxController() => Reset();
 
+    /// <summary>Sets the drive wiring independently of the inserted medium.</summary>
+    public void ConfigureDrive(int drive, MtxFdxDriveOptions options)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)drive, 4u);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(options.StepRate, (byte)3);
+        _drives[drive] = options;
+    }
+
     public void Insert(int drive, IDiskImage image, MtxFdxDriveOptions? options = null)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)drive, 4u);
         ArgumentNullException.ThrowIfNull(image);
-        if (options is not null)
-        {
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(options.StepRate, (byte)3);
-            _drives[drive] = options;
-        }
+        if (options is not null) ConfigureDrive(drive, options);
         _disks[drive] = image;
         _fdc.Insert(drive, image);
     }
@@ -54,9 +59,11 @@ public sealed class MtxFdxController
         int drive = _control & 3;
         var options = _drives[drive];
         bool ready = (_control & 4) != 0 && _disks[drive] is not null;
+        // FDC1: RY5 feeds D6 and RY8 feeds D7. The selected ready line is low.
+        byte readyLines = (byte)(ready ? options.EightInch ? 0x40 : 0x80 : 0xc0);
         return (byte)(options.StepRate | (options.DoubleTrack ? 4 : 0) | (options.DoubleSided ? 8 : 0)
             | (_fdc.InterruptRequest ? 0x10 : 0) | (_fdc.Drq ? 0x20 : 0)
-            | (ready ? options.EightInch ? 0x80 : 0x40 : 0));
+            | readyLines);
     }
 
     public void Out(int register, byte value)

@@ -2,7 +2,7 @@
 
 ## Stan
 
-Dodano kontroler FDCX1 z DMA i mapą portów FDX oraz wybór FDX w sesji MTX512 i MCP. CP/M uruchomiono diagnostycznie z lokalnego obrazu Type 07. Rozruch bez zmian ROM-u i protokół HDX pozostają otwarte.
+Dodano kontroler FDCX1 z DMA, mapę portów FDX i kartę obrazu 80-kolumnowego w sesji MTX512 i MCP. Zimny start CP/M potwierdzono dla Type 07 przez monitor oraz dla Type 03 automatycznie. Sprawdzono trwałość zapisu Type 07. Opcjonalny transport SASI obsługuje lokalne obrazy blokowe. Zgodność z oryginalnym CP/M HDX oraz dokładne czasowanie READY pozostają otwarte.
 
 ## Zakres
 
@@ -12,7 +12,11 @@ Karta komunikacyjna jest domyślnie podłączona. Jej odłączenie wyłącza oba
 
 ## Ustalenia
 
-Specyfikacja opisuje osobną płytę FDX z WD1791 i kontrolerem DMA oraz do czterech napędów SASI. MEMU w `src/memu/memu.c` oznacza porty 0x40–0x47 jako nieobsługiwany „SJM's FDX FDC”. Wsparcie `-fdxb` w `cpm.c` łata procedury CP/M i nie emuluje kontrolera. Zakres portów wymaga potwierdzenia schematem przed przypisaniem rejestrów i DMA. Nie ustalono protokołu dysku HDX.
+Specyfikacja opisuje osobną płytę FDX z WD1791 i kontrolerem DMA oraz do czterech napędów. MEMU w `src/memu/memu.c` oznacza porty 0x40–0x47 jako nieobsługiwany „SJM's FDX FDC”. Wsparcie `-fdxb` w `cpm.c` łata procedury CP/M i nie emuluje kontrolera.
+
+W `FORMAT.COM` z `FDX54SYS.zip` ścieżka typów `2x` i `3x` odczytuje stan z `20h`. Bity 7 i 4 odpowiadają `BSY` i `REQ`, a maska `68h` rozróżnia fazy polecenia `20h`, statusu `28h` i komunikatu `68h`. Zapis `40h` do `22h` wybiera cel, a po `BSY` program zapisuje `00h`. Port `24h` służy do wyboru celu i wymiany bajtów. Formatter wysyła sześciobajtowe polecenia, a bit 1 statusu sygnalizuje błąd. Potwierdzono polecenia `00h`, `04h` i `06h`. Dostępne pliki nie zawierają sterownika odczytu i zapisu HDX dla CP/M. Do ich weryfikacji potrzebny jest ROM lub sterownik HDX albo ślad wymiany z rzeczywistym urządzeniem.
+
+Transport lokalny obsługuje `TEST UNIT READY`, `READ(6)` i `WRITE(6)` według instrukcji Xebec S1410. Przyjęto bloki 256 B i adresowanie liniowe. Geometria oryginalnego HDX pozostaje nieznana. Polecenia formatowania zwracają błąd. W MCP po podłączeniu FDX można użyć `harddisk_insert` i `harddisk_eject`. Zmiany zapisywane są przy odłączeniu obrazu.
 
 Instrukcja techniczna FDX opisuje domyślną bazę `40h`. Porty 40–43 zapisują rejestry FD1791, 44 udostępnia status i sterowanie, 46–47 zapisują adres DMA. Port 45 jest opisany jako zmiana wyboru napędu, bez dalszej specyfikacji. Wbrew komentarzowi MAME wybór napędu jest w bitach 0–2 portu 44. Bity 3–7 sterują gęstością, trybem napędu, DMA, zapisem i stroną. Status zawiera ustawienia napędu, INT, DRQ i READY. Baza jest ustawiana sprzętowo przez zworki.
 
@@ -32,28 +36,56 @@ Testy odtwarzają również stan odczytu i zapisu przez DRQ po przesłaniu 17 ba
 
 [FUZIX](https://github.com/EtchedPixels/FUZIX/blob/master/Kernel/platform/platform-mtx/README) wymienia kontroler FDX SASI/DMA jako nieobsługiwany. Jego sterownik IDE/PPIDE dotyczy innych adapterów i nie potwierdza protokołu HDX.
 
-- [ ] Zbadać sterowniki HDX w MEMU oraz schematy. Protokół HDX wymaga potwierdzenia.
+- [x] Potwierdzić porty i fazy poleceń formatera HDX w oryginalnym `FORMAT.COM`.
 - [x] Udostępnić osobne mapowanie FDX, bootstrap i lokalny `roms/mtx/fdx.rom` (8 KiB) w sesji. Magistrala rozdziela FDX i SDX, test CPU sprawdza DMA oraz odtworzenie transferu. Instrukcja FDX, s. 3–4, opisuje początkowe okno 0000–7FFF i kopię bootstrapu w F000.
 - [x] Odtworzyć transfer FDX podczas odczytu i zapisu przez DRQ oraz podczas DMA.
-- [ ] Potwierdzić rozruch FDX z niezmienionym ROM-em. Odczyt i zapis HDX pozostają otwarte.
+- [x] Potwierdzić zimny start FDX z niezmienionym ROM-em przez wybór Type 07 w monitorze.
+- [x] Potwierdzić automatyczny zimny start Type 03 z napędem DS/ST.
+- [x] Potwierdzić zapis CP/M, zapis IMD, ponowne montowanie i zgodność zawartości Type 07.
+- [ ] Odtworzyć czasowanie READY i działanie OUT45 po potwierdzeniu przebiegu układu E2/E3.
 
 ## Odbiór
 
-- [ ] Rozruch CP/M FDX bez modyfikacji ROM-u i odczyt/zapis na HDX z lokalnymi obrazami.
+- [x] Rozruch CP/M FDX bez modyfikacji ROM-u przez monitor Type 07 i automatycznie z Type 03.
+- [x] Zapis pliku CP/M i odczyt po zapisaniu obrazu, ponownym montowaniu i rozruchu.
+- [x] Sprawdzić odczyt i zapis lokalnego transportu SASI na blokach 256 B.
+- [ ] Potwierdzić odczyt, zapis i formatowanie z oryginalnym oprogramowaniem HDX.
 
-Testy lokalne obejmują syntetyczny bootstrap, DMA i odtworzenie transferu. MCP potwierdza podłączenie FDX, cztery napędy oraz wykonanie diagnostycznego ROM-u. Oryginalny rozruch CP/M nie został potwierdzony.
+Testy lokalne obejmują syntetyczny bootstrap, DMA i odtworzenie transferu. MCP potwierdza podłączenie FDX, cztery napędy oraz wykonanie diagnostycznego ROM-u. Rozruch CP/M z oryginalnym ROM-em potwierdzono w konfiguracji diagnostycznej opisanej poniżej.
 
 Ślad FDX01 i FDX02 wykazał, że po skopiowaniu kodu do RAM-u ROM zapisuje `0` do portu `00h`. Magistrala zwalnia teraz okno FDX również dla tej wartości. Test MCP potwierdził przejście do kodu RAM i poleceń kontrolera.
 
-W teście lokalnym FDX01 z napędem 5,25″ zatrzymuje się na sprawdzaniu READY. FDX02 z dostarczonym `Dave07Sys.imd` powtarza inicjalizację napędu. Diagnostyczne ustawienie flagi wyboru interfejsu w RAM pozwoliło dojść do odczytu sektorów. Wymaga to ustalenia sposobu wyboru typu napędu przy rozruchu. Obraz Dave07 jest konwersją Type 07, a `FDX54SYS.zip` zawiera pliki CP/M i źródła BIOS-u.
+Pierwsze testy FDX01 i FDX02 zatrzymywały się przy sprawdzaniu READY. Diagnostyczne ustawienie flagi wyboru interfejsu w RAM pozwoliło dojść do odczytu sektorów. Późniejsze testy z niezmienionym ROM-em potwierdziły rozruch opisany powyżej. Obraz Dave07 jest konwersją Type 07, a `FDX54SYS.zip` zawiera pliki CP/M i źródła BIOS-u.
 
 Ślad ujawnił też próbę odczytu sektora poza zakresem obrazu IMD. Kontroler zgłasza teraz `Record Not Found`. Test regresji sprawdza ten przypadek.
 
-## Rozruch diagnostyczny
+## Historia diagnostyki rozruchu
 
-ROM E435 startuje z typem 03, który wykonuje podwójne kroki dla dysku 80-ścieżkowego Type 07. Dodatkowo warunek READY w obu sprawdzonych ROM-ach wybiera bit przeciwny do oczekiwanego na podstawie tabeli sygnałów instrukcji FDX. Przyczyna tej rozbieżności pozostaje do wyjaśnienia.
+ROM E435 startuje z typem 03. Obraz Type 07 ma 80 cylindrów. Podwójne krokowanie opisuje fizyczny napęd, a ROM dobiera liczbę kroków do typu dysku i konfiguracji napędu.
 
-Tymczasowa kopia E435 z typem 07 i odwróconym skokiem READY uruchomiła CP/M z `Dave07Sys.imd`. Ślad wywołań BDOS potwierdził prompt `A>` oraz wynik `DIR` zawierający pliki systemowe. MCP potwierdził wektory CP/M w uruchomionej aplikacji. Oba oryginalne ROM-y pozostały bez zmian. Wyświetlanie całej konsoli FDX w interfejsie aplikacji nie zostało potwierdzone.
+Tymczasowa kopia E435 z typem 07 i odwróconym skokiem READY uruchomiła CP/M z `Dave07Sys.imd`. Ślad wywołań BDOS potwierdził prompt `A>` oraz wynik `DIR` zawierający pliki systemowe. MCP potwierdził prompt i wynik `DIR` w konsoli 80-kolumnowej. Oba oryginalne ROM-y pozostały bez zmian.
+
+Karta 80-kolumnowa obsługuje porty `30h–33h` i `38h–39h`, pamięć znaków i atrybutów, początek obrazu oraz pozycję kursora. Zestaw znaków jest przybliżony. Miganie, tryb graficzny i pełna zgodność z układem 6845 pozostają do sprawdzenia. Po podłączeniu FDX aplikacja wyświetla konsolę 80-kolumnową.
+
+Przed korektą READY oryginalny E435 z `Dave07Sys.imd` i ustawieniami `EightInch=true, DoubleTrack=false` docierał do BIOS-u CP/M i programu `CONFIG B:07`. Po wysłaniu Enter ciepły start kończył się błędem odczytu. Obraz Type 07 pochodzi z dysku 5,25″ o 80 ścieżkach, więc ustawienie 8″ służyło wyłącznie diagnozie.
+
+Schemat FDC1 prowadzi RY5 do D6 i RY8 do D7. Linie są aktywne nisko. Przy braku gotowego napędu model zwraca `C0h`, przy gotowym 5,25″ zwraca `80h`, a przy gotowym 8″ `40h`. RY5 pochodzi z układu nadzorującego impulsy indeksu, więc model pomija jego czas przejściowy. E435 pod `FE8B` rozpoznaje `C0h` jako stan oczekiwania, a pod `FE51` sprawdza D7 dla typu 07.
+
+Test MCP z niezmienionym E435 i `Dave07Sys.imd` potwierdził zimny start przez `BB07`, pełny wynik `DIR`, wykonanie `STAT` i powrót do `A>`. Napęd przez cały test miał ustawienia 5,25″ DS/DT. Automatyczny start z tym obrazem zgłasza `Bad Sector` po `Boot B03`.
+
+Automatyczny start Type 03 z napędem 5,25″ DS/ST potwierdzono na lokalnym obrazie `roms/mtx/fdx-type03-hxc.imd`. E435 wyświetlił `Boot B03`, CP/M wykonał `DIR` i `STAT`, po czym wrócił do `A>`. Obraz powstał z [archiwum HxC](http://www.primrosebank.net/computers/mtx/projects/hxc/SDHxCFE_Memotech_Type03_Boot.zip). Konwerter sprawdza CRC sektorów, wybiera pełne ścieżki HFE i uzupełnia brakujące puste ścieżki bajtem `E5h`. Obraz służy do lokalnego testowania.
+
+`python scripts/convert-mtx-type03-hxc.py <archiwum.zip> <nowy.imd>` odtwarza konwersję zweryfikowanego archiwum. `python scripts/check-mtx-fdx-original-mcp.py --disk roms/mtx/fdx-type03-hxc.imd --single-track` sprawdza automatyczny start.
+
+Opcja `--check-persistence` dla Dave07 z `--monitor-type 07` kopiuje `CPMGEN.SUB` przez PIP, zapisuje obraz, ponownie go montuje i sprawdza zawartość pliku po rozruchu. Oryginał pozostaje bez zmian.
+
+`python scripts/check-mtx-fdx-original-mcp.py --disk <plik.imd lub zip> --monitor-type 07` sprawdza zimny start, `DIR` i powrót z `STAT`. Opcjonalne `--rom` wskazuje lokalny ROM 8 KiB. Skrypt zachowuje i przywraca ROM w katalogu wynikowym. Przy wyborze monitora ponawia próbę, jeśli emulator pominie naciśnięcie Enter podczas startu.
+
+Schemat FDC1 pokazuje osobne sygnały `RY5` i `RY8` oraz wejścia przełączników konfiguracji napędu. `OUT 45h` kasuje gotowość 5,25″ przez E2/E3, bez zmiany wyboru w `44h` i bez kasowania `RY8`. Powrót `RY5` zależy od indeksu i układu nadzorującego. Dokładna chwila wymaga pomiaru INDEX, E2 Q i RY5 na płytce. Schemat zawiera ręczną poprawkę wartości C4. Model nie odwzorowuje tego czasu.
+
+Ustawienia napędu są teraz niezależne od obrazu i pozostają po wymianie dysku. W MCP akcja `emulator_media` / `disk_configure` przyjmuje `driveIndex` oraz `driveConfiguration` z polami `eightInch`, `doubleSided`, `doubleTrack`, `stepRate` (0–3). Status zwraca `driveConfigurations`. Dla powyższego eksperymentu ustaw `true`, `true`, `false`, `0`. Domyślne ustawienia odpowiadają napędowi 5,25″ dwustronnemu o podwójnej gęstości ścieżek.
+
+Katalog MAME identyfikuje `fdx07sys.imd` sumą SHA-1 `508740419830d27f7f4cf475adddd0538720e1d3`. Lokalny `Dave07Sys.imd` ma tę samą sumę. Definicja `memotech-type03` w cpmtools opisuje 40 ścieżek, dwie strony i 16 sektorów po 256 B.
 
 `python scripts/create-mtx-fdx-diagnostic-rom.py` tworzy lokalny `roms/mtx/fdx-diagnostic.rom` z rozpoznanego E435. Skrypt nie nadpisuje istniejących plików. Do ręcznego testu można użyć tej kopii jako `roms/mtx/fdx.rom` w katalogu uruchomieniowym aplikacji, zachowując poprzedni plik. Kopia służy wyłącznie do diagnozy.
 
@@ -62,6 +94,7 @@ FDX udostępnia cztery napędy w panelu. Obrazy ImageDisk (`.imd`) zachowują ko
 ## Źródła
 
 - [Kod emulatora](https://github.com/Memotech-Bill/MEMU)
+- [Obsługa karty 80-kolumnowej w MEMU](https://github.com/Memotech-Bill/MEMU/blob/main/src/memu/mon.c)
 - [Instrukcja techniczna FDX, rozdział 2](http://primrosebank.net/computers/mtx/documents/FDX/FDX_Technical.pdf)
 - [Dekodowanie portów w MEMU](https://github.com/Memotech-Bill/MEMU/blob/main/src/memu/memu.c)
 - [Obsługa CP/M w MEMU](https://github.com/Memotech-Bill/MEMU/blob/main/src/memu/cpm.c)
@@ -69,4 +102,5 @@ FDX udostępnia cztery napędy w panelu. Obrazy ImageDisk (`.imd`) zachowują ko
 - [Sterownik dysków MTX w FUZIX](https://github.com/EtchedPixels/FUZIX/tree/master/Kernel/platform/platform-mtx)
 - [Specyfikacja techniczna MTX, opis płyty WD1791 i DMA](https://static1.squarespace.com/static/668031d72eeda76df26fd015/t/69f8bb6ba44f9a297997a871/1777908588347/MTX%2BMemotech%2BMTX%2Bseries%2B-%2Btechnical%2Bspecification.pdf)
 - [Dokumentacja sprzętowa](https://www.rigpix.com/vcomp/memotech_mtx500-512_service.pdf)
+- [Instrukcja Xebec S1410](https://bitsavers.trailing-edge.com/pdf/xebec/Xebec_S1410/104524C_S1410Man_Aug83.pdf) opisuje komendy SASI. Nie potwierdzono, że HDX używał tego modelu kontrolera.
 
