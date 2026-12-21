@@ -17,7 +17,11 @@ public sealed partial class SordM5EmulatorSession
     public IReadOnlyList<string> SavePrintout(string path) => PrintoutExporter.SavePng(RenderPrintout(), path);
     private void AttachPrinter(PrinterProfile? profile, PrintCapture? capture)
     {
-        lock (_sync) _machine.Bus.PrinterByteWritten = capture is null ? null : b => capture.Add(b);
+        lock (_sync)
+        {
+            _machine.Bus.PrinterByteWritten = capture is null ? null : b => capture.Add(b);
+            _machine.Bus.PrinterReady = capture is not null;
+        }
     }
     private void OnPrinterChanged() => PrinterChanged?.Invoke(this, EventArgs.Empty);
 }

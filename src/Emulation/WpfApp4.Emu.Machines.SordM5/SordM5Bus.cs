@@ -56,7 +56,8 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
     private byte _resetKeyStatus;
     private byte _printerData;
     public Action<byte>? PrinterByteWritten { get; set; }
-    public bool PrinterBusy { get; set; }
+    // IC46 inverts PBUSY onto D1: https://www.8bity.cz/files/Sord/sord_m5_scheme_mono.bmp
+    public bool PrinterReady { get; set; }
     public SordM5CassetteDeck Cassette { get; } = new();
     public CassetteSignalRecorder TapeRecorder { get; } = new();
     public SordSi5? Si5 { get; private set; }
@@ -79,7 +80,7 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
         else if (Si5 is not null)
         {
             Si5 = null;
-            _ctcIrqPending[1] = false;
+            _ctcIrqPending[SerialInterruptChannel] = false;
             UpdateIrqLine();
         }
     }
@@ -117,6 +118,8 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
     private readonly long[] _ctcCounter = new long[4];
     private readonly bool[] _ctcRunning = new bool[4];
     private readonly bool[] _ctcIrqPending = new bool[4];
+    // EXINT enters CK0 on IC19: https://www.8bity.cz/files/Sord/sord_m5_scheme_mono.bmp
+    private const int SerialInterruptChannel = 0;
 
     public SordM5Bus(byte[]? biosRom = null, bool is32k = false)
     {
@@ -194,7 +197,6 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
         _keyboardRowSelect = 0;
         _tapePrinterStatus = 0;
         _printerData = 0;
-        PrinterBusy = false;
         _ctcVectorBase = 0;
         Array.Clear(_ctcIntEnable);
         Array.Clear(_ctcCounterMode);
@@ -279,7 +281,7 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
         };
     }
 
-    // perf-reviewed 2026-12-21: 10M reads of 50h, Release best of five, 44.21 -> 44.30 ms.
+    // perf-reviewed 2026-12-21: 90 frames polling 50h with expansions off, Release best of seven, 74.71 -> 74.50 ms, 0 B.
     public byte In(ushort port)
     {
         byte p = DecodePort(port);
@@ -350,7 +352,7 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
         }
         else if (p == 0x50)
         {
-            return (byte)(_resetKeyStatus | (Cassette.Level ? 1 : 0) | (PrinterBusy ? 2 : 0));
+            return (byte)(_resetKeyStatus | (Cassette.Level ? 1 : 0) | (PrinterReady ? 2 : 0));
         }
         return 0xFF;
     }
@@ -459,7 +461,7 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
             return;
         }
 
-        if (ch == 1) _serialRisingEdge = (value & 0x10) != 0;
+        if (ch == SerialInterruptChannel) _serialRisingEdge = (value & 0x10) != 0;
         _ctcIntEnable[ch] = (value & 0x80) != 0;
         _ctcCounterMode[ch] = (value & 0x40) != 0;
         _ctcPrescaler[ch] = (value & 0x20) != 0 ? 256 : 16;
@@ -472,10 +474,11 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
         }
     }
 
+    // perf-reviewed 2026-12-21: SI-5 1M transfers, Release best of five 214.3 -> 213.1 ms, 24 -> 24 B.
     private void AdvanceCtc(long cycles)
     {
         // TMS9918 GROMCLK (CPU clock / 8) feeds CTC 2. CTC 2 ZC clocks the SI-5 8251.
-        // The inverted RxRDY signal feeds CTC 1: https://hardyboy.livedoor.blog/archives/cat_242269.html
+        // The inverted RxRDY signal reaches CTC 0 via EXINT, as shown on the M5 motherboard schematic.
         long serialClock = 0;
         if (Si5 is not null)
         {
@@ -524,7 +527,7 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
 
     private bool ClockSerialInterrupt()
     {
-        const int channel = 1;
+        const int channel = SerialInterruptChannel;
         if (!_ctcRunning[channel] || !_ctcCounterMode[channel]) return false;
 
         _ctcCounter[channel] -= _ctcPrescaler[channel];
@@ -711,7 +714,7 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
         new(_ctcVectorBase, (bool[])_ctcIntEnable.Clone(), (bool[])_ctcCounterMode.Clone(),
             (int[])_ctcPrescaler.Clone(), (bool[])_ctcAwaitingConstant.Clone(), (byte[])_ctcTimeConstant.Clone(),
             (long[])_ctcCounter.Clone(), (bool[])_ctcRunning.Clone(), (bool[])_ctcIrqPending.Clone(),
-            _serialClockPhase, _serialRisingEdge), TapeRecorder.Capture(), _cartridgeRam, _printerData, PrinterBusy,
+            _serialClockPhase, _serialRisingEdge), TapeRecorder.Capture(), _cartridgeRam, _printerData, PrinterReady,
         _standalonePi5?.CaptureState(), GetSi5Rom(), Si5ExternalMemorySelect, _resetKeyStatus != 0);
 
     public void RestoreState(SordM5BusSnapshot snapshot)
@@ -726,7 +729,8 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
         _tapePrinterStatus = snapshot.TapeControl;
         _resetKeyStatus = snapshot.ResetKeyPressed ? (byte)0x80 : (byte)0;
         _printerData = snapshot.PrinterData;
-        PrinterBusy = snapshot.PrinterBusy;
+        // The legacy snapshot member stores the level of bit 1.
+        PrinterReady = snapshot.PrinterBusy;
         TapeRecorder.Restore(snapshot.Recording ?? new(0, false, [], false));
         if (snapshot.Fd5 is not null)
             (Fd5 ?? throw new InvalidOperationException("FD-5 ROM is required to restore the drive.")).RestoreState(snapshot.Fd5);

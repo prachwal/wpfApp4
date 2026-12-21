@@ -4,15 +4,21 @@ namespace WpfApp4.Emu.Machines.SordM5.Tests;
 
 public sealed class SordFd5RomTests
 {
+    private static readonly string RomDirectory = Path.GetFullPath(Path.Combine(
+        AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", "roms", "sordm5"));
+
     [Fact]
     public void OriginalFirmwareStartsAndAcknowledgesHostData()
     {
-        string path = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", "roms", "sordm5", "fd5.rom"));
+        string path = Path.Combine(RomDirectory, "fd5.rom");
         if (!File.Exists(path)) return;
         byte[] rom = File.ReadAllBytes(path);
         Assert.Equal(0x4000, rom.Length);
         SordFd5 board = new(rom);
         board.Advance(1_100_000);
+        var startup = board.CaptureState();
+        Assert.NotNull(startup.Fdc.Pio);
+        Assert.Equal<byte>([0x03, 0xef, 0x03], startup.Fdc.Pio.Command.AsSpan(0, startup.Fdc.Pio.CommandLength).ToArray());
 
         // Release NMI and assert retry before sending the first command byte.
         board.HostWrite(3, 0xc0);
@@ -26,5 +32,25 @@ public sealed class SordFd5RomTests
         var state = board.CaptureState();
         Assert.False(state.Ppi.ObfA);
         Assert.Equal(0x06, state.Control & 7);
+    }
+
+    [Theory]
+    [InlineData(160)]
+    [InlineData(320)]
+    public void BasicFReachesTheDiskRequestAfterTheChannelHandshake(int sizeKiB)
+    {
+        string bios = Path.Combine(RomDirectory, "bios.rom");
+        string basic = Path.Combine(RomDirectory, "basic-f.bin");
+        string drive = Path.Combine(RomDirectory, "fd5.rom");
+        if (!File.Exists(bios) || !File.Exists(basic) || !File.Exists(drive)) return;
+
+        var machine = SordM5Machine.Create(File.ReadAllBytes(bios), File.ReadAllBytes(basic));
+        machine.Bus.AttachFd5(File.ReadAllBytes(drive));
+        var board = machine.Bus.Fd5!;
+        board.Fdc.Insert(0, new SordFd5DiskImage(new byte[sizeKiB * 1024], writable: true));
+        machine.Machine.Run(6_000_000, CancellationToken.None);
+
+        Assert.Equal(0x3d, board.Interface.CaptureState().Data);
+        Assert.True(board.Fdc.MotorOn);
     }
 }

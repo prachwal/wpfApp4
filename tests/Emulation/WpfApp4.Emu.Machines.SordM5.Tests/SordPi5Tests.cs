@@ -6,6 +6,24 @@ namespace WpfApp4.Emu.Machines.SordM5.Tests;
 public sealed class SordPi5Tests
 {
     [Fact]
+    public void ReadingStatusPreservesTheNextStrobeAndAck()
+    {
+        SordPi5 pi = new();
+        pi.Reset();
+        pi.HostWrite(3, 0xc1);
+        pi.PeripheralWriteControl(0x03); // FD-5 reports STB and ACK low in its status byte.
+        pi.HostWrite(0, 0x61);
+
+        Assert.Equal(0, pi.HostRead(2) & 0xf0);
+        Assert.True(pi.CaptureState().Ppi.ObfA);
+        Assert.Equal(0x61, pi.PeripheralReadData());
+        pi.PeripheralWriteData(0x0b);
+        Assert.Equal(0xa0, pi.HostRead(2) & 0xf0);
+        Assert.Equal(0x0b, pi.HostRead(0));
+        Assert.Equal(0x80, pi.HostRead(2) & 0xf0);
+    }
+
+    [Fact]
     public void NmiFollowsPortBOutputDirectionAndModeReset()
     {
         SordPi5 pi = new();

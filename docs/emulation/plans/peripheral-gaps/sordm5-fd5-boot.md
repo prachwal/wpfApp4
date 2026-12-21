@@ -6,11 +6,17 @@ Porównano mapę portów i sygnały PPI z MAME. Test lokalny potwierdza wymianę
 
 [Katalog MAME](https://data.spludlow.co.uk/mame/machine/m5) identyfikuje `sordfd5.rom` jako 16384 B, CRC32 `7263BBC5`, SHA-1 `B729500D3D2B2E807D384D44B76EA5AD23996F4A`. [Indeks archiwum](https://www.planetemu.net/en/rom/mame-roms-merged/m5) wymienia ten plik. Licencja na redystrybucję obrazu pozostaje niepotwierdzona. `scripts/rom-readiness.py` sprawdza CRC lokalnego `fd5.rom`.
 
+Opcjonalny test `BasicFReachesTheDiskRequestAfterTheChannelHandshake` używa trzech plików przekazanych do lokalnych testów. Umieść je w katalogu `roms/sordm5/` pomijanym przez Git pod nazwami `bios.rom` (8192 B), `basic-f.bin` (20480 B) i `fd5.rom` (16384 B). Przy braku któregoś pliku test nie wykonuje próby z oryginalnym oprogramowaniem.
+
 Test z diagnostycznym kodem Z80 na płycie FD-5 sprawdza odczyt i zapis sektora dla obrazów 160 i 320 KiB oraz odtworzenie stanu podczas odczytu.
 
 Obrazy 320 KiB przechowują głowice kolejno w obrębie cylindra, zgodnie z [formatem MAME](https://github.com/mamedev/mame/blob/master/src/lib/formats/upd765_dsk.cpp). Test sprawdza odczyt obu głowic i pozycję zapisu na kolejnym cylindrze.
 
-`python scripts/check-sord-fd5-mcp.py` oraz wariant `--phase write` sprawdzają przez MCP odtworzenie podczas odczytu i zapisu sektora na drugiej głowicy. Skrypt ponownie montuje zapisany obraz. Test używa diagnostycznego ROM-u FD-5. Po odtworzeniu zapis może trafić do kopii konfliktowej wskazanej w stanie napędu.
+`python scripts/check-sord-fd5-mcp.py` sprawdza przez MCP odtworzenie podczas odczytu (`--phase read`) lub zapisu (`--phase write`) na ostatniej głowicy obrazu `--size-kib 160` albo `--size-kib 320`. Skrypt porównuje cały zapisany obraz z oczekiwanym obrazem i montuje go ponownie. Po odtworzeniu zapis może trafić do kopii konfliktowej wskazanej w stanie napędu.
+
+Test generuje diagnostyczny ROM FD-5 i kartridż hosta. Opcja `--app` wskazuje oddzielną kopię aplikacji. Do przeprowadzenia próby bez fabrycznych ROM-ów można w tej kopii umieścić `roms/sordm5/bios.rom` o długości 8192 B, z pierwszymi trzema bajtami `C3 05 20` (skok do kodu testowego kartridża) i pozostałymi bajtami równymi zero.
+
+Próby MCP przeszły dla obu pojemności i obu faz. Stan zapisano przy bajcie 38 z 256 podczas odczytu i przy bajcie 115 z 256 podczas zapisu. Porównanie całego obrazu potwierdziło skopiowanie sektora 1 do 2 na głowicy 0 (160 KiB) i 1 (320 KiB).
 
 ## Zakres
 
@@ -29,7 +35,9 @@ MAME `fd5_data_r/w` wystawia impulsy ACK na PC6 i STB na PC4. `ppi_pc_r` przesta
 - [x] Porównać `SordFd5.HostRead`, `HostWrite`, `ReadStatus` i `In/Out` z mapą bitów MAME; zweryfikować NMI i polaryzację STB/ACK.
 - [x] Uruchomić oryginalny firmware FD-5 i sprawdzić potwierdzenie bajtu hosta w `SordFd5RomTests`.
 - [x] Potwierdzić wykonanie oryginalnego firmware napędu w aplikacji przez `scripts/check-local-peripheral-roms-mcp.py`.
-- [ ] Z lokalnym `fd5.rom` prześledzić reset, komunikację PPI oraz komendy µPD765. Skorygować tylko rozbieżności potwierdzone śladem.
+- [x] Prześledzono reset z lokalnym `fd5.rom`, komendy SPECIFY (`03 00 00`, `03 EF 00`, `03 EF 03`) i dwukierunkową transmisję z BASIC-F. Poprawka PI-5 przywraca brakujący bajt odpowiedzi.
+- [ ] Po poprawce BASIC-F przechodzi negocjację kanału i dochodzi do obsługi dysku. Test z lokalnym `basic-f.bin` sprawdza włączenie silnika na pustych obrazach 160 i 320 KiB. FD-5 włącza silnik przez port `40h` i czeka na przerwanie µPD765 w procedurze `1FC0h`. Czekanie kończy się kodem błędu bez polecenia odczytu sektora. W diagnostycznej próbie podanie statusu READY `C0` po włączeniu silnika pozwoliło wykonać SENSE INTERRUPT STATUS i RECALIBRATE. Potrzebne jest potwierdzenie sprzętowego sygnału READY i próba z dyskiem startowym.
+- [x] MCP potwierdza stan oczekiwania na obu pojemnościach przy oryginalnym oprogramowaniu. BASIC-F wyświetla nazwę, silnik pracuje, ostatnia komenda µPD765 to `03 EF 03`, a CPU napędu jest w pętli `1FD4h`.
 - [ ] Rozruch 160 i 320 KiB, odczyt katalogu i pliku; zapis sektora, zapis obrazu i ponowny odczyt. W MCP sprawdzić też restore podczas transferu.
 
 ## Odbiór

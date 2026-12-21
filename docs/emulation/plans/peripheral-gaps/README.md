@@ -2,6 +2,10 @@
 
 Indeks osobnych planów wynikających z [macierzy sprzętu](../2026-12-20-new-machines-peripherals-matrix.md). Plany obejmują również opcjonalne rozszerzenia i zadania weryfikacyjne. Status każdego elementu opisano w jego pliku.
 
+[Materiały Sord/MTX](sord-mtx-materials.json) zawierają lokalne ścieżki względne, sumy i status zgody na testy. `python scripts/check-sord-mtx-materials.py` sprawdza pliki bez pobierania i rozpakowywania ich na dysk. Zgoda na testy nie potwierdza licencji na redystrybucję.
+
+[Odbiór zgłoszenia #48](sord-mtx-issue-48-acceptance.md) zbiera wyniki prób i otwarte blokady.
+
 ## SVI
 
 - [SVI — karta 80 kolumn](svi-80-kolumn.md)

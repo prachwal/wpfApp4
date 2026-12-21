@@ -82,12 +82,14 @@ public sealed class SordSi5Tests
     }
 
     [Fact]
-    public void ReceiveResumesFromSnapshotAndInterruptsOnCtcChannelOne()
+    public void ReceiveResumesFromSnapshotAndInterruptsOnCtcChannelZero()
     {
         SordM5Bus bus = new();
         bus.SetSi5Attached(true);
         bus.Out(0, 0xe0);
-        bus.Out(1, 0xc7); // Falling edge on the inverted RXRDY input
+        bus.Out(0, 0xcd); // M5 Terminal selects falling-edge counter mode on EXINT.
+        bus.Out(0, 1);
+        bus.Out(1, 0xd7); // The other channel's edge selection must not affect EXINT.
         bus.Out(1, 1);
         bus.Out(2, 0x47);
         bus.Out(2, 1);
@@ -103,7 +105,7 @@ public sealed class SordSi5Tests
         restored.Advance(52);
         Assert.Null(vector);
         restored.Advance(1);
-        Assert.Equal((byte)0xe2, vector);
+        Assert.Equal((byte)0xe0, vector);
         Assert.Equal(0x87, restored.In(0x61));
         Assert.Equal(0xa6, restored.In(0x6c));
         Assert.Equal(0x85, restored.In(0x61));
@@ -111,5 +113,42 @@ public sealed class SordSi5Tests
         restored.Reset();
         Assert.NotNull(restored.Si5);
         Assert.Equal(0x85, restored.In(0x61));
+    }
+
+    [Fact]
+    public void ReceivesSerialVectorAheadOfPendingTimer()
+    {
+        var m5 = SordM5Machine.Create();
+        var bus = m5.Bus;
+        m5.Cpu.SetRegister("I", 0x70);
+        m5.Cpu.SetRegister("IM", 2);
+        m5.Cpu.SetRegister("IFF1", 1);
+        m5.Cpu.SetRegister("SP", 0x7ff0);
+        bus.Write(0x7000, 0x10);
+        bus.Write(0x7001, 0x70);
+        bus.Write(0x7002, 0x20);
+        bus.Write(0x7003, 0x70);
+        bus.SetSi5Attached(true);
+        bus.Out(0, 0xcd);
+        bus.Out(0, 1);
+        bus.Out(1, 0x87);
+        bus.Out(1, 1);
+        bus.Out(2, 0x47);
+        bus.Out(2, 1);
+        bus.Out(0x61, 0x4d);
+        bus.Out(0x61, 4);
+        Assert.True(bus.Si5!.TryReceive(0x52));
+        bus.Advance(80);
+        Assert.True(bus.Si5.ReceiveReady);
+        var pending = bus.CaptureState().Ctc!.Pending;
+        Assert.True(pending[0]);
+        Assert.True(pending[1]);
+
+        _ = m5.Machine.RunInstruction();
+
+        Assert.Equal(0x7010u, m5.Cpu.ProgramCounter);
+        pending = bus.CaptureState().Ctc!.Pending;
+        Assert.False(pending[0]);
+        Assert.True(pending[1]);
     }
 }

@@ -59,7 +59,7 @@ public sealed class SordM5Machine : IMachineFrameDisplay, IAudioStreamSource, IJ
         SordM5CpuCore core = new(cpu, bus);
         bus.AttachCpu(core);
         bus.AttachVectorInterrupt(cpu.RaiseInterrupt);
-        cpu.InterruptAcknowledged += bus.AcknowledgeInterrupt;
+        cpu.InterruptAcknowledged += core.DeferInterruptAcknowledgement;
         Machine machine = new(core, bus, [bus], new MachineTiming(SordM5Bus.ClockHz), continueWhenHalted: true);
         machine.Reset();
         Dictionary<string, IDevice> devices = new(StringComparer.Ordinal)
@@ -99,6 +99,8 @@ public sealed class SordM5Machine : IMachineFrameDisplay, IAudioStreamSource, IJ
 
     private sealed class SordM5CpuCore(CpuZ80 cpu, SordM5Bus bus) : IDebuggableCpu, IInterruptible
     {
+        private bool _interruptAccepted;
+
         public string Name => cpu.Name;
         public long TotalCycles => cpu.TotalCycles;
         public bool Halted => cpu.Halted;
@@ -115,8 +117,18 @@ public sealed class SordM5Machine : IMachineFrameDisplay, IAudioStreamSource, IJ
                 Reset();
             }
 
-            return cpu.Step();
+            CpuStepResult result = cpu.Step();
+            if (_interruptAccepted)
+            {
+                _interruptAccepted = false;
+                bus.AcknowledgeInterrupt();
+            }
+
+            return result;
         }
+
+        // The Z80 samples the vector after accepting the interrupt, during its acknowledge cycle.
+        public void DeferInterruptAcknowledgement() => _interruptAccepted = true;
 
         public CpuSnapshot Capture() => cpu.Capture();
         public void Restore(CpuSnapshot snapshot) => cpu.Restore(snapshot);

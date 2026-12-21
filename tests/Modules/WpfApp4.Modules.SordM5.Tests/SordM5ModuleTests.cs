@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.Text.Json;
 using System.Windows.Input;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -104,6 +105,32 @@ public sealed class SordM5ModuleTests
         Assert.False(vm.HandleKeyDown(Key.F12, ModifierKeys.None));
         vm.HandleKeyUp(Key.A);
         vm.ReleaseKeys();
+    }
+
+    [Fact]
+    public void AttachedPrinterSignalsReadyAfterResetAndRestore()
+    {
+        using SordM5EmulatorSession session = new(new StubLocalization());
+        byte[] disconnectedState = session.SaveState();
+        Assert.False(ReadPrinterLine(disconnectedState));
+
+        Assert.True(session.SetPrinter("fx80"));
+        Assert.True(ReadPrinterLine(session.SaveState()));
+        session.Reset();
+        Assert.True(ReadPrinterLine(session.SaveState()));
+        session.LoadState(disconnectedState);
+        byte[] connectedState = session.SaveState();
+        Assert.True(ReadPrinterLine(connectedState));
+
+        Assert.True(session.SetPrinter(null));
+        session.LoadState(connectedState);
+        Assert.False(ReadPrinterLine(session.SaveState()));
+    }
+
+    private static bool ReadPrinterLine(byte[] snapshot)
+    {
+        using JsonDocument document = JsonDocument.Parse(snapshot);
+        return document.RootElement.GetProperty("Machine").GetProperty("Bus").GetProperty("PrinterBusy").GetBoolean();
     }
 
     private sealed class StubLocalization : ILocalizationService

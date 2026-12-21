@@ -22,16 +22,17 @@ public sealed class SordPi5
         _portBInput = true;
     }
 
+    // perf-reviewed 2026-12-21: Release, best of seven, 5M mode 2 reads: 152.30 -> 59.43 ms, 0 B.
     public byte HostRead(ushort port)
     {
         int p = port & 3;
         if (p == 2)
         {
-            _ppi.SetPortCInput(0, (_control & 2) != 0);
-            _ppi.SetPortCInput(1, (_control & 4) != 0);
-            _ppi.SetPortCInput(2, (_control & 1) != 0);
-            _ppi.SetPortCInput(4, (_control & 8) != 0);
-            _ppi.SetPortCInput(6, (_control & 16) != 0);
+            // The FD-5 status readback shares these bit positions with ACK and STB.
+            // Only a peripheral data transfer drives the handshake edges.
+            byte inputs = (byte)(0xa8 | ((_control >> 1) & 3) | ((_control & 1) << 2) |
+                ((_control & 8) << 1) | ((_control & 16) << 2));
+            return _ppi.ReadPortC(inputs);
         }
         return _ppi.In((ushort)p);
     }
@@ -84,7 +85,8 @@ public sealed class SordPi5
     public SordPi5State CaptureState() => new(_ppi.CaptureState(), _ppi.PortA, _control, _nmi);
     public void RestoreState(SordPi5State state)
     {
-        _ppi.RestoreState(state.Ppi);
+        // Older snapshots could have left a handshake line low after a status read.
+        _ppi.RestoreState(state.Ppi with { PortCInputs = (byte)(state.Ppi.PortCInputs | 0x51) });
         _portBInput = (state.Ppi.Control & 2) != 0;
         _control = state.Control;
         _nmi = state.Nmi;

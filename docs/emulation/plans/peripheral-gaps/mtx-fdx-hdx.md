@@ -83,6 +83,21 @@ Opcja `--check-persistence` dla Dave07 z `--monitor-type 07` kopiuje `CPMGEN.SUB
 
 Schemat FDC1 pokazuje osobne sygnały `RY5` i `RY8` oraz wejścia przełączników konfiguracji napędu. `OUT 45h` kasuje gotowość 5,25″ przez E2/E3, bez zmiany wyboru w `44h` i bez kasowania `RY8`. Powrót `RY5` zależy od indeksu i układu nadzorującego. Dokładna chwila wymaga pomiaru INDEX, E2 Q i RY5 na płytce. Schemat zawiera ręczną poprawkę wartości C4. Model nie odwzorowuje tego czasu.
 
+### Weryfikacja etapów 4 i 6 z #48
+
+- **FDX READY — częściowy.** W `MtxFdxController` status `44h` oblicza READY od razu z wyboru napędu, obecności nośnika i konfiguracji 5,25″/8″. Zapis `45h` pomija zmianę stanu. Do wyznaczenia chwili powrotu RY5 w cyklach potrzeba wspólnego śladu I/O oraz przebiegów INDEX, E2 Q, RY5 i RY8, wraz z rewizją FDC1 i rzeczywistą wartością C4. Ślad powinien obejmować zapisy `45h` przed i po INDEX oraz w obu konfiguracjach napędu.
+- **Odczyt rysunku FDC1.** Lokalny skan `img000.jpg` z archiwum schematów FDX przedstawia FDC1 Issue 1 z 25.04.1983. Jeden człon E2 (74LS123) podaje wyjście odwrócone na D układu E3 (74LS74). Drugi człon E2 ma `OUT 45` na wejściu kasowania i steruje kasowaniem E3 przez Q. Linia INDEX z J2/31 jest doprowadzona przez F6 (7407) do zegara E3 i wejścia B drugiego członu E2. RY5 wychodzi z odwróconego wyjścia E3. R9 i R12 mają po 100 kΩ, C3 ma 22 µF, a odręczna poprawka przy C4 wygląda na 10 µF. Wartość C4 na płytce i czasy obu członów nadal wymagają pomiaru.
+- **HDX — eksperymentalny.** Powyższy opis portów i faz pochodzi z wcześniejszej analizy formatera. Archiwum `FDX54SYS.zip` odnaleziono w lokalnym katalogu pobierania. Dostępny opis producenta potwierdza CP/M 2.2 i wymaganie Communications Board. Do odbioru poleceń, faz REQ/ACK, formatu bloków oraz geometrii potrzebny jest sterownik HDX lub ślad sprzętu z identyfikacją kontrolera. [Instrukcja użytkownika MTX, opis FDX/HDX](https://www.manualslib.com/manual/4257376/Memotech-Limited-Mtx-Series.html?page=208)
+
+Ponowny odczyt statyczny lokalnego `FORMAT.COM` (1920 B, SHA-256 `bb7dce752691091ba474e6a4abc8b8ba24b23ed9187085b0c06aefb969758c4c`) potwierdził sekwencję wyboru pod `0410h–042Dh`, oczekiwanie na REQ i odczyt statusu oraz komunikatu pod `042Eh–0458h`, a także wysyłanie bajtu polecenia pod `0461h–0475h`. Adresy zakładają ładowanie pliku COM od `0100h`.
+
+Reklama Memotech z grudnia 1983 r. wymienia dla HDX napęd dyskietek Qume i 5,25″ Winchester w wariantach 5, 10 lub 20 MB. To pojemności katalogowe. Geometria sektorów, konfiguracja LUN i model kontrolera pozostają nieustalone. [Reklama Memotech, Practical Computing](https://www.worldradiohistory.com/UK/Practical-Computing/80s/Practical-Computing-1983-12-S-OCR.pdf#page=11)
+
+Ponowna próba MCP z niezmienionym E435 (SHA-1 `4671ee49bb96262b0468f7122a49bf2588170903`) potwierdziła zimny start, `DIR` oraz `STAT` w obu konfiguracjach. Polecenia skryptu `scripts/check-mtx-fdx-original-mcp.py` i wyniki:
+
+- `--disk roms/mtx/fdx-type03-hxc.imd --single-track` uruchomiło `Boot B03` i pokazało 290 KiB wolnych w `STAT`. SHA-1 obrazu `d131cc2cf7503aafc8c80be149198265f8fbbd67`.
+- `--disk <Dave07Sys_imd.zip> --monitor-type 07 --check-persistence` uruchomiło CP/M przez `BB07` i pokazało 384 KiB wolnych. `PIP` skopiował plik `CPMGEN.SUB` na roboczym obrazie. `TYPE` zwrócił oczekiwaną treść po zapisie, ponownym montowaniu i rozruchu. SHA-1 obrazu `508740419830d27f7f4cf475adddd0538720e1d3`.
+
 Ustawienia napędu są teraz niezależne od obrazu i pozostają po wymianie dysku. W MCP akcja `emulator_media` / `disk_configure` przyjmuje `driveIndex` oraz `driveConfiguration` z polami `eightInch`, `doubleSided`, `doubleTrack`, `stepRate` (0–3). Status zwraca `driveConfigurations`. Dla powyższego eksperymentu ustaw `true`, `true`, `false`, `0`. Domyślne ustawienia odpowiadają napędowi 5,25″ dwustronnemu o podwójnej gęstości ścieżek.
 
 Katalog MAME identyfikuje `fdx07sys.imd` sumą SHA-1 `508740419830d27f7f4cf475adddd0538720e1d3`. Lokalny `Dave07Sys.imd` ma tę samą sumę. Definicja `memotech-type03` w cpmtools opisuje 40 ścieżek, dwie strony i 16 sektorów po 256 B.

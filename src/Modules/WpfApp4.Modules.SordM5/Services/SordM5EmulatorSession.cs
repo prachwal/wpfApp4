@@ -234,8 +234,8 @@ public sealed partial class SordM5EmulatorSession : IRasterMachineSession, IMach
                     SerialSocket.Serve(null);
                     _machine = CreateMachine(_currentProfile, _cartridgeImage);
                     RestoreDisk(state.Disk);
-                    AttachPrinter(null, _printerHost.Capture);
                     _machine.Restore(state.Machine);
+                    AttachPrinter(null, _printerHost.Capture);
                     ApplyInputsUnsafe();
                     _frameVersion++;
                     BreakpointHit = false;

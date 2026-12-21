@@ -1,0 +1,149 @@
+[
+  {
+    "name": "Sord BIOS",
+    "location": "repo",
+    "path": "roms/sordm5/bios.rom",
+    "kind": "firmware",
+    "source": "local ROM directory",
+    "license": "local testing authorized by user; redistribution unverified",
+    "hardware": "Sord M5",
+    "size": 8192,
+    "crc32": "78848D39",
+    "sha1": "AC042C4AE8272AD6ABE09AE83492EF9A0026D0B2",
+    "sha256": "1289E87A1C14A4B5A93DB50DD482EFE453AD15E445CBD82BB859A5E0520100E5"
+  },
+  {
+    "name": "FD-5 firmware",
+    "location": "repo",
+    "path": "roms/sordm5/fd5.rom",
+    "kind": "firmware",
+    "source": "local ROM directory; MAME sordfd5 reference",
+    "license": "local testing authorized by user; redistribution unverified",
+    "hardware": "Sord FD-5",
+    "size": 16384,
+    "crc32": "7263BBC5",
+    "sha1": "B729500D3D2B2E807D384D44B76EA5AD23996F4A",
+    "sha256": "E26B0504F10EEA8DB6C472DE9A141A6F2B41EE774B3A11C1953D365325257EAB"
+  },
+  {
+    "name": "M5 Terminal",
+    "location": "downloads",
+    "path": "Sord_M5_2012_04_23.zip",
+    "members": [
+      "M5 Terminal (19xx)(-).zip",
+      "M5 Terminal (19xx)(-).bin"
+    ],
+    "kind": "cartridge",
+    "source": "local TOSEC archive; MAME m5_cart reference",
+    "license": "local testing authorized by user; redistribution unverified",
+    "hardware": "Sord M5 cartridge; not SI-5 board ROM",
+    "size": 7168,
+    "crc32": "2B73C483",
+    "sha1": "53C093D4C3C5BA990BF8673963F9FF529E99A252",
+    "sha256": "7F290E4D86F6E95395BB52062AEE6E7CCFA83F5AD3F84F0E8B5DB16DF0533211"
+  },
+  {
+    "name": "BASIC-F",
+    "location": "downloads",
+    "path": "Sord_M5_2012_04_23.zip",
+    "members": [
+      "BASIC-F (198x)(Sord)(JP).zip",
+      "BASIC-F (198x)(Sord)(JP).bin"
+    ],
+    "kind": "cartridge",
+    "source": "local TOSEC archive; MAME m5_cart reference",
+    "license": "local testing authorized by user; redistribution unverified",
+    "hardware": "Sord M5 BASIC-F",
+    "size": 20480,
+    "crc32": "47BE051F",
+    "sha1": "9942B8F05A441B5DEE7AB31EC5B8A643F7E268B8",
+    "sha256": "15EAC3BFFDA26313D96B79807EECC65505A22B7353265BE8BEA94F85D2787896"
+  },
+  {
+    "name": "MTX FDX E435",
+    "location": "downloads",
+    "path": "FDX_CPM_E435.zip",
+    "members": [
+      "FDX_CPM_E435.BIN"
+    ],
+    "kind": "firmware",
+    "source": "local FDX_CPM_E435 archive",
+    "license": "local testing authorized by user; redistribution unverified",
+    "hardware": "Memotech FDX E435",
+    "size": 8192,
+    "crc32": "ED98D6DD",
+    "sha1": "4671EE49BB96262B0468F7122A49BF2588170903",
+    "sha256": "7733AD176DE916C5B738DFDFEB0ED2251256AFBFC18F94AF329CC27C0AE82F39"
+  },
+  {
+    "name": "MTX FDX C91E",
+    "location": "downloads",
+    "path": "FDX_CPM_C91E.zip",
+    "members": [
+      "FDX_CPM_C91E.BIN"
+    ],
+    "kind": "firmware",
+    "source": "local FDX_CPM_C91E archive",
+    "license": "local testing authorized by user; redistribution unverified",
+    "hardware": "Memotech FDX C91E",
+    "size": 8192,
+    "crc32": "602C5873",
+    "sha1": "0E83561DEC5CDD6CA51D6B0854E29B4ADEB545D8",
+    "sha256": "70C5CBB06DD784BEADE35AC5C50B365F602807DFFD63A0FF9618767D42DF0C74"
+  },
+  {
+    "name": "MTX FDX Type 07",
+    "location": "downloads",
+    "path": "Dave07Sys_imd.zip",
+    "members": [
+      "Dave07Sys.imd"
+    ],
+    "kind": "disk image",
+    "source": "local Dave07Sys archive; MAME mtx_flop reference",
+    "license": "local testing authorized by user; redistribution unverified",
+    "hardware": "Memotech FDX Type 07",
+    "size": 223283,
+    "crc32": "1D1D1587",
+    "sha1": "508740419830D27F7F4CF475ADDDD0538720E1D3",
+    "sha256": "EB975E56B9C8FEB8BA86B5006F0364084B1A61B849CD36774753D6042BD34015"
+  },
+  {
+    "name": "MTX FDX Type 03",
+    "location": "repo",
+    "path": "roms/mtx/fdx-type03-hxc.imd",
+    "kind": "converted disk image",
+    "source": "local conversion from Primrosebank HxC archive; scripts/convert-mtx-type03-hxc.py",
+    "license": "local testing authorized by user; redistribution unverified",
+    "hardware": "Memotech FDX Type 03",
+    "size": 330681,
+    "crc32": "AB55902C",
+    "sha1": "D131CC2CF7503AAFC8C80BE149198265F8FBBD67",
+    "sha256": "5D94D7155DA81F9CCA5E444E9D7DCC028484987C7DF195C863B07BCC847C28DF"
+  },
+  {
+    "name": "MTX FDX system utilities",
+    "location": "downloads",
+    "path": "FDX54SYS.zip",
+    "kind": "software archive",
+    "source": "local FDX54SYS archive",
+    "license": "local testing authorized by user; redistribution unverified",
+    "hardware": "Memotech FDX / HDX utilities",
+    "size": 129703,
+    "crc32": "A77C4C92",
+    "sha1": "5F9F904329F49D028BB8535D60922569D3838052",
+    "sha256": "FF713F3E4BF8BE28BEDD5DDD5B66237361F48FAECC773DF25F5AFE3C7E5BF27A"
+  },
+  {
+    "name": "MTX FDX controller schematics",
+    "location": "downloads",
+    "path": "Scans of the FDX floppy disk controller schematics.zip",
+    "kind": "schematic scans",
+    "source": "local schematic archive",
+    "license": "local testing authorized by user; redistribution unverified",
+    "hardware": "Memotech FDC1",
+    "size": 3163012,
+    "crc32": "62E2C95C",
+    "sha1": "206BD15F6CFD72A73F9974496A6CFED0C19936B1",
+    "sha256": "343C2805207BAF546DCA26D62F1BCE8A25A2BA74E8DA8DAD2C26CEC470269B37"
+  }
+]

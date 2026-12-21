@@ -22,10 +22,12 @@ MAME `m5.cpp` opisuje PPI FD-5 i mapowanie hosta 0x70–0x73. To połączenie ni
 - [x] Test trybu 2 sprawdza jednoczesne dane w obu kierunkach i odtworzenie stanu. Odpowiedź urządzenia zachowuje osobny zatrzask wejściowy 8255.
 - [x] `fd5_com_r` w MAME łączy PB0–PB3 operacją OR w bit DEV i przenosi PB7 do bitu RTY. Test `DeviceSelectStatusCombinesAllFourPortBBits` obejmuje każdą linię.
 - [x] Test kierunku portu B obejmuje zapis do wejścia, zmianę trybu, NMI i odtworzenie stanu. Status wejściowego portu B odpowiada `pb_r()` w MAME.
+- [x] Ślad BASIC-F i FD-5 wykazał zgubienie bajtu `0B` z odpowiedzi następującej po bajcie hosta `93`. Odczyt portu `72h` próbkował pola statusu, ale zmieniał też stan linii PC4 i PC6. Po poprawce odczyt zachowuje poziomy raportowane przez FD-5, a zbocza STB i ACK powstają podczas transferu. Test `ReadingStatusPreservesTheNextStrobeAndAck` odtwarza tę kolejność.
 
 ## Odbiór
 
-- [ ] Test kierunku i ACK; równoległa transmisja i FD-5 z ROM-em; weryfikacja MCP.
+- [x] Kierunek portu B, ACK i STB mają testy regresji. Lokalny ślad oryginalnych ROM-ów potwierdza wymianę w obu kierunkach.
+- [x] MCP na obu pojemnościach potwierdził ACK bajtu `55`, jego echo w zatrzasku wejściowym i zachowanie stanu PPI po odtworzeniu. Próba z oryginalnymi ROM-ami dochodzi do włączenia silnika napędu na obu pojemnościach.
 
 ## Źródła
 

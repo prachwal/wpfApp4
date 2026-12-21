@@ -12,10 +12,14 @@ import urllib.request
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--phase', choices=('read', 'write'), default='read')
-phase = parser.parse_args().phase
+parser.add_argument('--size-kib', choices=(160, 320), type=int, default=320)
+parser.add_argument('--app', type=pathlib.Path, help='WpfApp4.exe in a separate build output')
+args = parser.parse_args()
+phase = args.phase
+head = 1 if args.size_kib == 320 else 0
 
 root = pathlib.Path(__file__).resolve().parents[1]
-app = root / 'src/WpfApp4/bin/Debug/net10.0-windows/WpfApp4.exe'
+app = args.app.resolve() if args.app else root / 'src/WpfApp4/bin/Debug/net10.0-windows/WpfApp4.exe'
 rom = app.parent / 'roms/sordm5/fd5.rom'
 if rom.exists():
     raise SystemExit('FD-5 ROM already exists in the app output. Use check-local-peripheral-roms-mcp.py for the original firmware; the diagnostic test requires a separate app output.')
@@ -78,27 +82,29 @@ def transfer(read):
 ready = len(code)
 code.extend([0xdb, 0x30, 0xe6, 0x08, 0x20, 0])
 code[-1] = (ready - len(code)) & 255
-code.extend([0xdb, 0x10])
+code.extend([0xdb, 0x10, 0xd3, 0x10])  # Acknowledge and echo the byte through PI-5.
 ready = len(code)
 out(0x40, 0)
 out(1, 4)
-out(1, 4)
+out(1, head << 2)
 code.extend([0xdb, 0x01, 0xe6, 0x20, 0x28, 0])
 code[-1] = (ready - len(code)) & 255
-# Copy sector 1 to sector 2 on head 1 of cylinder 0.
-for v in [0x46, 4, 0, 1, 1, 1, 1, 0x1b, 0xff]:
+# Copy sector 1 to sector 2 on the last head of cylinder 0.
+for v in [0x46, head << 2, 0, head, 1, 1, 1, 0x1b, 0xff]:
     out(1, v)
 transfer(True)
 for _ in range(7):
     code.extend([0xdb, 0x01])
-for v in [0x45, 4, 0, 1, 2, 1, 2, 0x1b, 0xff]:
+for v in [0x45, head << 2, 0, head, 2, 1, 2, 0x1b, 0xff]:
     out(1, v)
 transfer(False)
 code.append(0x76)
 with tempfile.TemporaryDirectory(prefix='sord-fd5-') as directory:
     disk = pathlib.Path(directory) / 'diagnostic.fd5'
-    data = bytearray(327680)
-    data[4096:4352] = bytes(range(256))
+    data = bytearray(args.size_kib * 1024)
+    sector_1 = head * 4096
+    sector_2 = sector_1 + 256
+    data[sector_1:sector_2] = bytes(range(256))
     disk.write_bytes(data)
     cart = pathlib.Path(directory) / 'host.rom'
     # The host delay stops it at a breakpoint while the board is reading or writing.
@@ -152,9 +158,13 @@ with tempfile.TemporaryDirectory(prefix='sord-fd5-') as directory:
         def media(action, **args):
             return call('emulator_media', machineId=instance, action=action, **args)
 
+        control('power_on')
+        control('stop')
         control('set_expansion', expansionId='fd-5', attached=True)
         media('cartridge_insert', filePath=str(cart))
         media('disk_insert', filePath=str(disk))
+        control('stop')
+        control('reset')
         control('debug_bp_toggle', address=breakpoint)
         control('start')
         for _ in range(120):
@@ -166,8 +176,14 @@ with tempfile.TemporaryDirectory(prefix='sord-fd5-') as directory:
             raise AssertionError('Host breakpoint not reached')
         control('save_state', filePath=str(state_file))
         state = json.loads(state_file.read_bytes())
-        pio = state['Machine']['Bus']['Fd5']['Fdc']['Pio']
-        print('Captured PIO:', pio['Phase'], pio['BufferIndex'], pio['BufferLength'],
+        host_cpu = json.loads(base64.b64decode(state['Machine']['Cpu']['State']))
+        assert host_cpu['State']['PC'] == breakpoint, (host_cpu, breakpoint)
+        drive = state['Machine']['Bus']['Fd5']
+        ppi = drive['Ppi']
+        assert not ppi['ObfA'] and ppi['IbfA'] and ppi['InputLatchA'] == 0x55, ppi
+        pio = drive['Fdc']['Pio']
+        print('Host cycles:', host_cpu['Cycles'], 'captured PIO:', pio['Phase'], pio['BufferIndex'],
+              pio['BufferLength'], 'motor:', pio['Motor'],
               'command:', base64.b64decode(pio['Command'])[:pio['CommandLength']].hex(),
               'result:', base64.b64decode(pio['Result'])[:pio['ResultCount']].hex(), flush=True)
         assert pio['Phase'] == 2 and 0 < pio['BufferIndex'] < pio['BufferLength']
@@ -183,7 +199,9 @@ with tempfile.TemporaryDirectory(prefix='sord-fd5-') as directory:
         control('stop')
         control('load_state', filePath=str(state_file))
         control('save_state', filePath=str(restored_file))
-        restored = json.loads(restored_file.read_bytes())['Machine']['Bus']['Fd5']['Fdc']['Pio']
+        restored_drive = json.loads(restored_file.read_bytes())['Machine']['Bus']['Fd5']
+        assert restored_drive['Ppi'] == ppi, 'Restoring the FD-5 changed the PI-5 state'
+        restored = restored_drive['Fdc']['Pio']
         assert restored['BufferIndex'] == pio['BufferIndex']
         control('start')
         for _ in range(40):
@@ -197,12 +215,11 @@ with tempfile.TemporaryDirectory(prefix='sord-fd5-') as directory:
         status = control('status')
         saved_path = pathlib.Path(status['disks'][0]['path'])
         print('Saved file:', saved_path.name, 'files:', [p.name for p in disk.parent.iterdir()], flush=True)
-        saved = saved_path.read_bytes()
-        assert saved[4352:4608] == bytes(range(256)), 'Wrong target sector'
-        assert saved[4096:4352] == bytes(range(256))
+        data[sector_2:sector_2 + 256] = bytes(range(256))
+        assert saved_path.read_bytes() == data, 'Saved image differs from the expected sector copy'
         media('disk_eject')
         media('disk_insert', filePath=str(saved_path))
-        print(f'FD-5: restored during {phase}; head 1 sector written, saved and remounted through MCP')
+        print(f'FD-5: {args.size_kib} KiB, restored during {phase}; head {head} sector written, saved and remounted through MCP')
     finally:
         if instance:
             try:
