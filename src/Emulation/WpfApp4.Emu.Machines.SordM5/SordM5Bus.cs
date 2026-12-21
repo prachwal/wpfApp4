@@ -635,7 +635,7 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
         // Sord M5 7x8 keyboard matrix (ports 0x30..0x36, active-high bits 0..7)
         new MatrixKeyboardMap(7, 8, (r, c, down) => _keyMatrix[r, c] = down)
             .Map(PcKey.LeftCtrl, 0, 0).Map(PcKey.RightCtrl, 0, 0)
-            .Map(PcKey.LeftAlt, 0, 1).Map(PcKey.RightAlt, 0, 1).Map(PcKey.F1, 0, 1)
+            .Map(PcKey.LeftAlt, 0, 1).Map(PcKey.RightAlt, 0, 1).Map(PcKey.F1, 0, 1).Map(PcKey.Tab, 0, 1)
             .Map(PcKey.LeftShift, 0, 2).Map(PcKey.RightShift, 0, 3)
             .Map(PcKey.Space, 0, 6).Map(PcKey.Enter, 0, 7)
             .Map(PcKey.D1, 1, 0).Map(PcKey.D2, 1, 1).Map(PcKey.D3, 1, 2).Map(PcKey.D4, 1, 3)

@@ -22,4 +22,4 @@ public sealed record Fdc765State(
 
 public sealed record Fdc765PioState(int Phase, byte[] Command, byte[] Result, int CommandLength, int CommandIndex,
     int ResultCount, int ResultIndex, byte[] Buffer, int BufferLength, int BufferIndex, long OverrunCycles,
-    bool Motor, int[] ReadIdIndex);
+    bool Motor, int[] ReadIdIndex, long[]? SeekRemaining = null, byte[]? SeekTarget = null, byte[]? SeekUnit = null);

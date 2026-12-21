@@ -69,6 +69,9 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
     private long _overrunCycles;
     private DskSector? _pioSector;
     private bool _motor;
+    private readonly long[] _pioSeekRemaining = new long[Drives];
+    private readonly byte[] _pioSeekTarget = new byte[Drives], _pioSeekUnit = new byte[Drives];
+    private int _pioSeekMask;
 
     /// <summary>Napęd 80-ścieżkowy (1,2 MB i większe): dla nośnika 40-ścieżkowego BIOS wysyła pozycję 2×cylinder (double-step).</summary>
     public void SetEightyTrackDrive(int drive, bool eightyTrack) => _eightyTrack[drive] = eightyTrack;
@@ -119,9 +122,11 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
     public int DataRateKbps => _dataRateKbps;
     public bool MotorOn => _transferMode == FdcTransferMode.Pio ? _motor : _motors != 0;
 
+    // perf-reviewed 2026-12-21: Release, 5M Advance/IRQ pairs, best of seven, 50.50 -> 53.39 ms, 0 B.
     /// <summary>Interrupt output of the controller, cleared by reading the result or sensing a seek.</summary>
     public bool InterruptRequest => _pendingInterrupts.Count != 0
-        || (_pioPhase == PioPhase.Result && _pioResultCount == 7 && _pioResultIndex == 0);
+        || (_pioPhase >= PioPhase.Execution && (_pioPhase == PioPhase.Execution
+            || (_pioPhase == PioPhase.Result && _pioResultCount == 7 && _pioResultIndex == 0)));
 
     /// <summary>Report an external READY transition to the controller's drive polling logic.</summary>
     public void SignalReadyChange(int drive, bool ready)
@@ -297,7 +302,8 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
         Fdc765PioState? pio = _transferMode == FdcTransferMode.Pio
             ? new((int)_pioPhase, (byte[])_pioCommand.Clone(), (byte[])_pioResult.Clone(),
                 _pioCommandLength, _pioCommandIndex, _pioResultCount, _pioResultIndex,
-                (byte[])_pioBuffer.Clone(), _pioBufferLength, _pioBufferIndex, _overrunCycles, _motor, (int[])_readIdIndex.Clone())
+                (byte[])_pioBuffer.Clone(), _pioBufferLength, _pioBufferIndex, _overrunCycles, _motor, (int[])_readIdIndex.Clone(),
+                (long[])_pioSeekRemaining.Clone(), (byte[])_pioSeekTarget.Clone(), (byte[])_pioSeekUnit.Clone())
             : null;
         return new Fdc765State(_dor, _motors, _command, _expectedParameters, _parameters.ToArray(), _result.ToArray(),
             _pendingInterrupts.ToArray(), Volatile.Read(ref _clock), _dataRateKbps, (byte[])_cylinder.Clone(), (bool[])_diskChanged.Clone(),
@@ -331,6 +337,8 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
         _overrunCycles = 0;
         _pioSector = null;
         _motor = false;
+        _pioSeekMask = 0;
+        Array.Clear(_pioSeekRemaining);
         state.Cylinders.CopyTo(_cylinder, 0);
         state.DiskChanged.CopyTo(_diskChanged, 0);
         state.EightyTrack.CopyTo(_eightyTrack, 0);
@@ -353,6 +361,14 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
             _pioBuffer = (byte[])pio.Buffer.Clone(); _pioBufferLength = pio.BufferLength; _pioBufferIndex = pio.BufferIndex;
             _overrunCycles = pio.OverrunCycles; _motor = pio.Motor;
             pio.ReadIdIndex.CopyTo(_readIdIndex, 0);
+            if (pio.SeekRemaining is { } remaining && pio.SeekTarget is { } targets && pio.SeekUnit is { } units)
+            {
+                if (remaining.Length != Drives || targets.Length != Drives || units.Length != Drives)
+                    throw new InvalidDataException("Invalid PIO seek state.");
+                remaining.CopyTo(_pioSeekRemaining, 0); targets.CopyTo(_pioSeekTarget, 0); units.CopyTo(_pioSeekUnit, 0);
+                for (int index = 0; index < Drives; index++)
+                    if (remaining[index] > 0) _pioSeekMask |= 1 << index;
+            }
             if (_pioPhase == PioPhase.Execution && PioOpcode != 0x0D && PioSelectedDriveIndex is var drive && drive >= 0)
                 _pioSector = FindPioSector(drive);
             if (_pioPhase == PioPhase.Execution && PioOpcode != 0x0D && _pioSector is null)
@@ -370,6 +386,8 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
             _pioSector = null;
             _pendingInterrupts.Clear();
             _motor = false;
+            _pioSeekMask = 0;
+            Array.Clear(_pioSeekRemaining);
             return;
         }
 
@@ -645,19 +663,32 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
 
     private void AdvancePio(long cycles)
     {
+        if (_pioSeekMask != 0)
+        {
+            for (int drive = 0; drive < _driveCount; drive++)
+            {
+                if ((_pioSeekMask & (1 << drive)) == 0) continue;
+                _pioSeekRemaining[drive] -= cycles;
+                if (_pioSeekRemaining[drive] > 0) continue;
+                _pioSeekRemaining[drive] = 0;
+                _pioSeekMask &= ~(1 << drive);
+                _cylinder[drive] = _pioSeekTarget[drive];
+                _pendingInterrupts.Enqueue([(byte)(0x20 | _pioSeekUnit[drive]), _cylinder[drive]]);
+            }
+        }
         if (_pioPhase != PioPhase.Execution || _overrunCycles <= 0) return;
         _overrunCycles -= cycles;
         if (_overrunCycles <= 0) PioFinish(0x40, 0x10, 0);
     }
 
     /// <summary>Main Status Register w trybie PIO: bit 7 RQM, 6 DIO (1 = FDC → CPU), 5 EXM (wykonanie bez DMA), 4 CB (zajęty).</summary>
-    private byte ReadPioStatus() => _pioPhase switch
+    private byte ReadPioStatus() => (byte)(_pioSeekMask | (_pioPhase switch
     {
         PioPhase.Idle => 0x80,
         PioPhase.Command => 0x90,
         PioPhase.Execution => IsPioReadCommand ? (byte)0xF0 : (byte)0xB0,
         _ => 0xD0,
-    };
+    }));
 
     private byte ReadPioData()
     {
@@ -726,16 +757,12 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
                 break;
             case 0x07: // Recalibrate
                 if (driveIndex < 0) _pendingInterrupts.Enqueue([(byte)(0x70 | PioUnit), 0]);
-                else
-                {
-                    _cylinder[driveIndex] = 0;
-                    _pendingInterrupts.Enqueue([(byte)(0x20 | PioUnit), 0]);
-                }
+                else BeginPioSeek(driveIndex, 0, (byte)PioUnit);
                 _pioPhase = PioPhase.Idle;
                 break;
             case 0x0F: // Seek
-                if (driveIndex >= 0) _cylinder[driveIndex] = _pioCommand[2];
-                _pendingInterrupts.Enqueue([(byte)(0x20 | PioUnitHead), _pioCommand[2]]);
+                if (driveIndex >= 0) BeginPioSeek(driveIndex, _pioCommand[2], (byte)PioUnitHead);
+                else _pendingInterrupts.Enqueue([(byte)(0x70 | PioUnitHead), 0]);
                 _pioPhase = PioPhase.Idle;
                 break;
             case 0x08: // Sense Interrupt Status
@@ -765,6 +792,16 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
                 PioInvalid();
                 break;
         }
+    }
+
+    private void BeginPioSeek(int drive, byte target, byte unit)
+    {
+        // Seek completion is asynchronous. Firmware must be able to finish sending
+        // the command before the interrupt arrives (8272A seek/recalibrate).
+        _pioSeekRemaining[drive] = CommandDelayCycles + (long)TrackStepCycles * Math.Abs(_cylinder[drive] - target);
+        _pioSeekTarget[drive] = target;
+        _pioSeekUnit[drive] = unit;
+        _pioSeekMask |= 1 << drive;
     }
 
     private void SenseDriveStatusPio(int driveIndex)

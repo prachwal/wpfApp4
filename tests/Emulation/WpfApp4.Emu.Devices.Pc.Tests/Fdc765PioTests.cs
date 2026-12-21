@@ -141,6 +141,8 @@ public sealed class Fdc765PioTests
 
         // Seek unit 0 to track 1
         Command(fdc, 0x0F, 0x00, 1);
+        Assert.False(fdc.InterruptRequest);
+        fdc.Advance(100_000);
         Assert.Equal(1, fdc.Cylinder(0));
         Command(fdc, 0x08);
         Assert.Equal(new byte[] { 0x20, 0x01 }, Result(fdc, 2));

@@ -7,6 +7,12 @@ namespace WpfApp4.Emu.Machines.SordM5.Tests;
 public sealed class MachineTests
 {
     [Theory]
+    [InlineData(PcKey.Tab, 0x30, 0x02)]
+    [InlineData(PcKey.LeftShift, 0x30, 0x04)]
+    [InlineData(PcKey.RightShift, 0x30, 0x08)]
+    [InlineData(PcKey.D2, 0x31, 0x02)]
+    [InlineData(PcKey.OemSemicolon, 0x36, 0x20)]
+    [InlineData(PcKey.OemQuotes, 0x36, 0x40)]
     [InlineData(PcKey.OemPlus, 0x35, 0x08)]
     [InlineData(PcKey.OemTilde, 0x35, 0x40)]
     [InlineData(PcKey.Backspace, 0x35, 0x80)]
