@@ -108,7 +108,7 @@ with tempfile.TemporaryDirectory(prefix='sord-fd5-') as directory:
     disk.write_bytes(data)
     cart = pathlib.Path(directory) / 'host.rom'
     # The host delay stops it at a breakpoint while the board is reading or writing.
-    delay = 100 if phase == 'read' else 900
+    delay = 300 if phase == 'read' else 1620
     host = (bytes.fromhex('f3 3ec0 d373 3e40 d371 3e55 d370 01')
             + delay.to_bytes(2, 'little') + bytes.fromhex('0b 78 b1 20fb'))
     breakpoint = 0x2005 + len(host)

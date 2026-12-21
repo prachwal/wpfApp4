@@ -66,7 +66,9 @@ Model zakłada rozpoznane ID na początku pomiaru i pomija czas obrotowego wyszu
 
 ## Odbiór
 
-- [ ] Rozruch i odczyt katalogu, zapis pliku oraz ponowne zamontowanie obrazu; zapisać wyniki MCP.
+- [x] MCP z oryginalnym BASIC-F utworzył plik `CHANGE`, dopisał drugi rekord, zapisał obraz, odmontował go, zresetował komputer i po ponownym zamontowaniu odczytał `SECOND`. Skrypt `python scripts/check-sord-fd5-files-mcp.py --basic <lokalny-kartridż>` używa wyłącznie nowego obrazu tymczasowego.
+- [x] Testy migawki obejmują odczyt i zapis dla 160 i 320 KiB, obie głowice obrazu dwustronnego, ochronę zapisu i nieprawidłowy sektor. `scripts/check-sord-fd5-mcp.py` sprawdza transfer i odtworzenie w MCP dla obu pojemności. Diagnostyka używa syntetycznego programu i porównuje cały zapisany obraz.
+- [ ] Rozruch systemu dyskowego i pełny odczyt katalogu na oryginalnym nośniku pozostają niezweryfikowane. Generator tworzy jedynie udokumentowany obraz jednostronny 160 KiB.
 
 ## Źródła
 
