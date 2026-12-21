@@ -45,6 +45,7 @@ Indeks osobnych planów wynikających z [macierzy sprzętu](../2026-12-20-new-ma
 ## Memotech MTX
 
 - [MTX — FDX i HDX](mtx-fdx-hdx.md)
+- [MTX FDX — nominalne czasy READY i analiza zboczy](mtx-fdx-ready-timing.md)
 - [MTX — zapis dysków SDX](mtx-sdx-write.md)
 - [MTX — drugi port RS-232](mtx-second-serial.md)
 - [MTX — zapis kasety](mtx-tape-write.md)

@@ -7,6 +7,32 @@ namespace WpfApp4.Emu.Machines.Mtx.Tests;
 public sealed class MtxFdxTests
 {
     [Fact]
+    public void Out45ClearsFiveInchReadyUntilNextIndexAndRestoresItsPhase()
+    {
+        var fdx = new MtxFdxController();
+        fdx.Insert(0, new TestDisk());
+        fdx.Insert(1, new TestDisk(), new(EightInch: true));
+        fdx.Out(4, 4);
+        fdx.Advance(100_000, static _ => 0, static (_, _) => { });
+        fdx.Out(5, 0);
+        Assert.Equal(0xc0, fdx.In(4) & 0xc0);
+        var state = fdx.Capture();
+        fdx.Advance(699_999, static _ => 0, static (_, _) => { });
+        Assert.Equal(0xc0, fdx.In(4) & 0xc0);
+        fdx.Advance(1, static _ => 0, static (_, _) => { });
+        Assert.Equal(0x80, fdx.In(4) & 0xc0);
+        fdx.Restore(state);
+        Assert.Equal(0xc0, fdx.In(4) & 0xc0);
+        fdx.Out(4, 5);
+        Assert.Equal(0x40, fdx.In(4) & 0xc0);
+        fdx.Out(4, 4);
+        fdx.Advance(799_999, static _ => 0, static (_, _) => { });
+        Assert.Equal(0xc0, fdx.In(4) & 0xc0);
+        fdx.Advance(1, static _ => 0, static (_, _) => { });
+        Assert.Equal(0x80, fdx.In(4) & 0xc0);
+    }
+
+    [Fact]
     public void FdxReadsAllFourWdRegisters()
     {
         var bus = new MtxBus();
