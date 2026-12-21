@@ -1,6 +1,8 @@
 using WpfApp4.Modules.BbcMicro.Services;
 using WpfApp4.Modules.BbcMicro.ViewModels;
 using WpfApp4.Services;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace WpfApp4.Modules.BbcMicro;
 
@@ -20,9 +22,15 @@ public sealed class BbcMicroModule : MachineModuleBase
                 BadgeOverride: "pack://application:,,,/WpfApp4.Modules.BbcMicro;component/Resources/BbcMicroBadge.xaml"),
             typeof(BbcMicroEmulatorSession), typeof(BbcMicroViewModel),
             typeof(IEmulatorRuntimeController), typeof(IEmulatorCartridgeController), typeof(IEmulatorJoystickController), typeof(IEmulatorProfileSelector),
-            typeof(IEmulatorDiskDrives), typeof(IEmulatorPrinterController), typeof(IEmulatorSerialHost))
+            typeof(IEmulatorDiskDrives), typeof(IEmulatorPrinterController), typeof(IEmulatorSerialHost), typeof(IEmulatorCopyExpansions))
     {
     }
 
     public override string Name => "Acorn BBC Micro";
+
+    public override void RegisterServices(IServiceCollection services, IConfiguration configuration)
+    {
+        base.RegisterServices(services, configuration);
+        services.AddExpansions(BbcMicroExpansions.All);
+    }
 }

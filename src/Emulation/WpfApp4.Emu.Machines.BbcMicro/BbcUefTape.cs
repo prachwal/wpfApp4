@@ -32,7 +32,8 @@ public sealed class BbcUefTape
             throw new InvalidDataException("Invalid UEF header.");
         BbcUefTape tape = new();
         int pos = 12;
-        const long bitCycles = BbcMicroBus.ClockHz / 1200;
+        long bitCycles = BbcMicroBus.ClockHz / 1200;
+        const long carrierBitCycles = BbcMicroBus.ClockHz / 1200;
         while (pos < bytes.Length)
         {
             if (bytes.Length - pos < 6) throw new InvalidDataException("Truncated UEF chunk.");
@@ -48,23 +49,32 @@ public sealed class BbcUefTape
                     foreach (byte value in chunk) tape._segments.Add((value, bitCycles * 10, false));
                     break;
                 case 0x0104:
-                    if (chunk.Length < 3 || chunk[0] != 8 || chunk[1] != (byte)'N' || chunk[2] != 1)
-                        throw new NotSupportedException("Only 8N1 defined UEF data is supported.");
-                    foreach (byte value in chunk[3..]) tape._segments.Add((value, bitCycles * 10, false));
+                    if (chunk.Length < 3 || chunk[0] is not (7 or 8) ||
+                        chunk[1] is not ((byte)'N' or (byte)'E' or (byte)'O') || chunk[2] is not (1 or 2))
+                        throw new NotSupportedException("Unsupported defined UEF data format.");
+                    int frameBits = 1 + chunk[0] + (chunk[1] == (byte)'N' ? 0 : 1) + chunk[2];
+                    foreach (byte value in chunk[3..])
+                        tape._segments.Add(((byte)(value & (chunk[0] == 7 ? 0x7f : 0xff)), bitCycles * frameBits, false));
                     break;
                 case 0x0111:
                     if (chunk.Length != 4) throw new InvalidDataException("Invalid UEF carrier chunk.");
                     int before = BinaryPrimitives.ReadUInt16LittleEndian(chunk);
                     int after = BinaryPrimitives.ReadUInt16LittleEndian(chunk[2..]);
-                    if (before > 0) tape._segments.Add((null, before * bitCycles, true));
+                    if (before > 0) tape._segments.Add((null, before * carrierBitCycles, true));
                     tape._segments.Add((0xaa, bitCycles * 10, false));
-                    if (after > 0) tape._segments.Add((null, after * bitCycles, true));
+                    if (after > 0) tape._segments.Add((null, after * carrierBitCycles, true));
                     break;
                 case 0x0110:
                 case 0x0112:
                     if (chunk.Length != 2) throw new InvalidDataException("Invalid UEF timing chunk.");
                     int count = BinaryPrimitives.ReadUInt16LittleEndian(chunk);
-                    if (count > 0) tape._segments.Add((null, id == 0x0110 ? count * bitCycles : count * BbcMicroBus.ClockHz / 1200, id == 0x0110));
+                    if (count > 0) tape._segments.Add((null, count * carrierBitCycles, id == 0x0110));
+                    break;
+                case 0x0117:
+                    if (chunk.Length != 2) throw new InvalidDataException("Invalid UEF baud rate.");
+                    int baud = BinaryPrimitives.ReadUInt16LittleEndian(chunk);
+                    if (baud == 0) throw new InvalidDataException("Invalid UEF baud rate.");
+                    bitCycles = BbcMicroBus.ClockHz / baud;
                     break;
                 case 0x0000:
                     break;

@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\Emulation\WpfApp4.Emu.Machines.CoCo\WpfApp4.Emu.Machines.CoCo.csproj" />
+    <ProjectReference Include="..\..\..\src\Emulation\WpfApp4.Emu.Devices.MosTechnology\WpfApp4.Emu.Devices.MosTechnology.csproj" />
   </ItemGroup>
 
 </Project>

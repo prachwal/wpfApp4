@@ -2,7 +2,7 @@
 
 ## Stan
 
-Zaimplementowano rejestrację PC5 przy PC4=0, również przez komendy bitowe PPI, oraz eksport WAV i zachowanie stanu. Test CLOAD z ROM pozostaje do wykonania.
+Zaimplementowano rejestrację PC5 przy PC4=0, również przez komendy bitowe PPI, eksport i odtwarzanie PCM WAV oraz zachowanie stanu. Lokalny BIOS wykonał CSAVE, CLOAD i RUN zapisanego programu. Nagrywanie ustawia aktywny niski sygnał gotowości na PA6.
 
 ## Ustalenia
 
@@ -16,7 +16,7 @@ W przejściu zapisu portu C i komend bit set/reset 0x9B rejestrować znaczniki c
 
 ## Weryfikacja
 
-Program zapisuje 0x55 i 0xAA przy PC4=0; sprawdzić odstępy zboczy oraz brak danych przy PC4=1. Odtworzyć WAV i wykonać CLOAD.
+Testy sprawdzają odstępy zboczy, brak danych przy PC4=1, odtworzenie pozycji WAV oraz CSAVE/CLOAD z lokalnym BIOS-em. Skrypt `scripts/check-svi-tape-mcp.py` potwierdza montowanie i CLOAD pliku WAV przez MCP.
 
 ## Źródła
 

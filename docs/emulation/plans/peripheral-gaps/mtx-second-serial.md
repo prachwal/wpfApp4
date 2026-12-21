@@ -14,17 +14,18 @@ Obszar zmian: MtxBus.cs; Modules.Mtx.
 
 `MtxBus.In/Out` przekazuje 0x0C–0x0F do `Z80Sio.In/Out`. Kanał B ma osobne `ReceiveSerialB` i `SerialTransmittedB`. Manual MTX opisuje dwa niezależne porty Communications Board.
 
-- [ ] Sprawdzić dekodowanie A/B i zegary CTC w MEMU oraz schemacie. Potwierdzić przypisanie rejestrów i handshake przed zmianą panelu.
+- [x] MEMU dekoduje bit 0 jako kanał A/B, bit 1 jako sterowanie/dane. `dart_baud` pobiera zegar CTC z kanału 1 dla A i 2 dla B. Model MTX przesyła bajty bez modelowania czasu bitów i linii handshake.
 - [x] Udostępnić osobne RX/TX i podłączyć oba urządzenia w module oraz MCP.
-- [ ] Test równoczesnej pętli A/B, izolacji IRQ i restore podczas transmisji.
+- [x] Test izolacji IRQ A/B i odtworzenia oczekujących danych odbioru w `MtxSerialInterruptTests`.
 
 ## Odbiór
 
 - [x] Test magistrali sprawdza niezależność bajtów A/B. MCP potwierdził podłączenie dwóch urządzeń.
-- [ ] Sprawdzić izolację IRQ i odtworzenie aktywnej transmisji przez MCP.
+- [x] Sprawdzono izolację IRQ i odtworzenie danych w teście magistrali. Odtworzenie aktywnej transmisji przez MCP pozostaje do sprawdzenia.
 
 ## Źródła
 
 - [Kod emulatora](https://github.com/Memotech-Bill/MEMU)
+- [DART w MEMU](https://github.com/Memotech-Bill/MEMU/blob/main/src/memu/dart.c)
 - [Dokumentacja sprzętowa](https://www.rigpix.com/vcomp/memotech_mtx500-512_service.pdf)
 

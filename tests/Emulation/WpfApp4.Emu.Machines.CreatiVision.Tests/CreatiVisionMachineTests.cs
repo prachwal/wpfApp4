@@ -103,6 +103,9 @@ public sealed class MachineTests
         bus.Write(0x1002, 0xff);
         bus.Write(0x1003, 4);
         bus.Write(0x1002, 0x95);
+        Assert.NotEqual(5, bus.Psg.Capture().Registers[1]);
+        bus.Write(0x1003, 0x3c); // CB2 high, then low to latch the PSG byte.
+        bus.Write(0x1003, 0x34);
         Assert.Equal(5, bus.Psg.Capture().Registers[1]);
     }
 }

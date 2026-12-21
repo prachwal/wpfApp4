@@ -1,5 +1,6 @@
 using System.Text;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Cpu.Mos6502;
 using WpfApp4.Emu.Devices.Crtc;
 using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Devices.Motorola;
@@ -39,9 +40,20 @@ public sealed record BbcMicroBusSnapshot(
     byte[]? AciaQueue = null,
     bool TapeCarrier = false,
     CassetteSignalState? Recording = null,
-    BbcCassetteTransmitState? CassetteTransmit = null);
+    BbcCassetteTransmitState? CassetteTransmit = null,
+    Fdc8271State? Fdc8271 = null,
+    BbcTube6502State? Tube = null,
+    BbcJimRamState? Jim = null,
+    BbcCassetteRecordingState? UefRecording = null,
+    BbcCassetteTxTimingState? CassetteTxTiming = null,
+    BbcEconetState? Econet = null,
+    BbcKeyboardState? Keyboard = null);
 
-public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IAudioStreamSource, IJoystickInput
+public sealed record BbcEconetState(byte StationId, bool NmiEnabled, BbcMc6854State Adlc);
+public readonly record struct BbcTypedKey(int Row, int Col, bool Shift);
+public sealed record BbcKeyboardState(ushort[] Matrix, BbcTypedKey[] Queue, BbcTypedKey? Active, int HoldFrames, int ReleaseFrames);
+
+public sealed partial class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IAudioStreamSource, IJoystickInput
 {
     public const int ClockHz = 2_000_000; // 2.0 MHz 6502
     public const int FrameRate = 50;
@@ -64,14 +76,17 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
     private readonly JoystickButtons[] _joysticks = new JoystickButtons[2];
     private readonly bool[,] _keyMatrix = new bool[8, 16]; // [row 0..7, col 0..15]
 
-    private readonly Queue<(int Row, int Col, bool Shift)> _typeQueue = new();
-    private (int Row, int Col, bool Shift)? _activeTypedKey;
+    private readonly Queue<BbcTypedKey> _typeQueue = new();
+    private BbcTypedKey? _activeTypedKey;
     private int _typeHoldFrames;
     private int _typeReleaseFrames;
 
     private readonly bool _isModelB;
     private readonly bool _usingBuiltInOs;
     private IInterruptible? _cpu;
+    private Cpu6502? _timingCpu;
+    private long _instructionStart;
+    private int _slowWait;
 
     private byte _romSelect;
     private byte _sysLatch = 0xFF; // IC32 addressable latch (bits 0..7)
@@ -88,6 +103,7 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
     public void StartTapeRecording()
     {
         _cassetteTransmitter.Restore(null);
+        UefRecorder.Start();
         TapeRecorder.Start();
         if (_tape is not null) _tape.Playing = false;
     }
@@ -105,9 +121,11 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
     private int _viaHalfClock;
     private long _frameVersion;
 
-    public BbcMicroBus(byte[]? osRom = null, byte[]? basicRom = null, bool isModelB = true)
+    public BbcMicroBus(byte[]? osRom = null, byte[]? basicRom = null, bool isModelB = true, bool use8271 = false, byte[]? tubeRom = null)
     {
         _isModelB = isModelB;
+        if (use8271) Fdc8271 = new();
+        if (tubeRom is not null) Tube = new(tubeRom);
         for (int i = 0; i < SidewaysSlotCount; i++)
         {
             _sidewaysRoms[i] = new byte[SidewaysRomSize];
@@ -136,12 +154,7 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
         Psg = new Sn76489Psg();
         // DFS uses single-density FM at 125 kbit/s (64 microseconds per byte).
         Fdc = new Wd1793(byteCycles: ClockHz * 64 / 1_000_000, cpuClockHz: ClockHz);
-        _acia = new Mc6850Acia(onTransmit: value =>
-        {
-            if ((_serialUla & 0x40) != 0) SerialTransmitted?.Invoke(value);
-            else if (TapeRecorder.IsRecording && (_serialUla & 0x80) != 0)
-                _cassetteTransmitter.Enqueue(value, _acia!.Control);
-        });
+        _acia = new Mc6850Acia(onTransmit: OnAciaTransmit);
         _receiveTape = _acia.Enqueue;
         _receiveCarrier = () =>
         {
@@ -163,6 +176,24 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
     public Via6522 UserVia { get; }
     public Sn76489Psg Psg { get; }
     public Wd1793 Fdc { get; }
+    public Fdc8271? Fdc8271 { get; }
+    public BbcTube6502? Tube { get; }
+    public BbcJimRam? Jim { get; private set; }
+    public void SetJimAttached(bool attached) => Jim = attached ? Jim ?? new BbcJimRam() : null;
+    public BbcMc6854? Econet { get; private set; }
+    public byte EconetStationId { get; private set; }
+    private BbcEconetNetwork? _econetNetwork;
+    private bool _econetNmiEnabled;
+
+    public void ConnectEconet(BbcEconetNetwork? network, byte? stationId = null)
+    {
+        if (_econetNetwork == network && network is not null) return;
+        if (Econet is not null) _econetNetwork?.Disconnect(Econet);
+        _econetNetwork = network;
+        if (network is null) { Econet = null; EconetStationId = 0; _econetNmiEnabled = false; return; }
+        Econet ??= new BbcMc6854();
+        EconetStationId = network.Connect(Econet, stationId);
+    }
     public bool ReceiveSerial(byte value) => (_serialUla & 0x40) != 0 && _acia.TryEnqueue(value);
     public void SetTape(BbcUefTape? tape) => _tape = tape;
 
@@ -231,9 +262,17 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
 
     public bool IsSidewaysRomPopulated(int slot) => (uint)slot < SidewaysSlotCount && _sidewaysPopulated[slot];
 
-    public void InsertDisk(int drive, IDiskImage image) => Fdc.Insert(drive, image);
+    public void InsertDisk(int drive, IDiskImage image)
+    {
+        Fdc.Insert(drive, image);
+        Fdc8271?.Insert(drive, image);
+    }
 
-    public void EjectDisk(int drive) => Fdc.Eject(drive);
+    public void EjectDisk(int drive)
+    {
+        Fdc.Eject(drive);
+        Fdc8271?.Insert(drive, null);
+    }
 
     public void Reset()
     {
@@ -244,7 +283,12 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
         UserVia.Reset();
         Psg.Reset();
         Fdc.Reset();
+        Fdc8271?.Reset();
+        Tube?.Reset();
+        Econet?.Reset();
+        _econetNmiEnabled = false;
         _acia.Reset();
+        ResetCassetteTiming();
         _tapeCarrierPending = false;
         _serialUla = 0;
 
@@ -259,6 +303,7 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
         _frameCount = 0;
         _crtcHalfClock = 0;
         _viaHalfClock = 0;
+        Array.Clear(_keyMatrix);
         _typeQueue.Clear();
         _activeTypedKey = null;
         _typeHoldFrames = 0;
@@ -353,10 +398,10 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
 
     private byte ReadIo(ushort address)
     {
+        RecordSlowAccess(address);
         if (address < 0xFE00)
         {
-            // 0xFC00-0xFDFF: FRED & JIM 1 MHz expansion buses
-            return 0xFF;
+            return Jim is not null && (address == 0xfccb || address >= 0xfd00) ? Jim.Read(address) : (byte)0xFF;
         }
 
         // 0xFE00-0xFEFF: SHEILA
@@ -364,22 +409,24 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
         {
             <= 0x07 => Crtc.Read((uint)(address & 0x01)),
             <= 0x0F => ReadAcia(address & 1),
-            <= 0x1F => _serialUla,
-            <= 0x2F => 0xFF, // Video ULA is write-only
+            <= 0x1F => Econet is not null && (address & 0xF8) == 0x18 ? ReadEconetId() : _serialUla,
+            <= 0x2F => Econet is not null && (address & 0xF8) == 0x20 ? EnableEconetNmi() : (byte)0xFF,
             <= 0x3F => 0xFF, // ROMSEL is write-only
             <= 0x5F => ReadVia(SystemVia, address),
             <= 0x7F => ReadVia(UserVia, address),
             <= 0x9F => ReadFdc(address),
-            <= 0xBF => 0xFF, // ADLC / Econet
+            <= 0xBF => Econet?.Read(address & 3) ?? 0xFF,
             <= 0xDF => ReadAdc(address),
-            _ => 0xFF        // Tube ULA
+            _ => ReadTube(address)
         };
     }
 
     private void WriteIo(ushort address, byte value)
     {
+        RecordSlowAccess(address);
         if (address < 0xFE00)
         {
+            if (address >= 0xfcfd) Jim?.Write(address, value);
             return;
         }
 
@@ -390,6 +437,7 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
                 break;
             case <= 0x0F:
                 _acia.Write(address & 1, value);
+                if ((address & 1) == 0 && (value & 3) == 3) ResetCassetteTiming();
                 UpdateCpuInterrupts();
                 break;
             case <= 0x1F:
@@ -419,13 +467,67 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
             case <= 0x9F:
                 WriteFdc(address, value);
                 break;
+            case <= 0xBF:
+                Econet?.Write(address & 3, value);
+                UpdateFdcNmi();
+                break;
             case <= 0xDF:
                 if ((address & 0x03) == 0)
                 {
                     _adcChannel = (byte)(value & 0x03);
                 }
                 break;
+            default:
+                Tube?.Ula.HostWrite(address, value);
+                UpdateCpuInterrupts();
+                break;
         }
+    }
+
+    internal void BeginHostInstruction(Cpu6502 cpu)
+    {
+        _timingCpu = cpu;
+        _instructionStart = cpu.TotalCycles;
+        _slowWait = 0;
+    }
+
+    internal int EndHostInstruction()
+    {
+        _timingCpu = null;
+        return _slowWait;
+    }
+
+    // FC/FD and the CRTC, serial, VIA and ADC use the 1 MHz clock.
+    // A slow transfer ends on a 1 MHz boundary after two or three 2 MHz ticks.
+    private void RecordSlowAccess(ushort address)
+    {
+        if (_timingCpu is not { } cpu || !(address < 0xfe00 ||
+            address is >= 0xfe00 and <= 0xfe1f or >= 0xfe40 and <= 0xfe7f or >= 0xfec0 and <= 0xfedf))
+            return;
+        long phase = _viaHalfClock + cpu.TotalCycles - _instructionStart - 1 + _slowWait;
+        _slowWait += (phase & 1) == 0 ? 1 : 2;
+    }
+
+    private byte ReadEconetId()
+    {
+        _econetNmiEnabled = false;
+        UpdateFdcNmi();
+        return EconetStationId;
+    }
+
+    private byte EnableEconetNmi()
+    {
+        _econetNmiEnabled = true;
+        UpdateFdcNmi();
+        return 0xff;
+    }
+
+    private byte ReadTube(ushort address)
+    {
+        if (Tube is null) return 0xFF;
+        byte result = Tube.Ula.HostRead(address);
+        UpdateCpuInterrupts();
+        return result;
     }
 
     private byte ReadVia(Via6522 via, ushort address)
@@ -437,6 +539,12 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
 
     private byte ReadFdc(ushort address)
     {
+        if (Fdc8271 is { } intel)
+        {
+            byte result = intel.Read(address & 7);
+            UpdateFdcNmi();
+            return result;
+        }
         if ((address & 0x04) == 0)
         {
             return _fdcControl;
@@ -449,13 +557,21 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
 
     private void WriteFdc(ushort address, byte value)
     {
+        if (Fdc8271 is { } intel)
+        {
+            intel.Write(address & 7, value);
+            UpdateFdcNmi();
+            return;
+        }
         if ((address & 0x04) == 0)
         {
+            // Acorn 1770 latch: drive 1 takes priority, bit 2 selects side,
+            // bit 3 selects FM, and bit 5 releases reset.
+            if ((_fdcControl & 0x20) != 0 && (value & 0x20) == 0) Fdc.Reset();
             _fdcControl = value;
-            // Acorn 1770 control register: bit 0 = drive 0, bit 1 = drive 1, bit 2 = side, bit 5 = reset (active low)
-            if ((value & 0x01) != 0) Fdc.SelectedDrive = 0;
-            else if ((value & 0x02) != 0) Fdc.SelectedDrive = 1;
+            Fdc.SelectedDrive = (value & 0x02) != 0 ? 1 : 0;
             Fdc.SelectedSide = (value & 0x04) != 0 ? 1 : 0;
+            Fdc.SetDensity((value & 0x08) == 0);
             UpdateFdcNmi();
             return;
         }
@@ -493,6 +609,8 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
         _ => 0x8000
     };
 
+    // perf-reviewed 2026-12-20: Release, 100 frames, best of 5: baseline 152.37 ms, disabled extensions 153.83 ms,
+    // repeat in reverse order 160.47 ms and 156.24 ms respectively; 40 bytes per run in both cases.
     public void Advance(long cycles)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(cycles);
@@ -500,6 +618,9 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
         {
             return;
         }
+
+        Tube?.Advance(cycles);
+        if (Econet is { } adlc) _econetNetwork?.Advance(adlc, cycles);
 
         // SN76489 PSG runs at 4.0 MHz on BBC Micro (2x the 2.0 MHz CPU clock)
         Psg.Advance(cycles * 30, ClockHz * 30);
@@ -539,8 +660,13 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
         }
 
         Fdc.Advance(cycles);
+        Fdc8271?.Advance(cycles);
+        if (_cassetteShiftRemaining > 0) AdvanceCassetteTiming(cycles);
         if (TapeRecorder.IsRecording && (_serialUla & 0xC0) == 0x80)
+        {
+            UefRecorder.Advance(cycles);
             _cassetteTransmitter.Advance(cycles, (elapsed, level) => TapeRecorder.Advance(elapsed, level, true));
+        }
         if ((_serialUla & 0xC0) == 0x80 && _tape is { } tape)
             tape.Advance(cycles, _receiveTape, _receiveCarrier);
         UpdateCpuInterrupts();
@@ -635,14 +761,14 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
 
     private void UpdateCpuInterrupts()
     {
-        _cpu?.SetIrq(SystemVia.Irq || UserVia.Irq || _acia.IrqActive);
+        _cpu?.SetIrq(SystemVia.Irq || UserVia.Irq || _acia.IrqActive || CassetteTxIrq || Tube?.Ula.HostIrq == true);
     }
 
     private byte ReadAcia(int register)
     {
         byte value = _acia.Read(register);
         if (register == 0)
-            return (byte)(value | ((_serialUla & 0xC0) == 0x80 &&
+            return (byte)((value & ~2) | (CassetteTxReady ? 2 : 0) | (CassetteTxIrq ? 0x80 : 0) | ((_serialUla & 0xC0) == 0x80 &&
                 (_acia.HasReceiveData ? _tapeCarrierPending : _tape?.IsCarrier == true) ? 0x04 : 0));
         _tapeCarrierPending = false;
         UpdateCpuInterrupts();
@@ -651,7 +777,8 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
 
     private void UpdateFdcNmi()
     {
-        bool nmi = Fdc.InterruptRequest || Fdc.Drq;
+        bool nmi = (Fdc8271 is { } intel ? intel.Interrupt : Fdc.InterruptRequest || Fdc.Drq)
+            || (_econetNmiEnabled && Econet?.Irq == true);
         if (nmi && !_lastFdcNmi)
         {
             _cpu?.RaiseNmi();
@@ -745,7 +872,7 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
         {
             if (TryMapChar(ch, out int row, out int col, out bool shift))
             {
-                _typeQueue.Enqueue((row, col, shift));
+                _typeQueue.Enqueue(new(row, col, shift));
             }
         }
         return _typeQueue.Count > 0;
@@ -1025,7 +1152,35 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
             UserVia.CaptureState(),
             Psg.Capture(),
             Fdc.CaptureState(), _serialUla, _acia.Control, _acia.LastTransmitted, _acia.ReceiveData, _acia.CaptureReceiveQueue(), _tapeCarrierPending,
-            TapeRecorder.Capture(), _cassetteTransmitter.Capture());
+            TapeRecorder.Capture(), _cassetteTransmitter.Capture(), Fdc8271?.CaptureState(), Tube?.Capture(), Jim?.Capture(),
+            UefRecorder.Capture(), new(_cassetteShiftRemaining, _cassetteHoldingDuration, _cassetteReadyDelay),
+            Econet is null ? null : new(EconetStationId, _econetNmiEnabled, Econet.Capture()),
+            CaptureKeyboard());
+    }
+
+    private BbcKeyboardState CaptureKeyboard()
+    {
+        ushort[] matrix = new ushort[8];
+        for (int row = 0; row < 8; row++)
+            for (int col = 0; col < 16; col++)
+                if (_keyMatrix[row, col]) matrix[row] |= (ushort)(1 << col);
+        return new(matrix, _typeQueue.ToArray(), _activeTypedKey, _typeHoldFrames, _typeReleaseFrames);
+    }
+
+    private void RestoreKeyboard(BbcKeyboardState? state)
+    {
+        if (state is not null && state.Matrix.Length != 8)
+            throw new InvalidDataException("Invalid BBC keyboard state.");
+        Array.Clear(_keyMatrix);
+        _typeQueue.Clear();
+        _activeTypedKey = state?.Active;
+        _typeHoldFrames = state?.HoldFrames ?? 0;
+        _typeReleaseFrames = state?.ReleaseFrames ?? 0;
+        if (state is null) return;
+        for (int row = 0; row < 8; row++)
+            for (int col = 0; col < 16; col++)
+                _keyMatrix[row, col] = (state.Matrix[row] & (1 << col)) != 0;
+        foreach (var key in state.Queue) _typeQueue.Enqueue(key);
     }
 
     public void RestoreState(BbcMicroBusSnapshot snapshot)
@@ -1063,13 +1218,31 @@ public sealed class BbcMicroBus : IBus, IDevice, IMachineFrameDisplay, IAudioStr
         UserVia.RestoreState(snapshot.UserVia);
         Psg.Restore(snapshot.Psg);
         Fdc.RestoreState(snapshot.Fdc);
+        if (snapshot.Fdc8271 is { } intel) Fdc8271?.RestoreState(intel);
+        if (snapshot.Tube is { } tube) Tube?.Restore(tube);
+        SetJimAttached(snapshot.Jim is not null);
+        if (snapshot.Jim is { } jim) Jim!.Restore(jim);
+        if (snapshot.Econet is { } econet)
+        {
+            Econet ??= new BbcMc6854();
+            if (_econetNetwork is null) EconetStationId = econet.StationId;
+            _econetNmiEnabled = econet.NmiEnabled;
+            Econet.Restore(econet.Adlc);
+            if (_econetNetwork is not null) Econet.ClockPresent = _econetNetwork.ClockEnabled;
+        }
+        else ConnectEconet(null);
         _serialUla = snapshot.SerialUla;
         _tapeCarrierPending = snapshot.TapeCarrier;
         if (snapshot.Recording is not null) TapeRecorder.Restore(snapshot.Recording);
         else TapeRecorder.Stop();
         _cassetteTransmitter.Restore(snapshot.CassetteTransmit);
+        UefRecorder.Restore(snapshot.UefRecording);
+        _cassetteShiftRemaining = snapshot.CassetteTxTiming?.ShiftRemaining ?? 0;
+        _cassetteHoldingDuration = snapshot.CassetteTxTiming?.HoldingDuration ?? 0;
+        _cassetteReadyDelay = snapshot.CassetteTxTiming?.ReadyDelay ?? 0;
         _acia.RestoreState(snapshot.AciaControl, snapshot.AciaTransmitted, snapshot.AciaData, snapshot.AciaQueue ?? []);
 
+        RestoreKeyboard(snapshot.Keyboard);
         UpdateSystemViaInputs();
         UpdateCpuInterrupts();
         RenderAndPublishFrame();

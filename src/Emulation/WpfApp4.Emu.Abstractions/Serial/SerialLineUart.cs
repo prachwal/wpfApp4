@@ -36,6 +36,7 @@ public sealed class SerialLineUart
     public bool Rxd { get; private set; } = true;
 
     public bool IsSending => _frame is not null;
+    public bool IsReceiving => _receiving;
 
     public event Action<SerialByte>? Received;
 

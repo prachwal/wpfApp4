@@ -101,6 +101,9 @@ public sealed class CoCoMachine : IMachineFrameDisplay, IMatrixKeyboard
                 Reset();
             }
 
+            // The CoCo disk interface can hold the CPU until DRQ or INTRQ releases HALT.
+            if (bus.DiskCpuHalted) return new CpuStepResult(1, false);
+
             return cpu.Step();
         }
 

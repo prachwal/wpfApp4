@@ -3727,6 +3727,10 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="BbcMicro_NoCartridge" xml:space="preserve"><value>Brak bocznego ROM-u</value></data>
   <data name="BbcMicro_ProfileB" xml:space="preserve"><value>BBC Micro Model B (32 KB RAM)</value></data>
   <data name="BbcMicro_ProfileA" xml:space="preserve"><value>BBC Micro Model A (16 KB RAM)</value></data>
+  <data name="BbcMicro_Profile8271" xml:space="preserve"><value>BBC Micro Model B (8271 DFS)</value></data>
+  <data name="BbcMicro_ProfileTube" xml:space="preserve"><value>BBC Micro Model B (6502 Tube)</value></data>
+  <data name="BbcMicro_JimRam" xml:space="preserve"><value>Stronicowana pamięć JIM (16 MB)</value></data>
+  <data name="BbcMicro_TubeRomRequired" xml:space="preserve"><value>Umieść plik tube6502.rom o rozmiarze 2048 bajtów w roms/bbcmicro.</value></data>
   <data name="BbcMicro_CartridgeHeader" xml:space="preserve"><value>Boczny ROM</value></data>
   <data name="BbcMicro_InsertCartridge" xml:space="preserve"><value>Włóż</value></data>
   <data name="BbcMicro_EjectCartridge" xml:space="preserve"><value>Wysuń</value></data>
@@ -3801,7 +3805,7 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="SordM5_TapeStop" xml:space="preserve"><value>Stop</value></data>
   <data name="SordM5_TapeRewind" xml:space="preserve"><value>Przewiń</value></data>
   <data name="SordM5_TapeBrowseTitle" xml:space="preserve"><value>Wczytaj kasetę Sord M5</value></data>
-  <data name="SordM5_TapeFilter" xml:space="preserve"><value>Kasety Sord M5 (*.cas)|*.cas|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="SordM5_TapeFilter" xml:space="preserve"><value>Kasety Sord M5 (*.cas;*.wav)|*.cas;*.wav|Wszystkie pliki (*.*)|*.*</value></data>
   <data name="CoCo_DiskController" xml:space="preserve"><value>Kontroler dysków</value></data>
   <data name="CoCo_Disk0Header" xml:space="preserve"><value>Stacja dyskietek 0</value></data>
   <data name="CoCo_Disk1Header" xml:space="preserve"><value>Stacja dyskietek 1</value></data>
@@ -3827,7 +3831,7 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Svi_TapeRewind" xml:space="preserve"><value>Przewiń</value></data>
   <data name="Svi_TapeEject" xml:space="preserve"><value>Wyjmij</value></data>
   <data name="Svi_TapeBrowseTitle" xml:space="preserve"><value>Wczytaj kasetę SVI</value></data>
-  <data name="Svi_TapeFilter" xml:space="preserve"><value>Kasety SVI (*.cas)|*.cas|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="Svi_TapeFilter" xml:space="preserve"><value>Kasety SVI (*.cas;*.wav)|*.cas;*.wav|Wszystkie pliki (*.*)|*.*</value></data>
   <data name="Mtx_TapeHeader" xml:space="preserve"><value>Kaseta</value></data>
   <data name="Mtx_NoTape" xml:space="preserve"><value>Brak kasety</value></data>
   <data name="Mtx_InsertTape" xml:space="preserve"><value>Wczytaj kasetę</value></data>
@@ -3835,11 +3839,17 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Mtx_TapeFilter" xml:space="preserve"><value>Kasety MTX (*.mtx;*.cas;*.wav)|*.mtx;*.cas;*.wav|Wszystkie pliki (*.*)|*.*</value></data>
   <data name="Mtx_Disk0Header" xml:space="preserve"><value>Napęd dyskietek 0</value></data>
   <data name="Mtx_Disk1Header" xml:space="preserve"><value>Napęd dyskietek 1</value></data>
+  <data name="Mtx_Disk2Header" xml:space="preserve"><value>Napęd dyskietek 2</value></data>
+  <data name="Mtx_Disk3Header" xml:space="preserve"><value>Napęd dyskietek 3</value></data>
+  <data name="Mtx_FdxCard" xml:space="preserve"><value>System dyskowy FDX</value></data>
+  <data name="Mtx_FdxRequired" xml:space="preserve"><value>FDX wymaga MTX512, karty komunikacyjnej i pliku roms/mtx/fdx.rom o rozmiarze 8 KB.</value></data>
+  <data name="Mtx_CommunicationsCard" xml:space="preserve"><value>Karta komunikacyjna</value></data>
+  <data name="Mtx_CommunicationsRequiredByFdx" xml:space="preserve"><value>Przed odłączeniem karty komunikacyjnej odłącz FDX.</value></data>
   <data name="Mtx_NoDisk" xml:space="preserve"><value>Brak dysku</value></data>
   <data name="Mtx_InsertDisk" xml:space="preserve"><value>Włóż</value></data>
   <data name="Mtx_EjectDisk" xml:space="preserve"><value>Wyjmij</value></data>
   <data name="Mtx_DiskBrowseTitle" xml:space="preserve"><value>Wybierz dysk MTX</value></data>
-  <data name="Mtx_DiskFilter" xml:space="preserve"><value>Dyski MTX (*.dsk)|*.dsk|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="Mtx_DiskFilter" xml:space="preserve"><value>Dyski MTX (*.dsk;*.imd)|*.dsk;*.imd|Wszystkie pliki (*.*)|*.*</value></data>
   <data name="SordM5_DiskHeader" xml:space="preserve"><value>Napęd dyskietek FD-5</value></data>
   <data name="SordM5_DiskBrowseTitle" xml:space="preserve"><value>Wybierz dysk Sord M5</value></data>
   <data name="SordM5_DiskFilter" xml:space="preserve"><value>Dyski Sord M5 (*.dsk)|*.dsk|Wszystkie pliki (*.*)|*.*</value></data>
@@ -3848,6 +3858,7 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="SordM5_EjectDisk" xml:space="preserve"><value>Wyjmij</value></data>
   <data name="SordM5_SaveDisk" xml:space="preserve"><value>Zapisz dysk</value></data>
   <data name="Svi_SerialCard" xml:space="preserve"><value>Interfejs RS-232 SV-805</value></data>
+  <data name="Svi_ModemCard" xml:space="preserve"><value>Modem SV-701</value></data>
   <data name="Svi_PrinterCard" xml:space="preserve"><value>Interfejs Centronics SV-802</value></data>
   <data name="Atom_DiskHeader" xml:space="preserve"><value>Napęd dyskietek Atom</value></data>
   <data name="Atom_DiskBrowseTitle" xml:space="preserve"><value>Wybierz dysk Atom</value></data>
@@ -3857,10 +3868,32 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Atom_EjectDisk" xml:space="preserve"><value>Wyjmij</value></data>
   <data name="Atom_SaveDisk" xml:space="preserve"><value>Zapisz dysk</value></data>
   <data name="SordM5_SerialCard" xml:space="preserve"><value>Port szeregowy SI-5 (RS-232)</value></data>
+  <data name="SordM5_Si5ExternalMemory" xml:space="preserve"><value>Wybór ROM SI-5: EXM</value></data>
+  <data name="SordM5_Si5Required" xml:space="preserve"><value>Najpierw podłącz SI-5.</value></data>
+  <data name="SordM5_Pi5Card" xml:space="preserve"><value>Interfejs równoległy PI-5</value></data>
+  <data name="SordM5_Fd5Card" xml:space="preserve"><value>Napęd dysków FD-5</value></data>
+  <data name="SordM5_Pi5Required" xml:space="preserve"><value>Przed odłączeniem PI-5 odłącz FD-5.</value></data>
+  <data name="SordM5_Fd5RomRequired" xml:space="preserve"><value>FD-5 wymaga lokalnego pliku roms/sordm5/fd5.rom o rozmiarze 16 KB.</value></data>
   <data name="CreatiVision_NoTape" xml:space="preserve"><value>Brak kasety</value></data>
   <data name="CreatiVision_TapeBrowseTitle" xml:space="preserve"><value>Wczytaj kasetę CreatiVision</value></data>
   <data name="Tape_SaveRecording" xml:space="preserve"><value>Zapisz nagranie</value></data>
   <data name="Tape_SaveFailed" xml:space="preserve"><value>Nie udało się zapisać nagrania. Wybierz nowy plik WAV.</value></data>
   <data name="Mtx_SerialA" xml:space="preserve"><value>RS-232 kanał A</value></data>
   <data name="Mtx_SerialB" xml:space="preserve"><value>RS-232 kanał B</value></data>
+  <data name="Svi_80ColumnCard" xml:space="preserve"><value>Karta 80 kolumn SV-806</value></data>
+  <data name="Svi_80RomBrowse" xml:space="preserve"><value>Wczytaj ROM znaków SV-806</value></data>
+  <data name="Svi_80RomFilter" xml:space="preserve"><value>Pliki ROM (*.rom)|*.rom|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="Svi_80RomRequired" xml:space="preserve"><value>Wybierz 4096-bajtowy ROM znaków SV-806.</value></data>
+  <data name="Svi_VdpOutput" xml:space="preserve"><value>Monitor VDP</value></data>
+  <data name="Svi_80Output" xml:space="preserve"><value>Monitor SV-806</value></data>
+  <data name="Einstein_UserPort" xml:space="preserve"><value>Port użytkownika</value></data>
+  <data name="Einstein_UserPortInput" xml:space="preserve"><value>Bajt wejściowy (hex)</value></data>
+  <data name="Einstein_UserPortApply" xml:space="preserve"><value>Zastosuj</value></data>
+  <data name="Einstein_UserPortStrobe" xml:space="preserve"><value>Impuls /BSTB</value></data>
+  <data name="Einstein_UserPortOutput" xml:space="preserve"><value>Wyjście / maska wyjść (hex)</value></data>
+  <data name="Einstein_UserPortReady" xml:space="preserve"><value>BRDY</value></data>
+  <data name="CreatiVision_IoCard" xml:space="preserve"><value>Interfejs Serial &amp; Parallel I/O</value></data>
+  <data name="CreatiVision_IoInput" xml:space="preserve"><value>Wejście równoległe (hex)</value></data>
+  <data name="CreatiVision_IoApply" xml:space="preserve"><value>Ustaw wejście</value></data>
+  <data name="CreatiVision_IoOutput" xml:space="preserve"><value>Wyjście / maska kierunku</value></data>
 </root>

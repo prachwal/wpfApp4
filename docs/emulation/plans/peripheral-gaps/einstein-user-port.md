@@ -2,28 +2,21 @@
 
 ## Stan
 
-Wejście, wyjście, strobe i snapshot PIO są dostępne w magistrali. Integracja przerwań i obsługi MCP pozostaje do wykonania.
+Port TC-01 udostępnia osiem linii danych PIO B, BRDY i /BSTB. Instrukcja sprzętowa, sekcja 3.2.11 i tabela C.2, przypisuje D0–D7 do pinów 2, 4, 6, 8, 10, 12, 14, 16 złącza M002, RDY do pinu 5 i /STB do pinu 11. PIO A obsługuje drukarkę przez M001. Model 256 nie udostępnia portu użytkownika w dekodowaniu MAME.
 
-## Zakres
+## Implementacja
 
-Manual TC-01 wymienia user I/O. Zakres istniejącego mapowania wymaga audytu.
+- [x] Potwierdzono przypisanie PIO i sygnały złącza w MAME.
+- [x] Wejście, wyjście, maska kierunku, impuls /BSTB, BRDY i stan zapisu są dostępne w magistrali.
+- [x] Przerwania PIO przekazują zaprogramowany wektor do CPU. CTC ma pierwszeństwo przed PIO.
+- [x] Panel TC-01 i kontrakt MCP udostępniają wejście, wyjście, maskę oraz BRDY. `user_port_set` przyjmuje `userPortValue` od 0 do 255, a `user_port_strobe` generuje impuls.
+- [x] Testy obejmują kierunek, maskowanie, wektor, ACK, gotowość, zapis stanu i brak portu w modelu 256.
 
-## Pliki i implementacja
-
-Obszar zmian: EinsteinBus.cs; Modules.Einstein.
-
-`EinsteinBus.In/Out` przestawia bity adresu 0x30–33 na rejestry `Z80Pio`; `Pio.PortBInput` jest obecnie nadpisywany stanem drukarki. MAME `einstein.cpp` i schemat TC-01 są źródłami dekodowania PIO.
-
-- [ ] Potwierdzić, które linie PIO są wyprowadzone na user I/O i które zajmuje drukarka. Nie nadpisywać linii użytkownika przy odczycie statusu drukarki.
-- [ ] Dodać stan wejść i wyjść do magistrali oraz kontraktu sesji tylko dla potwierdzonych linii; uwzględnić kierunek i przerwania PIO.
-- [ ] Test trybów PIO, maskowania wejścia i ACK; MCP odczytuje wejścia po zmianie i przywróceniu stanu.
-
-## Odbiór
-
-- [ ] Program testowy ustawia kierunek, odczytuje wejścia i zapisuje wyjścia; MCP obserwuje stan.
+PIO modeluje przerwania i sygnały na poziomie operacji portowych. Tryb dwukierunkowy PIO A pozostaje uproszczony we wspólnym układzie PIO. Pełne łańcuchowanie stanów in-service i instrukcji RETI nie jest modelowane.
 
 ## Źródła
 
-- [Kod emulatora](https://github.com/mamedev/mame/blob/master/src/mame/tatung/einstein.cpp)
-- [Dokumentacja sprzętowa](https://markfixesstuff.com/wp-content/uploads/2026/11/Tatung_Einstein_TC-01_Hardware_Manual.pdf)
-
+- [MAME Einstein](https://github.com/mamedev/mame/blob/master/src/mame/tatung/einstein.cpp)
+- [MAME userport pinout](https://github.com/mamedev/mame/blob/master/src/devices/bus/einstein/userport/userport.h)
+- [MAME Z80 PIO](https://github.com/mamedev/mame/blob/master/src/devices/machine/z80pio.cpp)
+- [Podręcznik sprzętowy TC-01](https://markfixesstuff.com/wp-content/uploads/2026/11/Tatung_Einstein_TC-01_Hardware_Manual.pdf)

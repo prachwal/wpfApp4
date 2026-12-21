@@ -86,6 +86,14 @@ Pomiar Release na pętli Z80 przez 120 klatek dał dla SVI 123,133 ms wobec 123,
 2. W działającej aplikacji sprawdzić `machines_control`, `emulator_media`, `emulator_control`, rzeczywiste ładowanie i transmisję. Obejrzeć zrzuty UI po zmianie XAML.
 3. Zmierzyć koszt wyłączonych rozszerzeń i zmian w gorących ścieżkach. Zaktualizować checklistę, roadmapę, karty maszyn i pokrycie MCP, uruchomić walidację dokumentacji.
 
+### Weryfikacja lokalna 2026-12-21
+
+Testy zmienionych projektów maszyn, urządzeń i siedmiu modułów zakończyły się kodem 0. Wyjątkiem jest `ChipDemos`: 615 zaliczonych, 2 pominięte i 2 nieudane. Oba niepowodzenia obejmują scenariusz `fm-algorithms` demonstracji dźwięku Mega Drive, który sprawdza wyciszenie YM2612. Kod tego scenariusza i układu nie był zmieniany w ramach prac nad peryferiami.
+
+Kompilacja aplikacji zakończyła się bez ostrzeżeń i błędów. MCP potwierdził transmisję SI-5, transfer FDX, odczyt kasety SVI oraz zapis i odtworzenie FD-5 w trakcie odczytu i zapisu. Diagnostyczny ROM FD-5 wymagał obsługi NMI, aby po konfiguracji PI-5 wracać do programu testowego. Sprawdzono też przełącznik PI-5 w widoku WPF i obejrzano zrzut ekranu.
+
+Dostarczone ROM-y FD-5 i CoCo RS-232 zweryfikowano sumami MAME. Testy lokalne i MCP potwierdziły wykonanie firmware FD-5, odbiór bajtu PI-5 oraz menu i echo terminala CoCo. Rozruch dysku FD-5 oraz odbiór SI-5 i FDX nadal wymagają odpowiednich ROM-ów, programów lub nośników. Odbiór HDX i mechanizmu PT-5 wymaga dokumentacji protokołów. Szczegóły pozostałych kryteriów zawierają [karty peryferiów](peripheral-gaps/README.md).
+
 ## Zależności i ryzyka
 
 Etap 1 poprzedza implementację sprzętu. Etap 2 jest potrzebny przed włączeniem zapisu. Etapy 3–6 można dzielić według maszyny po potwierdzeniu sprzętu, zachowując wspólny ACIA BBC. Brak ROM lub obrazu testowego blokuje odbiór danej maszyny i powinien zostać jawnie zgłoszony. Wynik checklisty 20/20 nie zastępuje testu peryferiów.

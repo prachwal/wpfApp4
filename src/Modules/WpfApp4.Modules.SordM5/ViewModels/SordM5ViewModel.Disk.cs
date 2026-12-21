@@ -38,6 +38,7 @@ public sealed partial class SordM5ViewModel
         OnPropertyChanged(nameof(Fd5Attached));
         OnPropertyChanged(nameof(DiskDrives));
         OnPropertyChanged(nameof(IsDiskInserted));
+        OnPropertyChanged(nameof(CanToggleFd5));
         OnPropertyChanged(nameof(DiskName));
         OnPropertyChanged(nameof(MediaError));
     }

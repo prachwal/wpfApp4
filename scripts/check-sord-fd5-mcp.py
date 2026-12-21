@@ -1,0 +1,219 @@
+"""Exercise FD-5 sector I/O via MCP with a temporary diagnostic ROM."""
+
+import argparse
+import base64
+import json
+import pathlib
+import socket
+import subprocess
+import tempfile
+import time
+import urllib.request
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--phase', choices=('read', 'write'), default='read')
+phase = parser.parse_args().phase
+
+root = pathlib.Path(__file__).resolve().parents[1]
+app = root / 'src/WpfApp4/bin/Debug/net10.0-windows/WpfApp4.exe'
+rom = app.parent / 'roms/sordm5/fd5.rom'
+if rom.exists():
+    raise SystemExit('FD-5 ROM already exists in the app output. Use check-local-peripheral-roms-mcp.py for the original firmware; the diagnostic test requires a separate app output.')
+with socket.socket() as probe:
+    probe.bind(('127.0.0.1', 51923))
+session = None
+counter = 0
+
+
+def rpc(method, params=None, notify=False):
+    global session, counter
+    counter += 1
+    body = {'jsonrpc': '2.0', 'method': method}
+    if not notify:
+        body['id'] = counter
+    if params is not None:
+        body['params'] = params
+    headers = {'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream'}
+    if session:
+        headers['Mcp-Session-Id'] = session
+    request = urllib.request.Request('http://127.0.0.1:51923/mcp', json.dumps(body).encode(), headers)
+    with urllib.request.urlopen(request, timeout=30) as response:
+        session = response.headers.get('Mcp-Session-Id', session)
+        raw = response.read().decode()
+    if not raw:
+        return None
+    if raw.startswith(('event:', 'data:')):
+        raw = next(line[5:].strip() for line in raw.splitlines() if line.startswith('data:'))
+    result = json.loads(raw)
+    if 'error' in result:
+        raise RuntimeError(result['error'])
+    return result.get('result')
+
+
+def call(name, **args):
+    result = rpc('tools/call', {'name': name, 'arguments': args})
+    if result.get('isError'):
+        raise RuntimeError(result['content'][0]['text'])
+    result = json.loads(result['content'][0]['text'])
+    if result.get('success') is False:
+        raise RuntimeError(result.get('reason') or result)
+    return result
+
+
+code = bytearray()
+
+
+def out(port, value):
+    code.extend([0x3e, value, 0xd3, port])
+
+
+def transfer(read):
+    code.extend([0x21, 0x00, 0x80, 0x06, 0x00, 0xdb, 0x00, 0xe6, 0xe0,
+                 0xfe, 0xe0 if read else 0xa0, 0x20, 0xf8])
+    code.extend([0xdb, 0x01, 0x77, 0x23] if read else [0x7e, 0xd3, 0x01, 0x23])
+    code.extend([0x10, 0xf2])
+
+
+# Wait for the host to send a byte on PI-5.
+ready = len(code)
+code.extend([0xdb, 0x30, 0xe6, 0x08, 0x20, 0])
+code[-1] = (ready - len(code)) & 255
+code.extend([0xdb, 0x10])
+ready = len(code)
+out(0x40, 0)
+out(1, 4)
+out(1, 4)
+code.extend([0xdb, 0x01, 0xe6, 0x20, 0x28, 0])
+code[-1] = (ready - len(code)) & 255
+# Copy sector 1 to sector 2 on head 1 of cylinder 0.
+for v in [0x46, 4, 0, 1, 1, 1, 1, 0x1b, 0xff]:
+    out(1, v)
+transfer(True)
+for _ in range(7):
+    code.extend([0xdb, 0x01])
+for v in [0x45, 4, 0, 1, 2, 1, 2, 0x1b, 0xff]:
+    out(1, v)
+transfer(False)
+code.append(0x76)
+with tempfile.TemporaryDirectory(prefix='sord-fd5-') as directory:
+    disk = pathlib.Path(directory) / 'diagnostic.fd5'
+    data = bytearray(327680)
+    data[4096:4352] = bytes(range(256))
+    disk.write_bytes(data)
+    cart = pathlib.Path(directory) / 'host.rom'
+    # The host delay stops it at a breakpoint while the board is reading or writing.
+    delay = 100 if phase == 'read' else 900
+    host = (bytes.fromhex('f3 3ec0 d373 3e40 d371 3e55 d370 01')
+            + delay.to_bytes(2, 'little') + bytes.fromhex('0b 78 b1 20fb'))
+    breakpoint = 0x2005 + len(host)
+    image = bytearray(7168)
+    image[:5] = bytes.fromhex('002e00 0520')
+    image[5:5 + len(host)] = host
+    image[5 + len(host):8 + len(host)] = bytes([0xc3, breakpoint & 255, breakpoint >> 8])
+    cart.write_bytes(image)
+    state_file = pathlib.Path(directory) / 'state.bin'
+    restored_file = pathlib.Path(directory) / 'restored.bin'
+    # Never replace a user's ROM.
+    with rom.open('xb') as f:
+        # PI-5 can assert NMI when the host configures port B. The diagnostic
+        # must return from that interrupt before continuing its polling loop.
+        image = bytearray(0x4000)
+        image[:6] = bytes.fromhex('310090 c30001')  # LD SP,9000h; JP 0100h
+        image[0x66:0x68] = bytes.fromhex('ed45')  # RETN
+        image[0x100:0x100 + len(code)] = code
+        f.write(image)
+    process = None
+    instance = None
+    try:
+        startup = subprocess.STARTUPINFO()
+        startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        startup.wShowWindow = 0
+        process = subprocess.Popen([str(app)], cwd=app.parent, startupinfo=startup)
+        for _ in range(60):
+            try:
+                urllib.request.urlopen('http://127.0.0.1:51923/health', timeout=1).close()
+                break
+            except OSError:
+                if process.poll() is not None:
+                    raise RuntimeError('App exited')
+                time.sleep(1)
+        else:
+            raise TimeoutError('MCP startup')
+        rpc('initialize', {'protocolVersion': '2025-03-26', 'capabilities': {},
+                           'clientInfo': {'name': 'fd5-check', 'version': '1'}})
+        rpc('notifications/initialized', notify=True)
+        rpc('tools/list')
+        call('app_get_state')
+        instance = call('machines_control', action='add', type='sordm5')['instanceId']
+        call('machines_control', action='open', instanceId=instance)
+        def control(action, **args):
+            return call('emulator_control', machineId=instance, action=action, **args)
+
+        def media(action, **args):
+            return call('emulator_media', machineId=instance, action=action, **args)
+
+        control('set_expansion', expansionId='fd-5', attached=True)
+        media('cartridge_insert', filePath=str(cart))
+        media('disk_insert', filePath=str(disk))
+        control('debug_bp_toggle', address=breakpoint)
+        control('start')
+        for _ in range(120):
+            status = control('status')
+            if not status['status']['isRunning']:
+                break
+            time.sleep(0.25)
+        else:
+            raise AssertionError('Host breakpoint not reached')
+        control('save_state', filePath=str(state_file))
+        state = json.loads(state_file.read_bytes())
+        pio = state['Machine']['Bus']['Fd5']['Fdc']['Pio']
+        print('Captured PIO:', pio['Phase'], pio['BufferIndex'], pio['BufferLength'],
+              'command:', base64.b64decode(pio['Command'])[:pio['CommandLength']].hex(),
+              'result:', base64.b64decode(pio['Result'])[:pio['ResultCount']].hex(), flush=True)
+        assert pio['Phase'] == 2 and 0 < pio['BufferIndex'] < pio['BufferLength']
+        assert base64.b64decode(pio['Command'])[0] == (0x46 if phase == 'read' else 0x45)
+        control('debug_bp_clear')
+        control('start')
+        for _ in range(40):
+            if control('status')['disks'][0]['unsavedChanges']:
+                break
+            time.sleep(0.25)
+        else:
+            raise AssertionError('Initial transfer did not finish')
+        control('stop')
+        control('load_state', filePath=str(state_file))
+        control('save_state', filePath=str(restored_file))
+        restored = json.loads(restored_file.read_bytes())['Machine']['Bus']['Fd5']['Fdc']['Pio']
+        assert restored['BufferIndex'] == pio['BufferIndex']
+        control('start')
+        for _ in range(40):
+            if control('status')['disks'][0]['unsavedChanges']:
+                break
+            time.sleep(0.25)
+        else:
+            raise AssertionError('Restored transfer did not finish')
+        control('stop')
+        media('disk_save')
+        status = control('status')
+        saved_path = pathlib.Path(status['disks'][0]['path'])
+        print('Saved file:', saved_path.name, 'files:', [p.name for p in disk.parent.iterdir()], flush=True)
+        saved = saved_path.read_bytes()
+        assert saved[4352:4608] == bytes(range(256)), 'Wrong target sector'
+        assert saved[4096:4352] == bytes(range(256))
+        media('disk_eject')
+        media('disk_insert', filePath=str(saved_path))
+        print(f'FD-5: restored during {phase}; head 1 sector written, saved and remounted through MCP')
+    finally:
+        if instance:
+            try:
+                call('machines_control', action='remove', instanceId=instance, force=True)
+            except (OSError, RuntimeError):
+                pass
+        if process:
+            process.terminate()
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+        rom.unlink()

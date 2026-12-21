@@ -13,9 +13,31 @@ using WpfApp4.ViewModels;
 namespace WpfApp4.Modules.BbcMicro.ViewModels;
 
 public sealed partial class BbcMicroViewModel : RasterMachineViewModel,
-    IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler, IEmulatorSerialHost, IEmulatorPrinterController, IEmulatorDiskDrives, IEmulatorTapeWriter
+    IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler, IEmulatorSerialHost, IEmulatorPrinterController, IEmulatorDiskDrives, IEmulatorTapeWriter, IEmulatorCopyExpansions
 {
     private readonly BbcMicroEmulatorSession _session;
+    private readonly ExpansionSet<BbcMicroViewModel> _expansions;
+    public bool JimAttached => _session.JimAttached;
+    public bool EconetAttached => _session.EconetAttached;
+    public IReadOnlyList<EmulatorExpansion> Expansions => _expansions.Expansions;
+    public IReadOnlyList<string> CopyExpansionIds => _expansions.CopyExpansionIds;
+    public bool SetExpansionAttached(string id, bool attached) => _expansions.SetAttached(id, attached);
+    public bool SetJimAttached(bool attached)
+    {
+        bool result = _session.SetJimAttached(attached);
+        OnPropertyChanged(nameof(JimAttached));
+        return result;
+    }
+    public bool SetEconetAttached(bool attached)
+    {
+        bool result = _session.SetEconetAttached(attached);
+        OnPropertyChanged(nameof(EconetAttached));
+        return result;
+    }
+    [RelayCommand]
+    private void ToggleJim() => _ = SetExpansionAttached("jim-ram", !JimAttached);
+    [RelayCommand]
+    private void ToggleEconet() => _ = SetExpansionAttached("econet", !EconetAttached);
     private readonly ILocalizationService _localization;
     private readonly IUserSettingsService _settings;
     private readonly WinMmPcmPlayer _audioPlayer;
@@ -35,6 +57,7 @@ public sealed partial class BbcMicroViewModel : RasterMachineViewModel,
         : base(session, settings, localization, BbcMicroModule.ModuleId, "Nav_BbcMicro", "8000", fullscreenService)
     {
         _session = session;
+        _expansions = new(this, BbcMicroExpansions.All, localization, () => OnPropertyChanged(nameof(Expansions)));
         _settings = settings;
         _localization = localization;
         SerialLink link = new(serialDevices ?? []);
@@ -50,6 +73,8 @@ public sealed partial class BbcMicroViewModel : RasterMachineViewModel,
     }
 
     public override string StateFileExtension => ".bbcstate";
+    protected override string TapeRecordingExtension => ".uef";
+    protected override string TapeRecordingFilter => Loc.GetString("BbcMicro_TapeFilter");
     public SerialPortViewModel Serial { get; }
     public override PrinterPanelViewModel PrinterPanel { get; }
     public PrinterStatus? PrinterStatus => _session.PrinterStatus;

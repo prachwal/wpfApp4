@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using WpfApp4.Emu.Devices.TexasInstruments;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Keyboard;
@@ -15,7 +16,9 @@ public sealed record SordM5BusSnapshot(
     bool ExtendedRam,
     SordM5TapeState? Tape = null,
     byte TapeControl = 0,
-    SordFd5State? Fd5 = null, SordSi5State? Si5 = null, SordM5CtcState? Ctc = null, CassetteSignalState? Recording = null);
+    SordFd5State? Fd5 = null, SordSi5State? Si5 = null, SordM5CtcState? Ctc = null, CassetteSignalState? Recording = null,
+    bool CartridgeRam = false, byte PrinterData = 0, bool PrinterBusy = false, SordPi5State? StandalonePi5 = null,
+    byte[]? Si5Rom = null, bool Si5ExternalMemorySelect = false, bool ResetKeyPressed = false);
 
 public sealed record SordM5CtcState(byte Vector, bool[] InterruptEnabled, bool[] CounterMode, int[] Prescaler,
     bool[] AwaitingConstant, byte[] Constant, long[] Counter, bool[] Running, bool[] Pending, int SerialClockPhase, bool SerialRisingEdge = false);
@@ -41,6 +44,7 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
     private readonly bool[,] _keyMatrix = new bool[7, 8];
     private readonly MatrixKeyboardMap _keyboardMap;
     private byte[] _cartridge = [];
+    private bool _cartridgeRam;
     private IInterruptible? _cpu;
     private long _frameCycle;
     private int _nextLine;
@@ -49,15 +53,28 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
 
     private byte _keyboardRowSelect;
     private byte _tapePrinterStatus;
+    private byte _resetKeyStatus;
     private byte _printerData;
     public Action<byte>? PrinterByteWritten { get; set; }
     public bool PrinterBusy { get; set; }
     public SordM5CassetteDeck Cassette { get; } = new();
     public CassetteSignalRecorder TapeRecorder { get; } = new();
     public SordSi5? Si5 { get; private set; }
+    private byte[]? _si5Rom;
+    public bool Si5HasRom => _si5Rom is not null;
+    public bool Si5ExternalMemorySelect { get; private set; }
+    public byte[]? GetSi5Rom() => _si5Rom is null ? null : (byte[])_si5Rom.Clone();
 
-    public void SetSi5Attached(bool attached)
+    public void SetSi5Attached(bool attached, byte[]? rom = null, bool externalMemorySelect = false)
     {
+        if (attached && rom is not null)
+        {
+            if (rom.Length != RomSize) throw new ArgumentException("SI-5 ROM must be 8 KB.", nameof(rom));
+            if (externalMemorySelect ? _cartridge.Length > 0x4000 : HasCartridge)
+                throw new InvalidOperationException("SI-5 ROM overlaps the cartridge.");
+        }
+        Si5ExternalMemorySelect = attached && externalMemorySelect;
+        _si5Rom = attached && rom is not null ? (byte[])rom.Clone() : null;
         if (attached) Si5 ??= new();
         else if (Si5 is not null)
         {
@@ -71,8 +88,22 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
     private bool _serialRisingEdge;
 
     public SordFd5? Fd5 { get; private set; }
-    public void AttachFd5(ReadOnlySpan<byte> rom) => Fd5 = new SordFd5(rom);
-    public void DetachFd5() => Fd5 = null;
+    private SordPi5? _standalonePi5;
+    public SordPi5? Pi5 => Fd5?.Interface ?? _standalonePi5;
+    public bool StandalonePi5 => _standalonePi5 is not null;
+    public void AttachPi5() => _standalonePi5 ??= Fd5?.Interface ?? new();
+    public void DetachPi5()
+    {
+        if (Fd5 is not null) throw new InvalidOperationException("Disconnect FD-5 before PI-5.");
+        _standalonePi5 = null;
+    }
+    public void AttachFd5(ReadOnlySpan<byte> rom)
+    {
+        var board = new SordFd5(rom, _standalonePi5);
+        Fd5?.Disconnect();
+        Fd5 = board;
+    }
+    public void DetachFd5() { Fd5?.Disconnect(); Fd5 = null; }
     public bool CassetteMotorOn => (_tapePrinterStatus & 2) != 0;
     private Action<byte>? _raiseIrq;
 
@@ -151,6 +182,7 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
     public void Reset()
     {
         Fd5?.Reset();
+        if (Fd5 is null) _standalonePi5?.Reset();
         Si5?.Reset();
         _serialClockPhase = 0;
         _serialRisingEdge = false;
@@ -161,6 +193,8 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
         _nextLine = 0;
         _keyboardRowSelect = 0;
         _tapePrinterStatus = 0;
+        _printerData = 0;
+        PrinterBusy = false;
         _ctcVectorBase = 0;
         Array.Clear(_ctcIntEnable);
         Array.Clear(_ctcCounterMode);
@@ -176,6 +210,7 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
 
     public byte Read(uint address) => Read((ushort)(address & 0xFFFF));
 
+    // perf-reviewed 2026-12-20: 12M mixed reads, Release without tiering; SI-5 off 35.18 -> 35.42 ms, on 37.00 -> 36.88 ms, 0 B.
     public byte Read(ushort address)
     {
         if (address < 0x2000)
@@ -185,6 +220,9 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
         }
         else if (address < 0x7000)
         {
+            // SI-5 jumper I2 selects ROM1 (B22) or EXM (B23).
+            if (_si5Rom is not null && (Si5ExternalMemorySelect ? address >= 0x6000 : address < 0x4000))
+                return _si5Rom[Si5ExternalMemorySelect ? address - 0x6000 : address - 0x2000];
             // 0x2000–0x6FFF: Cartridge ROM (up to 20 KB)
             int cartOffset = address - 0x2000;
             if (_cartridge.Length > 0 && cartOffset < _cartridge.Length)
@@ -200,8 +238,8 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
         }
         else
         {
-            // 0x8000–0xFFFF: Expansion RAM (if 32k or 64k mode enabled)
-            if (_is32k || address < 0xC000)
+            // BASIC-G/F cartridges provide 4 KB at 8000h; EM-5 provides 32 KB.
+            if (_is32k || (_cartridgeRam && address < 0x9000))
             {
                 return _ram[address];
             }
@@ -219,17 +257,33 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
         }
         else if (address >= 0x8000)
         {
-            if (_is32k || address < 0xC000)
+            if (_is32k || (_cartridgeRam && address < 0x9000))
             {
                 _ram[address] = value;
             }
         }
     }
 
+    private static byte DecodePort(ushort port)
+    {
+        byte p = (byte)port;
+        return p switch
+        {
+            < 0x10 => (byte)(p & 3),
+            < 0x20 => (byte)(p & 0xf1),
+            < 0x30 => 0x20,
+            < 0x40 => (byte)(p & 0xf7),
+            < 0x50 => 0x40,
+            < 0x60 => 0x50,
+            _ => p
+        };
+    }
+
+    // perf-reviewed 2026-12-21: 10M reads of 50h, Release best of five, 44.21 -> 44.30 ms.
     public byte In(ushort port)
     {
-        byte p = (byte)(port & 0xFF);
-        if (p is >= 0x70 and <= 0x73 && Fd5 is not null) return Fd5.HostRead(p);
+        byte p = DecodePort(port);
+        if (p is >= 0x70 and <= 0x73 && Pi5 is not null) return Pi5.HostRead(p);
         if ((p & 0xf0) == 0x60 && Si5 is { } serial)
         {
             if ((p & 1) != 0) return serial.ReadStatus();
@@ -244,14 +298,18 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
             int row = p & 0x07;
             if (row == 7)
             {
-                // Joystick port (port 1 / 2) - active high
+                // Both joystick direction nibbles are active high.
                 byte jbits = 0x00;
-                var j1 = _joysticks[0];
-                if ((j1 & JoystickButtons.Up) != 0) jbits |= 0x01;
-                if ((j1 & JoystickButtons.Down) != 0) jbits |= 0x02;
-                if ((j1 & JoystickButtons.Left) != 0) jbits |= 0x04;
-                if ((j1 & JoystickButtons.Right) != 0) jbits |= 0x08;
-                if ((j1 & JoystickButtons.Fire) != 0) jbits |= 0x10;
+                for (int i = 0; i < _joysticks.Length; i++)
+                {
+                    var joystick = _joysticks[i];
+                    int bits = 0;
+                    if ((joystick & JoystickButtons.Right) != 0) bits |= 1;
+                    if ((joystick & JoystickButtons.Up) != 0) bits |= 2;
+                    if ((joystick & JoystickButtons.Left) != 0) bits |= 4;
+                    if ((joystick & JoystickButtons.Down) != 0) bits |= 8;
+                    jbits |= (byte)(bits << (i * 4));
+                }
                 return jbits;
             }
             else if (row < 7)
@@ -292,15 +350,15 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
         }
         else if (p == 0x50)
         {
-            return (byte)((_tapePrinterStatus & 0x80) | (Cassette.Level ? 1 : 0) | (PrinterBusy ? 2 : 0));
+            return (byte)(_resetKeyStatus | (Cassette.Level ? 1 : 0) | (PrinterBusy ? 2 : 0));
         }
         return 0xFF;
     }
 
     public void Out(ushort port, byte value)
     {
-        byte p = (byte)(port & 0xFF);
-        if (p is >= 0x70 and <= 0x73 && Fd5 is not null) { Fd5.HostWrite(p, value); return; }
+        byte p = DecodePort(port);
+        if (p is >= 0x70 and <= 0x73 && Pi5 is not null) { Pi5.HostWrite(p, value); return; }
         if (p <= 0x03)
         {
             WriteCtc(p & 0x03, value);
@@ -355,7 +413,8 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
         Psg.Advance(cycles * 15, ClockHz * 15);
         Fd5?.Advance(cycles);
         if (CassetteMotorOn) Cassette.Advance(cycles);
-        if (TapeRecorder.IsRecording) TapeRecorder.Advance(cycles, (_tapePrinterStatus & 1) != 0, CassetteMotorOn);
+        // MAME maps output bit 0 = 1 to negative cassette voltage.
+        if (TapeRecorder.IsRecording) TapeRecorder.Advance(cycles, (_tapePrinterStatus & 1) == 0, CassetteMotorOn);
         AdvanceCtc(cycles);
 
         _frameCycle += cycles;
@@ -504,16 +563,30 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
         }
     }
 
-    public void InsertCartridge(byte[] romData)
+    public void InsertCartridge(byte[] romData, bool? hasRam = null)
     {
         ArgumentNullException.ThrowIfNull(romData);
+        if (_si5Rom is not null && (!Si5ExternalMemorySelect || romData.Length > 0x4000))
+            throw new InvalidOperationException("The cartridge overlaps the SI-5 ROM.");
         _cartridge = (byte[])romData.Clone();
+        _cartridgeRam = hasRam ?? HasBasicCartridgeRam(romData);
         Interlocked.Exchange(ref _resetRequested, 1);
+    }
+
+    private static bool HasBasicCartridgeRam(byte[] romData)
+    {
+        if (romData.Length is not (16384 or 20480)) return false;
+        // Match MAME's cartridge catalog identifiers. This hash is not used for security.
+#pragma warning disable CA5350
+        string hash = Convert.ToHexString(SHA1.HashData(romData));
+#pragma warning restore CA5350
+        return hash is "071FA84C7B10D9D7841C504564825609EBF66140" or "9942B8F05A441B5DEE7AB31EC5B8A643F7E268B8";
     }
 
     public void EjectCartridge()
     {
         _cartridge = [];
+        _cartridgeRam = false;
         Interlocked.Exchange(ref _resetRequested, 1);
     }
 
@@ -539,10 +612,21 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
         }
     }
 
-    public bool SetPcKey(PcKey key, PcKeyModifiers modifiers, bool pressed) =>
-        _keyboardMap.SetPcKey(key, modifiers, pressed);
+    public bool SetPcKey(PcKey key, PcKeyModifiers modifiers, bool pressed)
+    {
+        if (key == PcKey.Escape)
+        {
+            _resetKeyStatus = pressed ? (byte)0x80 : (byte)0;
+            return true;
+        }
+        return _keyboardMap.SetPcKey(key, modifiers, pressed);
+    }
 
-    public void ReleaseAllKeys() => _keyboardMap.ReleaseAll();
+    public void ReleaseAllKeys()
+    {
+        _resetKeyStatus = 0;
+        _keyboardMap.ReleaseAll();
+    }
 
     private MatrixKeyboardMap BuildKeyboardMap() =>
         // Sord M5 7x8 keyboard matrix (ports 0x30..0x36, active-high bits 0..7)
@@ -560,9 +644,11 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
             .Map(PcKey.Z, 4, 0).Map(PcKey.X, 4, 1).Map(PcKey.C, 4, 2).Map(PcKey.V, 4, 3)
             .Map(PcKey.B, 4, 4).Map(PcKey.N, 4, 5).Map(PcKey.M, 4, 6).Map(PcKey.OemComma, 4, 7)
             .Map(PcKey.D9, 5, 0).Map(PcKey.D0, 5, 1).Map(PcKey.OemMinus, 5, 2)
-            .Map(PcKey.OemPeriod, 5, 4).Map(PcKey.OemQuestion, 5, 5).Map(PcKey.OemPipe, 5, 7)
-            .Map(PcKey.O, 6, 0).Map(PcKey.P, 6, 1).Map(PcKey.OemOpenBrackets, 6, 3)
-            .Map(PcKey.L, 6, 4).Map(PcKey.OemSemicolon, 6, 5).Map(PcKey.OemQuotes, 6, 6).Map(PcKey.OemCloseBrackets, 6, 7);
+            .Map(PcKey.OemPlus, 5, 3).Map(PcKey.OemPeriod, 5, 4).Map(PcKey.OemQuestion, 5, 5)
+            .Map(PcKey.OemTilde, 5, 6).Map(PcKey.Backspace, 5, 7)
+            .Map(PcKey.O, 6, 0).Map(PcKey.P, 6, 1).Map(PcKey.OemOpenBrackets, 6, 2)
+            .Map(PcKey.OemCloseBrackets, 6, 3).Map(PcKey.L, 6, 4)
+            .Map(PcKey.OemSemicolon, 6, 5).Map(PcKey.OemQuotes, 6, 6).Map(PcKey.OemPipe, 6, 7);
 
     public int ReadAudioStream(Span<float> buffer)
     {
@@ -622,10 +708,11 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
         _tapePrinterStatus,
         Fd5?.CaptureState(),
         Si5?.Capture(),
-        Si5 is null ? null : new(_ctcVectorBase, (bool[])_ctcIntEnable.Clone(), (bool[])_ctcCounterMode.Clone(),
+        new(_ctcVectorBase, (bool[])_ctcIntEnable.Clone(), (bool[])_ctcCounterMode.Clone(),
             (int[])_ctcPrescaler.Clone(), (bool[])_ctcAwaitingConstant.Clone(), (byte[])_ctcTimeConstant.Clone(),
             (long[])_ctcCounter.Clone(), (bool[])_ctcRunning.Clone(), (bool[])_ctcIrqPending.Clone(),
-            _serialClockPhase, _serialRisingEdge), TapeRecorder.Capture());
+            _serialClockPhase, _serialRisingEdge), TapeRecorder.Capture(), _cartridgeRam, _printerData, PrinterBusy,
+        _standalonePi5?.CaptureState(), GetSi5Rom(), Si5ExternalMemorySelect, _resetKeyStatus != 0);
 
     public void RestoreState(SordM5BusSnapshot snapshot)
     {
@@ -633,14 +720,24 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
         snapshot.Ram.CopyTo(_ram, 0);
         snapshot.Rom.CopyTo(_rom, 0);
         _cartridge = (byte[])snapshot.Cartridge.Clone();
+        _cartridgeRam = snapshot.CartridgeRam || HasBasicCartridgeRam(_cartridge);
         _frameCycle = snapshot.FrameCycle;
         _nextLine = snapshot.NextLine;
         _tapePrinterStatus = snapshot.TapeControl;
+        _resetKeyStatus = snapshot.ResetKeyPressed ? (byte)0x80 : (byte)0;
+        _printerData = snapshot.PrinterData;
+        PrinterBusy = snapshot.PrinterBusy;
         TapeRecorder.Restore(snapshot.Recording ?? new(0, false, [], false));
         if (snapshot.Fd5 is not null)
             (Fd5 ?? throw new InvalidOperationException("FD-5 ROM is required to restore the drive.")).RestoreState(snapshot.Fd5);
         else DetachFd5();
-        SetSi5Attached(snapshot.Si5 is not null);
+        if (snapshot.StandalonePi5 is { } pi)
+        {
+            AttachPi5();
+            _standalonePi5!.RestoreState(pi);
+        }
+        else _standalonePi5 = null;
+        SetSi5Attached(snapshot.Si5 is not null, snapshot.Si5Rom, snapshot.Si5ExternalMemorySelect);
         if (snapshot.Si5 is { } serial) Si5!.Restore(serial);
         if (snapshot.Ctc is { } ctc)
         {
@@ -655,6 +752,7 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
             ctc.Pending.CopyTo(_ctcIrqPending, 0);
             _serialClockPhase = ctc.SerialClockPhase;
             _serialRisingEdge = ctc.SerialRisingEdge;
+            UpdateIrqLine();
         }
         if (snapshot.Tape is not null) Cassette.Restore(snapshot.Tape);
     }

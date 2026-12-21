@@ -36,6 +36,7 @@ public sealed class SordFd5DiskImage : IDiskImage
     {
         if ((uint)track >= Tracks || (uint)side >= Sides || sector < 1 || sector > SectorsPerTrack)
             throw new ArgumentOutOfRangeException(nameof(sector));
-        return ((side * Tracks + track) * SectorsPerTrack + sector - 1) * SectorSize;
+        // MAME's upd765 format stores each cylinder's heads consecutively.
+        return ((track * Sides + side) * SectorsPerTrack + sector - 1) * SectorSize;
     }
 }

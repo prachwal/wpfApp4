@@ -14,14 +14,21 @@ The file names and sizes mirror the constants the emulator sessions read:
   x68000     Modules/X68000/Services/X68000EmulatorSession.cs (iplrom.dat, cgrom.dat)
 
 Nothing is downloaded. Every missing entry names who must supply it and under which licence.
-Exit code: 0 when every free image is in place at the expected size, 1 otherwise.
+Exit code: 0 when free images and supplied files match their checks, 1 otherwise.
 User-supplied (copyrighted) images that are absent are reported but do not fail the run.
 """
 import pathlib
 import sys
+import zlib
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ROMS = ROOT / 'roms'
+
+# Reference dumps identified in the MAME catalogs. Other revisions may differ.
+REFERENCE_CRC32 = {
+    'sordm5/fd5.rom': 0x7263BBC5,  # sordfd5.rom
+    'coco/rs232.rom': 0xD990E1F9,  # Deluxe RS-232 26-2226
+}
 
 FREE, USER, CARTRIDGES = 'free', 'user', 'cartridges'
 
@@ -33,6 +40,10 @@ FIRMWARE = [
     ('applelisa', 'applelisa/boot_h.rom', [16 * 1024], USER, 'Lisa boot ROM; personal dump (no free replacement exists)'),
     ('apple2', 'apple2/apple2.rom', [8 * 1024], USER, 'Apple II ROM; personal dump (diagnostic fallback is built in)'),
     ('atarist', 'atarist/etos192k.img', [192 * 1024], FREE, 'EmuTOS, GPL-2.0'),
+    ('bbcmicro', 'bbcmicro/os.rom', [16 * 1024], USER, 'BBC MOS; personal dump'),
+    ('bbcmicro', 'bbcmicro/basic.rom', [16 * 1024], USER, 'BBC BASIC; personal dump'),
+    ('bbcmicro', 'bbcmicro/dfs8271.rom', [16 * 1024], USER, 'Optional 8271 DFS; personal dump'),
+    ('bbcmicro', 'bbcmicro/tube6502.rom', [2048], USER, 'Optional 6502 Tube bootstrap; personal dump'),
     ('c128', 'c128/basic.rom', [32 * 1024], USER, 'C128 BASIC ROM; personal dump'),
     ('c128', 'c128/system.rom', [16 * 1024], USER, 'C128 system ROM; personal dump'),
     ('c128', 'c128/chargen.rom', [8 * 1024], USER, 'C128 character ROM; personal dump'),
@@ -44,6 +55,14 @@ FIRMWARE = [
     ('msx2', 'msx/cbios_main_msx2.rom', [32 * 1024, 48 * 1024], FREE, 'C-BIOS MSX2 main ROM, BSD-2-Clause'),
     ('msx2', 'msx/cbios_logo_msx2.rom', [16 * 1024], FREE, 'C-BIOS MSX2 logo ROM, BSD-2-Clause'),
     ('msx2', 'msx/cbios_sub.rom', [16 * 1024], FREE, 'C-BIOS MSX2 sub-ROM, BSD-2-Clause'),
+    ('mtx', 'mtx/os.rom', [8 * 1024], USER, 'MTX OS; personal dump'),
+    ('mtx', 'mtx/paged.rom', [8 * 1024, 16 * 1024], USER, 'MTX paged ROMs; personal dump'),
+    ('mtx', 'mtx/sdx.rom', [8 * 1024], USER, 'Optional SDX ROM; personal dump'),
+    ('mtx', 'mtx/fdx.rom', [8 * 1024], USER, 'Optional FDX bootstrap; personal dump'),
+    ('sordm5', 'sordm5/bios.rom', [8 * 1024], USER, 'Sord M5 BIOS; personal dump'),
+    ('sordm5', 'sordm5/fd5.rom', [16 * 1024], USER, 'Optional FD-5 ROM; personal dump'),
+    ('sordm5', 'sordm5/si5.rom', [8 * 1024], USER, 'Optional SI-5 ROM; personal dump'),
+    ('coco', 'coco/rs232.rom', [4 * 1024], USER, 'Optional Deluxe RS-232 Program Pak ROM; personal dump'),
     ('pc', 'ibm-pc-5150/ibm-pc-5150-glabios.rom', [8 * 1024], FREE, 'GLaBIOS, open source'),
     ('pc', 'ibm-pc-at-5170/ibm-pc-at-5170-bios.rom', [64 * 1024], USER, 'IBM AT 5170 BIOS; personal dump'),
     ('pc', 'ibm-pc-386/BIOS-bochs-legacy.bin', [64 * 1024], FREE, 'Bochs legacy BIOS, LGPL-2.1'),
@@ -51,6 +70,8 @@ FIRMWARE = [
     ('pc', 'ibm-ega/ibm-ega-option.rom', [16 * 1024, 32 * 1024], USER, 'EGA card option ROM; personal dump'),
     ('sinclairql', 'sinclairql/ql_js.rom', [48 * 1024], USER, 'JS ROM; personal dump. Local file currently holds Minerva 1.98'),
     ('sinclairql', 'sinclairql/ql_mg.rom', [48 * 1024], USER, 'MG ROM; personal dump. Local file currently holds Minerva 1.98'),
+    ('svi', 'svi/bios.rom', [32 * 1024], USER, 'SVI BIOS; personal dump'),
+    ('svi', 'svi/svi806.rom', [4096], USER, 'Optional SV-806 character ROM; personal dump'),
     ('x68000', 'x68000/iplrom.dat', [128 * 1024], USER, 'Sharp IPL ROM; personal dump'),
     ('x68000', 'x68000/cgrom.dat', [768 * 1024], USER, 'Sharp CGROM; personal dump'),
     ('zx80', 'zx80/zx80.rom', [4096], USER, 'ZX80 4 KB ROM; personal dump (no free redistribution)'),
@@ -107,8 +128,16 @@ def main():
             print(f'  BAD SIZE {relative}  is {size} B, expected {size_label(sizes)} - {note}')
             failed += 1
             continue
+        if relative in REFERENCE_CRC32:
+            crc = zlib.crc32(path.read_bytes())
+            expected = REFERENCE_CRC32[relative]
+            if crc != expected:
+                print(f'  UNKNOWN CRC32 {relative}  {crc:08X}, reference {expected:08X} - check ROM revision')
+                failed += 1
+                continue
         counts[kind][0] += 1
-        print(f'  ok       {relative}  ({size} B, {kind})')
+        checksum = f', CRC32 {REFERENCE_CRC32[relative]:08X}' if relative in REFERENCE_CRC32 else ''
+        print(f'  ok       {relative}  ({size} B, {kind}{checksum})')
 
     for machine, extensions in CARTS:
         directory = ROMS / machine

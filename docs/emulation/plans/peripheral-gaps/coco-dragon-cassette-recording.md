@@ -1,7 +1,7 @@
 # Zapis kasety CoCo i Dragon 32
 
 ## Stan
-Częściowo wdrożone. Zapis poziomów DAC do PCM WAV działa przez sesję, UI i MCP. Sprawdzono CSAVE/CLOAD przez MCP z lokalnymi ROM-ami CoCo i Dragon 32. Po odczycie LIST zwrócił zapisany program.
+Zapis sześciobitowych poziomów DAC do PCM WAV działa przez sesję, UI i MCP. Sprawdzono CSAVE/CLOAD przez MCP z lokalnymi ROM-ami CoCo i Dragon 32. Po odczycie LIST zwrócił zapisany program. Test magistrali sprawdza poziomy pośrednie i odtworzenie nagrywania.
 
 ## Zakres
 Obecny CoCoCassetteDeck odtwarza CAS i PCM WAV. CoCoBus udostępnia wejście kasety przez PIA i steruje silnikiem przez CA2. Zapis sygnału do WAV jest podłączony. Fizyczny interfejs korzysta z wyjścia DAC, które ma też inne zastosowania.
@@ -12,10 +12,10 @@ Obecny CoCoCassetteDeck odtwarza CAS i PCM WAV. CoCoBus udostępnia wejście kas
 - [XRoar](https://www.6809.org.uk/xroar/) zawiera obsługę kaset CoCo i Dragon. Porównać formaty i progi sygnału przed wyborem enkodera.
 
 ## Zadania
-- [ ] Prześledzić zapisy PIA2 i wyjścia DAC w CoCoBus. Ustalić maskę i zależności od multipleksera dla obu profili.
-- [ ] Dodać rejestrację poziomów z czasem w taktach CPU, aktywną po włączeniu silnika i wyborze nagrywania w UI. Zachować przerwy i nie rejestrować dźwięku niezwiązanego z taśmą.
-- [ ] Zapisać PCM WAV z poprawnym nagłówkiem RIFF. CAS dodać tylko po rozpoznaniu poprawnych bloków i sum kontrolnych. Przy nieznanym przebiegu zachować WAV.
-- [ ] Połączyć zapis, zatrzymanie i zapis stanu z CoCoEmulatorSession oraz kontraktami nośników i MCP. Nie nadpisywać zamontowanego pliku bez jawnej operacji zapisu.
-- [ ] Testować zatrzymanie silnika, poziomy i czasy impulsów, odczyt nagranego WAV oraz odtworzenie stanu podczas nagrywania.
-- [ ] Przez MCP wykonać CSAVE i CLOAD w obu profilach. Porównać program w RAM i ponownie uruchomić go z zapisanego pliku.
+- [x] Prześledzić zapisy PIA2 i wyjścia DAC w CoCoBus. Sygnał kasety pochodzi z bitów 2–7, niezależnie od wyboru źródła głośnika.
+- [x] Rejestrować poziomy w taktach CPU podczas pracy silnika i nagrywania. Wyłączenie silnika zatrzymuje przesuw taśmy.
+- [x] Zapisać PCM WAV z nagłówkiem RIFF. Zachować WAV dla dowolnego przebiegu.
+- [x] Połączyć zapis, zatrzymanie i zapis stanu z sesją oraz MCP. Zapis pliku wymaga jawnej operacji.
+- [x] Testować zatrzymanie silnika, poziomy i czasy impulsów, odczyt WAV oraz odtworzenie stanu podczas nagrywania.
+- [x] Przez MCP wykonać CSAVE i CLOAD w obu profilach. Porównano 12 bajtów programu w RAM przed zapisem i po odczycie. Po wyczyszczeniu ekranu RUN wyświetlił oczekiwaną wartość.
 

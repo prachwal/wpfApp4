@@ -28,9 +28,12 @@ public sealed record SviBusSnapshot(
     byte PpiPortC = 0,
     bool SerialEnabled = false,
     bool PrinterEnabled = false,
-    CassetteSignalState? TapeRecording = null);
+    CassetteSignalState? TapeRecording = null,
+    Svi80ColumnState? Column80 = null,
+    Svi701ModemState? Modem = null,
+    bool ModemEnabled = false);
 
-public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IAudioStreamSource, IJoystickInput, IMatrixKeyboard
+public sealed partial class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IAudioStreamSource, IJoystickInput, IMatrixKeyboard
 {
     public const int ClockHz = 3_579_545;
     private const int FdcByteCycles = (int)(ClockHz * 32L / 1_000_000); // 32 µs per MFM byte
@@ -54,6 +57,9 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
     private readonly JoystickButtons[] _joysticks = new JoystickButtons[2];
     private readonly bool[,] _keyMatrix = new bool[11, 8];
     private readonly MatrixKeyboardMap _keyboardMap;
+    private readonly Queue<(PcKey Key, PcKeyModifiers Modifiers)> _typedKeys = new();
+    private (PcKey Key, PcKeyModifiers Modifiers)? _typedKey;
+    private int _typedDelay;
     private readonly PcmRing _pcm = new();
     private byte _ppiPortCOut;
     private byte[] _cartridge = [];
@@ -103,6 +109,17 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
     public CassetteSignalRecorder TapeRecorder { get; } = new();
     public Wd1793 Fdc { get; private set; }
     public Uart8250 Uart { get; private set; }
+    public Svi701Modem Modem { get; } = new(() => { });
+    public bool ModemEnabled { get; private set; }
+
+    public void SetModemEnabled(bool enabled)
+    {
+        ModemEnabled = enabled;
+        if (!enabled) Modem.Reset();
+        UpdateIrq();
+    }
+
+    private void UpdateIrq() => _cpu?.SetIrq(Vdp.IntPending || (ModemEnabled && Modem.InterruptActive));
     public bool DiskEnabled => _diskEnabled;
     public bool SerialEnabled { get; set; }
     public bool PrinterEnabled { get; set; }
@@ -141,7 +158,8 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
     public bool IsSvi318 => _isSvi318;
     public bool HasCartridge => _cartridge.Length > 0;
 
-    public (int Width, int Height) FrameSize => (Tms9918a.FrameWidth, Tms9918a.FrameHeight);
+    public (int Width, int Height) FrameSize => Use80ColumnDisplay
+        ? (Column80FrameWidth, Column80FrameHeight) : (Tms9918a.FrameWidth, Tms9918a.FrameHeight);
     public long FrameVersion { get { lock (_frameLock) return _frameVersion; } }
     public int Columns => 0;
     public int Rows => 0;
@@ -158,6 +176,9 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
 
     public void Reset()
     {
+        ClearTypedKeys();
+        _column80Bank = 0;
+        _column80Crtc.Reset();
         Array.Clear(_ram);
         Array.Clear(_lowRam);
         Vdp.Reset();
@@ -171,19 +192,21 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         _printerStrobe = true;
         Fdc = new Wd1793(byteCycles: FdcByteCycles, cpuClockHz: ClockHz) { MotorOn = false };
         Uart = new Uart8250(() => { }, ClockHz, 0x28, 3_072_000);
+        Modem.Reset();
         Cassette.Control("stop");
         TapeRecorder.Stop();
         Vdp.RenderFramePreserveStatus(_indices);
-        _cpu?.SetIrq(false);
+        UpdateIrq();
         PublishFrame();
     }
 
     public byte Read(uint address) => Read((ushort)(address & 0xFFFF));
 
-    // perf-reviewed 2026-12-20: cached lower bank, 123.133 ms vs 123.248 ms baseline,
-    // zero allocations over 120 frames with a Z80 JP loop.
+    // perf-reviewed 2026-12-20: Release Z80 JP loop, 120 frames, best of five,
+    // 95.257 ms before / 94.932 ms after across three runs. 40 B each from Stopwatch.
     public byte Read(ushort address)
     {
+        if (Column80Mapped(address)) return _column80Ram[address & 0x7ff];
         if (address < 0x8000)
         {
             return _lowMemory[address];
@@ -203,6 +226,7 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
 
     public void Write(ushort address, byte value)
     {
+        if (Column80Mapped(address)) { _column80Ram[address & 0x7ff] = value; return; }
         if (address < 0x8000 && ReferenceEquals(_lowMemory, _lowRam))
         {
             _lowRam[address] = value;
@@ -221,6 +245,13 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
     public byte In(ushort port)
     {
         byte p = (byte)(port & 0xFF);
+        if (Is80ColumnEnabled && p == 0x51) return _column80Crtc.Read(1);
+        if (ModemEnabled && p is >= 0x20 and <= 0x27)
+        {
+            byte value = Modem.In(p);
+            UpdateIrq();
+            return value;
+        }
         return p switch
         {
             0x12 when PrinterEnabled => (byte)(PrinterReady?.Invoke() == false ? 1 : 0),
@@ -240,6 +271,18 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
     public void Out(ushort port, byte value)
     {
         byte p = (byte)(port & 0xFF);
+        if (ModemEnabled && p is >= 0x20 and <= 0x27)
+        {
+            Modem.Out(p, value);
+            UpdateIrq();
+            return;
+        }
+        if (Is80ColumnEnabled)
+        {
+            if (p == 0x50) { _column80Crtc.Write(0, value); return; }
+            if (p == 0x51) { _column80Crtc.Write(1, value); return; }
+            if (p == 0x58) { _column80Bank = (byte)(value & 1); return; }
+        }
         switch (p)
         {
             case 0x10 when PrinterEnabled: _printerData = value; break;
@@ -262,7 +305,7 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
                 break;
             case 0x80 or 0x81:
                 Vdp.Write((ushort)(p & 1), value);
-                _cpu?.SetIrq(Vdp.IntPending);
+                UpdateIrq();
                 break;
             case 0x88:
                 Psg.Out(0, value);
@@ -285,6 +328,7 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         }
     }
 
+    // perf-reviewed 2026-12-20: Release, 5M reads, 29.49 -> 29.59 ms, 40 B (stopwatch).
     private byte ReadPpiPortA()
     {
         int b = 0xCF;
@@ -292,7 +336,7 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         if ((_joysticks[1] & JoystickButtons.Fire) == 0) b |= 0x20;
         if (!Cassette.InputHigh) b &= ~0x80;
         // Cassette ready is active low on PPI port A, bit 6.
-        if (Cassette.HasTape && Cassette.Playing) b &= ~0x40;
+        if ((Cassette.HasTape && Cassette.Playing) || TapeRecorder.IsRecording) b &= ~0x40;
         return (byte)b;
     }
 
@@ -328,17 +372,20 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         return b;
     }
 
+    // perf-reviewed 2026-12-20: Release, 120 frames, 124.82 -> 123.62 ms with idle text queue, 40 B (stopwatch).
     public void Advance(long cycles)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(cycles);
         if (cycles == 0) return;
 
         Psg.Advance(cycles);
+        if (Is80ColumnEnabled) _column80Crtc.Advance(cycles);
         if (TapeRecorder.IsRecording)
             TapeRecorder.Advance(cycles, (_ppiPortCOut & 0x20) != 0, (_ppiPortCOut & 0x10) == 0);
         if (Cassette.Playing) Cassette.Advance(cycles, (_ppiPortCOut & 0x10) == 0);
         if (_diskEnabled) Fdc.Advance(cycles);
         if (SerialEnabled) Uart.Advance(cycles);
+        if (ModemEnabled) { Modem.Advance(cycles); UpdateIrq(); }
 
         _frameCycle += cycles;
         while (true)
@@ -349,7 +396,7 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
                 if (++_nextLine == 192)
                 {
                     Vdp.EndFrame(_indices);
-                    _cpu?.SetIrq(Vdp.IntPending);
+                    UpdateIrq();
                     PublishFrame();
                 }
             }
@@ -361,13 +408,14 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
 
             _frameCycle -= CyclesPerFrame;
             _nextLine = 0;
+            if (_typedKey.HasValue || _typedKeys.Count != 0) StepTypedKeys();
         }
     }
 
     private byte ReadVdpStatus()
     {
         byte status = Vdp.Read(1);
-        _cpu?.SetIrq(Vdp.IntPending);
+        UpdateIrq();
         return status;
     }
 
@@ -411,6 +459,54 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
     public bool SetPcKey(PcKey key, PcKeyModifiers modifiers, bool pressed) =>
         _keyboardMap.SetPcKey(key, modifiers, pressed);
 
+    public bool TypeText(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        List<(PcKey, PcKeyModifiers)> keys = [];
+        for (int i = 0; i < text.Length; i++)
+        {
+            char ch = text[i];
+            if (ch == '\n' && i > 0 && text[i - 1] == '\r') continue;
+            PcKey key;
+            PcKeyModifiers modifiers = PcKeyModifiers.None;
+            if (ch is >= 'A' and <= 'Z') key = PcKey.A + (ch - 'A');
+            else if (ch is >= 'a' and <= 'z') key = PcKey.A + (ch - 'a');
+            else if (ch is >= '0' and <= '9') key = PcKey.D0 + (ch - '0');
+            else if (ch == ' ') key = PcKey.Space;
+            else if (ch is '\r' or '\n') key = PcKey.Enter;
+            else if (ch == '"') { key = PcKey.OemQuotes; modifiers = PcKeyModifiers.Shift; }
+            else return false;
+            keys.Add((key, modifiers));
+        }
+        if (keys.Count == 0 || _typedKeys.Count + keys.Count > 256) return false;
+        foreach (var key in keys) _typedKeys.Enqueue(key);
+        return true;
+    }
+
+    private void StepTypedKeys()
+    {
+        if (_typedDelay > 0) { _typedDelay--; return; }
+        if (_typedKey is { } active)
+        {
+            _keyboardMap.SetPcKey(active.Key, active.Modifiers, false);
+            _typedKey = null;
+        }
+        else if (_typedKeys.TryDequeue(out var next))
+        {
+            _keyboardMap.SetPcKey(next.Key, next.Modifiers, true);
+            _typedKey = next;
+        }
+        _typedDelay = 4;
+    }
+
+    private void ClearTypedKeys()
+    {
+        if (_typedKey is { } active) _keyboardMap.SetPcKey(active.Key, active.Modifiers, false);
+        _typedKey = null;
+        _typedKeys.Clear();
+        _typedDelay = 0;
+    }
+
     public void ReleaseAllKeys() => _keyboardMap.ReleaseAll();
 
     private MatrixKeyboardMap BuildKeyboardMap() =>
@@ -433,7 +529,9 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
             .Map(PcKey.Escape, 6, 4).Map(PcKey.Enter, 6, 6).Map(PcKey.Left, 6, 7)
             .Map(PcKey.F1, 7, 0).Map(PcKey.F2, 7, 1).Map(PcKey.F3, 7, 2).Map(PcKey.F4, 7, 3)
             .Map(PcKey.F5, 7, 4).Map(PcKey.Delete, 7, 5).Map(PcKey.Insert, 7, 6).Map(PcKey.Down, 7, 7)
-            .Map(PcKey.Space, 8, 0).Map(PcKey.Tab, 8, 1).Map(PcKey.CapsLock, 8, 3).Map(PcKey.Right, 8, 6);
+              .Map(PcKey.Space, 8, 0).Map(PcKey.Tab, 8, 1).Map(PcKey.CapsLock, 8, 3).Map(PcKey.Right, 8, 6)
+              .MapChord(PcKey.OemQuotes, PcKeyModifiers.Shift, 1, 3, new MatrixKeyPosition(6, 0))
+              .MapChord(PcKey.D2, PcKeyModifiers.Shift, 1, 3, new MatrixKeyPosition(6, 0));
 
     public int ReadAudioStream(Span<float> buffer)
     {
@@ -458,6 +556,7 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
 
     private void PublishFrame()
     {
+        if (Use80ColumnDisplay) { Publish80ColumnFrame(); return; }
         ReadOnlySpan<uint> palette = Tms9918a.Palette;
         lock (_frameLock)
         {
@@ -473,6 +572,12 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
     {
         lock (_frameLock)
         {
+            if (Use80ColumnDisplay)
+            {
+                if (argb.Length < _column80Frame.Length) return 0;
+                _column80Frame.CopyTo(argb);
+                return _frameVersion;
+            }
             if (argb.Length < _frame.Length)
             {
                 return 0;
@@ -489,11 +594,14 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         _frameCycle,
         _nextLine,
         false, Cassette.Capture(), Fdc.CaptureState(), Uart.CaptureState(), _diskEnabled,
-        _diskSelect, _density, _printerData, _printerStrobe, _ppiPortCOut, SerialEnabled, PrinterEnabled, TapeRecorder.Capture());
+        _diskSelect, _density, _printerData, _printerStrobe, _ppiPortCOut, SerialEnabled, PrinterEnabled, TapeRecorder.Capture(), Capture80Column(),
+        Modem.CaptureState(), ModemEnabled);
 
     public void RestoreState(SviBusSnapshot snapshot)
     {
+        ClearTypedKeys();
         ArgumentNullException.ThrowIfNull(snapshot);
+        Restore80Column(snapshot.Column80);
         snapshot.Ram.AsSpan(0, RamSize318).CopyTo(_ram);
         snapshot.Ram.AsSpan(RamSize318, RamSize318).CopyTo(_lowRam);
         snapshot.RomBank.CopyTo(_rom, 0);
@@ -513,5 +621,9 @@ public sealed class SviBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         PrinterEnabled = snapshot.PrinterEnabled;
         if (snapshot.Fdc is not null) Fdc.RestoreState(snapshot.Fdc);
         if (snapshot.Uart is not null) Uart.RestoreState(snapshot.Uart);
+        ModemEnabled = snapshot.ModemEnabled;
+        if (snapshot.Modem is { } modem) Modem.RestoreState(modem);
+        else Modem.Reset();
+        UpdateIrq();
     }
 }

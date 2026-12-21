@@ -17,8 +17,10 @@ Memotech MTX 500 and MTX 512 are 8-bit home computers released by Memotech in 19
 ## Peripherals
 
 - `.mtx`, `.cas` and `.wav` feed CTC channel 3. The sidebar can record the `0x03` MIC signal during motor operation and export it as PCM WAV. Playback, stop and rewind are available in the sidebar.
+- `emulator_control` supports paced `send_text` for letters, digits, spaces, quotes and Enter. An unsupported character rejects the whole input. SAVE/LOAD was verified with the local BASIC ROM and a recorded WAV.
 - DART channels A and B have independent registers at `0x0C–0x0F`. The serial panel connects to A; B is available through the bus API. The shared SIO models transfers at character level.
-- SDX uses WD1793 registers at `0x10–0x13` and drive control at `0x14`. Supply `roms/mtx/sdx.rom` under the application directory to enable the interface and ROM page 5. Two drives accept raw 160, 320 or 640 KiB images. Changes are buffered and saved explicitly or on eject. An externally changed image is saved beside the original. FDX/HDX remain unimplemented.
+- SDX uses WD1793 registers at `0x10–0x13` and drive control at `0x14`. Supply `roms/mtx/sdx.rom` under the application directory to enable the interface and ROM page 5. Two drives accept raw 160, 320 or 640 KiB images. Changes are buffered and saved explicitly or on eject. An externally changed image is saved beside the original.
+- The communications board provides two serial channels and is connected by default. Disconnecting it disables both channels. FDX requires this board, MTX512 and `roms/mtx/fdx.rom` (8 KiB). Original CP/M boot remains unverified. HDX is still unimplemented.
 - Centronics data and strobe use ports `0x04` and `0x00/0x04` respectively. The printer and serial panels are accessible through the runtime MCP contracts.
 
 Port and timing references are [MEMU](https://github.com/Memotech-Bill/MEMU/tree/main/src/memu) and the [MTX service manual](https://www.rigpix.com/vcomp/memotech_mtx500-512_service.pdf).

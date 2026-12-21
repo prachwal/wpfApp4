@@ -56,6 +56,11 @@ public sealed partial class EinsteinViewModel : RasterMachineViewModel,
     public void ClearPrintout() => _session.ClearPrintout();
     protected override void OnMachineTick()
     {
+        OnPropertyChanged(nameof(UserPort));
+        OnPropertyChanged(nameof(IsUserPortAvailable));
+        OnPropertyChanged(nameof(UserPortOutputText));
+        OnPropertyChanged(nameof(UserPortInputText));
+        OnPropertyChanged(nameof(UserPortReady));
         OnPropertyChanged(nameof(PrinterStatus));
         OnPropertyChanged(nameof(IsTapeLoaded));
         OnPropertyChanged(nameof(TapeName));

@@ -12,12 +12,22 @@ These instructions apply to everything under `src/Emulation/` (and, via `src/Mod
 - An allocation test asserts the **best** pass of a repeated measurement, never every pass: with the full suite running machines in parallel, tiered JIT and other threads add bytes to a single pass (`X68000PerformanceTests.TvramRenderBestOfFiveAllocatesZeroBytes` and the Lisa controller test both failed only in the full run and passed alone). Warm up first, then take the minimum over several passes.
 
 ## Emulated Hardware Fidelity
+
+- When translating a hardware status register from another emulator, verify each input bit independently. In particular, distinguish bitwise OR of extracted bits from packing the original bit positions.
+- Diagnostic ROMs for independently clocked devices must handle any NMI asserted during host initialization. Give the ROM a valid interrupt vector and stack before relying on its polling loop.
+
+- For cassette modulation changes, test a generated program through the local monitor ROM when available. Synthetic readers can accept the same timing error as the encoder.
+
+- For disk controllers supporting DMA and programmed I/O, test sector transfers through both paths. FDX register reads were missed by DMA-only tests.
+
+- For incomplete emulator mappings, check the original technical manual's register tables visually when scans are available. The FDX manual places drive selection in port 44h, which the MAME comment does not fully describe.
 - Joysticks and other peripherals behave like the original hardware (decoding, bit layout, active level, wiring quirks), not like a convenient host abstraction. Cite the source in the change when it is not already in the code, and cover the quirk with a test.
 
 ## Per-machine plumbing
 - Do not invent per-machine plumbing. Removable devices go through `ExpansionDefinition`/`ExpansionSet` (`docs/emulation/declarative-extensions-design.md`); PC cards, slots and resources through the card layer (`docs/emulation/card-resource-layer-design.md`). New MCP-visible behaviour is derived from these catalogs, not hand-written per machine.
 
 ## Media and drives (implementation)
+- For raw floppy images, verify cylinder and head ordering against the format reference. Test distinct data on both heads and on a later cylinder.
 - A medium that some drive may write (disk, tape, Microdrive cartridge, CP/M folder) is in that drive only, across all machines; read-only ones can be in several. A refused insert returns `success: false` (Microdrive: an error with the reason). For one `.d64` in several C64s, make the file read-only. Every drive with a host file, read-only ones too, must implement `IMediaHolder` and insert under `MediaLocks.Sync` after `MediaLocks.Claim`; its session must be `IDisposable` and unregister. Files are matched by Windows file id (links count as one file), and a writing CP/M folder covers the files in it and in its `USERnn` folders.
 - A drive that writes back must never overwrite a file changed outside: take a `MediaFileVersion` on insert, write to `PathToWrite`, call `Wrote`, and keep using the returned path. The user gets a notification naming the `.conflict-*` file.
 

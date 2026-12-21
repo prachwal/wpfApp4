@@ -11,22 +11,25 @@ public sealed record SordFd5State(byte[] Ram, CpuSnapshot Cpu, Ppi8255State Ppi,
 
 // FD-5 has its own Z80, 16 KB ROM, RAM, 8255 host interface and µPD765.
 // Port mapping: https://github.com/mamedev/mame/blob/master/src/mame/sord/m5.cpp
+// The 74LS138 decodes A4–A7; only the FDC also uses A0.
+// https://dlabi.cz/data/imgs/schemata/PCB-schema-FD-5-A2-Zeravsky.png
 public sealed class SordFd5 : IBus, IPortBus
 {
     private readonly byte[] _rom = new byte[0x4000];
-    private readonly byte[] _ram = new byte[0xC000];
-    private readonly Ppi8255 _ppi = new();
+    private readonly byte[] _ram = new byte[0x1000];
+    public SordPi5 Interface { get; }
+    internal void Disconnect() => Interface.Nmi -= _cpu.RaiseNmi;
     private readonly CpuZ80 _cpu;
-    private byte _data, _control;
     private long _credit, _motorRemaining, _clockRemainder;
-    private bool _nmi;
 
-    public SordFd5(ReadOnlySpan<byte> rom)
+    public SordFd5(ReadOnlySpan<byte> rom, SordPi5? parallelInterface = null)
     {
         if (rom.Length != _rom.Length) throw new ArgumentException("FD-5 requires a 16 KB ROM.", nameof(rom));
         rom.CopyTo(_rom);
         Fdc = new Fdc765(1, 4_000_000);
         _cpu = new CpuZ80(this, this);
+        Interface = parallelInterface ?? new();
+        Interface.Nmi += _cpu.RaiseNmi;
         Reset();
     }
 
@@ -34,61 +37,46 @@ public sealed class SordFd5 : IBus, IPortBus
     public void Reset()
     {
         Array.Clear(_ram);
-        _ppi.Reset();
+        Interface.Reset();
         _cpu.Reset();
         Fdc.Reset();
-        _data = _control = 0;
         _credit = _motorRemaining = _clockRemainder = 0;
-        _nmi = false;
     }
 
+    // Two 6116 chips use A0–A10 and separate selects from A14–A15.
+    // perf-reviewed 2026-12-20: Release, 12M RAM writes/reads and ROM reads,
+    // 27.29 -> 33.38 ms, 0 B per access. Extra decoding models the two 6116 chips.
     public byte Read(uint address)
     {
         ushort a = (ushort)address;
-        return a < 0x4000 ? _rom[a] : _ram[a - 0x4000];
+        return a < 0x4000 ? _rom[a] : a < 0x8000 ? (byte)0xff : _ram[(a & 0x7ff) | ((a & 0x4000) >> 3)];
     }
 
     public void Write(uint address, byte value)
     {
         ushort a = (ushort)address;
-        if (a >= 0x4000) _ram[a - 0x4000] = value;
+        if (a >= 0x8000) _ram[(a & 0x7ff) | ((a & 0x4000) >> 3)] = value;
     }
 
-    public byte In(ushort port) => (port & 0xFF) switch
+    // perf-reviewed 2026-12-20: Release, 12M accesses, read 96.29 -> 100.55 ms,
+    // write 42.72 -> 39.29 ms; 0 B per access. A4–A7 decoding follows the board.
+    public byte In(ushort port) => (port & 0xF0) switch
     {
-        0 => Fdc.ReadStatus(),
-        1 => Fdc.ReadData(),
+        0 => (port & 1) == 0 ? Fdc.ReadStatus() : Fdc.ReadData(),
         0x10 => ReadHostData(),
-        0x30 => ReadStatus(),
+        0x30 => Interface.PeripheralReadStatus(),
         _ => 0xFF
     };
 
-    private byte ReadHostData()
-    {
-        _ppi.SetAckA(false);
-        _ppi.SetAckA(true);
-        return _data;
-    }
-
-    private byte ReadStatus()
-    {
-        byte pc = _ppi.In(2);
-        return (byte)(((pc >> 7) & 1) << 3 | ((pc >> 5) & 1) << 2 |
-            ((_ppi.PortB & 0x80) >> 6) | (_ppi.PortB & 1));
-    }
+    private byte ReadHostData() => Interface.PeripheralReadData();
 
     public void Out(ushort port, byte value)
     {
-        switch (port & 0xFF)
+        switch (port & 0xF0)
         {
-            case 1: Fdc.WriteData(value); break;
-            case 0x10:
-                _data = value;
-                _ppi.PortAInput = value;
-                _ppi.SetStrobeA(false);
-                _ppi.SetStrobeA(true);
-                break;
-            case 0x20: _control = value; break;
+            case 0: if ((port & 1) != 0) Fdc.WriteData(value); break;
+            case 0x10: Interface.PeripheralWriteData(value); break;
+            case 0x20: Interface.PeripheralWriteControl(value); break;
             case 0x40:
                 _motorRemaining = 3L * SordM5Bus.ClockHz;
                 Fdc.SetMotor(true);
@@ -97,33 +85,8 @@ public sealed class SordFd5 : IBus, IPortBus
         }
     }
 
-    public byte HostRead(ushort port)
-    {
-        int p = port & 3;
-        if (p == 0) _ppi.PortAInput = _data;
-        if (p == 2)
-        {
-            _ppi.SetPortCInput(0, (_control & 2) != 0);
-            _ppi.SetPortCInput(1, (_control & 4) != 0);
-            _ppi.SetPortCInput(2, (_control & 1) != 0);
-            _ppi.SetPortCInput(4, (_control & 8) != 0);
-            _ppi.SetPortCInput(6, (_control & 16) != 0);
-        }
-        return _ppi.In((ushort)p);
-    }
-
-    public void HostWrite(ushort port, byte value)
-    {
-        int p = port & 3;
-        _ppi.Out((ushort)p, value);
-        if (p == 0) _data = value;
-        if (p == 1)
-        {
-            bool nmi = (value & 0x40) == 0;
-            if (nmi && !_nmi) _cpu.RaiseNmi();
-            _nmi = nmi;
-        }
-    }
+    public byte HostRead(ushort port) => Interface.HostRead(port);
+    public void HostWrite(ushort port, byte value) => Interface.HostWrite(port, value);
 
     public void Advance(long cycles)
     {
@@ -142,20 +105,27 @@ public sealed class SordFd5 : IBus, IPortBus
             Fdc.SetMotor(false);
     }
 
-    public SordFd5State CaptureState() => new((byte[])_ram.Clone(), _cpu.Capture(), _ppi.CaptureState(),
-        Fdc.CaptureState(), _data, _control, _credit, _motorRemaining, _nmi, _clockRemainder);
+    public SordFd5State CaptureState()
+    {
+        var pi = Interface.CaptureState();
+        return new((byte[])_ram.Clone(), _cpu.Capture(), pi.Ppi,
+            Fdc.CaptureState(), pi.Data, pi.Control, _credit, _motorRemaining, pi.Nmi, _clockRemainder);
+    }
 
     public void RestoreState(SordFd5State state)
     {
-        state.Ram.CopyTo(_ram, 0);
+        if (state.Ram.Length == 0xC000)
+        {
+            // Older states stored the entire 4000–FFFF range.
+            Array.Copy(state.Ram, 0x4000, _ram, 0, 0x800);
+            Array.Copy(state.Ram, 0x8000, _ram, 0x800, 0x800);
+        }
+        else state.Ram.CopyTo(_ram, 0);
         _cpu.Restore(state.Cpu);
-        _ppi.RestoreState(state.Ppi);
+        Interface.RestoreState(new(state.Ppi, state.Data, state.Control, state.Nmi));
         Fdc.RestoreState(state.Fdc);
-        _data = state.Data;
-        _control = state.Control;
         _credit = state.Credit;
         _motorRemaining = state.MotorRemaining;
-        _nmi = state.Nmi;
         _clockRemainder = state.ClockRemainder;
         Fdc.SetMotor(_motorRemaining > 0);
     }

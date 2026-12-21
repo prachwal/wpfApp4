@@ -43,6 +43,29 @@
         </StackPanel>
         <views:PrinterCard DataContext="{Binding PrinterPanel}" />
         <views:SerialPortCard DataContext="{Binding Serial}" Margin="0,12,0,0" />
+        <StackPanel Margin="0,12,0,0">
+          <StackPanel.Style>
+            <Style TargetType="StackPanel">
+              <Setter Property="Visibility" Value="Collapsed" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding IsUserPortAvailable}" Value="True">
+                  <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </StackPanel.Style>
+          <TextBlock Text="{Binding Loc[Einstein_UserPort]}" FontWeight="SemiBold" />
+          <TextBlock Text="{Binding Loc[Einstein_UserPortInput]}" />
+          <TextBlock Text="{Binding UserPortInputText}" />
+          <TextBox x:Name="UserPortInputBox" Text="FF" MaxLength="2" />
+          <WrapPanel>
+            <Button Content="{Binding Loc[Einstein_UserPortApply]}" Command="{Binding ApplyUserPortInputCommand}" CommandParameter="{Binding Text, ElementName=UserPortInputBox}" Margin="0,4,4,0" />
+            <Button Content="{Binding Loc[Einstein_UserPortStrobe]}" Command="{Binding PulseUserPortCommand}" Margin="0,4,4,0" />
+          </WrapPanel>
+          <TextBlock Text="{Binding Loc[Einstein_UserPortOutput]}" />
+          <TextBlock Text="{Binding UserPortOutputText}" />
+          <CheckBox Content="{Binding Loc[Einstein_UserPortReady]}" IsChecked="{Binding UserPortReady, Mode=OneWay}" IsHitTestVisible="False" Focusable="False" />
+        </StackPanel>
         <TextBlock Text="{Binding MediaError}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
       </StackPanel>
     </Border>

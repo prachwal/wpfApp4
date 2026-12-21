@@ -4,6 +4,7 @@
                     xmlns:serial="clr-namespace:WpfApp4.Views;assembly=WpfApp4.Abstractions"
                     xmlns:vm="clr-namespace:WpfApp4.Modules.Mtx.ViewModels"
                     xmlns:views="clr-namespace:WpfApp4.Views;assembly=WpfApp4.Abstractions">
+  <BooleanToVisibilityConverter x:Key="MtxBoolVisibility" />
   <DataTemplate x:Key="MtxSidePanel">
     <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12">
       <StackPanel>
@@ -17,16 +18,32 @@
                             InsertButtonText="{Binding Loc[Mtx_InsertCartridge]}"
                             EjectButtonText="{Binding Loc[Mtx_EjectCartridge]}" />
         <views:PrinterCard DataContext="{Binding PrinterPanel}" />
+        <CheckBox Content="{Binding Loc[Mtx_CommunicationsCard]}" IsChecked="{Binding CommunicationsAttached, Mode=OneWay}"
+                  IsEnabled="{Binding CanToggleCommunications}" Command="{Binding ToggleCommunicationsCommand}" />
+        <CheckBox Content="{Binding Loc[Mtx_FdxCard]}" IsChecked="{Binding FdxAttached, Mode=OneWay}"
+                  IsEnabled="{Binding FdxAvailable}" Command="{Binding ToggleFdxCommand}" Margin="0,8,0,4" />
         <controls:DriveTile Face="Floppy" Caption="{Binding Loc[Mtx_Disk0Header]}" MediaText="{Binding Disk0Name}"
                             HasMedia="{Binding IsDisk0Inserted}" ShowWritableCheckBox="False"
                             InsertCommand="{Binding InsertDisk0Command}" EjectCommand="{Binding EjectDisk0Command}"
                             InsertButtonText="{Binding Loc[Mtx_InsertDisk]}" EjectButtonText="{Binding Loc[Mtx_EjectDisk]}" />
-        <Button Content="{Binding Loc[Svi_SaveDisk]}" Command="{Binding SaveDisk0Command}" />
+        <Button Content="{Binding Loc[Svi_SaveDisk]}" Command="{Binding SaveDisk0Command}" IsEnabled="{Binding CanSaveDisk0}" />
         <controls:DriveTile Face="Floppy" Caption="{Binding Loc[Mtx_Disk1Header]}" MediaText="{Binding Disk1Name}"
                             HasMedia="{Binding IsDisk1Inserted}" ShowWritableCheckBox="False"
                             InsertCommand="{Binding InsertDisk1Command}" EjectCommand="{Binding EjectDisk1Command}"
                             InsertButtonText="{Binding Loc[Mtx_InsertDisk]}" EjectButtonText="{Binding Loc[Mtx_EjectDisk]}" />
-        <Button Content="{Binding Loc[Svi_SaveDisk]}" Command="{Binding SaveDisk1Command}" />
+        <Button Content="{Binding Loc[Svi_SaveDisk]}" Command="{Binding SaveDisk1Command}" IsEnabled="{Binding CanSaveDisk1}" />
+        <StackPanel Visibility="{Binding FdxAttached, Converter={StaticResource MtxBoolVisibility}}">
+          <controls:DriveTile Face="Floppy" Caption="{Binding Loc[Mtx_Disk2Header]}" MediaText="{Binding Disk2Name}"
+                              HasMedia="{Binding IsDisk2Inserted}" ShowWritableCheckBox="False"
+                              InsertCommand="{Binding InsertDisk2Command}" EjectCommand="{Binding EjectDisk2Command}"
+                              InsertButtonText="{Binding Loc[Mtx_InsertDisk]}" EjectButtonText="{Binding Loc[Mtx_EjectDisk]}" />
+          <Button Content="{Binding Loc[Svi_SaveDisk]}" Command="{Binding SaveDisk2Command}" IsEnabled="{Binding CanSaveDisk2}" />
+          <controls:DriveTile Face="Floppy" Caption="{Binding Loc[Mtx_Disk3Header]}" MediaText="{Binding Disk3Name}"
+                              HasMedia="{Binding IsDisk3Inserted}" ShowWritableCheckBox="False"
+                              InsertCommand="{Binding InsertDisk3Command}" EjectCommand="{Binding EjectDisk3Command}"
+                              InsertButtonText="{Binding Loc[Mtx_InsertDisk]}" EjectButtonText="{Binding Loc[Mtx_EjectDisk]}" />
+          <Button Content="{Binding Loc[Svi_SaveDisk]}" Command="{Binding SaveDisk3Command}" IsEnabled="{Binding CanSaveDisk3}" />
+        </StackPanel>
         <controls:DriveTile Face="Cassette" Caption="{Binding Loc[Mtx_TapeHeader]}" MediaText="{Binding TapeName}"
                             HasMedia="{Binding IsTapeLoaded}" ShowWritableCheckBox="False"
                             InsertCommand="{Binding BrowseTapeCommand}" InsertButtonText="{Binding Loc[Mtx_InsertTape]}" />
@@ -37,10 +54,12 @@
           <Button Content="{Binding Loc[Oric_TapeStop]}" Command="{Binding ControlTapeCommand}" CommandParameter="stop" Margin="0,4,4,0" />
           <Button Content="{Binding Loc[Oric_TapeRewind]}" Command="{Binding ControlTapeCommand}" CommandParameter="rewind" Margin="0,4,4,0" />
         </WrapPanel>
+        <StackPanel Visibility="{Binding CommunicationsAttached, Converter={StaticResource MtxBoolVisibility}}">
         <TextBlock Text="{Binding Loc[Mtx_SerialA]}" Margin="0,12,0,0" />
         <serial:SerialPortCard DataContext="{Binding Serial}" />
         <TextBlock Text="{Binding Loc[Mtx_SerialB]}" Margin="0,12,0,0" />
         <serial:SerialPortCard DataContext="{Binding SerialB}" />
+        </StackPanel>
         <TextBlock Text="{Binding MediaError}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
       </StackPanel>
     </Border>

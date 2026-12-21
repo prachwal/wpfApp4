@@ -46,7 +46,8 @@ public sealed record CoCoBusSnapshot(
     byte PrinterData = 0,
     CassetteSignalState? TapeRecording = null,
     byte[]? Rs232Rom = null,
-    Mos6551State? Rs232 = null);
+    Mos6551State? Rs232 = null,
+    DragonMaplinSerialState? Maplin = null);
 
 /// <summary>
 /// TRS-80 Color Computer (CoCo 1/2) / Dragon 32 system bus:
@@ -185,6 +186,7 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
     public CoCoCassetteDeck Cassette { get; } = new();
     public CassetteSignalRecorder TapeRecorder { get; } = new();
     public Mos6551? Rs232Acia { get; private set; }
+    public DragonMaplinSerial? MaplinSerial { get; private set; }
     private byte[]? _rs232Rom;
 
     public void AttachRs232Pak(byte[] rom)
@@ -197,6 +199,15 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         Rs232Acia.Reset();
         UpdateRs232Interrupt();
     }
+
+    public void AttachMaplinSerial()
+    {
+        if (!IsDragon32 || _diskRom is not null || HasCartridge)
+            throw new InvalidOperationException("The Maplin adapter requires a free Dragon 32 cartridge slot.");
+        MaplinSerial ??= new();
+    }
+
+    public void DetachMaplinSerial() => MaplinSerial = null;
 
     public void DetachRs232Pak()
     {
@@ -216,15 +227,34 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
     private bool _serialTxd = true;
     public Action<byte>? PrinterByte { get; set; }
     public bool DiskControllerAttached => _fdc is not null;
+    public bool DiskCpuHalted => !IsDragon32 && _fdc is { Drq: false, InterruptRequest: false } && (_diskLatch & 0x80) != 0;
+
+    private void UpdateDiskLines()
+    {
+        if (_fdc is not { } disk) return;
+        if (IsDragon32)
+        {
+            bool wasIrq = Pia2.IrqB;
+            Pia2.SetCb1(disk.Drq);
+            if (Pia2.IrqB != wasIrq) _setFirq?.Invoke(Pia2.IrqA || Pia2.IrqB);
+        }
+        // MAME coco_fdc.cpp: INTRQ clears HALT enable; bit 5 gates NMI on both interfaces.
+        if (!IsDragon32 && disk.InterruptRequest) _diskLatch &= 0x7F;
+        bool interrupt = disk.InterruptRequest && (_diskLatch & 0x20) != 0;
+        if (interrupt && !_lastDiskInterrupt) _cpu?.RaiseNmi();
+        _lastDiskInterrupt = interrupt;
+    }
 
     public void AttachDiskController(byte[] rom)
     {
-        if (Rs232Acia is not null) throw new InvalidOperationException("The cartridge slot is occupied.");
+        if (Rs232Acia is not null || MaplinSerial is not null) throw new InvalidOperationException("The cartridge slot is occupied.");
         ArgumentNullException.ThrowIfNull(rom);
         if (rom.Length != 8192) throw new ArgumentException("Disk ROM must contain 8192 bytes.", nameof(rom));
         _diskRom = (byte[])rom.Clone();
-        _fdc = new Wd1793(byteCycles: ClockHz * 64 / 1_000_000, cpuClockHz: ClockHz);
+        _fdc = new Wd1793(byteCycles: ClockHz * 64 / 1_000_000, cpuClockHz: ClockHz,
+            delayedSectorCompletion: IsDragon32) { MotorOn = false };
         _diskLatch = 0;
+        _lastDiskInterrupt = false;
         UpdateDiskDensity();
     }
 
@@ -233,7 +263,7 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
     // https://onasticksoftware.co.uk/dragon/sys4.htm
     private void UpdateDiskDensity() => _fdc?.SetDensity(IsDragon32 ? (_diskLatch & 0x08) == 0 : (_diskLatch & 0x20) != 0);
 
-    public void DetachDiskController() { _fdc = null; _diskRom = null; _diskLatch = 0; }
+    public void DetachDiskController() { _fdc = null; _diskRom = null; _diskLatch = 0; _lastDiskInterrupt = false; }
     public void InsertDisk(int drive, IDiskImage image) => (_fdc ?? throw new InvalidOperationException("Disk controller is not attached.")).Insert(drive, image);
     public void EjectDisk(int drive) => _fdc?.Eject(drive);
     public bool HasCartridge => _cartridge.Length > 0;
@@ -276,6 +306,7 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
     {
         TapeRecorder.Restore(new(0, false, [], false));
         Rs232Acia?.Reset();
+        MaplinSerial?.Reset();
         _fdc?.Reset();
         if (_fdc is not null) _fdc.MotorOn = false;
         _diskLatch = 0;
@@ -348,6 +379,7 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
                 return _ram[address];
             }
 
+            if (MaplinSerial is { } maplin && address is >= 0xC000 and <= 0xC001) return maplin.Read(address & 1);
             if (_rs232Rom is not null && address < 0xE000) return _rs232Rom[(address - 0xC000) & 0xFFF];
             if (_diskRom is not null && address < 0xE000) return _diskRom[address - 0xC000];
             return _cartridge.Length > 0
@@ -377,7 +409,13 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
             UpdateRs232Interrupt();
             return value;
         }
-        if (_fdc is not null && TryDiskRegister(address, out uint register)) return _fdc.In((ushort)register);
+        if (_fdc is not null && TryDiskRegister(address, out uint register))
+        {
+            byte value = _fdc.In((ushort)register);
+            UpdateDiskLines();
+            if (IsDragon32) SyncInterrupts();
+            return value;
+        }
         if (address >= 0xFFF0)
         {
             return ReadVectorByte(address);
@@ -388,6 +426,7 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
 
     public byte Peek(ushort address)
     {
+        if (MaplinSerial is { } maplin && address is >= 0xC000 and <= 0xC001) return maplin.Peek(address & 1);
         if (address is >= 0xFF00 and < 0xFF20)
         {
             UpdatePia1PortAInput();
@@ -421,6 +460,11 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
 
         if (address < 0xFF00)
         {
+            if (MaplinSerial is { } maplin && address is >= 0xC000 and <= 0xC001)
+            {
+                maplin.Write(address & 1, value);
+                return;
+            }
             if (SamMapType1 && _ram.Length == CoCoRamSize)
             {
                 _ram[address] = value;
@@ -463,6 +507,8 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
                     value &= 0xFD; // the WD1793 otherwise interprets this bit as side compare
                 }
                 _fdc.Out((ushort)register, value);
+                UpdateDiskLines();
+                if (IsDragon32) SyncInterrupts();
                 return;
             }
             bool latch = IsDragon32 ? address is >= 0xFF48 and <= 0xFF4F : address is >= 0xFF40 and <= 0xFF47;
@@ -484,6 +530,7 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
                     _fdc.SelectedSide = (value & 0x40) != 0 && (value & 0x07) != 0 ? 1 : 0;
                     _fdc.MotorOn = (value & 0x08) != 0;
                 }
+                UpdateDiskLines();
                 return;
             }
         }
@@ -509,6 +556,8 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         }
     }
 
+    // perf-reviewed 2026-12-20: Release, 2M CPU cycles, Maplin off: CoCo 61.35 -> 62.01 ms,
+    // Dragon 54.92 -> 54.71 ms; no per-cycle allocations.
     public void Advance(long cycles)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(cycles);
@@ -521,20 +570,16 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         Pia2.Advance(cycles);
         if (_printerAck) { Pia2.SetCa1(true); _printerAck = false; }
         _fdc?.Advance(cycles);
-        if (_fdc is { } disk)
-        {
-            if (IsDragon32) Pia2.SetCb1(disk.Drq);
-            bool interrupt = disk.InterruptRequest && (_diskLatch & (IsDragon32 ? 0x20 : 0x80)) != 0;
-            if (interrupt && !_lastDiskInterrupt) _cpu?.RaiseNmi();
-            _lastDiskInterrupt = interrupt;
-        }
+        if (_fdc is not null) UpdateDiskLines();
         Cassette.Advance(cycles, CassetteMotorOn);
-        TapeRecorder.Advance(cycles, _dacLevel >= 32, CassetteMotorOn);
+        // The cassette output is the attenuated DAC signal, independent of the speaker mux.
+        TapeRecorder.AdvanceLevel(cycles, _dacLevel, CassetteMotorOn);
         if (Rs232Acia is { } acia)
         {
             acia.Advance(cycles);
             UpdateRs232Interrupt();
         }
+        MaplinSerial?.Advance(cycles);
         UpdateCassetteInput();
         if (Serial is { } serial)
         {
@@ -612,7 +657,7 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
 
     public void LoadCartridge(byte[] romData)
     {
-        if (Rs232Acia is not null) throw new InvalidOperationException("The cartridge slot is occupied.");
+        if (Rs232Acia is not null || MaplinSerial is not null) throw new InvalidOperationException("The cartridge slot is occupied.");
         ArgumentNullException.ThrowIfNull(romData);
         if (romData.Length == 0)
         {
@@ -751,7 +796,8 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
             _printerData,
             TapeRecorder.Capture(),
             _rs232Rom?.ToArray(),
-            Rs232Acia?.CaptureState());
+            Rs232Acia?.CaptureState(),
+            MaplinSerial?.CaptureState());
 
     public void RestoreState(CoCoBusSnapshot snapshot)
     {
@@ -802,6 +848,12 @@ public sealed class CoCoBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
             UpdateRs232Interrupt();
         }
         else DetachRs232Pak();
+        if (snapshot.Maplin is { } maplin)
+        {
+            AttachMaplinSerial();
+            MaplinSerial!.RestoreState(maplin);
+        }
+        else DetachMaplinSerial();
         if (_fdc is not null && snapshot.Fdc is not null) _fdc.RestoreState(snapshot.Fdc);
         _diskLatch = snapshot.DiskLatch;
         UpdateDiskDensity();

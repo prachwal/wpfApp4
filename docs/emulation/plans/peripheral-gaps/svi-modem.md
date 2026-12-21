@@ -2,26 +2,22 @@
 
 ## Stan
 
-Plan, aktualizacja 2026-12-20.
+Zakończono model rejestrowy i połączenie bajtowe z hostem. Testy obejmują mapę portów, przerwania, transmisję oraz zapis stanu.
 
-## Ustalenia
+## Sprzęt
 
-Manual serwisowy zawiera schemat SV-701. SV-805 wykorzystuje 8250 w obecnym modelu, lecz nie potwierdza to układu SV-701. Brak potwierdzonej mapy portów modemu.
+[Schemat STM-CC4-H, arkusz 4](https://hansotten.file-hunter.com/uploads/files/STM-H_SVI701-805.pdf) wskazuje UART 8250 i modem MC14412. Dekoder 74LS32 oraz wejścia wyboru układu wyznaczają porty `20–27`. Bity A0–A2 wybierają rejestr UART. Przerwanie jest podłączone bezpośrednio do magistrali przez inwerter. DTR steruje przekaźnikiem linii, RI pochodzi z detektora dzwonienia, a DSR z detektora nośnej. Oscylator MC14412 dostarcza zegar 1 MHz. Schemat nie zawiera ROM-u. SV-805 używa osobnego zakresu `28–2F`.
 
-Punkty wejścia w projekcie — SviBus.cs, moduł SVI, wspólny interfejs szeregowy.
+## Obsługa i ograniczenia
 
-## Zadania
+Modem można podłączyć w panelu rozszerzeń. Transmisja jest modelowana na poziomie zdemodulowanych znaków. Tor analogowy FSK, sygnały telefoniczne i negocjacja połączenia nie są emulowane. Stan linii pochodzi z podłączonego urządzenia szeregowego.
 
-Odczytać dekoder i linie ze schematu SV-701; zapisać mapę rejestrów i różnice względem SV-805. Dopiero po ustaleniu układu dodać osobne rozszerzenie i podłączyć transmisję do hosta. Rozstrzygnąć, czy modem wymaga własnego ROM.
+## MCP
 
-## Weryfikacja
+`set_expansion` obsługuje `sv-701`. Operacje `serial_*` przyjmują `serialPort=sv-701`; dla SV-805 należy użyć `sv-805`. Stan obu portów jest dostępny w `serialPorts`.
 
-Po potwierdzeniu protokołu sprawdzić reset, status linii, TX/RX i brak konfliktu z 0x28–0x2F. Bez schematu nie uznawać gotowości.
+## Powiązane materiały
 
-## Źródła
-
-- [Indeks sterownika SVI w MAME](https://arcade.vastheman.com/minimaws/sourcefile/svi/svi318.cpp) i [kod magistrali rozszerzeń](https://github.com/mamedev/mame/blob/master/src/devices/bus/svi3x8/expander/expander.cpp). Sam indeks nie potwierdza obsługi SV-701 ani SV-806.
-
-- [Źródło sprzętowe lub emulator referencyjny](https://hansotten.file-hunter.com/uploads/files/ServiceTechnicalManualSVI3x8.pdf)
+- [Dokumentacja SVI](../../machines/svi.md)
+- [Mapa portów](https://www.samdal.com/svports.htm)
 - [Macierz odbioru](../2026-12-20-new-machines-peripherals-matrix.md)
-

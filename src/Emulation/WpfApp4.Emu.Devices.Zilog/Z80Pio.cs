@@ -17,7 +17,8 @@ public sealed record Z80PioStateSnapshot(
     bool[] InterruptConditionActive,
     bool[] ExpectsMask,
     bool[] ExpectsInterruptMask,
-    byte InterruptVector);
+    byte InterruptVector,
+    bool[]? Ready = null);
 
 /// <summary>
 /// Zilog Z80 Parallel I/O (PIO) controller supporting modes 0 (output), 1 (input), 2 (bidirectional, port A only) and 3 (bit control).
@@ -41,6 +42,7 @@ public sealed class Z80Pio : IPortMapped
     private readonly byte[] _interruptMask = [0xFF, 0xFF];
     private readonly byte[] _interruptVectors = new byte[2];
     private readonly bool[] _strobe = new bool[2];
+    private readonly bool[] _ready = new bool[2];
     private readonly byte[] _interruptControl = new byte[2];
     private readonly bool[] _interruptPending = new bool[2];
     private readonly bool[] _interruptConditionActive = new bool[2];
@@ -79,6 +81,29 @@ public sealed class Z80Pio : IPortMapped
 
     public byte InterruptVector { get; private set; }
 
+    public byte? PendingInterruptVector =>
+        _interruptPending[0] && (_interruptControl[0] & 0x80) != 0 ? _interruptVectors[0] :
+        _interruptPending[1] && (_interruptControl[1] & 0x80) != 0 ? _interruptVectors[1] : null;
+
+    public bool IsReady(int port)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)port, 1u);
+        return _ready[port];
+    }
+
+    public byte OutputLatch(int port)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)port, 1u);
+        return _outputs[port];
+    }
+
+    public byte OutputMask(int port)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)port, 1u);
+        return _modes[port] switch { PioMode.Output or PioMode.Bidirectional => 0xff,
+            PioMode.BitControl => (byte)~_ioSelect[port], _ => 0 };
+    }
+
     public byte In(ushort port) => port switch
     {
         0 => ReadData(0),
@@ -104,18 +129,18 @@ public sealed class Z80Pio : IPortMapped
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)port, 1u);
 
-        bool assertedEdge = asserted && !_strobe[port];
+        bool releasedEdge = !asserted && _strobe[port];
         _strobe[port] = asserted;
-        if (!assertedEdge || _modes[port] is not (PioMode.Input or PioMode.Output or PioMode.Bidirectional))
-        {
-            return;
-        }
-
-        if (_modes[port] is PioMode.Input or PioMode.Bidirectional)
+        if (asserted && _modes[port] is PioMode.Input or PioMode.Bidirectional)
         {
             _inputLatches[port] = _inputs[port];
         }
-
+        if (!releasedEdge || _modes[port] is not (PioMode.Input or PioMode.Output or PioMode.Bidirectional)
+            || (_modes[port] == PioMode.Output && !_ready[port]))
+        {
+            return;
+        }
+        _ready[port] = false;
         EvaluateInterrupt(port, strobe: true);
     }
 
@@ -148,6 +173,7 @@ public sealed class Z80Pio : IPortMapped
         Array.Fill(_ioSelect, (byte)0xFF);
         Array.Fill(_interruptMask, (byte)0xFF);
         Array.Clear(_strobe);
+        Array.Clear(_ready);
         Array.Clear(_interruptControl);
         Array.Clear(_interruptPending);
         Array.Clear(_interruptConditionActive);
@@ -186,7 +212,8 @@ public sealed class Z80Pio : IPortMapped
         (bool[])_interruptConditionActive.Clone(),
         (bool[])_expectsMask.Clone(),
         (bool[])_expectsInterruptMask.Clone(),
-        InterruptVector);
+        InterruptVector,
+        (bool[])_ready.Clone());
 
     public void RestoreState(Z80PioStateSnapshot snapshot)
     {
@@ -201,6 +228,7 @@ public sealed class Z80Pio : IPortMapped
             _interruptMask[i] = snapshot.InterruptMask[i];
             _interruptVectors[i] = snapshot.InterruptVectors[i];
             _strobe[i] = snapshot.Strobe[i];
+            _ready[i] = snapshot.Ready?[i] ?? false;
             _interruptControl[i] = snapshot.InterruptControl[i];
             _interruptPending[i] = snapshot.InterruptPending[i];
             _interruptConditionActive[i] = snapshot.InterruptConditionActive[i];
@@ -211,12 +239,15 @@ public sealed class Z80Pio : IPortMapped
         InterruptVector = snapshot.InterruptVector;
     }
 
-    private byte ReadData(int port) => _modes[port] switch
+    private byte ReadData(int port)
     {
-        PioMode.Output => _outputs[port],
-        PioMode.BitControl => (byte)((_inputs[port] & _ioSelect[port]) | (_outputs[port] & ~_ioSelect[port])),
-        _ => _inputLatches[port]
-    };
+        if (_modes[port] == PioMode.Output) return _outputs[port];
+        if (_modes[port] == PioMode.BitControl)
+            return (byte)((_inputs[port] & _ioSelect[port]) | (_outputs[port] & ~_ioSelect[port]));
+        if (!_strobe[port]) _inputLatches[port] = _inputs[port];
+        _ready[port] = true;
+        return _inputLatches[port];
+    }
 
     private void WriteData(int port, byte value)
     {
@@ -226,6 +257,7 @@ public sealed class Z80Pio : IPortMapped
         }
 
         _outputs[port] = value;
+        if (_modes[port] == PioMode.Output) _ready[port] = true;
         EmitOutput(port);
         if (_modes[port] == PioMode.BitControl)
         {
@@ -285,6 +317,7 @@ public sealed class Z80Pio : IPortMapped
             }
 
             _modes[port] = mode;
+            _ready[port] = false;
             _expectsMask[port] = mode == PioMode.BitControl;
             _interruptConditionActive[port] = false;
             if (mode is PioMode.Output or PioMode.Bidirectional)

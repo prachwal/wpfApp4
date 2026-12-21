@@ -169,7 +169,7 @@ public sealed class Z80PioSioDemo : ChipDemo
 
         pio.Out(2, 0x4F);
         pio.PortAInput = 0x3C;
-        yield return DemoCheck.Equal("Tryb 1: dane z linii wchodzą dopiero po STROBE (przed nim zatrzask = 0)", (byte)0, pio.In(0));
+        yield return DemoCheck.Equal("Tryb 1: odczyt przy nieaktywnym STROBE pobiera stan linii", (byte)0x3C, pio.In(0));
         pio.SetStrobe(0, true);
         pio.PortAInput = 0x99;
         yield return DemoCheck.Equal("Tryb 1: STROBE zatrzaskuje linie, późniejsza zmiana ich nie rusza", (byte)0x3C, pio.In(0));
@@ -179,7 +179,8 @@ public sealed class Z80PioSioDemo : ChipDemo
         pio.Out(2, 0x83);
         yield return DemoCheck.True("Tryb 1: bez zbocza STROBE nie ma przerwania", !pio.InterruptRequested, "INT = 0", $"INT = {pio.InterruptRequested}");
         pio.SetStrobe(0, true);
-        yield return DemoCheck.True("Tryb 1: zbocze STROBE z włączonym przerwaniem zgłasza INT", pio.InterruptRequested, "INT = 1", $"INT = {pio.InterruptRequested}");
+        pio.SetStrobe(0, false);
+        yield return DemoCheck.True("Tryb 1: zwolnienie STROBE zgłasza INT", pio.InterruptRequested, "INT = 1", $"INT = {pio.InterruptRequested}");
         var acknowledged = pio.TryAcknowledgeInterrupt(out var vector);
         yield return DemoCheck.True("INTA zwraca wektor z rejestru portu i zdejmuje żądanie", acknowledged && vector == 0x20 && !pio.InterruptRequested, "wektor 20, INT = 0", $"{vector:X2}, INT = {pio.InterruptRequested}");
 

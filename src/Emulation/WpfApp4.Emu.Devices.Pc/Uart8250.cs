@@ -25,6 +25,7 @@ public sealed class Uart8250 : IPortMapped, ISerialMachinePort
     private readonly Action _raiseIrq;
     private readonly long _clockHz;
     private readonly int _baudBase;
+    private readonly bool _gateInterruptWithOut2;
     private readonly Queue<byte> _incoming = new();
 
     private byte _ier, _lcr, _mcr, _scratch, _rbr, _thr, _shift;
@@ -42,19 +43,22 @@ public sealed class Uart8250 : IPortMapped, ISerialMachinePort
     /// <param name="raiseIrq">Raises the interrupt line (PIC IRQ 4 for COM1).</param>
     /// <param name="clockHz">The machine's clock; a frame lasts its bit count in cycles of this clock.</param>
     /// <param name="basePort">3F8h for COM1; eight registers from the base.</param>
-    public Uart8250(Action raiseIrq, long clockHz, ushort basePort = 0x3F8, int inputClockHz = 1_843_200)
+    public Uart8250(Action raiseIrq, long clockHz, ushort basePort = 0x3F8, int inputClockHz = 1_843_200,
+        bool gateInterruptWithOut2 = true)
     {
         _raiseIrq = raiseIrq ?? throw new ArgumentNullException(nameof(raiseIrq));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(clockHz);
         ArgumentOutOfRangeException.ThrowIfLessThan(inputClockHz, 16);
         _clockHz = clockHz;
         _baudBase = inputClockHz / 16;
+        _gateInterruptWithOut2 = gateInterruptWithOut2;
         BasePort = basePort;
     }
 
     public string Name => "UART 8250 (COM1)";
 
     public ushort BasePort { get; }
+    public bool InterruptActive => InterruptCondition() && (!_gateInterruptWithOut2 || (_mcr & 0x08) != 0);
 
     public IReadOnlyList<PortRange> Ports => [new(BasePort, (ushort)(BasePort + 7))];
 
@@ -364,7 +368,7 @@ public sealed class Uart8250 : IPortMapped, ISerialMachinePort
     private void UpdateInterrupt()
     {
         // OUT2 (MCR bit 3) gates the line; the 8259 takes the rising edge.
-        var active = InterruptCondition() && (_mcr & 0x08) != 0;
+        var active = InterruptActive;
         if (active && !_lastInterrupt) _raiseIrq();
         _lastInterrupt = active;
     }

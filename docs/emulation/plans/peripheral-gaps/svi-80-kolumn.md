@@ -2,26 +2,19 @@
 
 ## Stan
 
-Plan, aktualizacja 2026-12-20.
+Dodano opcjonalną kartę SV-806, osobne wyjście obrazu i wybór monitora w sesji oraz MCP. ROM znaków można wczytać w panelu SVI lub umieścić w `roms/svi/svi806.rom`. Wymagany rozmiar wynosi 4096 bajtów.
 
-## Ustalenia
+## Sprzęt
 
-Manual wymienia SV-806 80 Column Cartridge. Nie potwierdzono rejestrów ani mapy VRAM.
-
-Punkty wejścia w projekcie — SviBus.cs i moduł SVI.
-
-## Zadania
-
-Odczytać schemat SV-806 i porównać z MAME lub innym emulatorem, jeżeli istnieje model karty. Ustalić dekoder, ROM, VRAM, zegar i kontroler obrazu. Po ustaleniu mapy dodać opcjonalną kartę i osobne wyjście obrazu.
+Schemat wskazuje kontroler 6845 i pamięć znaków 4 KB. Implementacja blueMSX mapuje rejestr wyboru pod portem `50`, dane pod `51` i wybór banku VRAM pod `58`. Bank 1 udostępnia 2 KB pod `F000–F7FF`. Obraz powstaje z pamięci znaków i rejestrów CRTC.
 
 ## Weryfikacja
 
-Test po ustaleniu mapy zapisuje dwa znaki w różnych wierszach, sprawdza adresowanie 80 kolumn i wyłączenie karty. Potwierdzić działanie ROM-u.
+Testy SVI sprawdzają mapowanie portów i VRAM, pozycję znaków, przełączanie wyjścia i odtwarzanie stanu. Uruchomienie oryginalnego oprogramowania karty wymaga zgodnego ROM-u znaków i programu obsługi. Bez tego obrazu odbiór z oryginalnym oprogramowaniem pozostaje otwarty.
 
 ## Źródła
 
-- [Indeks sterownika SVI w MAME](https://arcade.vastheman.com/minimaws/sourcefile/svi/svi318.cpp) i [kod magistrali rozszerzeń](https://github.com/mamedev/mame/blob/master/src/devices/bus/svi3x8/expander/expander.cpp). Sam indeks nie potwierdza obsługi SV-701 ani SV-806.
-
-- [Źródło sprzętowe lub emulator referencyjny](https://hansotten.file-hunter.com/uploads/files/ServiceTechnicalManualSVI3x8.pdf)
+- [Schemat SV-806](https://hansotten.file-hunter.com/uploads/files/STM-I_SVI806.pdf)
+- [Mapowanie blueMSX](https://github.com/ducasp/blueMSX/blob/master/Src/Memory/romMapperSvi80Col.c)
+- [Dokumentacja użytkownika](https://download.file-hunter.com/Magazines/EN/SVI%20%26%20MSX%20Australasian%20Users%20Group/SAUG.3.03.pdf#page=11)
 - [Macierz odbioru](../2026-12-20-new-machines-peripherals-matrix.md)
-

@@ -6,11 +6,11 @@ BbcMicroBus zawiera Wd1793. Wczesny Acorn DFS używa 8271, który wymaga osobneg
 
 ## Stan
 
-Plan. Aktualizacja 2026-12-20.
+Profil `bbc-b-8271` udostępnia kontroler 8271 pod FE80–FE9F, z rejestrami dekodowanymi przez trzy dolne bity. Kontroler współdzieli rdzeń z Atomem. Test CPU odczytuje sektor 256 B przez NMI. Rozruch rzeczywistego DFS wymaga lokalnego `roms/bbcmicro/dfs8271.rom`.
 
 ## Ustalenia techniczne
 
-Manual Acorn podaje FE80–FE84 dla 8271. Sprawdzić w b-em dekodowanie command/status, parameter, result, data i reakcje NMI; mapowanie Atom różni się.
+Manual Acorn podaje FE80–FE84 dla 8271. Dekodowanie statusu, wyniku i danych oraz wybór strony przez rejestr specjalny 0x23 porównano z b-em. Obrazy sektorowe nie przechowują błędów CRC ani znaczników usuniętych danych.
 
 ## Zadania
 
@@ -22,7 +22,7 @@ Kod magistrali znajduje się w `src/Emulation/WpfApp4.Emu.Machines.BbcMicro`, a 
 
 Test parametrów i wyniku 8271, odczyt sektora 256 B przez CPU z NMI, DFS 8271 boot z lokalnego ROM i dysku.
 
-Dodać odpowiednie testy xUnit i sprawdzić funkcję dostępną użytkownikowi przez MCP.
+Testy xUnit obejmują odczyt przez CPU/NMI i wybór drugiej strony. Rozruch z rzeczywistym ROM-em DFS wymaga lokalnego obrazu.
 
 ## Źródła
 

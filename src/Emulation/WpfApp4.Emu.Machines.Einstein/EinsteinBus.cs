@@ -17,7 +17,9 @@ public sealed record EinsteinBusSnapshot(
     bool RomPagedIn,
     bool Extended256k,
     EinsteinSerialState? Serial = null, Z80PioStateSnapshot? Pio = null,
-    byte[]? TapeWave = null, long TapeCycles = 0, bool TapePlaying = false, long TapeSamplePhase = 0);
+    byte[]? TapeWave = null, long TapeCycles = 0, bool TapePlaying = false, long TapeSamplePhase = 0,
+    EinsteinPrinterState? Printer = null, bool KeyboardEnabled = false, bool KeyboardPending = false,
+    byte KeyboardModifiers = 0xe0);
 
 public sealed partial class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IAudioStreamSource, IJoystickInput
 {
@@ -39,6 +41,12 @@ public sealed partial class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrame
 
     private readonly JoystickButtons[] _joysticks = new JoystickButtons[2];
     private readonly bool[,] _keyMatrix = new bool[8, 8]; // [row 0..7, col 0..7]
+    private readonly Queue<(int Row, int Col, bool Control)> _typedKeys = new();
+    private (int Row, int Col, bool Control)? _activeTypedKey;
+    private int _typedFrames;
+    private int _controlReleaseFrames;
+    private byte _keyboardModifiers = 0xe0;
+    private bool _keyboardEnabled, _keyboardPending;
     private byte[] _floppyDisk = [];
     private IInterruptible? _cpu;
     private long _frameCycle;
@@ -71,7 +79,7 @@ public sealed partial class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrame
         Psg.PortAOutput += _ => UpdateKeyboardInputs();
         Pio = new Z80Pio();
         Pio.PortAOutput += PrintByte;
-        Fdc = new Wd1793(byteCycles: ClockHz * 32 / 1_000_000, cpuClockHz: ClockHz, doubleDensity: true);
+        Fdc = new Wd1793(byteCycles: ClockHz * 32 / 1_000_000, cpuClockHz: ClockHz, doubleDensity: true, wd1770Status: true);
 
         Reset();
     }
@@ -107,10 +115,11 @@ public sealed partial class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrame
         Vdp.Reset();
         Psg.Reset();
         Pio.Reset();
+        ResetPrinter256();
         Pio.PortBInput = 0xff;
-        StrobeUserPort();
         ResetSerial();
         Fdc.Reset();
+        Fdc.MotorOn = false;
         _frameCycle = 0;
         _nextLine = 0;
         _romPagedIn = true;
@@ -123,6 +132,7 @@ public sealed partial class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrame
         PublishFrame();
     }
 
+    // perf-reviewed 2026-12-20: Release, 1M Advance(4), baseline 61–67 ms, current 61–65 ms, 0 B allocated.
     public void Advance(long cycles)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(cycles);
@@ -131,6 +141,7 @@ public sealed partial class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrame
         AdvanceTape(cycles);
         Psg.Advance(cycles);
         AdvanceSerial(cycles);
+        if (_extended256k && _printerRemaining > 0) AdvancePrinter256(cycles);
         Fdc.Advance(cycles);
 
         _frameCycle += cycles;
@@ -153,6 +164,12 @@ public sealed partial class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrame
 
             _frameCycle -= CyclesPerFrame;
             _nextLine = 0;
+            if (_typedKeys.Count != 0 || _activeTypedKey.HasValue || _controlReleaseFrames > 0) StepTypedKeys();
+            if (_keyboardEnabled && Psg.ReadRegister(14) != 0xff && Psg.PortBInput != 0xff)
+            {
+                _keyboardPending = true;
+                UpdateSerialInterrupt();
+            }
         }
     }
 
@@ -184,6 +201,15 @@ public sealed partial class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrame
     public byte In(ushort port)
     {
         byte p = (byte)(port & 0xFF);
+        if (_extended256k && p == 0x20) return ReadPrinter256(p);
+        if (p == 0x20)
+        {
+            _keyboardPending = false;
+            UpdateSerialInterrupt();
+            return _keyboardModifiers;
+        }
+        if (_extended256k && p is >= 0x30 and <= 0x33)
+            return p is 0x30 or 0x32 ? ReadPrinter256(p) : (byte)0xff;
         if (p is >= 0x10 and <= 0x17) return ReadUsart((p & 1) != 0);
         if (p is >= 0x28 and <= 0x2f) return ReadCtc(p & 3);
         if (p is 0x02 or 0x03)
@@ -198,14 +224,16 @@ public sealed partial class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrame
         {
             return Vdp.Read(0);
         }
-        else if (p >= 0x18 && p <= 0x1B)
+        else if (p >= 0x18 && p <= 0x1F)
         {
-            return Fdc.In((ushort)(p - 0x18));
+            return Fdc.In((ushort)(p & 3));
         }
         else if (p >= 0x30 && p <= 0x33)
         {
             ushort pioPort = (ushort)(((p & 1) << 1) | ((p & 2) >> 1));
-            return Pio.In(pioPort);
+            byte result = Pio.In(pioPort);
+            UpdateSerialInterrupt();
+            return result;
         }
         return 0xFF;
     }
@@ -213,6 +241,14 @@ public sealed partial class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrame
     public void Out(ushort port, byte value)
     {
         byte p = (byte)(port & 0xFF);
+        if (!_extended256k && p == 0x20)
+        {
+            _keyboardEnabled = (value & 1) == 0;
+            if (!_keyboardEnabled) _keyboardPending = false;
+            UpdateSerialInterrupt();
+            return;
+        }
+        if (_extended256k && p is >= 0x30 and <= 0x33) { WritePrinter256(p, value); return; }
         if (p is >= 0x10 and <= 0x17) { WriteUsart((p & 1) != 0, value); return; }
         if (p is >= 0x28 and <= 0x2f) { WriteCtc(p & 3, value); return; }
         if (p == 0x02)
@@ -222,7 +258,7 @@ public sealed partial class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrame
         }
         else if (p == 0x03)
         {
-            Psg.Write(_ayRegisterSelect, value);
+            Psg.WriteRegister(_ayRegisterSelect, value);
         }
         else if (p == 0x09)
         {
@@ -232,9 +268,9 @@ public sealed partial class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrame
         {
             Vdp.Write(0, value);
         }
-        else if (p >= 0x18 && p <= 0x1B)
+        else if (p >= 0x18 && p <= 0x1F)
         {
-            Fdc.Out((ushort)(p - 0x18), value);
+            Fdc.Out((ushort)(p & 3), value);
         }
         else if (p == 0x24)
         {
@@ -245,7 +281,8 @@ public sealed partial class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrame
             int driveMask = value & 0x0F;
             if (driveMask != 0)
             {
-                Fdc.SelectedDrive = System.Numerics.BitOperations.TrailingZeroCount((uint)driveMask);
+                // MAME drsel_w checks each bit in order, leaving the highest selected drive active.
+                Fdc.SelectedDrive = System.Numerics.BitOperations.Log2((uint)driveMask);
                 Fdc.MotorOn = true;
             }
             else
@@ -258,6 +295,7 @@ public sealed partial class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrame
         {
             ushort pioPort = (ushort)(((p & 1) << 1) | ((p & 2) >> 1));
             Pio.Out(pioPort, value);
+            UpdateSerialInterrupt();
         }
     }
 
@@ -322,11 +360,70 @@ public sealed partial class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrame
             return;
         }
 
+        int modifier = keyName.ToUpperInvariant() switch
+        {
+            "CTRL" or "CONTROL" or "LEFTCTRL" or "RIGHTCTRL" => 0x40,
+            "SHIFT" or "LEFTSHIFT" or "RIGHTSHIFT" => 0x80,
+            "GRPH" => 0x20,
+            _ => 0
+        };
+        if (modifier != 0)
+        {
+            _keyboardModifiers = (byte)(pressed ? _keyboardModifiers & ~modifier : _keyboardModifiers | modifier);
+            return;
+        }
         if (TryMapKeyName(keyName, out int row, out int col))
         {
             _keyMatrix[row, col] = pressed;
             UpdateKeyboardInputs();
         }
+    }
+
+    public bool TypeText(string text)
+    {
+        List<(int Row, int Col, bool Control)> keys = [];
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (text.AsSpan(i).StartsWith("{CTRL+BREAK}", StringComparison.OrdinalIgnoreCase))
+            {
+                keys.Add((0, 0, true));
+                i += "{CTRL+BREAK}".Length - 1;
+                continue;
+            }
+            char ch = text[i];
+            if (ch == '\n' && i > 0 && text[i - 1] == '\r') continue;
+            string key = ch is '\r' or '\n' ? "ENTER" : ch == ' ' ? "SPACE" : ch.ToString();
+            if (!TryMapKeyName(key, out int row, out int col)) return false;
+            keys.Add((row, col, false));
+        }
+        if (keys.Count == 0 || _typedKeys.Count + keys.Count > 512) return false;
+        foreach (var key in keys) _typedKeys.Enqueue(key);
+        return true;
+    }
+
+    private void StepTypedKeys()
+    {
+        if (_controlReleaseFrames > 0)
+        {
+            if (--_controlReleaseFrames == 0) _keyboardModifiers |= 0x40;
+            return;
+        }
+        if (_typedFrames > 0) { _typedFrames--; return; }
+        if (_activeTypedKey is { } active)
+        {
+            _keyMatrix[active.Row, active.Col] = false;
+            // MOS samples CONTROL after BREAK is released.
+            if (active.Control) _controlReleaseFrames = 3;
+            _activeTypedKey = null;
+        }
+        else if (_typedKeys.TryDequeue(out var next))
+        {
+            _keyMatrix[next.Row, next.Col] = true;
+            if (next.Control) _keyboardModifiers &= 0xbf;
+            _activeTypedKey = next;
+        }
+        _typedFrames = 1;
+        UpdateKeyboardInputs();
     }
 
     private void UpdateKeyboardInputs()
@@ -351,80 +448,72 @@ public sealed partial class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrame
 
     private static bool TryMapKeyName(string keyName, out int row, out int col)
     {
-        // Tatung Einstein TC01 8x8 keyboard matrix (AY Port A cols active-low, Port B rows active-low)
+        // MAME einstein.cpp LINE0–LINE7: row is the returned bit, col is the selected line.
         switch (keyName.ToUpperInvariant())
         {
-            // Row 0: F1..F7, ESCAPE? Standard Einstein matrix (rows 0..7, cols 0..7):
-            case "D1" or "1": row = 0; col = 0; return true;
-            case "D2" or "2": row = 0; col = 1; return true;
-            case "D3" or "3": row = 0; col = 2; return true;
-            case "D4" or "4": row = 0; col = 3; return true;
-            case "D5" or "5": row = 0; col = 4; return true;
-            case "D6" or "6": row = 0; col = 5; return true;
-            case "D7" or "7": row = 0; col = 6; return true;
-            case "D8" or "8": row = 0; col = 7; return true;
-
-            case "D9" or "9": row = 1; col = 0; return true;
-            case "D0" or "0": row = 1; col = 1; return true;
-            case "OEMMINUS" or "-": row = 1; col = 2; return true;
-            case "OEMPLUS" or "=": row = 1; col = 3; return true;
-            case "BACK" or "DELETE": row = 1; col = 4; return true;
-            case "ESCAPE": row = 1; col = 5; return true;
-            case "Q": row = 1; col = 6; return true;
-            case "W": row = 1; col = 7; return true;
-
-            case "E": row = 2; col = 0; return true;
-            case "R": row = 2; col = 1; return true;
-            case "T": row = 2; col = 2; return true;
-            case "Y": row = 2; col = 3; return true;
-            case "U": row = 2; col = 4; return true;
-            case "I": row = 2; col = 5; return true;
-            case "O": row = 2; col = 6; return true;
-            case "P": row = 2; col = 7; return true;
-
-            case "A": row = 3; col = 0; return true;
-            case "S": row = 3; col = 1; return true;
-            case "D": row = 3; col = 2; return true;
-            case "F": row = 3; col = 3; return true;
-            case "G": row = 3; col = 4; return true;
-            case "H": row = 3; col = 5; return true;
-            case "J": row = 3; col = 6; return true;
-            case "K": row = 3; col = 7; return true;
-
-            case "L": row = 4; col = 0; return true;
-            case "OEMSEMICOLON" or ";": row = 4; col = 1; return true;
-            case "OEMQUOTES" or "'": row = 4; col = 2; return true;
-            case "RETURN" or "ENTER": row = 4; col = 3; return true;
-            case "Z": row = 4; col = 4; return true;
-            case "X": row = 4; col = 5; return true;
-            case "C": row = 4; col = 6; return true;
-            case "V": row = 4; col = 7; return true;
-
-            case "B": row = 5; col = 0; return true;
-            case "N": row = 5; col = 1; return true;
-            case "M": row = 5; col = 2; return true;
-            case "OEMCOMMA" or ",": row = 5; col = 3; return true;
-            case "OEMPERIOD" or ".": row = 5; col = 4; return true;
-            case "OEMQUESTION" or "/": row = 5; col = 5; return true;
-            case "SPACE": row = 5; col = 6; return true;
-            case "CAPSLOCK": row = 5; col = 7; return true;
-
-            case "LEFTSHIFT" or "RIGHTSHIFT" or "SHIFT": row = 6; col = 0; return true;
-            case "LEFTCTRL" or "RIGHTCTRL" or "CTRL": row = 6; col = 1; return true;
-            case "TAB": row = 6; col = 2; return true;
-            case "LEFT": row = 6; col = 4; return true;
-            case "RIGHT": row = 6; col = 5; return true;
-            case "UP": row = 6; col = 6; return true;
-            case "DOWN": row = 6; col = 7; return true;
-
-            case "F1": row = 7; col = 0; return true;
-            case "F2": row = 7; col = 1; return true;
-            case "F3": row = 7; col = 2; return true;
+            case "BREAK" or "PAUSE": row = 0; col = 0; return true;
+            case "F0": row = 2; col = 0; return true;
+            case "F7": row = 3; col = 0; return true;
+            case "CAPSLOCK": row = 4; col = 0; return true;
+            case "ENTER" or "RETURN": row = 5; col = 0; return true;
+            case "SPACE": row = 6; col = 0; return true;
+            case "ESCAPE": row = 7; col = 0; return true;
+            case "I": row = 0; col = 1; return true;
+            case "O": row = 1; col = 1; return true;
+            case "P": row = 2; col = 1; return true;
+            case "LEFT": row = 3; col = 1; return true;
+            case "MINUS" or "OEMMINUS" or "-": row = 4; col = 1; return true;
+            case "DOWN": row = 5; col = 1; return true;
+            case "BACKSLASH" or "OEMPIPE" or "\\": row = 6; col = 1; return true;
+            case "0" or "D0": row = 7; col = 1; return true;
+            case "K": row = 0; col = 2; return true;
+            case "L": row = 1; col = 2; return true;
+            case "SEMICOLON" or "OEMSEMICOLON" or ";": row = 2; col = 2; return true;
+            case "QUOTE" or "OEMQUOTES" or "'": row = 3; col = 2; return true;
+            case "RIGHT": row = 4; col = 2; return true;
+            case "TAB": row = 5; col = 2; return true;
+            case "9" or "D9": row = 6; col = 2; return true;
+            case "F5": row = 7; col = 2; return true;
+            case "COMMA" or "OEMCOMMA" or ",": row = 0; col = 3; return true;
+            case "PERIOD" or "OEMPERIOD" or ".": row = 1; col = 3; return true;
+            case "SLASH" or "OEMQUESTION" or "/": row = 2; col = 3; return true;
+            case "8" or "D8": row = 3; col = 3; return true;
+            case "DELETE" or "BACK": row = 4; col = 3; return true;
+            case "EQUALS" or "OEMPLUS" or "=": row = 5; col = 3; return true;
+            case "UP": row = 6; col = 3; return true;
             case "F4": row = 7; col = 3; return true;
-            case "F5": row = 7; col = 4; return true;
-            case "F6": row = 7; col = 5; return true;
-            case "F7": row = 7; col = 6; return true;
-            case "PAUSE" or "BREAK": row = 7; col = 7; return true;
+            case "7" or "D7": row = 0; col = 4; return true;
+            case "6" or "D6": row = 1; col = 4; return true;
+            case "5" or "D5": row = 2; col = 4; return true;
+            case "4" or "D4": row = 3; col = 4; return true;
+            case "3" or "D3": row = 4; col = 4; return true;
+            case "2" or "D2": row = 5; col = 4; return true;
+            case "1" or "D1": row = 6; col = 4; return true;
+            case "F3": row = 7; col = 4; return true;
+            case "U": row = 0; col = 5; return true;
+            case "Y": row = 1; col = 5; return true;
+            case "T": row = 2; col = 5; return true;
+            case "R": row = 3; col = 5; return true;
+            case "E": row = 4; col = 5; return true;
+            case "W": row = 5; col = 5; return true;
+            case "Q": row = 6; col = 5; return true;
+            case "F2": row = 7; col = 5; return true;
+            case "J": row = 0; col = 6; return true;
+            case "H": row = 1; col = 6; return true;
+            case "G": row = 2; col = 6; return true;
+            case "F": row = 3; col = 6; return true;
+            case "D": row = 4; col = 6; return true;
+            case "S": row = 5; col = 6; return true;
+            case "A": row = 6; col = 6; return true;
+            case "F1": row = 7; col = 6; return true;
+            case "M": row = 0; col = 7; return true;
+            case "N": row = 1; col = 7; return true;
+            case "B": row = 2; col = 7; return true;
+            case "V": row = 3; col = 7; return true;
+            case "C": row = 4; col = 7; return true;
+            case "X": row = 5; col = 7; return true;
+            case "Z": row = 6; col = 7; return true;
+            case "F6": row = 7; col = 7; return true;
             default: row = 0; col = 0; return false;
         }
     }
@@ -458,7 +547,8 @@ public sealed partial class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrame
         _nextLine,
         _romPagedIn,
         _extended256k, _serial.Capture(), Pio.CaptureState(),
-        _tapeWave?.ToArray(), _tapeCycles, _tapePlaying, _tapeSamplePhase);
+          _tapeWave?.ToArray(), _tapeCycles, _tapePlaying, _tapeSamplePhase,
+        _extended256k ? CapturePrinter256() : null, _keyboardEnabled, _keyboardPending, _keyboardModifiers);
 
     public void RestoreState(EinsteinBusSnapshot snapshot)
     {
@@ -471,12 +561,22 @@ public sealed partial class EinsteinBus : IBus, IPortBus, IDevice, IMachineFrame
         _romPagedIn = snapshot.RomPagedIn;
         if (snapshot.Serial is { } serial) _serial.Restore(serial);
         if (snapshot.Pio is { } pio) Pio.RestoreState(pio);
+        if (_extended256k && snapshot.Printer is { } printer) RestorePrinter256(printer);
         _ = LoadTape(snapshot.TapeWave ?? []);
         _tapeCycles = snapshot.TapeCycles;
         _tapePlaying = snapshot.TapePlaying && HasTape;
         _tapeSamplePhase = snapshot.TapeSamplePhase;
         _tapeAudio.Clear();
+        _typedKeys.Clear();
+        _activeTypedKey = null;
+        _typedFrames = 0;
+        _controlReleaseFrames = 0;
+        _keyboardModifiers = snapshot.KeyboardModifiers;
+        _keyboardEnabled = snapshot.KeyboardEnabled;
+        _keyboardPending = snapshot.KeyboardPending;
+        Array.Clear(_keyMatrix);
         UpdateKeyboardInputs();
+        UpdateSerialInterrupt();
     }
 
     private sealed class CpcDskDiskImage(DskImage dsk) : IDiskImage

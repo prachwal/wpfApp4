@@ -7,6 +7,28 @@ namespace WpfApp4.Emu.Machines.Mtx.Tests;
 public sealed class MtxPeripheralTests
 {
     [Fact]
+    public void TextPulsesMatrixAndRejectsUnsupportedInputAtomically()
+    {
+        MtxBus bus = new();
+        bus.Out(0x05, 0xdf); // Row 5: A.
+        Assert.False(bus.TypeText("A\u0001"));
+        bus.Advance(MtxBus.CyclesPerFrame);
+        Assert.Equal(0xff, bus.In(0x05));
+        Assert.True(bus.TypeText("A\""));
+        bus.Advance(MtxBus.CyclesPerFrame);
+        Assert.Equal(0xfe, bus.In(0x05));
+        bus.Advance(2L * MtxBus.CyclesPerFrame);
+        Assert.Equal(0xff, bus.In(0x05));
+        bus.Advance(2L * MtxBus.CyclesPerFrame);
+        bus.Out(0x05, 0xfd); // Row 1: shifted 2.
+        Assert.Equal(0xfd, bus.In(0x05));
+        bus.Out(0x05, 0xbf); // Row 6: shift.
+        Assert.Equal(0xfe, bus.In(0x05));
+        bus.Reset();
+        Assert.Equal(0xff, bus.In(0x05));
+    }
+
+    [Fact]
     public void SerialChannelsAndRecordedMotorIntervalsAreIndependent()
     {
         MtxBus bus = new();
@@ -124,6 +146,32 @@ public sealed class MtxPeripheralTests
         tape.Restore(state);
         tape.Advance(2000, () => pulses++);
         Assert.Equal(5, pulses);
+    }
+
+    [Fact]
+    public void CpuRecordsAndReadsWaveThroughCtc()
+    {
+        byte[] writerProgram = [0x3e, 0xaa, 0xd3, 0x1f, 0x3e, 1, 0xd3, 3, 0x3e, 0, 0xd3, 3, 0x76];
+        var writer = MtxMachine.Create(osRom: writerProgram);
+        writer.Bus.TapeRecorder.Start();
+        void WriteStep() => writer.Bus.Advance(writer.Cpu.Step().Cycles);
+        WriteStep(); WriteStep();
+        writer.Bus.Advance(1000);
+        WriteStep(); WriteStep();
+        writer.Bus.Advance(5000);
+        WriteStep(); WriteStep();
+        writer.Bus.Advance(5000);
+        writer.Bus.TapeRecorder.Stop();
+
+        byte[] readerProgram = [0x3e, 0x47, 0xd3, 0x0b, 0x3e, 0x80, 0xd3, 0x0b,
+            0x3e, 0xaa, 0xd3, 0x1f, 0xdb, 0x0b, 0x32, 0x00, 0xc0, 0x76];
+        var reader = MtxMachine.Create(osRom: readerProgram);
+        reader.Bus.SetTape(new MtxTape(writer.Bus.TapeRecorder.ToWave(MtxBus.ClockHz), false, true));
+        void ReadStep() => reader.Bus.Advance(reader.Cpu.Step().Cycles);
+        for (int i = 0; i < 6; i++) ReadStep();
+        reader.Bus.Advance(12000);
+        ReadStep(); ReadStep();
+        Assert.Equal(0x7e, reader.Bus.Read(0xc000));
     }
 
     [Fact]

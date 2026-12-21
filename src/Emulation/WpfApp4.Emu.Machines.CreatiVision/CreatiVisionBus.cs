@@ -16,9 +16,11 @@ public sealed record CreatiVisionBusSnapshot(
     bool VdpIntPending,
     Pia6820StateSnapshot? Pia = null,
     CreatiVisionTapeSnapshot? Tape = null,
-    CassetteSignalState? TapeRecording = null);
+    CassetteSignalState? TapeRecording = null,
+    Pia6820StateSnapshot? IoCard = null,
+    byte? PsgLatch = null);
 
-public sealed class CreatiVisionBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IJoystickInput, IMatrixKeyboard
+public sealed partial class CreatiVisionBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IJoystickInput, IMatrixKeyboard
 {
     public const int ClockHz = 2_000_000; // 2.0 MHz 6502
     public const int CyclesPerLine = 128;
@@ -46,6 +48,8 @@ public sealed class CreatiVisionBus : IBus, IPortBus, IDevice, IMachineFrameDisp
     private readonly Pia6820 _pia = new();
     private byte _piaDdra;
     private byte _portAPins = 0xff;
+    private byte _psgLatch;
+    private long _piaPulseStart = -1;
 
     public CreatiVisionBus(byte[]? biosRom = null)
     {
@@ -58,11 +62,29 @@ public sealed class CreatiVisionBus : IBus, IPortBus, IDevice, IMachineFrameDisp
             _rom[0] = 0x4C; // JMP F800
             _rom[1] = 0x00;
             _rom[2] = 0xF8;
+            for (int vector = 0x7fa; vector < BiosSize; vector += 2)
+            {
+                _rom[vector] = 0x00;
+                _rom[vector + 1] = 0xF8;
+            }
         }
 
         Vdp = new Tms9918a();
         Psg = new Sn76489Psg();
         _pia.PortAOutput += output => _portAPins = (byte)(output | ~_piaDdra);
+        _pia.PortBOutput += output => _psgLatch = output;
+        _pia.Ca2OutputChanged += level =>
+        {
+            if (!level && (_pia.Peek(1) & 0x38) == 0x28) _piaPulseStart = _frameCycle;
+        };
+        _pia.Cb2OutputChanged += level =>
+        {
+            if (level || !_pia.Cb2OutputEnabled) return;
+            if ((_pia.Peek(3) & 0x38) == 0x28) _piaPulseStart = _frameCycle;
+            Psg.Write(_psgLatch);
+            _pia.SetCb1(false);
+            _pia.SetCb1(true);
+        };
         Reset();
     }
 
@@ -94,10 +116,13 @@ public sealed class CreatiVisionBus : IBus, IPortBus, IDevice, IMachineFrameDisp
         Vdp.Reset();
         Psg.Reset();
         _pia.Reset();
+        _ioCard?.Reset();
         TapeRecorder.Stop();
         _pia.SetCb1(true);
         _piaDdra = 0;
         _portAPins = 0xff;
+        _psgLatch = 0;
+        _piaPulseStart = -1;
         _frameCycle = 0;
         _nextLine = 0;
         Vdp.RenderFramePreserveStatus(_indices);
@@ -132,17 +157,17 @@ public sealed class CreatiVisionBus : IBus, IPortBus, IDevice, IMachineFrameDisp
         }
         else if (address < 0xC000)
         {
-            if (_cartridge.Length > 0)
-            {
-                int offset = address - 0x4000;
-                return _cartridge[offset % _cartridge.Length];
-            }
-            return 0xFF;
+            return ReadCartridge(address);
         }
-        else
+        else if (_ioCard is { } io && address is >= 0xE800 and < 0xF000)
+        {
+            return io.Read((uint)(2 + (address & 1)));
+        }
+        else if (address >= 0xF800)
         {
             return _rom[address & (BiosSize - 1)];
         }
+        return 0xFF;
     }
 
     public void Write(uint address, byte value) => Write((ushort)(address & 0xFFFF), value);
@@ -166,9 +191,9 @@ public sealed class CreatiVisionBus : IBus, IPortBus, IDevice, IMachineFrameDisp
                 _cpu?.SetIrq(Vdp.IntPending);
             }
         }
-        else if (address >= 0xC000 && address < 0xE000)
+        else if (_ioCard is { } io && address is >= 0xE800 and < 0xF000)
         {
-            Psg.Write(value);
+            io.Write((uint)(2 + (address & 1)), value);
         }
     }
 
@@ -178,6 +203,7 @@ public sealed class CreatiVisionBus : IBus, IPortBus, IDevice, IMachineFrameDisp
     // CreatiVision PIA register and pin wiring follows MAME's crvision.cpp.
     private byte ReadPia(ushort reg)
     {
+        AdvancePiaPulse();
         if (reg == 0)
         {
             _pia.PortAInput = (byte)(0x7f | ((_portAPins & 0x40) == 0 && Tape is { } tape ? tape.Input : 0x80));
@@ -251,22 +277,31 @@ public sealed class CreatiVisionBus : IBus, IPortBus, IDevice, IMachineFrameDisp
         .Map(PcKey.OemCloseBrackets, 27, 4).Map(PcKey.OemComma, 27, 5).Map(PcKey.M, 27, 6)
         .Map(PcKey.OemQuestion, 28, 5).Map(PcKey.N, 28, 6).Map(PcKey.OemPeriod, 29, 6)
         .Map(PcKey.OemMinus, 31, 7).Map(PcKey.Space, 18, 3).Map(PcKey.D1, 2, 3)
-        .Map(PcKey.LeftCtrl, 7, 7).Map(PcKey.RightCtrl, 7, 7);
+        .Map(PcKey.LeftCtrl, 7, 7).Map(PcKey.RightCtrl, 7, 7)
+        .Map(PcKey.Tab, 23, 7);
 
     private void WritePia(ushort reg, byte value)
     {
+        AdvancePiaPulse();
         if (reg == 0 && (_pia.Peek(1) & 4) == 0)
         {
             _piaDdra = value;
         }
 
         _pia.Write(reg, value);
-        if (reg == 2 && (_pia.Peek(3) & 4) != 0)
-        {
-            Psg.Write(value);
-            _pia.SetCb1(false);
-            _pia.SetCb1(true);
-        }
+    }
+
+    private void AdvancePiaPulse()
+    {
+        if (_piaPulseStart < 0 || _piaPulseStart == _frameCycle) return;
+        _piaPulseStart = -1;
+        _pia.Advance(1);
+    }
+
+    private Pia6820StateSnapshot CapturePiaState()
+    {
+        AdvancePiaPulse();
+        return _pia.CaptureState();
     }
 
     public void Advance(long cycles)
@@ -299,6 +334,7 @@ public sealed class CreatiVisionBus : IBus, IPortBus, IDevice, IMachineFrameDisp
                 break;
             }
 
+            AdvancePiaPulse();
             _frameCycle -= CyclesPerFrame;
             _nextLine = 0;
         }
@@ -348,7 +384,21 @@ public sealed class CreatiVisionBus : IBus, IPortBus, IDevice, IMachineFrameDisp
         }
     }
 
-    public int ReadSamples(Span<short> destination) => Psg.ReadSamples(destination);
+    public int ReadSamples(Span<short> destination)
+    {
+        int count = Psg.ReadSamples(destination);
+        if (Tape is not { } tape) return count;
+        Span<short> audio = stackalloc short[512];
+        for (int offset = 0; offset < count;)
+        {
+            int read = tape.ReadAudio(audio[..Math.Min(audio.Length, count - offset)], (_portAPins & 0x40) == 0);
+            if (read == 0) break;
+            for (int i = 0; i < read; i++)
+                destination[offset + i] = (short)Math.Clamp(destination[offset + i] + audio[i], short.MinValue, short.MaxValue);
+            offset += read;
+        }
+        return count;
+    }
 
     private void PublishFrame()
     {
@@ -371,9 +421,11 @@ public sealed class CreatiVisionBus : IBus, IPortBus, IDevice, IMachineFrameDisp
         _frameCycle,
         _nextLine,
         false,
-        _pia.CaptureState(),
+        CapturePiaState(),
         Tape?.Capture(),
-        TapeRecorder.Capture());
+        TapeRecorder.Capture(),
+        _ioCard?.CaptureState(),
+        _psgLatch);
 
     public void RestoreState(CreatiVisionBusSnapshot snapshot)
     {
@@ -383,9 +435,17 @@ public sealed class CreatiVisionBus : IBus, IPortBus, IDevice, IMachineFrameDisp
         _cartridge = (byte[])snapshot.Cartridge.Clone();
         _frameCycle = snapshot.FrameCycle;
         _nextLine = snapshot.NextLine;
+        _psgLatch = snapshot.PsgLatch ?? (snapshot.Pia is { } previousPia ? (byte)(previousPia.Orb & previousPia.Ddrb) : (byte)0);
+        if (snapshot.IoCard is { } card)
+        {
+            _ioCard ??= new Pia6820();
+            _ioCard.RestoreState(card);
+        }
+        else _ioCard = null;
         if (snapshot.Pia is { } pia)
         {
             _pia.RestoreState(pia);
+            _piaPulseStart = pia.Ca2PulseCycles > 0 || pia.Cb2PulseCycles > 0 ? _frameCycle : -1;
             _piaDdra = pia.Ddra;
             _portAPins = (byte)(pia.Ora | ~pia.Ddra);
         }

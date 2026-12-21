@@ -46,6 +46,10 @@ public sealed partial class BbcMicroEmulatorSession : IRasterMachineSession, IMa
     private string? _cartridgePath;
     private long _frameVersion;
     private bool _disposed;
+    private bool _jimAttached;
+    private bool _econetAttached;
+    private byte _econetId;
+    private static readonly BbcEconetNetwork LocalEconet = new() { ClockEnabled = true };
     private string _currentProfile = BbcMicroMachine.ProfileBbcB;
 
     public BbcMicroEmulatorSession(ILocalizationService localization)
@@ -55,7 +59,9 @@ public sealed partial class BbcMicroEmulatorSession : IRasterMachineSession, IMa
         Profiles =
         [
             new(BbcMicroMachine.ProfileBbcB, localization.GetString("BbcMicro_ProfileB")),
-            new(BbcMicroMachine.ProfileBbcA, localization.GetString("BbcMicro_ProfileA"))
+            new(BbcMicroMachine.ProfileBbcA, localization.GetString("BbcMicro_ProfileA")),
+            new(BbcMicroMachine.ProfileBbcB8271, localization.GetString("BbcMicro_Profile8271")),
+            new(BbcMicroMachine.ProfileBbcBTube, localization.GetString("BbcMicro_ProfileTube"))
         ];
         _machine = CreateMachine(_currentProfile, _cartridgeImage);
         MediaLocks.Register(this);
@@ -72,7 +78,7 @@ public sealed partial class BbcMicroEmulatorSession : IRasterMachineSession, IMa
     public long TotalCycles { get { lock (_sync) return _machine.Machine.TotalCpuCycles; } }
     public bool BreakpointHit { get; private set; }
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
-    public IReadOnlyList<string> AvailableProfileIds { get; } = [BbcMicroMachine.ProfileBbcB, BbcMicroMachine.ProfileBbcA];
+    public IReadOnlyList<string> AvailableProfileIds { get; } = [BbcMicroMachine.ProfileBbcB, BbcMicroMachine.ProfileBbcA, BbcMicroMachine.ProfileBbcB8271, BbcMicroMachine.ProfileBbcBTube];
     public string SelectedProfileId { get { lock (_sync) return _currentProfile; } }
     public bool IsCartridgeInserted { get { lock (_sync) return _cartridgeImage is not null; } }
     public string? CartridgePath { get { lock (_sync) return _cartridgePath; } }
@@ -80,6 +86,30 @@ public sealed partial class BbcMicroEmulatorSession : IRasterMachineSession, IMa
     public string? DiskPath(int driveIndex) { lock (_sync) return driveIndex is >= 0 and < 2 ? CurrentDiskPath(driveIndex) : null; }
     public bool IsDiskWritable(int driveIndex) { lock (_sync) return driveIndex is >= 0 and < 2 && _disks[driveIndex]?.IsWritable == true; }
     public string? LastError { get; private set; }
+    public bool JimAttached { get { lock (_sync) return _jimAttached; } }
+    public bool EconetAttached { get { lock (_sync) return _econetAttached; } }
+
+    public bool SetEconetAttached(bool attached)
+    {
+        lock (_sync)
+        {
+            if (_econetAttached == attached) return true;
+            _machine.Bus.ConnectEconet(attached ? LocalEconet : null);
+            _econetAttached = attached;
+            _econetId = _machine.Bus.EconetStationId;
+            return true;
+        }
+    }
+
+    public bool SetJimAttached(bool attached)
+    {
+        lock (_sync)
+        {
+            _machine.Bus.SetJimAttached(attached);
+            _jimAttached = attached;
+        }
+        return true;
+    }
     public int AudioSampleRate { get { lock (_sync) return _machine.SampleRate; } }
     public bool IsRecordingWav => _wavRecorder.IsRecording;
 
@@ -113,6 +143,8 @@ public sealed partial class BbcMicroEmulatorSession : IRasterMachineSession, IMa
         {
             _ when string.Equals(profileId, BbcMicroMachine.ProfileBbcB, StringComparison.OrdinalIgnoreCase) => BbcMicroMachine.ProfileBbcB,
             _ when string.Equals(profileId, BbcMicroMachine.ProfileBbcA, StringComparison.OrdinalIgnoreCase) => BbcMicroMachine.ProfileBbcA,
+            _ when string.Equals(profileId, BbcMicroMachine.ProfileBbcB8271, StringComparison.OrdinalIgnoreCase) => BbcMicroMachine.ProfileBbcB8271,
+            _ when string.Equals(profileId, BbcMicroMachine.ProfileBbcBTube, StringComparison.OrdinalIgnoreCase) => BbcMicroMachine.ProfileBbcBTube,
             _ => null
         };
         if (normalized is null)
@@ -122,6 +154,12 @@ public sealed partial class BbcMicroEmulatorSession : IRasterMachineSession, IMa
 
         lock (_sync)
         {
+            if (normalized == BbcMicroMachine.ProfileBbcBTube && TryLoadLocalRom("tube6502.rom") is not { Length: 2048 })
+            {
+                LastError = "BbcMicro_TubeRomRequired";
+                return false;
+            }
+            LastError = null;
             _currentProfile = normalized;
             _machine = CreateMachine(_currentProfile, _cartridgeImage);
             ReattachDisksUnsafe();
@@ -245,6 +283,7 @@ public sealed partial class BbcMicroEmulatorSession : IRasterMachineSession, IMa
             if (string.Equals(action, "stop", StringComparison.OrdinalIgnoreCase) && _machine.Bus.TapeRecorder.IsRecording)
             {
                 _machine.Bus.TapeRecorder.Stop();
+                _machine.Bus.UefRecorder.Stop();
                 return true;
             }
             if (_machine.Bus.TapeRecorder.IsRecording) return false;
@@ -270,6 +309,13 @@ public sealed partial class BbcMicroEmulatorSession : IRasterMachineSession, IMa
     {
         lock (_sync)
         {
+            if (string.Equals(Path.GetExtension(filePath), ".uef", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!_machine.Bus.UefRecorder.HasData) return false;
+                try { File.WriteAllBytes(filePath, _machine.Bus.UefRecorder.ToUef()); return true; }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                { LastError = ex.Message; return false; }
+            }
             if (!_machine.Bus.TapeRecorder.HasSignal) return false;
             return TapeWaveFile.Save(filePath, _machine.Bus.TapeRecorder.ToWave(ClockHz));
         }
@@ -341,7 +387,11 @@ public sealed partial class BbcMicroEmulatorSession : IRasterMachineSession, IMa
             BbcMicroSaveState? state = JsonSerializer.Deserialize<BbcMicroSaveState>(data);
             if (state is { Version: SaveStateVersion, Machine: not null })
             {
-                string profile = string.Equals(state.ProfileId, BbcMicroMachine.ProfileBbcA, StringComparison.OrdinalIgnoreCase)
+                string profile = string.Equals(state.ProfileId, BbcMicroMachine.ProfileBbcBTube, StringComparison.OrdinalIgnoreCase)
+                    ? BbcMicroMachine.ProfileBbcBTube
+                    : string.Equals(state.ProfileId, BbcMicroMachine.ProfileBbcB8271, StringComparison.OrdinalIgnoreCase)
+                    ? BbcMicroMachine.ProfileBbcB8271
+                    : string.Equals(state.ProfileId, BbcMicroMachine.ProfileBbcA, StringComparison.OrdinalIgnoreCase)
                     ? BbcMicroMachine.ProfileBbcA
                     : BbcMicroMachine.ProfileBbcB;
 
@@ -362,8 +412,11 @@ public sealed partial class BbcMicroEmulatorSession : IRasterMachineSession, IMa
                     _currentProfile = profile;
                     _cartridgePath = state.CartridgePath;
                     _cartridgeImage = state.CartridgeImage;
-                    _machine = CreateMachine(_currentProfile, _cartridgeImage);
+                    _econetAttached = state.Machine.Bus.Econet is not null;
+                    _econetId = state.Machine.Bus.Econet?.StationId ?? 0;
+                    _machine = CreateMachine(_currentProfile, _cartridgeImage, state.Machine.Bus.Tube?.Rom);
                     _machine.Restore(state.Machine);
+                    _jimAttached = _machine.Bus.Jim is not null;
                     _machine.Bus.SetTape(_tape);
                     ReattachDisksUnsafe();
                     ApplyInputsUnsafe();
@@ -557,11 +610,20 @@ public sealed partial class BbcMicroEmulatorSession : IRasterMachineSession, IMa
         }
     }
 
-    private BbcMicroMachine CreateMachine(string profile, byte[]? sidewaysRom)
+    private BbcMicroMachine CreateMachine(string profile, byte[]? sidewaysRom, byte[]? tubeRom = null)
     {
+        _machine?.Bus.ConnectEconet(null);
         byte[]? osRom = TryLoadLocalRom("os12.rom") ?? TryLoadLocalRom("os.rom");
         byte[]? basicRom = TryLoadLocalRom("basic2.rom") ?? TryLoadLocalRom("basic.rom");
-        BbcMicroMachine machine = BbcMicroMachine.Create(osRom: osRom, basicRom: basicRom, sidewaysRom: sidewaysRom, profile: profile);
+        if (profile == BbcMicroMachine.ProfileBbcB8271) sidewaysRom ??= TryLoadLocalRom("dfs8271.rom");
+        if (profile == BbcMicroMachine.ProfileBbcBTube) tubeRom ??= TryLoadLocalRom("tube6502.rom");
+        BbcMicroMachine machine = BbcMicroMachine.Create(osRom: osRom, basicRom: basicRom, sidewaysRom: sidewaysRom, profile: profile, tubeRom: tubeRom);
+        machine.Bus.SetJimAttached(_jimAttached);
+        if (_econetAttached)
+        {
+            machine.Bus.ConnectEconet(LocalEconet, _econetId == 0 ? null : _econetId);
+            _econetId = machine.Bus.EconetStationId;
+        }
         machine.Bus.PrinterByte += value => _printCapture?.Add(value);
         machine.Bus.PrinterReady = () => _printCapture is not null;
         return machine;
@@ -688,6 +750,7 @@ public sealed partial class BbcMicroEmulatorSession : IRasterMachineSession, IMa
         lock (MediaLocks.Sync)
         lock (_sync)
         {
+            _machine.Bus.ConnectEconet(null);
             MediaLocks.Unregister(this);
             _disposed = true;
         }

@@ -1,5 +1,7 @@
 # Pokrycie dokumentacji przez MCP runtime
 
+Profil Dragon 32 udostępnia adapter Maplin przez `set_expansion` z `expansionId: dragon-maplin-rs232`. Po podłączeniu działają akcje `serial_*`. [Odbiór adaptera](emulation/plans/peripheral-gaps/coco-dragon-maplin-serial.md).
+
 Macierz porównuje funkcje i obszary opisane w `docs/` z serwerem `wpfapp4-runtime` skonfigurowanym w `.mcp.json`. Źródłem prawdy o narzędziach jest `src/WpfApp4/Services/Mcp/McpServerHostedService.cs` oraz wyspecjalizowane handlery MCP. Serwer działa pod `http://127.0.0.1:51923/mcp`.
 
 ## Kasety i dyski nowych maszyn
@@ -32,6 +34,8 @@ Commodore 128 udostępnia wybór wyjścia VIC-IIe/VDC przez `emulator_control` z
 ## Peryferia nowych maszyn
 
 Sord M5 udostępnia SI-5 przez `set_expansion` z `expansionId=si-5`. Po podłączeniu `serial_attach`, `serial_send` i `serial_read` obsługują port. Test MCP potwierdził pętlę zwrotną, wejście terminala oraz odtworzenie rozszerzenia ze stanu.
+
+SVI udostępnia modem i interfejs RS-232 przez `set_expansion` z identyfikatorami `sv-701` i `sv-805`. Akcje `serial_*` przyjmują odpowiedni `serialPort`. Transmisja SV-701 jest modelowana na poziomie znaków, bez analogowego toru telefonicznego.
 
 Operacje `emulator_media` i `emulator_control` korzystają ze wspólnych kontraktów sesji dla nośników, rozszerzeń, drukarek i portów szeregowych. Dostępność zależy od profilu sprzętowego i podłączonych kart. Zakres poszczególnych maszyn oraz ograniczenia formatów i ROM-ów opisuje [roadmapa](emulation/machines-roadmap.md#peryferia-nowych-maszyn).
 

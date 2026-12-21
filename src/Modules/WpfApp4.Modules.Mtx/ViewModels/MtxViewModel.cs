@@ -13,12 +13,13 @@ using WpfApp4.ViewModels;
 namespace WpfApp4.Modules.Mtx.ViewModels;
 
 public sealed partial class MtxViewModel : RasterMachineViewModel,
-    IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler, IEmulatorPrinterController, IEmulatorMultiSerialHost, IEmulatorDiskDrives, IEmulatorTapeWriter
+    IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler, IEmulatorPrinterController, IEmulatorMultiSerialHost, IEmulatorDiskDrives, IEmulatorTapeWriter, IEmulatorCopyExpansions
 {
     private readonly MtxEmulatorSession _session;
     private readonly ILocalizationService _localization;
     private readonly IUserSettingsService _settings;
     private readonly WinMmPcmPlayer _audioPlayer;
+    private readonly ExpansionSet<MtxViewModel> _expansions;
     private IRelayCommand? _ejectCartridgeCommand;
 
     public MtxViewModel(
@@ -32,6 +33,8 @@ public sealed partial class MtxViewModel : RasterMachineViewModel,
         _session = session;
         _settings = settings;
         _localization = localization;
+        _expansions = new(this, MtxExpansions.All, localization, NotifyFdx);
+        session.StateChanged += OnFdxStateChanged;
         SerialLink link = new(serialDevices ?? []);
         session.SerialSocket.Link = link;
         Serial = new SerialPortViewModel(link, localization, () => true);
@@ -146,6 +149,7 @@ public sealed partial class MtxViewModel : RasterMachineViewModel,
 
     protected override void OnDisposing()
     {
+        _session.StateChanged -= OnFdxStateChanged;
         PrinterPanel.Dispose();
         Serial.Dispose();
         _ = _session.StopWavRecording();

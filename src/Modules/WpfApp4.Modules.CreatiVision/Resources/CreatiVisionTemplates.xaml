@@ -26,6 +26,17 @@
           <Button Content="{Binding Loc[Oric_TapeRewind]}" Command="{Binding ControlTapeCommand}" CommandParameter="rewind" Margin="0,4,4,0" />
           <Button Content="{Binding Loc[Apple2_TapeEjectButton]}" Command="{Binding ControlTapeCommand}" CommandParameter="eject" Margin="0,4,4,0" />
         </WrapPanel>
+        <CheckBox Content="{Binding Loc[CreatiVision_IoCard]}" IsChecked="{Binding IoAttached, Mode=OneWay}"
+                  Command="{Binding ToggleIoCommand}" Margin="0,8,0,4" />
+        <StackPanel IsEnabled="{Binding IoAttached}">
+          <TextBlock Text="{Binding Loc[CreatiVision_IoInput]}" />
+          <TextBlock Text="{Binding UserPortInputText}" />
+          <TextBox x:Name="IoInputBox" Text="FF" MaxLength="2" />
+          <Button Content="{Binding Loc[CreatiVision_IoApply]}" Command="{Binding ApplyIoInputCommand}"
+                  CommandParameter="{Binding Text, ElementName=IoInputBox}" />
+          <TextBlock Text="{Binding Loc[CreatiVision_IoOutput]}" />
+          <TextBlock Text="{Binding UserPortOutputText}" />
+        </StackPanel>
         <TextBlock Text="{Binding MediaError}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
       </StackPanel>
     </Border>

@@ -36,8 +36,14 @@
           <Button Content="{Binding Loc[SordM5_TapeRewind]}" Command="{Binding ControlTapeCommand}" CommandParameter="rewind" Margin="0,4,4,0" />
         </WrapPanel>
         <views:PrinterCard DataContext="{Binding PrinterPanel}" />
+        <CheckBox Content="{Binding Loc[SordM5_Pi5Card]}" IsChecked="{Binding Pi5Attached, Mode=OneWay}"
+                  IsEnabled="{Binding CanTogglePi5}" Command="{Binding TogglePi5Command}" Margin="0,8,0,4" />
+        <CheckBox Content="{Binding Loc[SordM5_Fd5Card]}" IsChecked="{Binding Fd5Attached, Mode=OneWay}"
+                  IsEnabled="{Binding CanToggleFd5}" Command="{Binding ToggleFd5Command}" Margin="0,4,0,4" />
         <CheckBox Content="{Binding Loc[SordM5_SerialCard]}" IsChecked="{Binding Si5Attached, Mode=OneWay}"
                   Command="{Binding ToggleSi5Command}" Margin="0,8,0,4" />
+          <CheckBox Content="{Binding Loc[SordM5_Si5ExternalMemory]}" IsChecked="{Binding Si5ExternalMemorySelect, Mode=OneWay}"
+                    IsEnabled="{Binding Si5Attached}" Command="{Binding ToggleSi5ExternalMemorySelectCommand}" Margin="0,0,0,4" />
         <views:SerialPortCard DataContext="{Binding Serial}"
                               IsEnabled="{Binding DataContext.Si5Attached, RelativeSource={RelativeSource AncestorType=Border}}" />
         <TextBlock Text="{Binding MediaError}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />

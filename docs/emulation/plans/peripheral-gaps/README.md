@@ -60,6 +60,7 @@ Indeks osobnych planów wynikających z [macierzy sprzętu](../2026-12-20-new-ma
 
 ## CoCo i Dragon 32
 
+- [Dragon 32 — adapter Maplin RS-232](coco-dragon-maplin-serial.md)
 - [Deluxe RS-232 Program Pak dla CoCo](coco-deluxe-rs232-pak.md)
 - [Odbiór Disk BASIC CoCo](coco-disk-basic-boot.md)
 - [Zapis kasety CoCo i Dragon 32](coco-dragon-cassette-recording.md)

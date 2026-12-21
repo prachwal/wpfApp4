@@ -82,17 +82,35 @@ public sealed partial class CoCoEmulatorSession : IRasterMachineSession, IMediaH
     private CoCoMachine _machine;
     private readonly SerialSocket _serial = new();
     public SerialSocket SerialSocket => _serial;
-    public bool SerialAvailable { get { lock (_sync) return _machine.Bus.Serial is not null; } }
+    private ISerialMachinePort? SerialPort => (ISerialMachinePort?)_machine.Bus.Rs232Acia
+        ?? (ISerialMachinePort?)_machine.Bus.MaplinSerial ?? _machine.Bus.Serial;
+    public bool SerialAvailable { get { lock (_sync) return SerialPort is not null; } }
     private string _selectedProfileId = CoCoMachine.CoCoProfile;
     private byte[]? _cartridgeImage;
     private string? _cartridgePath;
     private string? _tapePath;
     private byte[]? _diskRom;
     private byte[]? _rs232Rom;
+    private bool _maplinAttached;
     private readonly CoCoDiskImage?[] _disks = new CoCoDiskImage?[2];
 
     public bool DiskControllerAttached { get { lock (_sync) return _diskRom is not null; } }
     public bool Rs232Attached { get { lock (_sync) return _rs232Rom is not null; } }
+    public bool MaplinAttached { get { lock (_sync) return _maplinAttached; } }
+
+    public bool SetMaplinSerial(bool attached)
+    {
+        lock (_sync)
+        {
+            if (attached == _maplinAttached) return true;
+            if (attached && (_selectedProfileId != CoCoMachine.Dragon32Profile || _diskRom is not null || _cartridgeImage is not null)) return false;
+            if (attached) _machine.Bus.AttachMaplinSerial();
+            else _machine.Bus.DetachMaplinSerial();
+            _maplinAttached = attached;
+            _serial.Serve(SerialPort);
+            return true;
+        }
+    }
 
     public bool SetRs232Pak(bool attached)
     {
@@ -137,7 +155,7 @@ public sealed partial class CoCoEmulatorSession : IRasterMachineSession, IMediaH
                 Array.Clear(_disks);
                 return true;
             }
-            if (_cartridgeImage is not null || _rs232Rom is not null) return false;
+            if (_cartridgeImage is not null || _rs232Rom is not null || _maplinAttached) return false;
             byte[]? rom = _selectedProfileId == CoCoMachine.Dragon32Profile
                 ? TryLoadLocalRom("ddos10.rom") ?? TryLoadLocalRom("dragon-dos.rom")
                 : TryLoadLocalRom("disk11.rom") ?? TryLoadLocalRom("disk.rom");
@@ -348,7 +366,7 @@ public sealed partial class CoCoEmulatorSession : IRasterMachineSession, IMediaH
 
         lock (_sync)
         {
-            if ((_diskRom is not null || _rs232Rom is not null) && match.Id != _selectedProfileId) return false;
+            if ((_diskRom is not null || _rs232Rom is not null || _maplinAttached) && match.Id != _selectedProfileId) return false;
             _selectedProfileId = match.Id;
             _machine = CreateMachineWithTape(_selectedProfileId, _cartridgeImage);
             ApplyInputsUnsafe();
@@ -386,7 +404,7 @@ public sealed partial class CoCoEmulatorSession : IRasterMachineSession, IMediaH
         JoystickButtons gamepad = HostGamepad?.Invoke() ?? JoystickButtons.None;
         lock (_sync)
         {
-            _serial.Serve((ISerialMachinePort?)_machine.Bus.Rs232Acia ?? _machine.Bus.Serial);
+            _serial.Serve(SerialPort);
             _gamepadButtons[0] = gamepad;
             ApplyInputsUnsafe();
             BreakpointHit = false;
@@ -424,7 +442,7 @@ public sealed partial class CoCoEmulatorSession : IRasterMachineSession, IMediaH
     {
         lock (_sync)
         {
-            _serial.Serve((ISerialMachinePort?)_machine.Bus.Rs232Acia ?? _machine.Bus.Serial);
+            _serial.Serve(SerialPort);
             _ = _machine.Machine.RunInstruction();
             _frameVersion++;
         }
@@ -585,6 +603,7 @@ public sealed partial class CoCoEmulatorSession : IRasterMachineSession, IMediaH
             _machine = replacement;
             _diskRom = rom;
             _rs232Rom = state.Machine.Bus.Rs232Rom;
+            _maplinAttached = state.Machine.Bus.Maplin is not null;
             disks.CopyTo(_disks, 0);
             _cartridgePath = state.CartridgePath;
             _tapePath = state.TapePath;
@@ -753,7 +772,7 @@ public sealed partial class CoCoEmulatorSession : IRasterMachineSession, IMediaH
 
     public bool InsertCartridge(string filePath)
     {
-        if (DiskControllerAttached || Rs232Attached) return false;
+        if (DiskControllerAttached || Rs232Attached || MaplinAttached) return false;
         if (string.IsNullOrWhiteSpace(filePath))
         {
             return false;
@@ -860,6 +879,7 @@ public sealed partial class CoCoEmulatorSession : IRasterMachineSession, IMediaH
             CoCoMachine machine = CreateMachine(profileId, cartridgeImage);
             machine.Bus.Cassette.Restore(tape);
             if (_rs232Rom is not null) machine.Bus.AttachRs232Pak(_rs232Rom);
+            if (_maplinAttached) machine.Bus.AttachMaplinSerial();
             if (_diskRom is not null)
             {
                 machine.Bus.AttachDiskController(_diskRom);

@@ -13,13 +13,16 @@ public sealed partial class SviEmulatorSession
     private sealed record MountedDisk(string Path, SviDiskImage Image, MediaFileVersion Version);
     private readonly MountedDisk?[] _disks = new MountedDisk?[2];
     private readonly SerialSocket _serial = new();
+    private readonly SerialSocket _modemSerial = new();
     private readonly PrinterHost _printerHost;
     private PrintCapture? _printCapture;
     private string? _tapePath;
     private bool _diskEnabled;
-    private bool _serialEnabled, _printerEnabled;
+    private bool _serialEnabled, _printerEnabled, _modemEnabled;
 
     public SerialSocket SerialSocket => _serial;
+    public SerialSocket ModemSocket => _modemSerial;
+    public bool ModemAttached { get { lock (_sync) return _modemEnabled; } }
     public string? TapePath { get { lock (_sync) return _tapePath; } }
     public bool DiskControllerAttached { get { lock (_sync) return _diskEnabled; } }
     public bool SerialCardAttached { get { lock (_sync) return _serialEnabled; } }
@@ -45,9 +48,12 @@ public sealed partial class SviEmulatorSession
         SviBus bus = _machine.Bus;
         bus.SetDiskEnabled(_diskEnabled);
         bus.SerialEnabled = _serialEnabled;
+        bus.SetModemEnabled(_modemEnabled);
         bus.PrinterEnabled = _printerEnabled;
         bus.PrinterByte = value => _printCapture?.Add(value);
         bus.PrinterReady = () => _printCapture is not null;
+        bus.Set80ColumnRom(_column80Rom);
+        bus.Use80ColumnDisplay = _column80Selected;
         if (_diskEnabled)
             for (int i = 0; i < _disks.Length; i++)
                 if (_disks[i] is { } disk) bus.Fdc.Insert(i, disk.Image);
@@ -59,6 +65,17 @@ public sealed partial class SviEmulatorSession
         {
             _serialEnabled = _machine.Bus.SerialEnabled = attached;
             if (!attached) { _serial.Serve(null); _machine.Bus.Uart.Reset(); }
+        }
+        return true;
+    }
+
+    public bool SetModem(bool attached)
+    {
+        lock (_sync)
+        {
+            _modemEnabled = attached;
+            _machine.Bus.SetModemEnabled(attached);
+            if (!attached) _modemSerial.Serve(null);
         }
         return true;
     }

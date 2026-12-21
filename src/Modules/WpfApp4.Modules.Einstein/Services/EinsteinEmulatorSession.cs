@@ -191,7 +191,10 @@ public sealed partial class EinsteinEmulatorSession : IRasterMachineSession, IMa
         }
     }
 
-    public bool TypeText(string text) => false;
+    public bool TypeText(string text)
+    {
+        lock (_sync) return _machine.Bus.TypeText(text);
+    }
     public string ReadScreenText() => string.Empty;
 
     public bool TryRender(ref long lastVersion, Span<uint> bgra)

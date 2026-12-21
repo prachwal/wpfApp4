@@ -21,7 +21,7 @@ Obowiązuje. Zakres kontrolera dyskowego jest częściowy.
 
 ## Ograniczenia
 
-8271 obsługuje formatowanie ścieżki i skanowanie danych. Obraz SSD nie zachowuje fizycznej kolejności sektorów, CRC ani znaczników deleted data. Czasy mechaniczne i odbiór z rzeczywistym ROM DOS wymagają osobnego sprawdzenia. Odtwarzanie WAV i UEF obejmuje tylko wskazane warianty. Wieloplikowe obrazy TAP nie są obsługiwane. Pełny test SAVE/LOAD nagrania wymaga ROM.
+8271 obsługuje formatowanie ścieżki i skanowanie danych. Obraz SSD nie zachowuje fizycznej kolejności sektorów, CRC ani znaczników deleted data. Czasy mechaniczne i odbiór z rzeczywistym ROM DOS wymagają osobnego sprawdzenia. Odtwarzanie WAV i UEF obejmuje tylko wskazane warianty. Wieloplikowe obrazy TAP nie są obsługiwane. Lokalny test ROM sprawdza zapis bloku przez `*SAVE` i odczyt przez `*LOAD` z nagranego WAV.
 
 ## MCP
 

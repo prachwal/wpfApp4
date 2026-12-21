@@ -6,7 +6,8 @@ public sealed record Wd1793Snapshot(byte Status, byte Track, byte Sector, byte D
     int TransferIndex, int TargetTrack, int TargetHeadTrack, long CyclesRemaining, byte[]? Transfer, bool Writing,
     bool TransferStarted, bool LastStepIn, bool HeadLoaded, bool Type2Status, bool MotorOn, byte ForceInterruptConditions,
     long IndexPhaseCycles, long Clock, bool InterruptRequest, int[] HeadTracks,
-    long[] LastBusyClock, bool[] LastBusyWrite, bool? DoubleDensity = null, int? ByteCycles = null);
+    long[] LastBusyClock, bool[] LastBusyWrite, bool? DoubleDensity = null, int? ByteCycles = null,
+    bool CompletionPending = false);
 
 public sealed class Wd1793 : IPortMapped, IFloppyController
 {
@@ -18,6 +19,9 @@ public sealed class Wd1793 : IPortMapped, IFloppyController
     private readonly long _cpuClockHz, _headLoadDelayCycles;
     private readonly long _indexCyclesPerRevolution, _indexPulseCycles;
     private bool _doubleDensity;
+    private readonly bool _wd1770Status;
+    private readonly bool _delayedSectorCompletion;
+    private bool _completionPending;
     private byte _status, _track, _sector = 1, _data, _command;
     private int _drive, _side, _transferIndex, _targetTrack, _targetHeadTrack;
     private long _cyclesRemaining;
@@ -37,7 +41,7 @@ public sealed class Wd1793 : IPortMapped, IFloppyController
 
     public Wd1793(int commandCycles = 100, int byteCycles = 32, long cpuClockHz = 2_500_000,
         long indexCyclesPerRevolution = 500_000, long indexPulseCycles = 10_000, long? headLoadDelayCycles = null,
-        bool doubleDensity = false)
+        bool doubleDensity = false, bool wd1770Status = false, bool delayedSectorCompletion = false)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(commandCycles);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(byteCycles);
@@ -50,6 +54,8 @@ public sealed class Wd1793 : IPortMapped, IFloppyController
         _indexCyclesPerRevolution = indexCyclesPerRevolution;
         _indexPulseCycles = indexPulseCycles;
         _doubleDensity = doubleDensity;
+        _wd1770Status = wd1770Status;
+        _delayedSectorCompletion = delayedSectorCompletion;
         _headLoadDelayCycles = headLoadDelayCycles ?? MillisecondsToCycles(cpuClockHz, 15);
     }
 
@@ -74,7 +80,7 @@ public sealed class Wd1793 : IPortMapped, IFloppyController
         _transferIndex, _targetTrack, _targetHeadTrack, _cyclesRemaining, _transfer is null ? null : (byte[])_transfer.Clone(),
         _writing, _transferStarted, _lastStepIn, _headLoaded, _type2Status, _motorOn, _forceInterruptConditions,
         _indexPhaseCycles, _clock, InterruptRequest, (int[])_headTracks.Clone(),
-        (long[])_lastBusyClock.Clone(), (bool[])_lastBusyWrite.Clone(), _doubleDensity, _byteCycles);
+        (long[])_lastBusyClock.Clone(), (bool[])_lastBusyWrite.Clone(), _doubleDensity, _byteCycles, _completionPending);
 
     public void RestoreState(Wd1793Snapshot snapshot)
     {
@@ -87,6 +93,7 @@ public sealed class Wd1793 : IPortMapped, IFloppyController
         _transfer = snapshot.Transfer is null ? null : (byte[])snapshot.Transfer.Clone(); _writing = snapshot.Writing;
         _transferStarted = snapshot.TransferStarted; _lastStepIn = snapshot.LastStepIn; _headLoaded = snapshot.HeadLoaded;
         _type2Status = snapshot.Type2Status; _motorOn = snapshot.MotorOn; _forceInterruptConditions = snapshot.ForceInterruptConditions;
+        _completionPending = snapshot.CompletionPending;
         _indexPhaseCycles = snapshot.IndexPhaseCycles; _clock = snapshot.Clock; InterruptRequest = snapshot.InterruptRequest;
         if (snapshot.DoubleDensity is { } density) _doubleDensity = density;
         if (snapshot.ByteCycles is > 0 and { } byteCycles) _byteCycles = byteCycles;
@@ -251,7 +258,12 @@ public sealed class Wd1793 : IPortMapped, IFloppyController
         {
             elapsed -= _cyclesRemaining;
             _cyclesRemaining = 0;
-            if (_transferStarted)
+            if (_completionPending)
+            {
+                _completionPending = false;
+                CompleteCommand();
+            }
+            else if (_transferStarted)
             {
                 if (Drq)
                 {
@@ -292,6 +304,7 @@ public sealed class Wd1793 : IPortMapped, IFloppyController
         _cyclesRemaining = 0;
         _transfer = null; _writing = _transferStarted = false; InterruptRequest = false;
         _lastStepIn = _type2Status = false;
+        _completionPending = false;
         _headLoaded = false;
         _forceInterruptConditions = 0;
         _indexPhaseCycles = 0;
@@ -310,6 +323,17 @@ public sealed class Wd1793 : IPortMapped, IFloppyController
             else status &= unchecked((byte)~HeadLoadedOrWriteFault);
             if (IsReady && _drives[_drive] is { IsWritable: false }) status |= WriteProtect;
         }
+        if (_wd1770Status)
+        {
+            // WD1770 status bits 7 and 5 report motor and spin-up, per the WD1770 data sheet.
+            status &= unchecked((byte)~NotReady);
+            if (_motorOn) status |= NotReady;
+            if (!_type2Status)
+            {
+                status &= unchecked((byte)~HeadLoadedOrWriteFault);
+                if (_motorOn && (status & Busy) == 0) status |= HeadLoadedOrWriteFault;
+            }
+        }
         if (clearInterrupt) InterruptRequest = false;
         return status;
     }
@@ -319,7 +343,15 @@ public sealed class Wd1793 : IPortMapped, IFloppyController
         if (!Drq || _transfer is null || _writing) return _data;
         _data = _transfer[_transferIndex++];
         _status &= unchecked((byte)~DataRequest);
-        if (_transferIndex == _transfer.Length) ContinueMultipleRecord();
+        if (_transferIndex == _transfer.Length)
+        {
+            if (_delayedSectorCompletion && (_command & 0x10) == 0)
+            {
+                // The CRC follows the data field before INTRQ is asserted.
+                DelaySectorCompletion();
+            }
+            else ContinueMultipleRecord();
+        }
         else _cyclesRemaining = _byteCycles;
         return _data;
     }
@@ -340,6 +372,7 @@ public sealed class Wd1793 : IPortMapped, IFloppyController
         if ((_status & Busy) != 0 && (command & 0xF0) != 0xD0) return;
 
         _command = command;
+        _completionPending = false;
         if ((command & 0xF0) == 0xD0)
         {
             _forceInterruptConditions = (command & 0x08) != 0 ? (byte)0 : (byte)(command & 0x07);
@@ -562,7 +595,8 @@ public sealed class Wd1793 : IPortMapped, IFloppyController
         try
         {
             _drives[_drive]!.WriteSector(_track, HeadSide, _sector, _transfer!);
-            ContinueMultipleRecord();
+            if (_delayedSectorCompletion && (_command & 0x10) == 0) DelaySectorCompletion();
+            else ContinueMultipleRecord();
         }
         catch (ArgumentOutOfRangeException) { FailRecordNotFound(); }
         catch (InvalidOperationException) { _status |= WriteProtect; CompleteCommand(); }
@@ -595,7 +629,16 @@ public sealed class Wd1793 : IPortMapped, IFloppyController
         _transfer = null;
         _transferIndex = 0; _cyclesRemaining = 0;
         _writing = _transferStarted = false;
+        _completionPending = false;
         InterruptRequest = true;
+    }
+
+    private void DelaySectorCompletion()
+    {
+        _transfer = null;
+        _transferStarted = false;
+        _completionPending = true;
+        _cyclesRemaining = 2L * _byteCycles;
     }
 
     private void CompleteCommand()

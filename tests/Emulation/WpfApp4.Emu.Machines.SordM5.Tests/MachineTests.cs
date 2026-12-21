@@ -6,6 +6,77 @@ namespace WpfApp4.Emu.Machines.SordM5.Tests;
 
 public sealed class MachineTests
 {
+    [Theory]
+    [InlineData(PcKey.OemPlus, 0x35, 0x08)]
+    [InlineData(PcKey.OemTilde, 0x35, 0x40)]
+    [InlineData(PcKey.Backspace, 0x35, 0x80)]
+    [InlineData(PcKey.OemOpenBrackets, 0x36, 0x04)]
+    [InlineData(PcKey.OemCloseBrackets, 0x36, 0x08)]
+    [InlineData(PcKey.OemPipe, 0x36, 0x80)]
+    public void KeyboardPhysicalKeysFollowSordMatrix(PcKey key, ushort port, byte mask)
+    {
+        var bus = new SordM5Bus();
+        Assert.True(bus.SetPcKey(key, PcKeyModifiers.None, true));
+        Assert.Equal(mask, bus.In(port));
+        bus.SetPcKey(key, PcKeyModifiers.None, false);
+        Assert.Equal(0, bus.In(port));
+    }
+
+    [Fact]
+    public void ResetKeyIsReadFromStatusAndIsIndependentOfTapeOutput()
+    {
+        var bus = new SordM5Bus();
+        bus.Out(0x50, 0x80);
+        Assert.Equal(0, bus.In(0x50) & 0x80);
+        Assert.True(bus.SetPcKey(PcKey.Escape, PcKeyModifiers.None, true));
+        Assert.Equal(0x80, bus.In(0x50) & 0x80);
+        var state = bus.CaptureState();
+        bus.ReleaseAllKeys();
+        Assert.Equal(0, bus.In(0x50) & 0x80);
+        bus.RestoreState(state);
+        Assert.Equal(0x80, bus.In(0x50) & 0x80);
+        bus.SetPcKey(PcKey.Escape, PcKeyModifiers.None, false);
+        Assert.Equal(0, bus.In(0x50) & 0x80);
+    }
+
+    [Fact]
+    public void CartridgeRamIsLimitedToFourKilobytesAndSurvivesRestore()
+    {
+        var bus = new SordM5Bus();
+        byte[] rom = new byte[16384];
+        bus.InsertCartridge(rom);
+        bus.Write(0x8000, 0x55);
+        Assert.Equal(0xff, bus.Read(0x8000));
+
+        bus.InsertCartridge(rom, hasRam: true);
+        bus.Write(0x8000, 0x55);
+        bus.Write(0x8fff, 0xaa);
+        bus.Write(0x9000, 0x42);
+        Assert.Equal(0xff, bus.Read(0x9000));
+        var restored = new SordM5Bus();
+        restored.RestoreState(bus.CaptureState());
+        Assert.Equal(0x55, restored.Read(0x8000));
+        Assert.Equal(0xaa, restored.Read(0x8fff));
+        restored.EjectCartridge();
+        Assert.Equal(0xff, restored.Read(0x8000));
+    }
+
+    [Fact]
+    public void ExpansionRamIsAbsentInBaseModel()
+    {
+        var standard = SordM5Machine.Create();
+        var expanded = SordM5Machine.Create(profile: SordM5Machine.ProfileSordM532k);
+        foreach (ushort address in new ushort[] { 0x8000, 0xbfff, 0xc000, 0xffff })
+        {
+            standard.Bus.Write(address, 0x55);
+            expanded.Bus.Write(address, 0x55);
+            Assert.Equal(0xff, standard.Bus.Read(address));
+            Assert.Equal(0x55, expanded.Bus.Read(address));
+        }
+        standard.Bus.Write(0x7000, 0x42);
+        Assert.Equal(0x42, standard.Bus.Read(0x7000));
+    }
+
     [Fact]
     public void MachineInitializesAndRuns()
     {

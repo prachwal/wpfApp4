@@ -42,7 +42,7 @@ public sealed partial class CoCoViewModel : RasterMachineViewModel, IEmulatorJoy
         session.SerialSocket.Link = link;
         Serial = new SerialPortViewModel(link, localization, () => SerialAvailable);
         _cocoExpansions = new(this, [CoCoExpansions.All[0], CoCoExpansions.All[2]], localization, () => OnPropertyChanged(nameof(Expansions)), () => _ = Reset());
-        _dragonExpansions = new(this, [CoCoExpansions.All[1]], localization, () => OnPropertyChanged(nameof(Expansions)), () => _ = Reset());
+        _dragonExpansions = new(this, [CoCoExpansions.All[1], CoCoExpansions.All[3]], localization, () => OnPropertyChanged(nameof(Expansions)), () => _ = Reset());
 
         if (gamepadInputService is not null)
         {
@@ -69,6 +69,13 @@ public sealed partial class CoCoViewModel : RasterMachineViewModel, IEmulatorJoy
     public bool SetExpansionAttached(string id, bool attached) => ExpansionsForProfile.SetAttached(id, attached);
     public bool Rs232Attached => _session.Rs232Attached;
     public bool SetRs232Pak(bool attached) => _session.SetRs232Pak(attached);
+    public bool MaplinAttached => _session.MaplinAttached;
+    public bool SetMaplinSerial(bool attached)
+    {
+        bool result = _session.SetMaplinSerial(attached);
+        OnPropertyChanged(nameof(SerialAvailable));
+        return result;
+    }
     public bool SetDiskController(bool attached)
     {
         bool result = _session.SetDiskController(attached);

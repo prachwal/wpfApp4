@@ -1,32 +1,18 @@
 # Weryfikacja rozszerzenia szeregowego Oric
 
-## Cel i zakres
+## Wynik
 
-OricBus ma opcjonalną Serial 6551 pod 031C–031F, IRQ łączone z VIA i Microdisc. Funkcjonalność podstawowa już istnieje.
+Oricutron udostępnia opcjonalną ACIA pod `031C–031F` dla Oric i Atmos oraz Telestrata, także z kontrolerami dysków. MAME stosuje tę samą mapę dla ACIA. Projekt używa wspólnego MOS 6551 i łączy jego IRQ z VIA oraz kontrolerem dysku.
 
-## Stan
+Odczyt rejestru statusu potwierdza IRQ ACIA. Odczyt danych kasuje stan odbioru. Odczyt diagnostyczny `Peek` zachowuje stan przerwania.
 
-Plan. Aktualizacja 2026-12-20.
+## Weryfikacja
 
-## Ustalenia techniczne
-
-Oricutron dołącza 6551 i osobny Telestrat. Ustalić konkretną kartę dla Oric-1/Atmos, jej dekodowanie i konflikty z Microdisc; zgodność Telestrat nie gwarantuje zgodności karty.
-
-## Zadania
-
-Porównać rejestry data/status/command/control 6551 i kasowanie IRQ przy odczycie z kodem karty i Oricutron. Zmieniać tylko potwierdzone różnice. Zachować działanie serial_* w MCP.
-
-Kod magistrali znajduje się w `src/Emulation/WpfApp4.Emu.Machines.Oric`, a obsługa sesji w `src/Modules/WpfApp4.Modules.Oric`.
-
-## Odbiór
-
-Test rejestrów, pełna pętla zwrotna TX/RX, IRQ i współistnienie z Microdisc. Wskazać ograniczenia bez dokumentacji karty.
-
-Dodać odpowiednie testy xUnit i sprawdzić funkcję dostępną użytkownikowi przez MCP.
+Test `OricSerialTests` sprawdza transmisję w pętli, odczyt danych i współistnienie przerwania Microdisc. Port szeregowy pozostaje dostępny przez istniejący panel i narzędzia MCP. Testy obejmują model opcjonalnej ACIA w emulatorze, a szczegóły fizycznej karty dla każdej wersji Oric wymagają dokumentacji konkretnego urządzenia.
 
 ## Źródła
 
-- [Dokumentacja i kod referencyjny](https://github.com/pete-gordon/oricutron)
-- [Oricutron](https://github.com/pete-gordon/oricutron)
-
-
+- [Oricutron — ACIA](https://github.com/pete-gordon/oricutron/blob/master/6551.c)
+- [Oricutron — instrukcja](https://github.com/pete-gordon/oricutron/blob/master/Oricutron.guide)
+- [MAME — mapa Oric](https://github.com/mamedev/mame/blob/master/src/mame/tangerine/oric.cpp)
+- [Dokumentacja MOS 6551](https://www.princeton.edu/~mae412/HANDOUTS/Datasheets/6551_acia.pdf)

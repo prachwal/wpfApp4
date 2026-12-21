@@ -1,7 +1,7 @@
 # Odbiór Disk BASIC CoCo
 
 ## Stan
-Plan. Aktualizacja 2026-12-20.
+Zweryfikowano przez MCP z tymczasowym ROM-em Disk BASIC 1.1 z archiwum CoCo. Rozruch pokazał nagłówek Disk Extended Color BASIC. Zapisano program, wysunięto i ponownie zamontowano dysk, a LOAD i LIST odtworzyły `10 PRINT 12345`. Obraz zawiera wpis `TEST.BAS`. ROM pozostaje opcjonalnym plikiem lokalnym.
 
 ## Zakres
 CoCoBus ma opcjonalny kontroler WD1793, zatrzask FF40 i rejestry FF48–FF4B. DSK/VDK obsługują zapis sektorów. Otwarte pozostaje uruchomienie oryginalnego Disk BASIC z właściwym ROM-em i dyskiem.
@@ -12,9 +12,13 @@ CoCoBus ma opcjonalny kontroler WD1793, zatrzask FF40 i rejestry FF48–FF4B. DS
 - [Mapa sprzętowa CoCo](https://www.lomont.org/software/misc/coco/Lomont_CoCoHardware_2.pdf) podaje adresy I/O.
 
 ## Zadania
-- [ ] Zebrać zgodne lokalne ROM-y disk11.rom lub disk.rom i testowy obraz dysku. Zapisać wersję ROM-u i geometrię w wynikach.
-- [ ] Sprawdzić start, DIR, wczytanie programu, zapis pliku oraz ponowny odczyt po wysunięciu obrazu.
-- [ ] Przy błędzie porównać wybór napędu, stronę, gęstość, DRQ, NMI i sterowanie HALT z MAME oraz śladem rejestrów.
-- [ ] Poprawić wyłącznie potwierdzone różnice. Dodać test regresyjny kontrolera i konfliktu zapisu pliku.
-- [ ] Przez MCP zamontować dysk, wykonać polecenia i zweryfikować zawartość po ponownym zamontowaniu.
+- [x] Pozyskać tymczasowy ROM disk11.rom i utworzyć testowy obraz dysku. MD5 ROM-u `8cab28f4b7311b8df63c07bb3b59bfd5`.
+- [x] Sprawdzić start, DIR, wczytanie programu, zapis pliku oraz ponowny odczyt po wysunięciu obrazu. DIR pokazał TEST po ponownym montowaniu.
+- [x] Porównano dekoder z MAME. Poprawiono maskę NMI na bit 5, HALT na bit 7 oraz zwalnianie HALT przez DRQ i INTRQ.
+- [x] Test CPU odczytuje cały sektor z HALT. Testy kontrolera sprawdzają zapis i ponowny odczyt, a testy modułu sprawdzają konflikt zapisu pliku.
+- [x] Przez MCP zamontować dysk, wykonać SAVE, NEW, LOAD i LIST oraz zweryfikować zawartość po ponownym zamontowaniu.
+
+## Źródło ROM-u
+
+- [Archiwum CoCo](https://colorcomputerarchive.com/repo/ROMs/XRoar/CoCo/DOS/)
 

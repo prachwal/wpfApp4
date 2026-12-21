@@ -21,7 +21,8 @@ public sealed record MtxBusSnapshot(
     MtxCtcSnapshot? Ctc = null,
     Wd1793Snapshot? Fdc = null,
     byte SdxControl = 0,
-    bool TapeMotor = false, bool TapeOutput = false, CassetteSignalState? Recording = null);
+    bool TapeMotor = false, bool TapeOutput = false, CassetteSignalState? Recording = null, MtxFdxState? Fdx = null,
+    byte[]? FdxBootRom = null, bool FdxBootMapped = false, bool CommunicationsAttached = true);
 
 public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudioStreamAvailability, IAudioStreamSource, IJoystickInput, IMatrixKeyboard
 {
@@ -46,6 +47,9 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
     private readonly JoystickButtons[] _joysticks = new JoystickButtons[2];
     private readonly bool[,] _keyMatrix = new bool[8, 10];
     private readonly MatrixKeyboardMap _keyboardMap;
+    private readonly Queue<(PcKey Key, PcKeyModifiers Modifiers)> _typedKeys = new();
+    private (PcKey Key, PcKeyModifiers Modifiers)? _typedKey;
+    private int _typedDelay;
     private byte[] _cartridge = [];
     private IInterruptible? _cpu;
     private long _frameCycle;
@@ -58,20 +62,74 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
     private byte _printerData;
     private bool _printerStrobe;
     private readonly Z80Sio _serial = new();
+    public bool CommunicationsAttached { get; private set; } = true;
+
+    public void SetCommunicationsAttached(bool attached)
+    {
+        if (!attached && Fdx is not null) throw new InvalidOperationException("FDX requires the communications board.");
+        if (CommunicationsAttached == attached) return;
+        CommunicationsAttached = attached;
+        _serial.Reset();
+        UpdateInterrupt();
+    }
     private readonly MtxCtc _ctc = new();
     private readonly Wd1793 _fdc = new(byteCycles: FdcByteCycles, cpuClockHz: ClockHz);
-    private readonly IDiskImage?[] _disks = new IDiskImage?[2];
+    private readonly IDiskImage?[] _disks = new IDiskImage?[4];
     private byte _sdxControl;
     private byte[]? _sdxRom;
-    public void SetSdxRom(byte[]? rom) => _sdxRom = rom is null ? null : (byte[])rom.Clone();
+    private byte[]? _fdxBootRom;
+    private bool _fdxBootMapped;
+    public MtxFdxController? Fdx { get; private set; }
+    public void SetSdxRom(byte[]? rom)
+    {
+        if (rom is not null && Fdx is not null) throw new InvalidOperationException("SDX and FDX cannot be attached together.");
+        _sdxRom = rom is null ? null : (byte[])rom.Clone();
+    }
+    public void SetFdxAttached(bool attached, byte[]? bootRom = null)
+    {
+        if (attached && !CommunicationsAttached) throw new InvalidOperationException("FDX requires the communications board.");
+        if (attached && _sdxRom is not null) throw new InvalidOperationException("SDX and FDX cannot be attached together.");
+        if (bootRom is not null && bootRom.Length != RomSize) throw new ArgumentException("FDX bootstrap must be 8 KB.", nameof(bootRom));
+        if (attached && Fdx is null)
+        {
+            Fdx = new();
+            for (int i = 0; i < _disks.Length; i++)
+                if (_disks[i] is { } disk) Fdx.Insert(i, disk, new(EightInch: disk.Tracks == 77, DoubleSided: disk.Sides > 1, DoubleTrack: disk.Tracks > 40 && disk.Tracks != 77));
+        }
+        else if (!attached && Fdx is not null)
+        {
+            Fdx = null;
+            for (int i = 0; i < 2; i++)
+            {
+                if (_disks[i] is { } disk) _fdc.Insert(i, disk);
+                else _fdc.Eject(i);
+            }
+        }
+        _fdxBootRom = attached && bootRom is not null ? (byte[])bootRom.Clone() : null;
+        _fdxBootMapped = _fdxBootRom is not null;
+    }
     public void InsertDisk(int drive, IDiskImage image)
     {
+        if (Fdx is { } fdx)
+        {
+            ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)drive, 3u);
+            _disks[drive] = image;
+            fdx.Insert(drive, image, new(EightInch: image.Tracks == 77, DoubleSided: image.Sides > 1, DoubleTrack: image.Tracks > 40 && image.Tracks != 77));
+            return;
+        }
         ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)drive, 1u);
         _disks[drive] = image;
         _fdc.Insert(drive, image);
     }
     public void EjectDisk(int drive)
     {
+        if (Fdx is { } fdx)
+        {
+            ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)drive, 3u);
+            _disks[drive] = null;
+            fdx.Eject(drive);
+            return;
+        }
         ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)drive, 1u);
         _disks[drive] = null;
         _fdc.Eject(drive);
@@ -87,6 +145,7 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
     }
     public bool ReceiveSerialB(byte value)
     {
+        if (!CommunicationsAttached) return false;
         bool accepted = _serial.TryReceive(1, value);
         UpdateInterrupt();
         return accepted;
@@ -99,6 +158,7 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
     }
     public bool ReceiveSerial(byte value)
     {
+        if (!CommunicationsAttached) return false;
         bool accepted = _serial.TryReceive(0, value);
         UpdateInterrupt();
         return accepted;
@@ -117,7 +177,7 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
     private void UpdateInterrupt()
     {
         if (_ctc.InterruptVector is { } vector) SetInterruptVector?.Invoke(vector);
-        else if (_serial.InterruptRequested && SetInterruptVector is { } setVector) setVector(0xff);
+        else if (CommunicationsAttached && _serial.InterruptRequested && SetInterruptVector is { } setVector) setVector(0xff);
         else _cpu?.SetIrq(false);
     }
     public event Action<byte>? PrinterByte;
@@ -173,12 +233,15 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
 
     public void Reset()
     {
+        ClearTypedKeys();
         Array.Clear(_ram);
         Vdp.Reset();
         Psg.Reset();
         _serial.Reset();
         _ctc.Reset();
         _fdc.Reset();
+        Fdx?.Reset();
+        _fdxBootMapped = _fdxBootRom is not null;
         _sdxControl = 0;
         _fdc.MotorOn = false;
         _lastVdpInterrupt = false;
@@ -197,6 +260,7 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
 
     public byte Read(ushort address)
     {
+        if (_fdxBootMapped && _fdxBootRom is { } boot && address < 0x8000) return boot[address % RomSize];
         bool relcpmh = (_pageRegister & 0x80) != 0;
 
         if (!relcpmh && address < 0x2000)
@@ -276,6 +340,7 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
     public byte In(ushort port)
     {
         byte p = (byte)(port & 0xFF);
+        if (Fdx is not null && p is >= 0x40 and <= 0x47) return Fdx.In(p - 0x40);
         if (_sdxRom is not null && p is >= 0x10 and <= 0x14)
         {
             if (p != 0x14) return _fdc.In((ushort)(p - 0x10));
@@ -286,6 +351,7 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         if (p is >= 0x08 and <= 0x0b) return _ctc.Read(p - 0x08);
         if (p is >= 0x0c and <= 0x0f)
         {
+            if (!CommunicationsAttached) return 0xff;
             byte value = _serial.In((ushort)(p - 0x0c));
             UpdateInterrupt();
             return value;
@@ -352,6 +418,7 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
     public void Out(ushort port, byte value)
     {
         byte p = (byte)(port & 0xFF);
+        if (Fdx is not null && p is >= 0x40 and <= 0x47) { Fdx.Out(p - 0x40, value); return; }
         if (_sdxRom is not null && p is >= 0x10 and <= 0x14)
         {
             if (p == 0x14)
@@ -372,6 +439,7 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         }
         if (p is >= 0x0c and <= 0x0f)
         {
+            if (!CommunicationsAttached) return;
             _serial.Out((ushort)(p - 0x0c), value);
             UpdateInterrupt();
             return;
@@ -380,6 +448,7 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         {
             // Memory page / ROM enable register (RELCPMH + ROM page + RAM page)
             _pageRegister = value;
+            if ((value & 0x80) != 0) _fdxBootMapped = false;
         }
         else if (p == 0x04)
         {
@@ -433,6 +502,7 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         Psg.Advance(cycles * 15, ClockHz * 15);
         _ctc.Advance(cycles);
         _fdc.Advance(cycles);
+        Fdx?.Advance(cycles, ReadDmaMemory, WriteDmaMemory);
         _tape?.Advance(cycles, () => _ctc.Trigger(3));
         if (TapeRecorder.IsRecording) TapeRecorder.Advance(cycles, _tapeOutput, _tapeMotor);
         UpdateInterrupt();
@@ -460,6 +530,7 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
 
             _frameCycle -= CyclesPerFrame;
             _nextLine = 0;
+            if (_typedKey.HasValue || _typedKeys.Count != 0) StepTypedKeys();
         }
     }
 
@@ -500,6 +571,53 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
 
     public bool SetPcKey(PcKey key, PcKeyModifiers modifiers, bool pressed) =>
         _keyboardMap.SetPcKey(key, modifiers, pressed);
+
+    public bool TypeText(string text)
+    {
+        List<(PcKey Key, PcKeyModifiers Modifiers)> keys = [];
+        for (int i = 0; i < text.Length; i++)
+        {
+            char ch = text[i];
+            if (ch == '\n' && i > 0 && text[i - 1] == '\r') continue;
+            PcKey key;
+            PcKeyModifiers modifiers = PcKeyModifiers.None;
+            if (ch is >= 'A' and <= 'Z') key = PcKey.A + (ch - 'A');
+            else if (ch is >= 'a' and <= 'z') key = PcKey.A + (ch - 'a');
+            else if (ch is >= '0' and <= '9') key = PcKey.D0 + (ch - '0');
+            else if (ch == ' ') key = PcKey.Space;
+            else if (ch is '\r' or '\n') key = PcKey.Enter;
+            else if (ch == '"') { key = PcKey.D2; modifiers = PcKeyModifiers.Shift; }
+            else return false;
+            keys.Add((key, modifiers));
+        }
+        if (keys.Count == 0 || _typedKeys.Count + keys.Count > 256) return false;
+        foreach (var key in keys) _typedKeys.Enqueue(key);
+        return true;
+    }
+
+    private void StepTypedKeys()
+    {
+        if (_typedDelay > 0) { _typedDelay--; return; }
+        if (_typedKey is { } active)
+        {
+            _keyboardMap.SetPcKey(active.Key, active.Modifiers, false);
+            _typedKey = null;
+        }
+        else if (_typedKeys.TryDequeue(out var next))
+        {
+            _keyboardMap.SetPcKey(next.Key, next.Modifiers, true);
+            _typedKey = next;
+        }
+        _typedDelay = 1;
+    }
+
+    private void ClearTypedKeys()
+    {
+        if (_typedKey is { } active) _keyboardMap.SetPcKey(active.Key, active.Modifiers, false);
+        _typedKey = null;
+        _typedKeys.Clear();
+        _typedDelay = 0;
+    }
 
     public void ReleaseAllKeys() => _keyboardMap.ReleaseAll();
 
@@ -581,11 +699,17 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         _frameCycle,
         _nextLine,
         _is512, _serial.CaptureState(), _tape?.Capture(), _ctc.Capture(), _fdc.CaptureState(), _sdxControl, _tapeMotor,
-        _tapeOutput, TapeRecorder.Capture());
+        _tapeOutput, TapeRecorder.Capture(), Fdx?.Capture(),
+        _fdxBootRom is null ? null : (byte[])_fdxBootRom.Clone(), _fdxBootMapped, CommunicationsAttached);
+
+    private byte ReadDmaMemory(ushort address) => _ram[address];
+    private void WriteDmaMemory(ushort address, byte value) => _ram[address] = value;
 
     public void RestoreState(MtxBusSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
+        CommunicationsAttached = snapshot.CommunicationsAttached;
+        ClearTypedKeys();
         snapshot.Ram.CopyTo(_ram, 0);
         snapshot.Rom.CopyTo(_osRom, 0);
         _cartridge = (byte[])snapshot.Cartridge.Clone();
@@ -600,5 +724,12 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         TapeRecorder.Restore(snapshot.Recording ?? new(0, false, [], false));
         if (snapshot.Fdc is { } fdc) _fdc.RestoreState(fdc);
         _sdxControl = snapshot.SdxControl;
+        if (snapshot.Fdx is { } fdx)
+        {
+            SetFdxAttached(true, snapshot.FdxBootRom);
+            Fdx!.Restore(fdx);
+            _fdxBootMapped = snapshot.FdxBootMapped && _fdxBootRom is not null;
+        }
+        else SetFdxAttached(false);
     }
 }

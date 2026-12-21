@@ -6,21 +6,21 @@ Obecny BbcMicroMachine ma jeden Cpu6502. Tube wymaga osobnego procesora, pamięc
 
 ## Stan
 
-Plan. Aktualizacja 2026-12-20.
+Profil `bbc-b-tube` uruchamia osobny 6502 z 64 KB RAM i ULA Tube. Wymaga lokalnego 2048-bajtowego `roms/bbcmicro/tube6502.rom`. Profil jest dostępny w wyborze maszyn i przez MCP. Zapis stanu obejmuje oba procesory, RAM, ROM i kolejki ULA.
 
 ## Ustalenia techniczne
 
-W b-em zbadać ULA Tube i cztery kanały host/parasite. Potwierdzić mapowanie hosta FEE0–FEEF i mapę rejestrów procesora dodatkowego przed implementacją.
+Mapowanie porównano z b-em `src/6502.c`, `src/6502tube.c` i `src/tube.c`. Host dekoduje FEE0–FEFF z ośmioma powtarzanymi rejestrami. Procesor dodatkowy ma ULA pod FEF8–FEFF i 2 KB ROM powtarzane od F000 do FFFF. Odczyt FEF8 wyłącza ROM. Harmonogram wykonuje instrukcje przy stosunku zegarów 3:2 i zachowuje nadwyżkę cykli.
 
 ## Zadania
 
-Dodać FIFO i rejestry sterujące Tube, osobną instancję CPU z pamięcią oraz reset i przerwania. Ustalić taktowanie z b-em i dokumentacją Acorn. Zapisać oba CPU i kolejki.
+Pozostaje uruchomienie oryginalnego ROM-u Tube z MOS i sprawdzenie w działającej aplikacji. Synchronizacja jest instrukcyjna, bez dokładności pojedynczych faz magistrali.
 
 Kod magistrali znajduje się w `src/Emulation/WpfApp4.Emu.Machines.BbcMicro`, a obsługa sesji w `src/Modules/WpfApp4.Modules.BbcMicro`.
 
 ## Odbiór
 
-Test pełnego/pustego FIFO, przerwań i resetu; uruchomienie ROM procesora dodatkowego i wymiana z MOS.
+Testy obejmują FIFO, przerwania, reset ULA, syntetyczny ROM 6502, wymianę przez hosta oraz odtworzenie stanu. Rozruch rzeczywistego ROM-u i wymiana z MOS pozostają do sprawdzenia.
 
 Dodać odpowiednie testy xUnit i sprawdzić funkcję dostępną użytkownikowi przez MCP.
 

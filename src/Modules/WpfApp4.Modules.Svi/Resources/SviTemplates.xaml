@@ -16,6 +16,11 @@
                             EjectCommand="{Binding EjectCartridgeCommand}"
                             InsertButtonText="{Binding Loc[Svi_InsertCartridge]}"
                             EjectButtonText="{Binding Loc[Svi_EjectCartridge]}" />
+        <CheckBox Content="{Binding Loc[Svi_80ColumnCard]}" IsChecked="{Binding Column80Attached, Mode=OneWay}"
+                  Command="{Binding ToggleColumn80Command}" Margin="0,8,0,4" />
+        <Button Content="{Binding Loc[Svi_80RomBrowse]}" Command="{Binding BrowseColumn80RomCommand}" />
+        <ComboBox AutomationProperties.AutomationId="SviVideoConnection" ItemsSource="{Binding VideoChoices}"
+                  DisplayMemberPath="Label" SelectedValuePath="Id" SelectedValue="{Binding SelectedVideoConnection, Mode=TwoWay}" />
         <CheckBox Content="{Binding Loc[Svi_DiskController]}" IsChecked="{Binding DiskControllerAttached, Mode=OneWay}"
                   Command="{Binding ToggleDiskControllerCommand}" Margin="0,8,0,4" />
         <controls:DriveTile Face="Floppy" IsEnabled="{Binding DiskControllerAttached}"
@@ -23,13 +28,13 @@
                             HasMedia="{Binding IsDisk0Inserted}" ShowWritableCheckBox="False"
                             InsertCommand="{Binding InsertDisk0Command}" EjectCommand="{Binding EjectDisk0Command}"
                             InsertButtonText="{Binding Loc[Svi_InsertDisk]}" EjectButtonText="{Binding Loc[Svi_EjectDisk]}" />
-        <Button Content="{Binding Loc[Svi_SaveDisk]}" Command="{Binding SaveDisk0Command}" />
+        <Button Content="{Binding Loc[Svi_SaveDisk]}" Command="{Binding SaveDisk0Command}" IsEnabled="{Binding DiskDrives[0].Writable}" />
         <controls:DriveTile Face="Floppy" IsEnabled="{Binding DiskControllerAttached}"
                             Caption="{Binding Loc[Svi_Disk1Header]}" MediaText="{Binding Disk1Name}"
                             HasMedia="{Binding IsDisk1Inserted}" ShowWritableCheckBox="False"
                             InsertCommand="{Binding InsertDisk1Command}" EjectCommand="{Binding EjectDisk1Command}"
                             InsertButtonText="{Binding Loc[Svi_InsertDisk]}" EjectButtonText="{Binding Loc[Svi_EjectDisk]}" />
-        <Button Content="{Binding Loc[Svi_SaveDisk]}" Command="{Binding SaveDisk1Command}" />
+        <Button Content="{Binding Loc[Svi_SaveDisk]}" Command="{Binding SaveDisk1Command}" IsEnabled="{Binding DiskDrives[1].Writable}" />
         <controls:DriveTile Face="Cassette" Caption="{Binding Loc[Svi_TapeHeader]}" MediaText="{Binding TapeName}"
                             HasMedia="{Binding IsTapeLoaded}" ShowWritableCheckBox="False"
                             InsertCommand="{Binding BrowseTapeCommand}" InsertButtonText="{Binding Loc[Svi_InsertTape]}" />
@@ -47,6 +52,9 @@
         <CheckBox Content="{Binding Loc[Svi_SerialCard]}" IsChecked="{Binding SerialCardAttached, Mode=OneWay}"
                   Command="{Binding ToggleSerialCardCommand}" Margin="0,8,0,4" />
         <serial:SerialPortCard DataContext="{Binding Serial}" IsEnabled="{Binding DataContext.SerialCardAttached, RelativeSource={RelativeSource AncestorType=Border}}" Margin="0,12,0,0" />
+        <CheckBox Content="{Binding Loc[Svi_ModemCard]}" IsChecked="{Binding ModemAttached, Mode=OneWay}"
+                  Command="{Binding ToggleModemCommand}" Margin="0,8,0,4" />
+        <serial:SerialPortCard DataContext="{Binding ModemSerial}" IsEnabled="{Binding DataContext.ModemAttached, RelativeSource={RelativeSource AncestorType=Border}}" Margin="0,12,0,0" />
         <TextBlock Text="{Binding MediaError}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
       </StackPanel>
     </Border>

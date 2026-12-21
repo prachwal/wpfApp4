@@ -57,6 +57,9 @@ public sealed partial class MtxEmulatorSession : IRasterMachineSession, IMachine
     private long _frameVersion;
     private bool _disposed;
     private string _currentProfile = MtxMachine.ProfileMtx512;
+    private bool _communicationsAttached = true;
+    private bool _fdxAttached;
+    private byte[]? _fdxBootRom;
 
     public MtxEmulatorSession(ILocalizationService localization)
     {
@@ -121,6 +124,7 @@ public sealed partial class MtxEmulatorSession : IRasterMachineSession, IMachine
 
         lock (_sync)
         {
+            if (_fdxAttached && normalized == MtxMachine.ProfileMtx500) return false;
             _currentProfile = normalized;
             _machine = CreateMachine(_currentProfile, _cartridgeImage);
             AttachPeripherals(_machine);
@@ -199,7 +203,11 @@ public sealed partial class MtxEmulatorSession : IRasterMachineSession, IMachine
         }
     }
 
-    public bool TypeText(string text) => false;
+    public bool TypeText(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        lock (_sync) return _machine.Bus.TypeText(text);
+    }
     public string ReadScreenText() => string.Empty;
 
     public bool TryRender(ref long lastVersion, Span<uint> bgra)
@@ -248,6 +256,10 @@ public sealed partial class MtxEmulatorSession : IRasterMachineSession, IMachine
                     _tapeCas = state.TapeCas;
                     _tape = _tapeImage is null ? null : new MtxTape(_tapeImage, _tapeCas,
                         string.Equals(Path.GetExtension(_tapePath), ".wav", StringComparison.OrdinalIgnoreCase));
+                    _fdxAttached = state.Machine.Bus.Fdx is not null;
+                    _communicationsAttached = state.Machine.Bus.CommunicationsAttached;
+                    _fdxBootRom = state.Machine.Bus.FdxBootRom;
+                    _machine = CreateMachine(_currentProfile, _cartridgeImage);
                     for (int i = 0; i < _disks.Length; i++)
                     {
                         _disks[i] = null; _diskPaths[i] = null;
@@ -255,7 +267,6 @@ public sealed partial class MtxEmulatorSession : IRasterMachineSession, IMachine
                             !InsertDisk(path, i, state.DiskStates is { } disks && i < disks.Length ? disks[i] : null))
                             throw new IOException(LastError ?? "Unable to restore SDX disk.");
                     }
-                    _machine = CreateMachine(_currentProfile, _cartridgeImage);
                     AttachPeripherals(_machine);
                     _machine.Restore(state.Machine);
                     ApplyInputsUnsafe();
@@ -452,7 +463,9 @@ public sealed partial class MtxEmulatorSession : IRasterMachineSession, IMachine
             pagedRom: TryLoadLocalRom("paged.rom"),
             cartridgeRom: cartridgeRom,
             profile: profile);
-        machine.Bus.SetSdxRom(TryLoadLocalRom("sdx.rom"));
+        machine.Bus.SetCommunicationsAttached(_communicationsAttached);
+        if (_fdxAttached) machine.Bus.SetFdxAttached(true, _fdxBootRom);
+        else machine.Bus.SetSdxRom(TryLoadLocalRom("sdx.rom"));
         machine.Bus.PrinterByte += value => _printCapture?.Add(value);
         machine.Bus.PrinterReady = () => _printCapture is not null;
         return machine;

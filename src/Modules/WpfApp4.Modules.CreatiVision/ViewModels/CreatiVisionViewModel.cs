@@ -12,7 +12,8 @@ using WpfApp4.ViewModels;
 namespace WpfApp4.Modules.CreatiVision.ViewModels;
 
 public sealed partial class CreatiVisionViewModel : RasterMachineViewModel,
-    IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler, IEmulatorTapeWriter
+    IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler, IEmulatorTapeWriter,
+    IEmulatorCopyExpansions, IEmulatorUserPortController
 {
     public bool SaveTape(string filePath) => _session.SaveTape(filePath);
     private readonly CreatiVisionEmulatorSession _session;
@@ -31,6 +32,7 @@ public sealed partial class CreatiVisionViewModel : RasterMachineViewModel,
         _session = session;
         _settings = settings;
         _localization = localization;
+        _expansions = new(this, CreatiVisionExpansions.All, localization, () => OnPropertyChanged(nameof(Expansions)));
 
         _audioPlayer = new WinMmPcmPlayer(session.ReadAudioSamples, session.AudioSampleRate, "CreatiVision-Audio");
         _settings.SettingsChanged += OnSettingsChanged;

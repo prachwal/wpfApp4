@@ -14,7 +14,7 @@ namespace WpfApp4.Modules.Svi.ViewModels;
 
 public sealed partial class SviViewModel : RasterMachineViewModel,
     IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler,
-    IEmulatorCopyExpansions, IEmulatorPrinterController, IEmulatorSerialHost, IEmulatorDiskDrives, IEmulatorTapeWriter
+    IEmulatorCopyExpansions, IEmulatorPrinterController, IEmulatorMultiSerialHost, IEmulatorDiskDrives, IEmulatorTapeWriter, IEmulatorVideoConnection
 {
     public bool SaveTape(string filePath) => _session.SaveTape(filePath);
     private readonly SviEmulatorSession _session;
@@ -34,10 +34,19 @@ public sealed partial class SviViewModel : RasterMachineViewModel,
         _session = session;
         _settings = settings;
         _localization = localization;
+        VideoChoices = [new("vdp", localization.GetString("Svi_VdpOutput")), new("svi806", localization.GetString("Svi_80Output"))];
         _expansions = new(this, SviExpansions.All, localization, () => OnPropertyChanged(nameof(Expansions)), () => _ = Reset());
         SerialLink link = new(serialDevices ?? []);
         session.SerialSocket.Link = link;
-        Serial = new SerialPortViewModel(link, localization, () => true);
+        Serial = new SerialPortViewModel(link, localization, () => session.SerialCardAttached);
+        SerialLink modemLink = new(serialDevices ?? []);
+        session.ModemSocket.Link = modemLink;
+        ModemSerial = new SerialPortViewModel(modemLink, localization, () => session.ModemAttached);
+        SerialControllers = new Dictionary<string, IEmulatorSerialController>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["sv-805"] = Serial,
+            ["sv-701"] = ModemSerial
+        };
         PrinterPanel = new PrinterPanelViewModel(this, localization,
             [.. PrinterProfiles.For(PrinterTransport.Centronics).Select(p => new PrinterPanelChoice(p.Id, p.Name))],
             session.SetPrinter, "SviPrinter", "Svi", titleKey: "Emulator_PrinterCentronicsTitle");
@@ -53,7 +62,8 @@ public sealed partial class SviViewModel : RasterMachineViewModel,
 
     public bool IsCartridgeInserted => _session.IsCartridgeInserted;
     public string CartridgeName => _session.CartridgePath is { } path ? Path.GetFileName(path) : Loc.GetString("Svi_NoCartridge");
-    public string? MediaError => _session.LastError == MediaInUseException.MessageKey && _session.CartridgePath is { } path
+    public string? MediaError => _session.LastError == "Svi_80RomRequired" ? Loc.GetString("Svi_80RomRequired")
+        : _session.LastError == MediaInUseException.MessageKey && _session.CartridgePath is { } path
         ? MediaInUseException.Describe(_session.LastError, path, _localization)
         : _session.LastError;
     public IReadOnlyList<int> JoystickPorts { get; } = [1, 2];
@@ -126,6 +136,7 @@ public sealed partial class SviViewModel : RasterMachineViewModel,
         _ = _session.StopWavRecording();
         _audioPlayer.Dispose();
         Serial.Dispose();
+        ModemSerial.Dispose();
         PrinterPanel.Dispose();
         _settings.SettingsChanged -= OnSettingsChanged;
         base.OnDisposing();

@@ -6,6 +6,65 @@ namespace WpfApp4.Emu.Machines.Einstein.Tests;
 public class MachineTests
 {
     [Fact]
+    public void ControlBreakKeepsControlPressedAfterBreakRelease()
+    {
+        EinsteinBus bus = new();
+        Assert.True(bus.TypeText("{CTRL+BREAK}"));
+        bus.Advance(EinsteinBus.CyclesPerFrame);
+        Assert.Equal(0, bus.In(0x20) & 0x40);
+        bus.Advance(2L * EinsteinBus.CyclesPerFrame);
+        Assert.Equal(0, bus.In(0x20) & 0x40);
+        bus.Advance(3L * EinsteinBus.CyclesPerFrame);
+        Assert.NotEqual(0, bus.In(0x20) & 0x40);
+    }
+
+    [Fact]
+    public void KeyboardInterruptSurvivesSnapshotAndClearsOnStatusRead()
+    {
+        EinsteinBus bus = new();
+        byte vector = 0;
+        bus.SetInterruptVector = value => vector = value;
+        bus.Out(0x02, 7); bus.Out(0x03, 0x40);
+        bus.Out(0x02, 14); bus.Out(0x03, 0xbf);
+        bus.Out(0x20, 0);
+        bus.SetKey("A", true);
+        bus.Advance(EinsteinBus.CyclesPerFrame);
+        Assert.Equal(0xf7, vector);
+        var snapshot = bus.CaptureState();
+        _ = bus.In(0x20);
+        vector = 0;
+        bus.RestoreState(snapshot);
+        Assert.Equal(0xf7, vector);
+        _ = bus.In(0x20);
+        vector = 0;
+        bus.Advance(EinsteinBus.CyclesPerFrame);
+        Assert.Equal(0, vector);
+    }
+
+    [Fact]
+    public void TypedTextPulsesKeyboardMatrixAndRejectsUnsupportedInput()
+    {
+        EinsteinBus bus = new();
+        bus.Out(0x02, 7); bus.Out(0x03, 0x40);
+        bus.Out(0x02, 14); bus.Out(0x03, 0xbf);
+        bus.Out(0x02, 15);
+        Assert.False(bus.TypeText("A\u0001"));
+        bus.Advance(EinsteinBus.CyclesPerFrame);
+        Assert.Equal(0xff, bus.In(0x02));
+        Assert.True(bus.TypeText("A\r\nB"));
+        bus.Advance(EinsteinBus.CyclesPerFrame);
+        Assert.Equal(0xbf, bus.In(0x02));
+        bus.Advance(2L * EinsteinBus.CyclesPerFrame);
+        Assert.Equal(0xff, bus.In(0x02));
+        bus.Advance(2L * EinsteinBus.CyclesPerFrame);
+        bus.Out(0x02, 14); bus.Out(0x03, 0xfe); bus.Out(0x02, 15);
+        Assert.Equal(0xdf, bus.In(0x02));
+        bus.Advance(4L * EinsteinBus.CyclesPerFrame);
+        bus.Out(0x02, 14); bus.Out(0x03, 0x7f); bus.Out(0x02, 15);
+        Assert.Equal(0xfb, bus.In(0x02));
+    }
+
+    [Fact]
     public void CreateAndResetEinsteinMachine()
     {
         var machine = EinsteinMachine.Create();
@@ -62,16 +121,16 @@ public class MachineTests
     public void SetKeyUpdatesAyPortBWhenColumnSelected()
     {
         var bus = new EinsteinBus();
-        bus.SetKey("A", true); // Row 3, Col 0
+        bus.SetKey("A", true); // MAME LINE6, bit 6
 
-        // Enable AY Port A output (reg 7 bit 6 = 1) and drive col 0 low (reg 14 = 0xFE)
+        // Enable AY Port A output and select LINE6.
         bus.Out(0x02, 0x07);
         bus.Out(0x03, 0x40);
         bus.Out(0x02, 0x0E);
-        bus.Out(0x03, 0xFE);
+        bus.Out(0x03, 0xBF);
         bus.Out(0x02, 0x0F);
         byte portB = bus.In(0x02);
-        Assert.Equal(0xF7, portB); // Bit 3 low
+        Assert.Equal(0xBF, portB);
 
         bus.SetKey("A", false);
         Assert.Equal(0xFF, bus.In(0x02));

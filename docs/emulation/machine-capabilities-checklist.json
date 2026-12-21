@@ -1741,8 +1741,7 @@
         "cpuRamDebugger": "implemented"
       },
       "platformSpecificTodo": [
-        "FDC wymaga lokalnego ROM-u 8 KiB. DSK i VDK tylko do odczytu. Start DOS i transmisje przez MCP wymagają odbioru z obrazami testowymi.",
-        "Port szeregowy CoCo jest programowy na PA1/PB0. Stan częściowej ramki nie jest zapisywany. Dragon 32 nie ma emulowanego portu ACIA."
+        "Rozruch DOS i Deluxe RS-232 wymaga lokalnych ROM-ów. CoCo zapisuje stan programowej transmisji PA1/PB0; Dragon 32 obsługuje opcjonalny adapter Maplin MC6850. Szczegóły w karcie maszyny."
       ]
     },
     {
@@ -1832,7 +1831,7 @@
       "displayName": "Spectravideo SVI-318 / SVI-328",
       "module": "WpfApp4.Modules.Svi",
       "cpu": "Zilog Z80 (3.58 MHz)",
-      "video": "TMS9918A VDP",
+      "video": "TMS9918A VDP; optional SV-806 6845",
       "audio": "AY-3-8910 PSG",
       "models": [
         "svi318",
@@ -1948,7 +1947,7 @@
         "cpuRamDebugger": "implemented"
       },
       "platformSpecificTodo": [
-        "USART is timed by CTC; modem line timing and Einstein 256 printer wiring remain unmodeled.",
+        "USART is timed by CTC; physical modem line timing remains unmodeled.",
         "Read-only DSK; runtime verification pending."
       ]
     },
@@ -1993,7 +1992,7 @@
       },
       "platformSpecificTodo": [
         "FD-5 wymaga lokalnego fd5.rom; obrazy sektorowe 160/320 KiB. Odbiór z rzeczywistym ROM i programem dyskowym wymaga weryfikacji.",
-        "SI-5: transmisja asynchroniczna przez 8251 i CTC; ROM terminala pozostaje niepotwierdzony. Nagrywanie kaset nie jest obsługiwane."
+        "SI-5: opcjonalny lokalny ROM 8 KiB w wariancie ROM1. Oryginalny terminal i druga konfiguracja zwory wymagają weryfikacji. Osobne przyciski joysticka wymagają weryfikacji."
       ]
     },
     {
@@ -2038,8 +2037,8 @@
         "cpuRamDebugger": "implemented"
       },
       "platformSpecificTodo": [
-        "SDX requires local sdx.rom; raw disks are read-only. FDX/HDX and tape recording are not implemented.",
-        "DART uses character-level serial timing; runtime verification pending."
+        "SDX and FDX require local ROMs. Original CP/M boot remains unverified. HDX is not implemented.",
+        "DART uses character-level serial timing. The communications board is required for FDX."
       ]
     },
     {

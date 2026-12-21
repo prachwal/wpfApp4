@@ -8,16 +8,16 @@ namespace WpfApp4.Modules.Mtx.Services;
 
 public sealed partial class MtxEmulatorSession
 {
-    private readonly string?[] _diskPaths = new string?[2];
-    private readonly MtxDiskImage?[] _disks = new MtxDiskImage?[2];
-    public string? DiskPath(int drive) { lock (_sync) return drive is >= 0 and < 2 ? _diskPaths[drive] : null; }
+    private readonly string?[] _diskPaths = new string?[4];
+    private readonly MtxDiskImage?[] _disks = new MtxDiskImage?[4];
+    public string? DiskPath(int drive) { lock (_sync) return drive >= 0 && drive < DiskDriveCount ? _diskPaths[drive] : null; }
     public (bool Writable, bool Dirty) DiskFlags(int drive)
     {
-        lock (_sync) return drive is >= 0 and < 2 && _disks[drive] is { } disk ? (disk.IsWritable, disk.Dirty) : (false, false);
+        lock (_sync) return drive >= 0 && drive < DiskDriveCount && _disks[drive] is { } disk ? (disk.IsWritable, disk.Dirty) : (false, false);
     }
     public bool SaveDisk(int drive)
     {
-        if (drive is < 0 or > 1) return false;
+        if (drive < 0 || drive >= DiskDriveCount) return false;
         lock (MediaLocks.Sync)
         lock (_sync)
         {
@@ -93,7 +93,7 @@ public sealed partial class MtxEmulatorSession
     public bool InsertDisk(string path, int drive = 0) => InsertDisk(path, drive, null);
     private bool InsertDisk(string path, int drive, MtxDiskState? state)
     {
-        if (drive is < 0 or > 1) return false;
+        if (drive < 0 || drive >= DiskDriveCount) return false;
         try
         {
             string fullPath = Path.GetFullPath(path);
@@ -113,7 +113,7 @@ public sealed partial class MtxEmulatorSession
     }
     public bool EjectDisk(int drive = 0)
     {
-        if (drive is < 0 or > 1) return false;
+        if (drive < 0 || drive >= DiskDriveCount) return false;
         lock (MediaLocks.Sync)
         lock (_sync)
         {
@@ -130,6 +130,12 @@ public sealed partial class MtxEmulatorSession
     private void ServeSerialUnsafe()
     {
         MtxBus bus = _machine.Bus;
+        if (!bus.CommunicationsAttached)
+        {
+            _serial.Serve(null);
+            _serialB.Serve(null);
+            return;
+        }
         _serial.Serve(bus, received =>
         {
             bus.SerialTransmitted += received;

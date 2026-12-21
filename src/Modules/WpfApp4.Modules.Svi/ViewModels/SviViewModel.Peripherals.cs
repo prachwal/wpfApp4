@@ -12,6 +12,8 @@ public sealed partial class SviViewModel
 {
     private readonly ExpansionSet<SviViewModel> _expansions;
     public SerialPortViewModel Serial { get; }
+    public SerialPortViewModel ModemSerial { get; }
+    public IReadOnlyDictionary<string, IEmulatorSerialController> SerialControllers { get; }
     public override PrinterPanelViewModel PrinterPanel { get; }
     public PrinterStatus? PrinterStatus => _session.PrinterStatus;
     public byte[] RawPrintout() => _session.RawPrintout();
@@ -24,8 +26,68 @@ public sealed partial class SviViewModel
     public bool SetExpansionAttached(string id, bool attached) => _expansions.SetAttached(id, attached);
     public bool DiskControllerAttached => _session.DiskControllerAttached;
     public bool SerialCardAttached => _session.SerialCardAttached;
+    public bool ModemAttached => _session.ModemAttached;
     public bool PrinterCardAttached => _session.PrinterCardAttached;
+    public bool Column80Attached => _session.Column80Attached;
+    public sealed record VideoChoice(string Id, string Label);
+    public IReadOnlyList<VideoChoice> VideoChoices { get; }
+    public IReadOnlyList<string> VideoConnectionOptions { get; } = ["vdp", "svi806"];
+    public string VideoConnection => _session.Column80Selected ? "svi806" : "vdp";
+    public string SelectedVideoConnection
+    {
+        get => VideoConnection;
+        set => _ = SetVideoConnection(value);
+    }
+
+    public bool SetVideoConnection(string value)
+    {
+        bool selected = string.Equals(value, "svi806", StringComparison.OrdinalIgnoreCase);
+        if (!selected && !string.Equals(value, "vdp", StringComparison.OrdinalIgnoreCase)) return false;
+        if (!_session.SetColumn80Selected(selected)) return false;
+        NotifyVideo();
+        InvalidateFrame();
+        Present();
+        return true;
+    }
+
+    public bool SetColumn80Attached(bool attached)
+    {
+        bool result = _session.SetColumn80Attached(attached);
+        NotifyVideo();
+        if (result)
+        {
+            InvalidateFrame();
+            Present();
+        }
+        return result;
+    }
+
+    private void NotifyVideo()
+    {
+        OnPropertyChanged(nameof(Column80Attached));
+        OnPropertyChanged(nameof(VideoConnection));
+        OnPropertyChanged(nameof(SelectedVideoConnection));
+        OnPropertyChanged(nameof(MediaError));
+    }
+
+    [RelayCommand]
+    private void ToggleColumn80() => _ = SetExpansionAttached("sv-806", !Column80Attached);
+
+    [RelayCommand]
+    private void BrowseColumn80Rom()
+    {
+        OpenFileDialog dialog = new() { Title = Loc.GetString("Svi_80RomBrowse"), Filter = Loc.GetString("Svi_80RomFilter"), CheckFileExists = true };
+        if (FileDialogs.Show(dialog))
+        {
+            _ = _session.LoadColumn80Rom(dialog.FileName);
+            NotifyVideo();
+            OnPropertyChanged(nameof(Expansions));
+            InvalidateFrame();
+            Present();
+        }
+    }
     public bool SetSerialCard(bool attached) { bool result = _session.SetSerialCard(attached); NotifyPeripherals(); return result; }
+    public bool SetModem(bool attached) { bool result = _session.SetModem(attached); NotifyPeripherals(); return result; }
     public bool SetPrinterCard(bool attached) { bool result = _session.SetPrinterCard(attached); NotifyPeripherals(); return result; }
     public bool SetDiskController(bool attached)
     {
@@ -75,6 +137,7 @@ public sealed partial class SviViewModel
     {
         OnPropertyChanged(nameof(DiskControllerAttached));
         OnPropertyChanged(nameof(SerialCardAttached));
+        OnPropertyChanged(nameof(ModemAttached));
         OnPropertyChanged(nameof(PrinterCardAttached));
         OnPropertyChanged(nameof(DiskDrives));
         OnPropertyChanged(nameof(IsDisk0Inserted));
@@ -104,6 +167,7 @@ public sealed partial class SviViewModel
     [RelayCommand] private void SaveDisk1() => _ = SaveDisk(1);
     [RelayCommand] private void ToggleDiskController() => _ = SetExpansionAttached("svi-fdc", !DiskControllerAttached);
     [RelayCommand] private void ToggleSerialCard() => _ = SetExpansionAttached("sv-805", !SerialCardAttached);
+    [RelayCommand] private void ToggleModem() => _ = SetExpansionAttached("sv-701", !ModemAttached);
     [RelayCommand] private void TogglePrinterCard() => _ = SetExpansionAttached("sv-802", !PrinterCardAttached);
     [RelayCommand] private void BrowseTape()
     {

@@ -521,16 +521,19 @@ public abstract partial class RasterMachineViewModel :
         CommandInputText = string.Empty;
     }
 
+    protected virtual string TapeRecordingExtension => ".wav";
+    protected virtual string TapeRecordingFilter => "WAV (*.wav)|*.wav";
+
     [RelayCommand]
     private void SaveRecordedTape()
     {
         if (this is not IEmulatorTapeWriter writer) return;
         SaveFileDialog dialog = new()
         {
-            Filter = "WAV (*.wav)|*.wav",
-            FileName = $"{MachineId}.wav",
+            Filter = TapeRecordingFilter,
+            FileName = $"{MachineId}{TapeRecordingExtension}",
             AddExtension = true,
-            DefaultExt = ".wav"
+            DefaultExt = TapeRecordingExtension
         };
         if (FileDialogs.Show(dialog) && !writer.SaveTape(dialog.FileName))
             StatusMessage = Loc.GetString("Tape_SaveFailed");

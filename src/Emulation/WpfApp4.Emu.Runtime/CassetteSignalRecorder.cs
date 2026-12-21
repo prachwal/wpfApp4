@@ -2,8 +2,8 @@ using System.Buffers.Binary;
 
 namespace WpfApp4.Emu.Runtime;
 
-public readonly record struct CassetteSignalEdge(long Cycle, bool Level);
-public sealed record CassetteSignalState(long Cycles, bool Level, CassetteSignalEdge[] Edges, bool Recording);
+public readonly record struct CassetteSignalEdge(long Cycle, bool Level, byte? Amplitude = null);
+public sealed record CassetteSignalState(long Cycles, bool Level, CassetteSignalEdge[] Edges, bool Recording, byte? Amplitude = null);
 
 /// <summary>Records the cassette output line in machine clock cycles while the tape motor runs.</summary>
 public sealed class CassetteSignalRecorder
@@ -11,6 +11,7 @@ public sealed class CassetteSignalRecorder
     private readonly List<CassetteSignalEdge> _edges = [];
     private long _cycles;
     private bool _level;
+    private byte? _amplitude;
 
     public bool IsRecording { get; private set; }
     public bool HasSignal => _cycles > 0;
@@ -20,6 +21,7 @@ public sealed class CassetteSignalRecorder
         _edges.Clear();
         _cycles = 0;
         _level = false;
+        _amplitude = null;
         IsRecording = true;
     }
 
@@ -28,10 +30,25 @@ public sealed class CassetteSignalRecorder
     public void Advance(long cycles, bool level, bool motorOn)
     {
         if (!IsRecording || !motorOn || cycles <= 0) return;
-        if (_edges.Count == 0 || level != _level)
+        if (_edges.Count == 0 || level != _level || _amplitude.HasValue)
         {
             _edges.Add(new(_cycles, level));
             _level = level;
+            _amplitude = null;
+        }
+        _cycles = checked(_cycles + cycles);
+    }
+
+    /// <summary>Records a six-bit DAC level without discarding intermediate levels.</summary>
+    public void AdvanceLevel(long cycles, byte amplitude, bool motorOn)
+    {
+        if (!IsRecording || !motorOn || cycles <= 0) return;
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(amplitude, (byte)63);
+        if (_edges.Count == 0 || _amplitude != amplitude)
+        {
+            _level = amplitude >= 32;
+            _amplitude = amplitude;
+            _edges.Add(new(_cycles, _level, amplitude));
         }
         _cycles = checked(_cycles + cycles);
     }
@@ -59,20 +76,23 @@ public sealed class CassetteSignalRecorder
         {
             int start = (int)((Int128)_edges[i].Cycle * rate / clockHz);
             int end = i + 1 < _edges.Count ? (int)((Int128)_edges[i + 1].Cycle * rate / clockHz) : samples;
-            short value = _edges[i].Level ? (short)16384 : (short)-16384;
+            short value = _edges[i].Amplitude is { } amplitude
+                ? (short)(-16384 + amplitude * 32768 / 63)
+                : _edges[i].Level ? (short)16384 : (short)-16384;
             for (int sample = start; sample < end; sample++)
                 BinaryPrimitives.WriteInt16LittleEndian(pcm.Slice(sample * 2, 2), value);
         }
         return wave;
     }
 
-    public CassetteSignalState Capture() => new(_cycles, _level, _edges.ToArray(), IsRecording);
+    public CassetteSignalState Capture() => new(_cycles, _level, _edges.ToArray(), IsRecording, _amplitude);
 
     public void Restore(CassetteSignalState state)
     {
         ArgumentNullException.ThrowIfNull(state);
         _cycles = state.Cycles;
         _level = state.Level;
+        _amplitude = state.Amplitude;
         _edges.Clear();
         _edges.AddRange(state.Edges);
         IsRecording = state.Recording;

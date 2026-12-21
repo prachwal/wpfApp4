@@ -62,8 +62,8 @@ public sealed partial class SviEmulatorSession : IRasterMachineSession, IMediaHo
         MediaLocks.Register(this);
     }
 
-    public int FrameWidth => Tms9918a.FrameWidth;
-    public int FrameHeight => Tms9918a.FrameHeight;
+    public int FrameWidth { get { lock (_sync) return _machine.Bus.FrameSize.Width; } }
+    public int FrameHeight { get { lock (_sync) return _machine.Bus.FrameSize.Height; } }
     public int FramesPerSecond => FrameRate;
     public int ClockHz => SviBus.ClockHz;
     public string CpuArchitecture => "Zilog Z80";
@@ -146,6 +146,7 @@ public sealed partial class SviEmulatorSession : IRasterMachineSession, IMediaHo
         lock (_sync)
         {
             _serial.Serve(_machine.Bus.SerialEnabled ? _machine.Bus.Uart : null);
+            _modemSerial.Serve(_machine.Bus.ModemEnabled ? _machine.Bus.Modem.SerialPort : null);
             _gamepadButtons[0] = gamepad;
             ApplyInputsUnsafe();
             BreakpointHit = false;
@@ -184,7 +185,10 @@ public sealed partial class SviEmulatorSession : IRasterMachineSession, IMediaHo
         }
     }
 
-    public bool TypeText(string text) => false;
+    public bool TypeText(string text)
+    {
+        lock (_sync) return _machine.Bus.TypeText(text);
+    }
     public string ReadScreenText() => string.Empty;
 
     public void SetKey(string keyName, bool pressed)
@@ -256,7 +260,10 @@ public sealed partial class SviEmulatorSession : IRasterMachineSession, IMediaHo
                     _machine = CreateMachine(_currentProfile, _cartridgeImage);
                     _diskEnabled = state.Machine.Bus.DiskEnabled;
                     _serialEnabled = state.Machine.Bus.SerialEnabled;
+                    _modemEnabled = state.Machine.Bus.ModemEnabled;
                     _printerEnabled = state.Machine.Bus.PrinterEnabled;
+                    _column80Rom = state.Machine.Bus.Column80?.Font;
+                    _column80Selected = state.Machine.Bus.Column80?.Display == true;
                     _tapePath = state.TapePath;
                     ConnectPeripheralsUnsafe();
                     _machine.Restore(state.Machine);
@@ -432,6 +439,7 @@ public sealed partial class SviEmulatorSession : IRasterMachineSession, IMediaHo
         _disposed = true;
         MediaLocks.Unregister(this);
         _serial.Serve(null);
+        _modemSerial.Serve(null);
         _printerHost.Dispose();
         _wavRecorder.Dispose();
     }

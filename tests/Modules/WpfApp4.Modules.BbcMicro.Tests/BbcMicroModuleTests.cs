@@ -69,7 +69,7 @@ public class BbcMicroModuleTests
         Assert.Equal(256, session.FrameHeight);
         Assert.Equal(50, session.FramesPerSecond);
         Assert.Equal("MOS 6502", session.CpuArchitecture);
-        Assert.Equal(["bbc-b", "bbc-a"], session.AvailableProfileIds);
+        Assert.Equal(["bbc-b", "bbc-a", "bbc-b-8271", "bbc-b-tube"], session.AvailableProfileIds);
         Assert.Equal("bbc-b", session.SelectedProfileId);
 
         Assert.False(session.StepFrame());

@@ -18,7 +18,7 @@ public sealed record CreatiVisionSaveState(
     byte[]? CartridgeImage,
     string? TapePath = null);
 
-public sealed class CreatiVisionEmulatorSession : IRasterMachineSession, IMediaHolder, IWavRecordingSession, IDisposable, IMatrixKeyboard
+public sealed partial class CreatiVisionEmulatorSession : IRasterMachineSession, IMediaHolder, IWavRecordingSession, IDisposable, IMatrixKeyboard
 {
     private const int SaveStateVersion = 1;
     private const int FrameRate = 60;
@@ -341,7 +341,11 @@ public sealed class CreatiVisionEmulatorSession : IRasterMachineSession, IMediaH
     {
         CreatiVisionTape? tape = _machine.Bus.Tape;
         var recording = _machine.Bus.TapeRecorder.Capture();
+        bool ioAttached = _machine.Bus.IoCardAttached;
+        byte ioInput = _machine.Bus.IoInput;
         _machine = CreateMachine(_cartridgeImage);
+        _machine.Bus.SetIoCardAttached(ioAttached);
+        _machine.Bus.IoInput = ioInput;
         _machine.Bus.Tape = tape;
         _machine.Bus.TapeRecorder.Restore(recording);
     }

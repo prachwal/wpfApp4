@@ -51,17 +51,47 @@ public sealed partial class SordM5ViewModel : RasterMachineViewModel,
     public SerialPortViewModel Serial { get; }
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
     public bool Si5Attached => _session.Si5Attached;
+    public bool Si5ExternalMemorySelect => _session.Si5ExternalMemorySelect;
+    public bool Pi5Attached => _session.Pi5Attached;
+    public bool Fd5Available => _session.Fd5Available;
+    public bool CanTogglePi5 => !Fd5Attached;
+    public bool CanToggleFd5 => Fd5Available && !IsDiskInserted;
     public IReadOnlyList<EmulatorExpansion> Expansions => _expansions.Expansions;
     public IReadOnlyList<string> CopyExpansionIds => _expansions.CopyExpansionIds;
     public bool SetExpansionAttached(string id, bool attached) => _expansions.SetAttached(id, attached);
     internal bool SetSi5Attached(bool attached) => _session.SetSi5Attached(attached);
+    internal bool SetSi5ExternalMemorySelect(bool external) => _session.SetSi5ExternalMemorySelect(external);
+    internal bool SetPi5Attached(bool attached) => _session.SetPi5Attached(attached);
+    internal bool SetFd5Attached(bool attached) => _session.SetFd5Attached(attached);
 
     [RelayCommand]
     private void ToggleSi5() => _ = SetExpansionAttached(SordM5Expansions.SerialId, !Si5Attached);
+    [RelayCommand]
+    private void ToggleSi5ExternalMemorySelect()
+    {
+        if (!SetExpansionAttached(SordM5Expansions.SerialExmId, !Si5ExternalMemorySelect)) NotifySerialExpansion();
+    }
+    [RelayCommand]
+    private void TogglePi5()
+    {
+        _ = SetExpansionAttached(SordM5Expansions.ParallelId, !Pi5Attached);
+        NotifySerialExpansion();
+    }
+    [RelayCommand]
+    private void ToggleFd5()
+    {
+        _ = SetExpansionAttached(SordM5Expansions.DiskId, !Fd5Attached);
+        NotifySerialExpansion();
+    }
 
     private void NotifySerialExpansion()
     {
         OnPropertyChanged(nameof(Si5Attached));
+        OnPropertyChanged(nameof(Si5ExternalMemorySelect));
+        OnPropertyChanged(nameof(Pi5Attached));
+        OnPropertyChanged(nameof(Fd5Attached));
+        OnPropertyChanged(nameof(CanTogglePi5));
+        OnPropertyChanged(nameof(CanToggleFd5));
         OnPropertyChanged(nameof(Expansions));
         Serial.Refresh();
     }

@@ -256,6 +256,11 @@ public sealed partial class SordM5EmulatorSession : IRasterMachineSession, IMach
             byte[] data = File.ReadAllBytes(path);
             lock (_sync)
             {
+                if (_machine.Bus.Si5HasRom && (!_machine.Bus.Si5ExternalMemorySelect || data.Length > 0x4000))
+                {
+                    LastError = "Disconnect SI-5 ROM before inserting a cartridge.";
+                    return false;
+                }
                 _cartridgeImage = data;
                 _cartridgePath = path;
                 ReplaceMachine(CreateMachine(_currentProfile, data));
@@ -295,7 +300,7 @@ public sealed partial class SordM5EmulatorSession : IRasterMachineSession, IMach
         try
         {
             string fullPath = Path.GetFullPath(path);
-            if (!string.Equals(Path.GetExtension(fullPath), ".cas", StringComparison.OrdinalIgnoreCase)) return false;
+            if (Path.GetExtension(fullPath).ToLowerInvariant() is not (".cas" or ".wav")) return false;
             byte[] data = File.ReadAllBytes(fullPath);
             lock (MediaLocks.Sync)
             lock (_sync)
@@ -351,7 +356,11 @@ public sealed partial class SordM5EmulatorSession : IRasterMachineSession, IMach
     private void ReplaceMachine(SordM5Machine machine)
     {
         if (_tapePath is not null) machine.Bus.Cassette.Restore(_machine.Bus.Cassette.Capture());
-        machine.Bus.SetSi5Attached(_machine.Bus.Si5 is not null);
+        machine.Bus.SetSi5Attached(_machine.Bus.Si5 is not null, _machine.Bus.GetSi5Rom(), _machine.Bus.Si5ExternalMemorySelect);
+        if (_machine.Bus.Fd5 is null) machine.Bus.DetachFd5();
+        if (_machine.Bus.Fd5 is not null && machine.Bus.Fd5 is null && TryLoadLocalRom("fd5.rom") is { } rom)
+            machine.Bus.AttachFd5(rom);
+        if (_machine.Bus.Pi5 is not null) machine.Bus.AttachPi5();
         SerialSocket.Serve(null);
         _machine = machine;
         ConnectDisk();

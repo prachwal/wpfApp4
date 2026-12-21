@@ -7,6 +7,10 @@
   <DataTemplate x:Key="BbcMicroSidePanel">
     <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12">
       <StackPanel>
+        <CheckBox Content="{Binding Loc[BbcMicro_JimRam]}" IsChecked="{Binding JimAttached, Mode=OneWay}"
+                  Command="{Binding ToggleJimCommand}" Margin="0,0,0,8" />
+        <CheckBox Content="Econet" IsChecked="{Binding EconetAttached, Mode=OneWay}"
+                  Command="{Binding ToggleEconetCommand}" Margin="0,0,0,8" />
         <controls:DriveTile Face="Cartridge"
                             Caption="{Binding Loc[BbcMicro_CartridgeHeader]}"
                             MediaText="{Binding CartridgeName}"

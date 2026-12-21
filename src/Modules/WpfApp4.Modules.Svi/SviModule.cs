@@ -22,7 +22,7 @@ public sealed class SviModule : MachineModuleBase
                 BadgeForeground: "#F8F9FA",
                 BadgeOverride: "pack://application:,,,/WpfApp4.Modules.Svi;component/Resources/SviBadge.xaml"),
             typeof(SviEmulatorSession), typeof(SviViewModel),
-            typeof(IEmulatorRuntimeController), typeof(IEmulatorCartridgeController), typeof(IEmulatorJoystickController), typeof(IEmulatorProfileSelector), typeof(IEmulatorCopyExpansions), typeof(IEmulatorPrinterController))
+            typeof(IEmulatorRuntimeController), typeof(IEmulatorCartridgeController), typeof(IEmulatorJoystickController), typeof(IEmulatorProfileSelector), typeof(IEmulatorCopyExpansions), typeof(IEmulatorPrinterController), typeof(IEmulatorVideoConnection), typeof(IEmulatorSerialHost))
     {
     }
 
