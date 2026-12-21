@@ -5,6 +5,7 @@ import json
 from pathlib import Path, PurePosixPath
 import re
 import sys
+import zipfile
 
 from material_manifest import artifact_path, fingerprint, valid_name, workspace_path, write_artifact
 from mtx_hdx_diagnostics import (archive_members, bios_jumps, decode_dpb, decode_dph, fixture_image,
@@ -185,7 +186,7 @@ def main():
             print(write_artifact(args.workspace, name, data, kind="synthetic_fixture", device="MTX HDX",
                                  parameters=parameters, generator_version="mtx-hdx-fixture/1",
                                  limitations=["Synthetic diagnostic data; physical HDX geometry remains unknown."]))
-    except (OSError, ValueError, KeyError) as error:
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
     return 0

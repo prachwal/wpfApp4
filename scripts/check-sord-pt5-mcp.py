@@ -147,17 +147,19 @@ def main():
                 pos += 12 + length
             assert any(zlib.decompress(b''.join(chunks))), 'Blank PT-5 preview'
         finally:
-            if instance:
-                try:
-                    call('machines_control', action='remove', instanceId=instance, force=True)
-                except (OSError, RuntimeError):
-                    pass
-            process.terminate()
             try:
-                process.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait()
+                if instance:
+                    try:
+                        call('machines_control', action='remove', instanceId=instance, force=True)
+                    except (OSError, RuntimeError, ValueError, KeyError, IndexError):
+                        pass
+            finally:
+                process.terminate()
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
 
 
 if __name__ == '__main__':

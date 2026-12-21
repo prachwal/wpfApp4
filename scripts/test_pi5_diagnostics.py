@@ -1,5 +1,9 @@
 """Tests for evidence-labelled netlists and independent 8255 vectors."""
 
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
 import unittest
 
 from pi5_mode2_vectors import CHIP_SIGNALS, vectors, wire_level
@@ -40,6 +44,22 @@ class Pi5DiagnosticsTests(unittest.TestCase):
         mapping["stb"]["bit"] = 8
         with self.assertRaises(ValueError):
             wire_level("stb", True, mapping)
+        for invalid in (None, {}, {"stb": {}}, {"stb": {"port": "C", "bit": True, "active_low": False}}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                wire_level("stb", True, invalid)
+
+    def test_cli_wiring_errors_and_determinism(self):
+        cli = Path(__file__).with_name("pi5_mode2_vectors.py")
+        first = subprocess.run([sys.executable, cli], check=True, capture_output=True)
+        second = subprocess.run([sys.executable, cli], check=True, capture_output=True)
+        self.assertEqual(first.stdout, second.stdout)
+        with tempfile.TemporaryDirectory() as directory:
+            wiring = Path(directory) / "wiring.json"
+            for content in ("{", "{}", "null"):
+                wiring.write_text(content, encoding="utf-8")
+                result = subprocess.run([sys.executable, cli, "--wiring", wiring], capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertNotIn("Traceback", result.stderr)
 
 
 if __name__ == "__main__":

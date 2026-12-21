@@ -11,9 +11,9 @@ CHIP_SIGNALS = {"stb": {"port": "C", "bit": 4, "active_low": True},
 
 
 def wire_level(signal, asserted, wiring):
-    entry = wiring[signal]
-    if (entry["port"] != "C" or type(entry["bit"]) is not int or not 0 <= entry["bit"] < 8
-            or type(entry["active_low"]) is not bool):
+    entry = wiring.get(signal) if isinstance(wiring, dict) else None
+    if (not isinstance(entry, dict) or entry.get("port") != "C" or type(entry.get("bit")) is not int
+            or not 0 <= entry["bit"] < 8 or type(entry.get("active_low")) is not bool):
         raise ValueError("Expected a Port C bit and boolean polarity")
     return {"port": entry["port"], "bit": entry["bit"], "level": int(asserted != entry["active_low"])}
 
@@ -126,9 +126,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--wiring", type=Path, help="Explicit logical signal to Port C mapping JSON")
     args = parser.parse_args()
-    wiring = json.loads(args.wiring.read_text(encoding="utf-8")) if args.wiring else CHIP_SIGNALS
-    print(json.dumps({"scope": "synthetic 8255 mode 2, not PI-5 electrical capture",
-                      "wiring": wiring, "cases": vectors(wiring)}, indent=2))
+    try:
+        wiring = json.loads(args.wiring.read_text(encoding="utf-8")) if args.wiring else CHIP_SIGNALS
+        print(json.dumps({"scope": "synthetic 8255 mode 2, not PI-5 electrical capture",
+                          "wiring": wiring, "cases": vectors(wiring)}, indent=2))
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
 
 
 if __name__ == "__main__":

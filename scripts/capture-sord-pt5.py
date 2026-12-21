@@ -11,7 +11,7 @@ import tempfile
 import time
 import urllib.request
 
-from material_manifest import fingerprint, write_artifact
+from material_manifest import artifact_path, fingerprint, valid_name, write_artifact
 
 
 def main():
@@ -24,8 +24,15 @@ def main():
     args = parser.parse_args()
     app = args.app.resolve()
     basic = args.basic.resolve()
-    rom_hash = fingerprint(basic.read_bytes())["sha256"]
-    app_hash = fingerprint(app.with_suffix(".dll").read_bytes())["sha256"]
+    try:
+        if not valid_name(args.name):
+            raise ValueError("Invalid capture filename prefix")
+        artifact_path(args.workspace, "synthetic_fixture", args.name + "-base.bas")
+        artifact_path(args.workspace, "emulator_capture", args.name + "-base-prt.bin")
+        rom_hash = fingerprint(basic.read_bytes())["sha256"]
+        app_hash = fingerprint(app.with_suffix(".dll").read_bytes())["sha256"]
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 51923))
     session = None
@@ -167,17 +174,19 @@ def main():
                                              **common)
                     print(f"{mode} {case}: {len(raw)} bytes, {sidecar}", flush=True)
         finally:
-            if instance:
-                try:
-                    call("machines_control", action="remove", instanceId=instance, force=True)
-                except (OSError, RuntimeError):
-                    pass
-            process.terminate()
             try:
-                process.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait()
+                if instance:
+                    try:
+                        call("machines_control", action="remove", instanceId=instance, force=True)
+                    except (OSError, RuntimeError, ValueError, KeyError, IndexError):
+                        pass
+            finally:
+                process.terminate()
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
 
 
 if __name__ == "__main__":

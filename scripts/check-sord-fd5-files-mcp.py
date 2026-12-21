@@ -181,14 +181,16 @@ with tempfile.TemporaryDirectory(prefix='sord-fd5-files-') as directory:
         control('set_expansion', expansionId='pi-5', attached=False)
         print('PI-5: FD-5 dependency protected; interface survived drive removal', flush=True)
     finally:
-        if instance:
-            try:
-                call('machines_control', action='remove', instanceId=instance, force=True)
-            except (OSError, RuntimeError):
-                pass
-        process.terminate()
         try:
-            process.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait()
+            if instance:
+                try:
+                    call('machines_control', action='remove', instanceId=instance, force=True)
+                except (OSError, RuntimeError, ValueError, KeyError, IndexError):
+                    pass
+        finally:
+            process.terminate()
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()

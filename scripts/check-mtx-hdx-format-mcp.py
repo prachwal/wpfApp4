@@ -158,13 +158,19 @@ def main():
             if not entered:
                 raise RuntimeError("The requested command was not entered; see the screen report")
         finally:
-            if instance:
+            try:
+                if instance:
+                    try:
+                        call("machines_control", action="remove", instanceId=instance, force=True)
+                    except (RuntimeError, OSError, ValueError, KeyError, IndexError):
+                        pass
+            finally:
+                process.terminate()
                 try:
-                    call("machines_control", action="remove", instanceId=instance, force=True)
-                except (RuntimeError, OSError):
-                    pass
-            process.terminate()
-            process.wait(timeout=15)
+                    process.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
 
 
 if __name__ == "__main__":

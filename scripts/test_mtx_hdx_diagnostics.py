@@ -123,6 +123,23 @@ class HdxDiagnosticsTests(unittest.TestCase):
             self.assertEqual(manifest["parameters"]["blocks"], 3)
             self.assertNotEqual(subprocess.run(command, capture_output=True).returncode, 0)
 
+    def test_cli_vectors_are_deterministic_and_bad_zip_is_reported(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = init_workspace(Path(directory) / "materials")
+            cli = Path(__file__).with_name("mtx-hdx-diagnose.py")
+            for name in ("first.json", "second.json"):
+                subprocess.run([sys.executable, str(cli), "vectors", str(root), name],
+                               check=True, capture_output=True)
+            self.assertEqual((root / "synthetic/first.json").read_bytes(),
+                             (root / "synthetic/second.json").read_bytes())
+            bad = Path(directory) / "bad.zip"
+            bad.write_bytes(b"not a zip")
+            result = subprocess.run([sys.executable, str(cli), "inspect", str(bad), str(root), "bad"],
+                                    capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Error:", result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

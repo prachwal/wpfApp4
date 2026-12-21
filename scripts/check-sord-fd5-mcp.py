@@ -221,16 +221,20 @@ with tempfile.TemporaryDirectory(prefix='sord-fd5-') as directory:
         media('disk_insert', filePath=str(saved_path))
         print(f'FD-5: {args.size_kib} KiB, restored during {phase}; head {head} sector written, saved and remounted through MCP')
     finally:
-        if instance:
+        try:
+            if instance:
+                try:
+                    call('machines_control', action='remove', instanceId=instance, force=True)
+                except (OSError, RuntimeError, ValueError, KeyError, IndexError):
+                    pass
+        finally:
             try:
-                call('machines_control', action='remove', instanceId=instance, force=True)
-            except (OSError, RuntimeError):
-                pass
-        if process:
-            process.terminate()
-            try:
-                process.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait()
-        rom.unlink()
+                if process:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=10)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait()
+            finally:
+                rom.unlink()
