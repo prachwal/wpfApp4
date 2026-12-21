@@ -6,6 +6,8 @@ Indeks osobnych planów wynikających z [macierzy sprzętu](../2026-12-20-new-ma
 
 [Odbiór zgłoszenia #48](sord-mtx-issue-48-acceptance.md) zbiera wyniki prób i otwarte blokady.
 
+[Lokalne materiały testowe Python](python-materials.md) opisują obszar roboczy, manifesty i bezpieczne kopiowanie.
+
 ## SVI
 
 - [SVI — karta 80 kolumn](svi-80-kolumn.md)
