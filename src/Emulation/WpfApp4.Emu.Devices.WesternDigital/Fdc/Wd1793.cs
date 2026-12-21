@@ -456,7 +456,12 @@ public sealed class Wd1793 : IPortMapped, IFloppyController
     private void BeginRead()
     {
         var image = _drives[_drive];
-        if (!IsReady || image is null || _headTracks[_drive] != _track) { FailRecordNotFound(); return; }
+        if (!IsReady || image is null || _headTracks[_drive] != _track || (uint)_track >= image.Tracks
+            || HeadSide >= image.Sides || _sector < image.FirstSector || _sector >= image.FirstSector + image.GetSectorCount(_track, HeadSide))
+        {
+            FailRecordNotFound();
+            return;
+        }
         if (!HasMatchingSide(image)) { FailRecordNotFound(); return; }
         try
         {

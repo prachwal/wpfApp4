@@ -47,6 +47,22 @@ public sealed class MtxImdImageTests
         Assert.Equal(0xc080, bus.Fdx!.Capture().DmaAddress);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    [InlineData(255)]
+    public void FdxReportsRecordNotFoundForInvalidImdSector(byte sector)
+    {
+        MtxBus bus = new();
+        bus.SetFdxAttached(true);
+        bus.InsertDisk(0, new MtxImdImage(Image(), false));
+        bus.Out(0x44, 0x24);
+        bus.Out(0x42, sector);
+        bus.Out(0x40, 0x80);
+        bus.Advance(100_000);
+        Assert.Equal(0x10, bus.In(0x40) & 0x10);
+    }
+
     [Fact]
     public void RejectsTruncatedAndDamagedImages()
     {

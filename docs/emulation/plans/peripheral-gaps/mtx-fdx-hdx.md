@@ -2,7 +2,7 @@
 
 ## Stan
 
-Dodano kontroler FDCX1 z DMA i mapą portów FDX oraz wybór FDX w sesji MTX512 i MCP. Rozruch z oryginalnym CP/M i protokół HDX pozostają otwarte.
+Dodano kontroler FDCX1 z DMA i mapą portów FDX oraz wybór FDX w sesji MTX512 i MCP. CP/M uruchomiono diagnostycznie z lokalnego obrazu Type 07. Rozruch bez zmian ROM-u i protokół HDX pozostają otwarte.
 
 ## Zakres
 
@@ -35,13 +35,27 @@ Testy odtwarzają również stan odczytu i zapisu przez DRQ po przesłaniu 17 ba
 - [ ] Zbadać sterowniki HDX w MEMU oraz schematy. Protokół HDX wymaga potwierdzenia.
 - [x] Udostępnić osobne mapowanie FDX, bootstrap i lokalny `roms/mtx/fdx.rom` (8 KiB) w sesji. Magistrala rozdziela FDX i SDX, test CPU sprawdza DMA oraz odtworzenie transferu. Instrukcja FDX, s. 3–4, opisuje początkowe okno 0000–7FFF i kopię bootstrapu w F000.
 - [x] Odtworzyć transfer FDX podczas odczytu i zapisu przez DRQ oraz podczas DMA.
-- [ ] Sprawdzić rozruch CP/M z FDX i odczyt/zapis na HDX.
+- [ ] Potwierdzić rozruch FDX z niezmienionym ROM-em. Odczyt i zapis HDX pozostają otwarte.
 
 ## Odbiór
 
-- [ ] Rozruch CP/M FDX i odczyt/zapis na HDX z legalnymi lokalnymi obrazami; odrębne testy portów.
+- [ ] Rozruch CP/M FDX bez modyfikacji ROM-u i odczyt/zapis na HDX z lokalnymi obrazami.
 
 Testy lokalne obejmują syntetyczny bootstrap, DMA i odtworzenie transferu. MCP potwierdza podłączenie FDX, cztery napędy oraz wykonanie diagnostycznego ROM-u. Oryginalny rozruch CP/M nie został potwierdzony.
+
+Ślad FDX01 i FDX02 wykazał, że po skopiowaniu kodu do RAM-u ROM zapisuje `0` do portu `00h`. Magistrala zwalnia teraz okno FDX również dla tej wartości. Test MCP potwierdził przejście do kodu RAM i poleceń kontrolera.
+
+W teście lokalnym FDX01 z napędem 5,25″ zatrzymuje się na sprawdzaniu READY. FDX02 z dostarczonym `Dave07Sys.imd` powtarza inicjalizację napędu. Diagnostyczne ustawienie flagi wyboru interfejsu w RAM pozwoliło dojść do odczytu sektorów. Wymaga to ustalenia sposobu wyboru typu napędu przy rozruchu. Obraz Dave07 jest konwersją Type 07, a `FDX54SYS.zip` zawiera pliki CP/M i źródła BIOS-u.
+
+Ślad ujawnił też próbę odczytu sektora poza zakresem obrazu IMD. Kontroler zgłasza teraz `Record Not Found`. Test regresji sprawdza ten przypadek.
+
+## Rozruch diagnostyczny
+
+ROM E435 startuje z typem 03, który wykonuje podwójne kroki dla dysku 80-ścieżkowego Type 07. Dodatkowo warunek READY w obu sprawdzonych ROM-ach wybiera bit przeciwny do oczekiwanego na podstawie tabeli sygnałów instrukcji FDX. Przyczyna tej rozbieżności pozostaje do wyjaśnienia.
+
+Tymczasowa kopia E435 z typem 07 i odwróconym skokiem READY uruchomiła CP/M z `Dave07Sys.imd`. Ślad wywołań BDOS potwierdził prompt `A>` oraz wynik `DIR` zawierający pliki systemowe. MCP potwierdził wektory CP/M w uruchomionej aplikacji. Oba oryginalne ROM-y pozostały bez zmian. Wyświetlanie całej konsoli FDX w interfejsie aplikacji nie zostało potwierdzone.
+
+`python scripts/create-mtx-fdx-diagnostic-rom.py` tworzy lokalny `roms/mtx/fdx-diagnostic.rom` z rozpoznanego E435. Skrypt nie nadpisuje istniejących plików. Do ręcznego testu można użyć tej kopii jako `roms/mtx/fdx.rom` w katalogu uruchomieniowym aplikacji, zachowując poprzedni plik. Kopia służy wyłącznie do diagnozy.
 
 FDX udostępnia cztery napędy w panelu. Obrazy ImageDisk (`.imd`) zachowują kolejność sektorów i rozmiar sektora dla każdej ścieżki. Obsługiwane są sektory zwykłe i skompresowane o rozmiarze 128–1024 B z kolejnymi numerami od 1. Brakujące, uszkodzone i oznaczone jako usunięte sektory są odrzucane. Obrazy surowe `.dsk` zachowują dotychczasową geometrię 256 B.
 

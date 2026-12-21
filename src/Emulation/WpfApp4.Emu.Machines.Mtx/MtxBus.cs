@@ -448,7 +448,7 @@ public sealed class MtxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAud
         {
             // Memory page / ROM enable register (RELCPMH + ROM page + RAM page)
             _pageRegister = value;
-            if ((value & 0x80) != 0) _fdxBootMapped = false;
+            if (_fdxBootMapped) _fdxBootMapped = false;
         }
         else if (p == 0x04)
         {

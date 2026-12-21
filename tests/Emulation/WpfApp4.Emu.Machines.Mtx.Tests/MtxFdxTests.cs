@@ -89,6 +89,31 @@ public sealed class MtxFdxTests
     }
 
     [Fact]
+    public void DeselectingDriveDoesNotStopItsMotorOrClearReady()
+    {
+        var bus = new MtxBus();
+        bus.SetFdxAttached(true);
+        bus.Fdx!.Insert(0, new TestDisk());
+        bus.Out(0x44, 0x1c);
+        bus.Out(0x44, 0x18);
+        Assert.Equal(0, bus.In(0x40) & 0x80);
+    }
+
+    [Fact]
+    public void FirstPageRegisterWriteReleasesFdxBootstrapEvenWhenZero()
+    {
+        var bus = new MtxBus(osRom: [0xf3]);
+        byte[] boot = new byte[MtxBus.RomSize];
+        boot[0] = 0x42;
+        bus.SetFdxAttached(true, boot);
+        Assert.Equal(0x42, bus.Read(0));
+        bus.Out(0, 0);
+        Assert.Equal(0xf3, bus.Read(0));
+        bus.Reset();
+        Assert.Equal(0x42, bus.Read(0));
+    }
+
+    [Fact]
     public void FdxStatusReportsDriveOptionsAndExcludesSdx()
     {
         var bus = new MtxBus();

@@ -42,7 +42,8 @@ public sealed class MtxFdxController
         _control = 0;
         _dmaAddress = 0;
         _fdc.Reset();
-        _fdc.MotorOn = false;
+        // FDX's drive-select enable does not switch off the spindle or READY.
+        _fdc.MotorOn = true;
     }
 
     // perf-reviewed 2026-12-20: 10M alternating status reads, Release without tiering, 45.76 -> 52.62 ms, 0 B allocated.
@@ -68,7 +69,6 @@ public sealed class MtxFdxController
                 _fdc.SelectedDrive = value & 3;
                 _fdc.SelectedSide = (value >> 7) & 1;
                 _fdc.SetDensity((value & 8) != 0);
-                _fdc.MotorOn = (value & 4) != 0;
                 break;
             case 6: _dmaAddress = (ushort)((_dmaAddress & 0xff00) | value); break;
             case 7: _dmaAddress = (ushort)((_dmaAddress & 0x00ff) | (value << 8)); break;
