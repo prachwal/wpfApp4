@@ -123,6 +123,18 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
     public bool InterruptRequest => _pendingInterrupts.Count != 0
         || (_pioPhase == PioPhase.Result && _pioResultCount == 7 && _pioResultIndex == 0);
 
+    /// <summary>Report an external READY transition to the controller's drive polling logic.</summary>
+    public void SignalReadyChange(int drive, bool ready)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(drive);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(drive, _driveCount);
+        _pendingInterrupts.Enqueue([(byte)(0xc0 | drive | (ready ? 0 : 0x08)), _cylinder[drive]]);
+    }
+
+    /// <summary>Whether the PIO drive has media and its motor is running.</summary>
+    public bool IsPioDriveReady(int drive) => drive >= 0 && drive < _driveCount && _motor
+        && (_images[drive] is not null || _dskImages[drive] is not null);
+
     /// <summary>Assert the external terminal-count line on a PIO controller.</summary>
     public void TerminalCount()
     {

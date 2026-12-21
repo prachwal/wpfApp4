@@ -7,7 +7,8 @@ using WpfApp4.Emu.Devices.Fdc;
 namespace WpfApp4.Emu.Machines.SordM5;
 
 public sealed record SordFd5State(byte[] Ram, CpuSnapshot Cpu, Ppi8255State Ppi,
-    Fdc765State Fdc, byte Data, byte Control, long Credit, long MotorRemaining, bool Nmi, long ClockRemainder);
+    Fdc765State Fdc, byte Data, byte Control, long Credit, long MotorRemaining, bool Nmi, long ClockRemainder,
+    bool Ready = false);
 
 // FD-5 has its own Z80, 16 KB ROM, RAM, 8255 host interface and µPD765.
 // Port mapping: https://github.com/mamedev/mame/blob/master/src/mame/sord/m5.cpp
@@ -21,6 +22,7 @@ public sealed class SordFd5 : IBus, IPortBus
     internal void Disconnect() => Interface.Nmi -= _cpu.RaiseNmi;
     private readonly CpuZ80 _cpu;
     private long _credit, _motorRemaining, _clockRemainder;
+    private bool _ready;
 
     public SordFd5(ReadOnlySpan<byte> rom, SordPi5? parallelInterface = null)
     {
@@ -41,6 +43,7 @@ public sealed class SordFd5 : IBus, IPortBus
         _cpu.Reset();
         Fdc.Reset();
         _credit = _motorRemaining = _clockRemainder = 0;
+        _ready = false;
     }
 
     // Two 6116 chips use A0–A10 and separate selects from A14–A15.
@@ -80,6 +83,7 @@ public sealed class SordFd5 : IBus, IPortBus
             case 0x40:
                 _motorRemaining = 3L * SordM5Bus.ClockHz;
                 Fdc.SetMotor(true);
+                PollReady();
                 break;
             case 0x50: Fdc.TerminalCount(); break;
         }
@@ -90,6 +94,7 @@ public sealed class SordFd5 : IBus, IPortBus
 
     public void Advance(long cycles)
     {
+        PollReady();
         long scaled = cycles * 4_000_000 + _clockRemainder;
         _credit += scaled / SordM5Bus.ClockHz;
         _clockRemainder = scaled % SordM5Bus.ClockHz;
@@ -102,14 +107,27 @@ public sealed class SordFd5 : IBus, IPortBus
             Fdc.Advance(step);
         }
         if (_motorRemaining > 0 && (_motorRemaining -= cycles) <= 0)
+        {
             Fdc.SetMotor(false);
+            PollReady();
+        }
+    }
+
+    private void PollReady()
+    {
+        // READY comes from the drive connector through 74LS14. Model a mounted,
+        // spinning drive as ready; the 8272 reports changes through SIS.
+        bool ready = Fdc.IsPioDriveReady(0);
+        if (ready == _ready) return;
+        _ready = ready;
+        Fdc.SignalReadyChange(0, ready);
     }
 
     public SordFd5State CaptureState()
     {
         var pi = Interface.CaptureState();
         return new((byte[])_ram.Clone(), _cpu.Capture(), pi.Ppi,
-            Fdc.CaptureState(), pi.Data, pi.Control, _credit, _motorRemaining, pi.Nmi, _clockRemainder);
+            Fdc.CaptureState(), pi.Data, pi.Control, _credit, _motorRemaining, pi.Nmi, _clockRemainder, _ready);
     }
 
     public void RestoreState(SordFd5State state)
@@ -128,5 +146,6 @@ public sealed class SordFd5 : IBus, IPortBus
         _motorRemaining = state.MotorRemaining;
         _clockRemainder = state.ClockRemainder;
         Fdc.SetMotor(_motorRemaining > 0);
+        _ready = state.Ready;
     }
 }

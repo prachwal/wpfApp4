@@ -8,6 +8,34 @@ public sealed class SordFd5RomTests
         AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", "roms", "sordm5"));
 
     [Fact]
+    public void DriveReadyChangesInterruptOnlyWithSpinningMedia()
+    {
+        SordFd5 board = new(new byte[0x4000]);
+        board.Out(0x40, 0);
+        Assert.False(board.Fdc.InterruptRequest);
+        board.Fdc.Insert(0, new SordFd5DiskImage(new byte[160 * 1024], writable: true));
+        board.Advance(1);
+        Assert.True(board.Fdc.InterruptRequest);
+        board.Fdc.WriteData(0x08);
+        Assert.Equal(0xc0, board.Fdc.ReadData());
+        Assert.Equal(0, board.Fdc.ReadData());
+        board.Out(0x40, 0);
+        Assert.False(board.Fdc.InterruptRequest);
+
+        var state = board.CaptureState();
+        board.RestoreState(state with { MotorRemaining = 1 });
+        board.Advance(1);
+        Assert.True(board.Fdc.InterruptRequest);
+        board.Fdc.WriteData(0x08);
+        Assert.Equal(0xc8, board.Fdc.ReadData());
+        Assert.Equal(0, board.Fdc.ReadData());
+        board.Reset();
+        Assert.False(board.Fdc.InterruptRequest);
+        board.Out(0x40, 0);
+        Assert.True(board.Fdc.InterruptRequest);
+    }
+
+    [Fact]
     public void OriginalFirmwareStartsAndAcknowledgesHostData()
     {
         string path = Path.Combine(RomDirectory, "fd5.rom");
@@ -52,5 +80,8 @@ public sealed class SordFd5RomTests
 
         Assert.Equal(0x3d, board.Interface.CaptureState().Data);
         Assert.True(board.Fdc.MotorOn);
+        var pio = board.Fdc.CaptureState().Pio;
+        Assert.NotNull(pio);
+        Assert.NotEqual((byte)0x03, pio.Command[0]); // Firmware advanced past SPECIFY.
     }
 }
