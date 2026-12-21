@@ -19,7 +19,7 @@ foreach (string input in args)
 {
     using var stream = File.OpenRead(input);
     using var result = PrinterInterpreter.Render(stream, new(PrinterKind.SordPt5, Dpi: 216, Strict: true));
-    File.WriteAllBytes(input + ".png", result.Pages.Single().ToPng());
+    if (result.Pages.Count > 0) File.WriteAllBytes(input + ".png", result.Pages.Single().ToPng());
 }
 """
 
@@ -66,7 +66,10 @@ def compare(source, image):
     for x, y in dots:
         left, right = (216 + x * 36 + 5) // 10, (216 + (x + 1) * 36 + 5) // 10
         top, bottom = (216 + y * 30 + 5) // 10, (216 + (y + 1) * 30 + 5) // 10
-        for row in range(top, bottom):
+        left, right = max(0, left), min(width, right)
+        if left >= right:
+            continue
+        for row in range(max(0, top), min(height, bottom)):
             start = row * width + left
             expected[start:start+right-left] = b"\x01" * (right - left)
     if actual != expected:
@@ -104,7 +107,11 @@ def main():
         subprocess.run(["dotnet", "restore", str(project), "--configfile", str(config), "--nologo"], check=True)
         subprocess.run(["dotnet", "run", "--project", str(project), "--no-restore", "--", *map(str, paths)], check=True)
         for path, data in zip(paths, fixtures):
-            compare(data, Path(str(path) + ".png").read_bytes())
+            image = Path(str(path) + ".png")
+            if image.exists():
+                compare(data, image.read_bytes())
+            elif pixels(parse(data))[2]:
+                raise AssertionError(f"C# produced no page for {path.name}")
     print(f"C# MSB preview matches {len(fixtures)} graphics streams")
 
 

@@ -19,6 +19,7 @@ def main():
     parser.add_argument("--basic", type=Path, required=True, help="Local authorized BASIC-F cartridge")
     parser.add_argument("--workspace", type=Path, required=True, help="Initialized external materials workspace")
     parser.add_argument("--name", required=True, help="New capture filename prefix")
+    parser.add_argument("--controls", nargs="?", const="all", choices=("all", "output"), help="Capture controlled BASIC-F probes")
     parser.add_argument("--app", type=Path, default=Path("src/WpfApp4/bin/Debug/net10.0-windows/WpfApp4.exe"))
     args = parser.parse_args()
     app = args.app.resolve()
@@ -98,9 +99,12 @@ def main():
                 return base64.b64decode(vdp["Vram"])
 
             def type_line(line):
+                shifted = {'"': 'D2', '#': 'D3', '$': 'D4', '(': 'D8', ')': 'D9', '=': 'OemMinus'}
+                plain = {' ': 'Space', ':': 'OemQuotes', ',': 'OemComma',
+                         ';': 'OemSemicolon'}
                 for char in line:
-                    key = {" ": "Space", '"': "D2", ":": "OemQuotes"}.get(char, char)
-                    if char.isalpha() or char == '"':
+                    key = shifted.get(char, plain.get(char, char))
+                    if char.isalpha() or char in shifted:
                         with ThreadPoolExecutor(max_workers=1) as pool:
                             shift = pool.submit(call, "keyboard_send", keys="LeftShift", toElement=True, holdMs=400)
                             time.sleep(0.10)
@@ -127,6 +131,10 @@ def main():
                 raise AssertionError("No BASIC-F Ready prompt")
             control("set_speed", speed="realtime")
             call("ui_interact", action="focus", automationId="MachineScreenBorder")
+            if args.controls:
+                from sord_pt5_cases import capture_controls
+                capture_controls(args.workspace, args.name, rom_hash, app_hash, str(state.get("version", "unknown")), type_line, control, screen, listings=args.controls == "all")
+                return
             # Change one source parameter at a time from the first sample.
             for case, source in (("base", "10 REM PT5"), ("char", "10 REM PT6"),
                                  ("line", "20 REM PT5")):

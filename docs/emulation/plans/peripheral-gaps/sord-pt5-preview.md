@@ -26,7 +26,17 @@ Dla programów `10 REM PT5`, `10 REM PT6` i `20 REM PT5` uzyskano po 12 B PRT i 
 - `577DE870EF54567F3E5DD649FA85A526A8FCE9AE9B4EE7DC38FE6D0505E139BA`
 - `D1B3D052D4C6460456935731A98A5BF52001BEFE1A7836C045E02D08E01791EA`
 
-To ślad emulatora z lokalnego BASIC-F. Nie wykonano pomiaru fizycznego PT-5, skanu wydruku, orientacji bitów, mechanizmu ani BUSY. Osobne próbki pojedynczych pikseli i szerokości grafiki 1/7/8/9/255/256 wymagają dalszej próby firmware. Granice długości sprawdzono syntetycznie.
+To ślad emulatora z lokalnego BASIC-F. Nie wykonano pomiaru fizycznego PT-5, skanu wydruku, orientacji bitów, mechanizmu ani BUSY.
+
+## Próby kontrolowane BASIC-F
+
+`python scripts/capture-sord-pt5.py --basic <lokalny-kartridż> --workspace <obszar> --name <nowa-nazwa> --controls` zapisuje źródła, strumienie i manifesty poza repozytorium. `--controls output` wykonuje tylko próby PRINT#. Port MCP musi być wolny. Skrypt czeka na zakończenie programu i ponawia wejście po błędzie klawiatury.
+
+W próbie `pt5-final` porównano siedem par LIST i jedenaście par PRINT#. Zmiana A/B zmieniała ostatni glif. LIST dla 7/8/9 i 31/32 znaków wysłał po jednym bloku `ESC K 08 00` na znak i końcowe CR LF. PRINT# potwierdził te same glify A/B. Dla 255/256 znaków PRI wysłał 255/256 oddzielnych bloków po 8 kolumn oraz po trzy CR LF. PRT zawierał 255/256 liter i po trzy CR LF. Pozycje zawijania zależały od stanu kolumny wyjściowej.
+
+CR dał CR LF w obu trybach. LF i FF dały w PRT odpowiednio `0A` i `0C`, a w PRI po jednym bloku glifu. Te próby nie wytworzyły pojedynczego bloku o szerokości 255 lub 256 kolumn. Takie długości sprawdza osobny test syntetyczny. Nie ustalono znaczenia glifów sterujących na fizycznym PT-5.
+
+`python scripts/check-sord-pt5-controls.py <obszar>/captures pt5-final` sprawdza manifesty, wyniki i wypisuje podsumowanie JSON. Wszystkie 18 par przeszło. Porównanie MSB z C# objęło 18 strumieni PRI oraz 3 syntetyczne. Porównanie długich strumieni uwzględnia przycięcie do granic strony.
 
 ## Weryfikacja
 
