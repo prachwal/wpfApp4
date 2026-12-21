@@ -357,8 +357,10 @@ public sealed class Cpu80286Tests
         cpu.GetRegister("SP").Should().Be(0x0800);
     }
 
-    [Fact]
-    public void ProtectedModeTaskCall_ShouldSaveCurrentTaskAndIretToBacklinkTask()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ProtectedModeTaskCall_ShouldSaveCurrentTaskAndIretToBacklinkTask(bool indirect)
     {
         var (cpu, bus) = Create(
             [0x0F, 0x01, 0x16, 0x00, 0x02, // LGDT [0200]
@@ -378,8 +380,19 @@ public sealed class Cpu80286Tests
         bus.WriteWord(0x033A, 0x0030); // task gate selects TSS 2
         bus.Write(0x033D, 0x85); // present, DPL 0, task gate
         bus.Write(0x0180, 0x9A); bus.WriteWord(0x0181, 0); bus.WriteWord(0x0183, 0x0038); // CALL task gate
-        bus.Write(0x0185, 0xCD); bus.Write(0x0186, 0x20); // INT 20h task gate
         bus.Write(0x0187, 0xEA); bus.WriteWord(0x0188, 0); bus.WriteWord(0x018A, 0x0030); // JMP TSS 2
+        if (indirect)
+        {
+            // CS:CALL FAR [0400] uses the same task gate and has the same return IP.
+            bus.Write(0x0180, 0x2E); bus.Write(0x0181, 0xFF); bus.Write(0x0182, 0x1E);
+            bus.WriteWord(0x0183, 0x0400);
+            bus.WriteWord(0x0480, 0); bus.WriteWord(0x0482, 0x0038);
+            // CS:JMP FAR [0404] targets the TSS directly.
+            bus.Write(0x0187, 0x2E); bus.Write(0x0188, 0xFF); bus.Write(0x0189, 0x2E);
+            bus.WriteWord(0x018A, 0x0404);
+            bus.WriteWord(0x0484, 0); bus.WriteWord(0x0486, 0x0030);
+        }
+        bus.Write(0x0185, 0xCD); bus.Write(0x0186, 0x20); // INT 20h task gate
         bus.WriteWord(0x0602, 0x0030); // IDT task gate targets TSS 2 (vector 20h)
         bus.Write(0x0605, 0x85); // present, DPL 0, task gate
         bus.Write(0x0280, 0xCF); // IRET in task 2 returns through backlink.

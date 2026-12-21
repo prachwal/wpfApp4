@@ -640,14 +640,7 @@ public sealed partial class Cpu80286
                     ushort returnIp = _state.IP;
                     if (_state.ProtectedModeEnabled)
                     {
-                        if (!TryValidateProtectedCodeSegment(newCs, newIp, out var descriptor, out _, out byte vector, out ushort errorCode))
-                        {
-                            ServiceProtectedFault(vector, errorCode);
-                            return;
-                        }
-                        Push16(returnCs);
-                        Push16(returnIp);
-                        InstallProtectedCodeSegment(newCs, newIp, descriptor);
+                        TransferProtectedFar(newCs, newIp, isCall: true, returnCs, returnIp);
                     }
                     else
                     {
@@ -667,7 +660,7 @@ public sealed partial class Cpu80286
                     if (!mem) { RaiseUndefinedOpcode(); return; }
                     ushort newIp = ReadRm16(rm);
                     ushort newCs = ReadMem16(rm.Segment, unchecked((ushort)(rm.Offset + 2)), rm.SegmentRegister);
-                    if (_state.ProtectedModeEnabled) LoadProtectedCodeSegment(newCs, newIp);
+                    if (_state.ProtectedModeEnabled) TransferProtectedFar(newCs, newIp, isCall: false);
                     else
                     {
                         _state.IP = newIp;
