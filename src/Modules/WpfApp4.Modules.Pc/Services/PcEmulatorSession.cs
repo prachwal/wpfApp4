@@ -37,6 +37,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     public const int ScreenHeight = 400;
     public const string BiosFile = "ibm-pc-5150-glabios.rom";
     public const string AtBiosFile = "ibm-pc-at-5170-bios.rom";
+    public const string Atlas286BiosFile = "atlas286-pb686-bios.rom";
     public const string XtIdeRomFile = "XTIDE_UNIVERSAL_BIOS_r625_XT_300H.ROM";
     public const string RomFolder = "ibm-pc-5150";
     /// <summary>PS/2 boards: an optional own BIOS <c>roms/&lt;board&gt;/&lt;board&gt;-bios.rom</c> (25/30: 8, 40 or 64 KiB; 286 models: 64 KiB) before the GLaBIOS XT / AT BIOS.</summary>
@@ -264,7 +265,9 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     private static bool IsMonochromeConfiguration(MachineConfiguration configuration) => configuration.Has(CardIds.Mda) || configuration.Has(CardIds.Hercules);
 
     /// <summary>The BIOS file of the configuration (XT: 8 KiB; AT and 386: 64 KiB).</summary>
-    public string BiosFileName => Is386 ? Bios386File : IsAt ? AtBiosFile : BiosFile;
+    public string BiosFileName => Is386 ? Bios386File : IsAt ?
+        _configuration.BoardKey == PcBoards.Ibm5170Key && _configuration.Parameter(PcHardwareMapper.BiosParameter) == PcBoards.Atlas286Bios
+            ? Atlas286BiosFile : AtBiosFile : BiosFile;
 
     /// <summary>The folder under <c>roms/</c> the configuration reads its files from.</summary>
     public string RomFolderName => Is386 ? Rom386Folder : IsAt ? AtRomFolder : RomFolder;

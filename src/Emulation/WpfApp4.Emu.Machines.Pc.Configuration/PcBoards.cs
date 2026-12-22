@@ -11,6 +11,7 @@ public static class PcBoards
     public const string Ibm5150Key = "ibm-pc-5150";
     public const string Ibm5160Key = "ibm-pc-5160";
     public const string Ibm5170Key = "ibm-pc-5170";
+    public const string Atlas286Bios = "atlas286";
     public const string Generic386Key = "generic-pc-386";
     public const string Generic486Key = "generic-pc-486";
     public const string Ps2Model25Key = "ibm-ps2-25";
@@ -46,7 +47,7 @@ public static class PcBoards
         [512, 640, 1024, 2048, 3072, 4096, 8192, 16384], 2048, [6000000], 6000000L,
         Parameters: [
             new("cpu", "Pc_Param_Cpu", ParameterKind.Model, [new("80286", "Pc_Opt_Cpu80286")], "80286", Group: "general"),
-            new("bios", "Pc_Param_Bios", ParameterKind.Choice, [new("", "Pc_Opt_BiosAt5170")], "", Group: "advanced", Files: new("ibm-pc-at-5170", "*.rom", 65536))
+            new("bios", "Pc_Param_Bios", ParameterKind.Choice, [new("", "Pc_Opt_BiosAt5170"), new(Atlas286Bios, "Pc_Opt_BiosAtlas286")], "", Group: "advanced", Files: new("ibm-pc-at-5170", "*.rom", 65536))
         ],
         Planar: [],
         Timing: new(ExactPrefetch: false, DramRefresh: new(Enabled: false, StealClocks: 4), CgaWaitStates: new("off", 0)),

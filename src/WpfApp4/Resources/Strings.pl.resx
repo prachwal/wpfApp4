@@ -2696,6 +2696,7 @@
   <data name="Pc_Opt_BiosGlabios" xml:space="preserve"><value>Automatyczny (łatany GLaBIOS, jeśli jest w roms/)</value></data>
   <data name="Pc_Opt_BiosAt" xml:space="preserve"><value>Automatyczny (BIOS IBM PC/AT 5170, jeśli jest w roms/)</value></data>
   <data name="Pc_Opt_BiosAt5170" xml:space="preserve"><value>Automatyczny (BIOS IBM PC/AT 5170)</value></data>
+  <data name="Pc_Opt_BiosAtlas286" xml:space="preserve"><value>Atlas 286 (lokalna kompilacja PB686)</value></data>
   <data name="Pc_Opt_BiosBochs386" xml:space="preserve"><value>Automatyczny (Bochs BIOS legacy 386, jeśli jest w roms/)</value></data>
   <data name="PcPreset_generic-pc-286-hercules" xml:space="preserve"><value>Generic PC 286 (Hercules, Sound Blaster, 5,25" 1,2 MB + 3,5" 1,44 MB)</value></data>
   <data name="PcPreset_generic-pc-286-mda" xml:space="preserve"><value>Generic PC 286 (MDA, Sound Blaster, 5,25" 1,2 MB + 3,5" 1,44 MB)</value></data>

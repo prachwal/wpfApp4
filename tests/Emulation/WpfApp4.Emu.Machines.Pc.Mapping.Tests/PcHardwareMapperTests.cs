@@ -96,6 +96,15 @@ public sealed class PcHardwareMapperTests
         Assert.Equal("80286", mapping.Cpu);
     }
 
+    [Fact]
+    public void Atlas286_IsAnExplicit5170BiosChoice()
+    {
+        var config = PcModuleConfigurations.FindBasic("pc5170-ega")! with { Parameters = new Dictionary<string, string> { ["bios"] = PcBoards.Atlas286Bios } };
+        var check = PcStartCheck.Run(config);
+        Assert.True(check.CanStart, string.Join(", ", check.InvalidCodes.Concat(check.Gaps)));
+        Assert.NotNull(check.Mapping!.At);
+    }
+
     [Theory]
     [MemberData(nameof(XtProfiles))]
     public void Xt_ProfileEquivalentConfigurationWithXtIde_EqualsTheOldRecord(string video, string preset)

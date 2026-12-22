@@ -393,7 +393,8 @@ public static class PcHardwareMapper
         // no path, or drive D: on the XT-IDE card, which has one drive.
         Add(HardDiskFolders(configuration).Any(folder => folder.Path is null || (!at && folder.Point != "hd0")), PcMappingGaps.HardDiskFolder);
         Add(!JumpersAreDefault(configuration, at), PcMappingGaps.Jumpers);
-        Add(!string.IsNullOrWhiteSpace(configuration.Parameter(BiosParameter)), PcMappingGaps.Bios);
+        var bios = configuration.Parameter(BiosParameter);
+        Add(!string.IsNullOrWhiteSpace(bios) && !(board.Key == PcBoards.Ibm5170Key && bios == PcBoards.Atlas286Bios), PcMappingGaps.Bios);
         if (at)
             Add(configuration.Has(PcTileIds.Cassette) || Attached(configuration, ParallelCards, AttachmentIds.ParallelCovox) is not null
                 || Attached(configuration, ParallelCards, AttachmentIds.ParallelPrinter) is not null || Attached(configuration, [CardIds.MultiIo], AttachmentIds.GameJoystick) is not null,

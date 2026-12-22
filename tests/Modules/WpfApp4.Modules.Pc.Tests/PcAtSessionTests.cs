@@ -1,5 +1,6 @@
 using System.IO;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Machines.Pc.Configuration;
 using WpfApp4.Emu.Machines.Pc;
 using WpfApp4.Modules.Pc.Services;
 using WpfApp4.Services;
@@ -96,6 +97,20 @@ public sealed class PcAtSessionTests : IDisposable
         Assert.True(session.SelectProfile(AtProfile));
 
         Assert.False(session.HasBios);
+    }
+
+    [Fact]
+    public void Atlas286_IsOptInAndNeverFallsBackToTheIbmBios()
+    {
+        string bios = NewFile("atlas.rom", 0x10000);
+        PcEmulatorSession session = new(name => name == PcEmulatorSession.Atlas286BiosFile ? bios : null);
+        _sessions.Add(session);
+        Assert.True(session.SelectProfile(AtProfile));
+        Assert.False(session.HasBios);
+        var config = session.Configuration with { Parameters = new Dictionary<string, string> { ["bios"] = PcBoards.Atlas286Bios } };
+        Assert.True(session.SetConfiguration(config));
+        Assert.Equal(PcEmulatorSession.Atlas286BiosFile, session.BiosFileName);
+        Assert.True(session.HasBios);
     }
 
     [Fact]
