@@ -121,7 +121,20 @@ public sealed partial class Cpu8086
         Opcodes.Register(0xFF, (byte)0x88, opcode => { byte modrm = ReadModRm8(); var rm = DecodeRm(modrm); WriteRm8(rm, GetReg8((modrm >> 3) & 7)); _extraCyclesThisStep += rm.IsMemory ? 9 : 2; }); // MOV Eb,Gb
         Opcodes.Register(0xFF, (byte)0x89, opcode => { byte modrm = ReadModRm8(); var rm = DecodeRm(modrm); WriteRm16(rm, GetReg16((modrm >> 3) & 7)); _extraCyclesThisStep += rm.IsMemory ? 9 : 2; }); // MOV Ev,Gv
         Opcodes.Register(0xFF, (byte)0x8A, opcode => { byte modrm = ReadModRm8(); var rm = DecodeRm(modrm); SetReg8((modrm >> 3) & 7, ReadRm8(rm)); _extraCyclesThisStep += rm.IsMemory ? 8 : 2; }); // MOV Gb,Eb
-        Opcodes.Register(0xFF, (byte)0x8B, opcode => { byte modrm = ReadModRm8(); var rm = DecodeRm(modrm); SetReg16((modrm >> 3) & 7, ReadRm16(rm)); _extraCyclesThisStep += rm.IsMemory ? 8 : 2; }); // MOV Gv,Ev
+        // perf-reviewed 2026-12-22: MOV/JMP Release, 250k steps, 0 B; see pc.md.
+        Opcodes.Register(0xFF, (byte)0x8B, opcode => // MOV Gv,Ev
+        {
+            byte modrm = ReadModRm8();
+            var rm = DecodeRm(modrm, scheduleMemoryRead: _exactTimingEnabled && (modrm >> 6) != 3);
+            SetReg16((modrm >> 3) & 7, ReadRm16(rm));
+            if (_exactTimingEnabled && rm.IsMemory)
+            {
+                // The destination register is loaded after the operand bus transfers.
+                AdvancePrefetchCycles(2);
+                _exactStepCyclesFollowTrace = true;
+            }
+            _extraCyclesThisStep += rm.IsMemory ? 8 : 2;
+        });
         Opcodes.Register(0xFF, (byte)0x8C, opcode => { byte modrm = ReadModRm8(); var rm = DecodeRm(modrm); WriteRm16(rm, GetSegReg((modrm >> 3) & 7)); _extraCyclesThisStep += rm.IsMemory ? 9 : 2; }); // MOV Ew,Sw
         Opcodes.Register(0xFF, (byte)0x8E, opcode => { byte modrm = ReadModRm8(); var rm = DecodeRm(modrm); var segment = (modrm >> 3) & 7; SetSegReg(segment, ReadRm16(rm)); if ((segment & 3) == 2) { _maskableInterruptShadow = true; _suppressSingleStep = true; } _extraCyclesThisStep += rm.IsMemory ? 8 : 2; }); // MOV Sw,Ew
         Opcodes.Register(0xFF, (byte)0x8D, opcode => { byte modrm = ReadModRm8(); var rm = DecodeRm(modrm); SetReg16((modrm >> 3) & 7, rm.Offset); _extraCyclesThisStep += 2; }); // LEA Gv,M (always memory by definition — the 2 here is on top of the EA cost already added)

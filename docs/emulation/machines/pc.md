@@ -116,6 +116,22 @@ Pomiar AAM/JMP Release, 250 000 kroków, mediana trzech najlepszych z pięciu,
 dał 18,33 → 18,61 ms w trybie szybkim i 114,88 → 111,84 ms w dokładnym,
 0 B alokacji. Pozostają rozbieżności pozostałych instrukcji i bramka 8088 MPH.
 
+Kolejny etap T20 planuje odczyt słowa `MOV Gv,Ev` podczas obliczania adresu
+i uwzględnia dwa takty zapisu rejestru po transferze. Na tych samych 40 000
+wektorach `00`, `01`, `89`, `8B` zgodność funkcjonalna pozostała 100,0%,
+czasowa wzrosła z 56,8% do 60,4%, a pełnego śladu z 40,9% do 54,0%.
+Dla `8B` zgodność czasu wzrosła z 53,3% do 67,9%, a śladu z 15,6% do 67,9%.
+Start z pustą kolejką nadal wykazuje różnice. Weryfikacja obejmuje też odczyt
+nieparzystego słowa na obu wariantach magistrali.
+
+Przebieg źródłowy 8088 MPH bez DMA zmienił się z 6199 do 6215 cykli
+wobec 6328 na sprzęcie, a z odświeżaniem z 6554 do 6570 wobec 6676.
+W aplikacji 8088 MPH podał 1645 taktów PIT wobec poprzednich 1640.
+Wynik nadal nie mieści się w oknie 1668–1688. Pomiar MOV/JMP Release,
+250 000 kroków, mediana trzech najlepszych z pięciu przebiegów, wyniósł
+37,06 → 35,95 ms w trybie szybkim i 84,30 → 85,43 ms w dokładnym,
+0 B alokacji. Pomiary czasu hosta zależą od jego obciążenia.
+
 Źródła [CGA](https://book.martypc.net/display-graphics/cga),
 [czasy dostępu CGA](https://www.reenigne.org/blog/the-cga-wait-states/),
 [pomiar CPU 8088 MPH](https://martypc.blogspot.com/2023/08/the-8088mph-cpu-test.html),

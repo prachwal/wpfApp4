@@ -16,6 +16,73 @@ public sealed class BiuEuTests(ITestOutputHelper output)
         public void Out(ushort port, byte value) { }
     }
 
+    // SST 8088 v2, MOV AX,[BX], with a full or empty instruction queue.
+    [Theory]
+    [InlineData(false, 18)]
+    [InlineData(true, 21)]
+    public void MovWordFromMemory_ShouldScheduleTheReadDuringAddressCalculation(bool empty, int cycles)
+    {
+        var ram = new Ram();
+        new byte[] { 0x8B, 0x07, 0x90, 0x90, 0x90, 0x90 }.CopyTo(ram.Memory, 0x500);
+        ram.Memory[0x600] = 0x34; ram.Memory[0x601] = 0x12;
+        var cpu = new Cpu8086(ram, ram, is8088: true, exactTimingEnabled: true);
+        cpu.SetRegister("CS", 0); cpu.SetRegister("DS", 0); cpu.SetRegister("BX", 0x600);
+        cpu.Jump(0x500);
+        cpu.LoadPrefetchQueue(empty ? [] : ram.Memory.AsSpan(0x500, 4));
+        if (empty) cpu.PrimeEmptyQueueInstruction();
+
+        int actual = cpu.Step().Cycles;
+        // Empty-queue startup still differs by up to two clocks from the hardware trace.
+        Assert.InRange(cycles - actual, 0, empty ? 2 : 0);
+        Assert.Equal(0x1234, cpu.GetRegister("AX"));
+        var trace = cpu.LastStepBusTrace;
+        Assert.Contains(trace, s => s.Contains(":MEMR:T1:00600:", StringComparison.Ordinal));
+        Assert.Contains(trace, s => s.Contains(":MEMR:T1:00601:", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void MovWordFromOddAddress_ShouldLoadBothBytes(bool is8088, bool exact)
+    {
+        var ram = new Ram();
+        new byte[] { 0x8B, 0x07, 0x90, 0x90 }.CopyTo(ram.Memory, 0x500);
+        ram.Memory[0x601] = 0x34; ram.Memory[0x602] = 0x12;
+        var cpu = new Cpu8086(ram, ram, is8088, exactTimingEnabled: exact);
+        cpu.SetRegister("CS", 0); cpu.SetRegister("DS", 0); cpu.SetRegister("BX", 0x601);
+        cpu.Jump(0x500);
+        cpu.Step();
+        Assert.Equal(0x1234, cpu.GetRegister("AX"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MovAndBranch_ShouldAllocateNothing_WhenWarmed(bool exact)
+    {
+        var ram = new Ram();
+        new byte[] { 0x8B, 0x07, 0xEB, 0xFC }.CopyTo(ram.Memory, 0x500);
+        var cpu = new Cpu8086(ram, ram, is8088: true, exactTimingEnabled: exact);
+        cpu.SetRegister("CS", 0); cpu.SetRegister("DS", 0); cpu.SetRegister("BX", 0x600);
+        cpu.Jump(0x500);
+        void Run(int steps) { for (int i = 0; i < steps; i++) cpu.Step(); }
+        Run(20000);
+        double best = double.MaxValue;
+        long allocated = long.MaxValue;
+        for (int run = 0; run < 5; run++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            long start = Stopwatch.GetTimestamp();
+            Run(250000);
+            best = Math.Min(best, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+            allocated = Math.Min(allocated, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+        output.WriteLine($"MOV/JMP 8088 exact={exact}: {best:F2} ms, {allocated} B");
+        Assert.Equal(0, allocated);
+    }
+
     [Theory]
     [InlineData(0x01)] // ADD [disp16],AX
     [InlineData(0x03)] // ADD AX,[disp16]
