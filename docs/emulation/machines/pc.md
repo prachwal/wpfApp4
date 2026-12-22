@@ -41,6 +41,32 @@ W trybie `exacttiming` AT nalicza również postoje DMA i przybliżony czas
 obrotu oraz pozycjonowania dyskietki 1,2 MB i dysku WD1003. Zakres modelu
 i wyniki prób INT 13h opisuje [odbiór PC/AT](../pc-at-5170-acceptance.md).
 
+## Port gier i klawiatura XT
+
+Zapis do 201h uruchamia cztery niezależne impulsy 558. Odczyt zwraca ich
+stan w bitach 0–3 i aktywne niskim poziomem przyciski w bitach 4–7.
+Nominalny czas według [IBM PC Technical Reference](https://minuszerodegrees.net/manuals/IBM_5150_Technical_Reference_6025005_AUG81.pdf#page=138)
+wynosi 24,2 µs + 0,011 µs/Ω, czyli 1124,2 µs przy 100 kΩ. Model odlicza
+taktami CPU, zaokrąglając czas w górę. Nie modeluje tolerancji elementów ani
+momentu dostępu wewnątrz instrukcji.
+
+Klawiatura 5150/5160 respektuje zegar PB6 i kasowanie zatrzasku PB7 portu
+61h. Odczyt 60h zachowuje kod do skasowania, a IRQ1 pojawia się po jego
+zatrzaśnięciu. W 5150 PB7 wybiera również przełączniki SW1 na porcie A.
+Opis linii zawiera [IBM 5160 Technical Reference](https://minuszerodegrees.net/manuals/IBM_5155_5160_Technical_Reference_6280089_MAR86.pdf#page=50).
+Model przekazuje całe kody set 1 z odstępem około 1 ms, bez emulacji
+poszczególnych bitów łącza klawiatury.
+
+`PcDeterminismTests` uruchamia dwa niezależne komputery z tym samym
+syntetycznym programem i wejściem. Porównuje liczniki taktów i SHA-256
+rastra CGA w kolejnych odcinkach po 80 000 taktów, w trybie szybkim i exact.
+Program odpytuje 201h i zmienia VRAM. `PcGamePortTests` i `Ppi8255Tests`
+sprawdzają granice impulsów, zatrzask, IRQ i odtwarzanie stanu.
+W aplikacji przez `emulator_control` sprawdzono profil `pc5150-cga`,
+dołączenie `game-joystick`, naciśnięcie i zwolnienie przycisków oraz `VER`
+po rozruchu PC DOS 3.30 z kopii dyskietki. Odczyt impulsów sprawdza program
+syntetyczny w teście, bez pomiaru sprzętowego.
+
 ## Elementy sprzętowe obecne w projekcie
 
 - [x] CPU: Intel 8088 (4,77 MHz); 80386DX (20 MHz, Generic PC 386); 80486DX/SX/DX2 (Generic PC 486, default 33 MHz)

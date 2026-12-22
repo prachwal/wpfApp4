@@ -6,6 +6,9 @@ Maszynowo czytelna checklista oczekiwań znajduje się w [machine-capabilities-c
 
 Model 8087/80287 obejmuje bramkę NMI IBM 5150, IRQ13 AT i przybliżony czas 287. Ograniczenia wyjątków i czasu opisuje [karta 8087](chips/processors/i8087/README.md).
 
+Model impulsów portu gier, zatrzask klawiatury XT i bramkę determinizmu
+opisuje [karta PC](machines/pc.md#port-gier-i-klawiatura-xt).
+
 ## Peryferia nowych maszyn
 
 Zakres i kryteria odbioru opisuje [plan wdrożenia](plans/2026-12-20-new-machines-peripherals-implementation-plan.md). Szczegóły map portów, formatów i ograniczeń zawierają karty [SVI](machines/svi.md), [Atom](machines/atom.md), [CreatiVision](machines/creativision.md), [Sord M5](machines/sordm5.md), [Einstein](machines/einstein.md), [MTX](machines/mtx.md), [BBC Micro](machines/bbcmicro.md), [Oric](machines/oric.md) i [CoCo/Dragon](machines/coco.md). Odbiór rozruchu wymaga zgodnych lokalnych ROM-ów i obrazów nośników.

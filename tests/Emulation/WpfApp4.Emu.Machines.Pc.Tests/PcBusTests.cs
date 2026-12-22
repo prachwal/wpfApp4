@@ -96,13 +96,18 @@ public sealed class PcBusTests(ITestOutputHelper output)
     {
         var bus = (PcBus)BuildWithBlankBios().Machine.Bus;
 
+        bus.Out(0x63, 0x99); // Configure PPI as the BIOS does.
+        bus.Out(0x61, 0x40);
         bus.TypeCharacter((byte)'a');
         var codes = new List<byte>();
         for (var cycle = 0; cycle < 400_000 && codes.Count < 2; cycle += 1_000)
         {
             bus.Advance(1_000);
             var value = bus.In(0x60);
-            if (value != 0xFF) codes.Add(value);
+            if (value == 0) continue;
+            codes.Add(value);
+            bus.Out(0x61, 0xC0);
+            bus.Out(0x61, 0x40);
         }
 
         codes.Should().Equal(0x1E, 0x9E); // klawisz A: make, potem break (bit 7)

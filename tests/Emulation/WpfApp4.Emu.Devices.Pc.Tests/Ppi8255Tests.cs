@@ -72,6 +72,71 @@ public sealed class Ppi8255Tests
     }
 
     [Fact]
+    public void XtKeyboard_ClockLow_ShouldDeferNewScanWithoutLosingLatchedData()
+    {
+        var ppi = new Ppi8255(ibm5150: true, xtSwitches: true);
+        var interrupts = 0;
+        ppi.ScanCodeConsumed += () => interrupts++;
+        ppi.Out(0x63, 0x99);
+        ppi.Out(0x61, 0x00);
+        Assert.True(ppi.TryEnqueueKeyScanCodes([0x1E, 0x9E]));
+        Assert.Equal(0, interrupts);
+        Assert.Equal(0, ppi.In(0x60));
+        ppi.Out(0x61, 0x40);
+        Assert.Equal(1, interrupts);
+        Assert.Equal(0x1E, ppi.In(0x60));
+        ppi.Out(0x61, 0x00);
+        Assert.Equal(0x1E, ppi.In(0x60));
+        ppi.Out(0x61, 0x80);
+        ppi.Advance(Ppi8255.KeyboardInterval);
+        ppi.Out(0x61, 0x00);
+        Assert.Equal(1, interrupts);
+        ppi.Out(0x61, 0x40);
+        Assert.Equal(2, interrupts);
+        Assert.Equal(0x9E, ppi.In(0x60));
+    }
+
+    [Fact]
+    public void XtKeyboard_Restore_ShouldPreserveLatchWhileClockIsInhibited()
+    {
+        var original = new Ppi8255(ibm5150: true, xtSwitches: true);
+        original.Out(0x63, 0x99);
+        original.Out(0x61, 0x40);
+        Assert.True(original.TryEnqueueKeyScanCodes([0x1E, 0x9E]));
+        original.Out(0x61, 0);
+        var restored = new Ppi8255(ibm5150: true, xtSwitches: true);
+        restored.RestoreState(original.CaptureState());
+        var interrupts = 0;
+        restored.ScanCodeConsumed += () => interrupts++;
+        Assert.Equal(0x1E, restored.In(0x60));
+        restored.Out(0x61, 0x80);
+        restored.Advance(Ppi8255.KeyboardInterval);
+        restored.Out(0x61, 0);
+        Assert.Equal(0, interrupts);
+        restored.Out(0x61, 0x40);
+        Assert.Equal(1, interrupts);
+        Assert.Equal(0x9E, restored.In(0x60));
+    }
+
+    [Fact]
+    public void PcKeyboard_ShouldKeepSwitchSelectionSeparateFromTheLatch()
+    {
+        var ppi = new Ppi8255(ibm5150: true) { Sw1 = 0x2D };
+        var interrupts = 0;
+        ppi.ScanCodeConsumed += () => interrupts++;
+        ppi.Out(0x63, 0x99);
+        ppi.Out(0x61, 0x40);
+        Assert.True(ppi.TryEnqueueKeyScanCodes([0x1E]));
+        Assert.Equal(0x1E, ppi.In(0x60));
+        Assert.Equal(0x1E, ppi.In(0x60));
+        ppi.Out(0x61, 0xC0);
+        Assert.Equal(0x2D, ppi.In(0x60));
+        ppi.Out(0x61, 0x40);
+        Assert.Equal(0, ppi.In(0x60));
+        Assert.Equal(1, interrupts);
+    }
+
+    [Fact]
     public void IbmKeyboard_ShouldSignalSelfTestAfterClockHeldLowAndInterfaceEnabled()
     {
         var ppi = new Ppi8255(ibm5150: true);
@@ -87,6 +152,9 @@ public sealed class Ppi8255Tests
 
         resets.Should().Be(1);
         ppi.In(0x60).Should().Be(0xAA);
+        ppi.In(0x60).Should().Be(0xAA);
+        ppi.Out(0x61, 0xC0);
+        ppi.Out(0x61, 0x40);
         ppi.In(0x60).Should().Be(0);
         ppi.Out(0x61, 0xC0); // Normal scan-code acknowledgement must not reset the keyboard.
         ppi.Out(0x61, 0x40);

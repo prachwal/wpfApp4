@@ -21,7 +21,11 @@ public sealed class PcFloppyAndKeyboardTests : IDisposable
     {
         var bios = new byte[0x10000];
         Array.Fill(bios, (byte)0xF4); // HLT
-        return PcMachine.Create(new MachineProfile(PcMachine.ProfileName, "8086", PcMachine.ClockHz, [], [], []), bios);
+        var built = PcMachine.Create(new MachineProfile(PcMachine.ProfileName, "8086", PcMachine.ClockHz, [], [], []), bios);
+        var bus = (PcBus)built.Machine.Bus;
+        bus.Out(0x63, 0x99); // Configure PPI as the BIOS does.
+        bus.Out(0x61, 0x40);
+        return built;
     }
 
     private string SyntheticImage(long size)
@@ -104,7 +108,10 @@ public sealed class PcFloppyAndKeyboardTests : IDisposable
         {
             bus.Advance(1_000);
             var value = bus.In(0x60);
-            if (value != 0xFF) codes.Add(value);
+            if (value == 0) continue;
+            codes.Add(value);
+            bus.Out(0x61, 0xC0); // Clear the keyboard latch.
+            bus.Out(0x61, 0x40);
         }
         return codes;
     }

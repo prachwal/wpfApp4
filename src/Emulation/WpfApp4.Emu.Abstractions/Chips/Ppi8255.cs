@@ -23,9 +23,10 @@ public sealed record Ppi8255State(
     byte Inte,
     byte PortAInput,
     byte PortBInput,
-    byte[] KeyboardScanCodes);
+    byte[] KeyboardScanCodes,
+    bool? KeyboardLatched = null);
 
-// perf-reviewed 2026-12-02: kolejka kodów klawiatury bez alokacji w Advance (10 M taktów = 0 B, PcChipPerformanceTests). Kod bez zmian względem wpf-app poza przestrzenią nazw.
+// perf-reviewed 2026-12-20: Advance(6) × 10 M, Release best of 5: 10,28 → 10,35 ms, 0 B (stan bez opóźnienia IRQ).
 public sealed class Ppi8255 : IPortMapped
 {
     public const int KeyboardScanCodeCapacity = 1024;
@@ -40,6 +41,7 @@ public sealed class Ppi8255 : IPortMapped
     private long _keyboardClockLowCycles;
     private long _irqDelayCycles;
     private bool _keyboardResetPending;
+    private bool _keyboardLatched;
     // Tryby 1/2 (handshake). Flagi "pełny" dla wyjścia: _obfA/_obfB = true oznacza OBF# = 0 (bajt czeka na ACK).
     private bool _ibfA, _obfA, _intrInA, _intrOutA;
     private bool _ibfB, _obfB, _intrB;
@@ -67,8 +69,17 @@ public sealed class Ppi8255 : IPortMapped
         if (scanCodes.Length > AvailableScanCodeCapacity) return false;
         var idle = _keyboardScanCodes.Count == 0 && _irqDelayCycles == 0;
         foreach (var scanCode in scanCodes) _keyboardScanCodes.Enqueue(scanCode);
-        if (idle && scanCodes.Length > 0 && (!_xtSwitches || (_ports[1] & 0x80) == 0)) ScanCodeConsumed?.Invoke();
+        if (_ibm5150 || _xtSwitches) LatchXtScanCode();
+        else if (idle && scanCodes.Length > 0) ScanCodeConsumed?.Invoke();
         return true;
+    }
+
+    private void LatchXtScanCode()
+    {
+        // PB6 releases the keyboard clock; PB7 must release the motherboard latch.
+        if (_keyboardLatched || _irqDelayCycles != 0 || (_ports[1] & 0xC0) != 0x40 || _keyboardScanCodes.Count == 0) return;
+        _keyboardLatched = true;
+        ScanCodeConsumed?.Invoke();
     }
 
     public void SetPortCInput(int bit, bool high)
@@ -113,13 +124,12 @@ public sealed class Ppi8255 : IPortMapped
                 _ports[1] = value;
                 if (GroupBMode == 1 && !PortBInputDir) { _obfB = true; _intrB = false; }
                 if ((_control & 0x02) == 0 && previousGate != Timer2Gate) Timer2GateChanged?.Invoke(Timer2Gate);
-                if (_xtSwitches && (previousPortB & 0x80) == 0 && (value & 0x80) != 0 && _irqDelayCycles == 0)
+                if ((_ibm5150 || _xtSwitches) && (previousPortB & 0x80) == 0 && (value & 0x80) != 0 && _keyboardLatched)
                 {
                     _keyboardScanCodes.TryDequeue(out _);
+                    _keyboardLatched = false;
                     if (_keyboardScanCodes.Count > 0) _irqDelayCycles = KeyboardInterval;
                 }
-                if (_xtSwitches && (previousPortB & 0x80) != 0 && (value & 0x80) == 0
-                    && _irqDelayCycles == 0 && _keyboardScanCodes.Count > 0) ScanCodeConsumed?.Invoke();
                 if (_ibm5150 && (value & 0x40) != 0)
                 {
                     _keyboardClockLowCycles = 0;
@@ -128,9 +138,12 @@ public sealed class Ppi8255 : IPortMapped
                         _keyboardResetPending = false;
                         _keyboardScanCodes.Clear();
                         _keyboardScanCodes.Enqueue(0xAA);
+                        _irqDelayCycles = 0;
+                        _keyboardLatched = _ibm5150 || _xtSwitches;
                         KeyboardResetCompleted?.Invoke();
                     }
                 }
+                if (_ibm5150 || _xtSwitches) LatchXtScanCode();
                 break;
             case 2: _ports[2] = value; break;
             case 3: WriteControl(value); break;
@@ -141,7 +154,7 @@ public sealed class Ppi8255 : IPortMapped
     public Ppi8255State CaptureState() => new(
         (byte[])_ports.Clone(), _control, _portCInputs, _keyboardClockLowCycles, _irqDelayCycles, _keyboardResetPending,
         _ibfA, _obfA, _intrInA, _intrOutA, _ibfB, _obfB, _intrB, _inputLatchA, _inputLatchB, _inte,
-        PortAInput, PortBInput, _keyboardScanCodes.ToArray());
+        PortAInput, PortBInput, _keyboardScanCodes.ToArray(), _ibm5150 || _xtSwitches ? _keyboardLatched : null);
 
     /// <summary>Przywraca stan z <see cref="CaptureState"/>. Nie zgłasza zdarzeń (IRQ klawiatury, bramka licznika 2).</summary>
     public void RestoreState(Ppi8255State state)
@@ -173,6 +186,8 @@ public sealed class Ppi8255 : IPortMapped
         PortBInput = state.PortBInput;
         _keyboardScanCodes.Clear();
         foreach (var scanCode in state.KeyboardScanCodes) _keyboardScanCodes.Enqueue(scanCode);
+        _keyboardLatched = (_ibm5150 || _xtSwitches) && (state.KeyboardLatched ??
+            (_keyboardScanCodes.Count > 0 && _irqDelayCycles == 0 && (_ports[1] & 0x80) == 0));
     }
 
     public void Reset()
@@ -186,6 +201,7 @@ public sealed class Ppi8255 : IPortMapped
         _keyboardClockLowCycles = 0;
         _irqDelayCycles = 0;
         _keyboardResetPending = false;
+        _keyboardLatched = false;
         ClearHandshake();
         if (previousGate != Timer2Gate) Timer2GateChanged?.Invoke(Timer2Gate);
     }
@@ -195,7 +211,8 @@ public sealed class Ppi8255 : IPortMapped
         if (_irqDelayCycles > 0 && (_irqDelayCycles -= cycles) <= 0)
         {
             _irqDelayCycles = 0;
-            if (_keyboardScanCodes.Count > 0 && (!_xtSwitches || (_ports[1] & 0x80) == 0)) ScanCodeConsumed?.Invoke();
+            if (_ibm5150 || _xtSwitches) LatchXtScanCode();
+            else if (_keyboardScanCodes.Count > 0) ScanCodeConsumed?.Invoke();
         }
         // Holding the XT keyboard clock low for at least 20 ms requests its self-test.
         if (_ibm5150 && (_control & 2) == 0 && (_ports[1] & 0x40) == 0 && !_keyboardResetPending)
@@ -222,11 +239,11 @@ public sealed class Ppi8255 : IPortMapped
         if ((_control & 0x10) == 0)
             return _ports[0];
         if (!_ibm5150 && _keyboardScanCodes.Count == 0) return PortAInput;
-        if (_xtSwitches)
-            return (_ports[1] & 0x80) == 0 && _irqDelayCycles == 0 && _keyboardScanCodes.TryPeek(out var latched) ? latched : (byte)0;
+        if (_ibm5150 && !_xtSwitches && (_ports[1] & 0x80) != 0) return Sw1;
+        if (_ibm5150 || _xtSwitches)
+            return _keyboardLatched && _keyboardScanCodes.TryPeek(out var latched) ? latched : (byte)0;
         // 5150 PB7 selects motherboard switches on port A: CGA 80 columns,
         // 64 KiB motherboard RAM, no FPU or floppy controller. SW2 supplies 576 KiB expansion.
-        if (_ibm5150 && (_ports[1] & 0x80) != 0) return Sw1;
         if (!_keyboardScanCodes.TryDequeue(out var scanCode)) return _ibm5150 ? (byte)0 : PortAInput;
         if (_keyboardScanCodes.Count > 0) _irqDelayCycles = KeyboardInterval;
         return scanCode;
