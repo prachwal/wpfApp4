@@ -21,6 +21,11 @@ for name in PMODE PMODE2; do
   echo "$name.EXE: $(stat -c %s "$out/$name.EXE") B"
 done
 
+for name in A20TEST CMOSDUMP KBCTEST XMSTEST ATBIOS AT89; do
+  wasm -zq -2 -ms -i="$src" -fo="$name.obj" "$src/$name.ASM"
+  wlink system dos name "$out/$name.EXE" file "$name.obj"
+done
+
 for n in comtest lpttest gametest adlibtest mousetest sbtest; do
   exe="${n^^}.EXE"
   wcl -zq -bt=dos -0 -ms -os -s -I"$src/../tui" -fe="$out/$exe" \

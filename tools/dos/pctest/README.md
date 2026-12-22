@@ -20,6 +20,36 @@ Skrypt sprawdza SHA256, kopiuje obraz i potwierdza start kernela i FreeCOM
 przez osadzone MCP. BIOS 5170 musi być dostępny lokalnie. Instalator FreeDOS
 może pojawić się po starcie. Obrazy i ROM-y pozostają poza repozytorium.
 
+## Próba PMODE w DOS
+
+Zbuduj programy przez `build.sh`. Skopiuj lokalny, dozwolony obraz HDD z DOS-em
+do **nowego** pliku. Dodaj do kopii `PMODE.EXE` i `PMODE2.EXE` narzędziem
+`python tools/dos/lib/hdd_add_tree.py COPY.img PMODE.EXE=PATH_TO_PMODE.EXE PMODE2.EXE=PATH_TO_PMODE2.EXE`.
+W profilu `pc5170-ega` zamontuj kopię, uruchom DOS i wpisz jeden z programów.
+Przez MCP `emulator_control` z akcją `debug_read_memory` odczytaj 32 bajty
+od `$B8000`. Co drugi bajt powinien zaczynać się od `PM OK` lub `PM2 OK`.
+Programy zatrzymują CPU, więc drugi program wymaga ponownego rozruchu.
+Ta próba obejmuje loader DOS, podczas gdy obraz z `build_pm_boot.py` go pomija.
+
+`A20TEST.EXE` sprawdza alias A20 i obecność XMS, `CMOSDUMP.EXE` odczytuje
+CMOS z pominięciem rejestru C, a `KBCTEST.EXE` pokazuje stan 8042 i dostępność
+klawisza bez jego pobierania. `XMSTEST.EXE` sprawdza alokację i transfer
+XMS w obie strony. `ATBIOS.EXE` sprawdza INT 15h/87h i 88h, a `AT89.EXE`
+przechodzi do trybu chronionego przez INT 15h/89h i zatrzymuje CPU po
+wyświetleniu `PM89 OK` w pamięci wideo. Programy buduje ten sam `build.sh`.
+Do próby XMS potrzebny jest lokalnie zainstalowany sterownik, np.
+[FDXMS286](https://help.fdos.org/en/hhstndrd/base/fdxms286.htm).
+
+## Pomiar bezczynności PC/AT
+
+Ustaw `WPFAPP4_PC_AT_IDLE_HDD` na ścieżkę lokalnego obrazu HDD z DOS-em,
+który dochodzi do `C:\>`. Test wymaga też lokalnych ROM-ów 5170 i EGA.
+W konfiguracji Release uruchom
+`dotnet test tests/Emulation/WpfApp4.Emu.Machines.Pc.Tests/WpfApp4.Emu.Machines.Pc.Tests.csproj -c Release --filter FullyQualifiedName~PcAtIdlePerformanceTests --logger "console;verbosity=detailed"`.
+Test pracuje na kopii obrazu, wykonuje rozgrzewkę i pięć przebiegów po
+3 miliony taktów. Log zawiera skróty BIOS/HDD, faktyczną liczbę taktów,
+czas i alokacje w wątku. Bez lokalnych materiałów test jest pomijany.
+
 Zbiór programów testowych DOS (C + Open Watcom `wcl`, assembler `wasm`) dla kart rozszerzeń PC oraz jąder CPU `80286` / `80386` / `80387`. Źródła znajdują się w repozytorium; binaria `.EXE` buduje się lokalnie w WSL ([`build.sh`](build.sh)).
 
 ---
