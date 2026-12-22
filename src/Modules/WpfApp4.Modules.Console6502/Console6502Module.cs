@@ -20,7 +20,7 @@ public sealed class Console6502Module : MachineModuleBase
                 BadgeCaptionSize: 9.5,
                 BadgeOverride: "pack://application:,,,/WpfApp4.Modules.Console6502;component/Resources/Console6502Badge.xaml"),
             typeof(Console6502EmulatorSession), typeof(Console6502ViewModel),
-            typeof(IEmulatorRuntimeController))
+            typeof(IEmulatorRuntimeController), typeof(IEmulatorConfigurationController))
     {
     }
 

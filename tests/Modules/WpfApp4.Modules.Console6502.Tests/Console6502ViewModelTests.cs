@@ -5,6 +5,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Behaviors;
 using WpfApp4.Configuration;
+using WpfApp4.Emu.Machines.Console6502;
 using WpfApp4.Modules.Console6502.Services;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
@@ -158,6 +159,42 @@ public sealed class Console6502ViewModelTests : IDisposable
         Assert.Equal("console6502-4mhz", _settings.Current.MachineProfiles["console6502"]);
         using Console6502ViewModel restored = new(new Console6502EmulatorSession(), _settings, new StubLocalizationService());
         Assert.Equal("console6502-4mhz", restored.SelectedProfileId);
+    }
+
+    [Fact]
+    public void ConfigurationAppliesOnResetAndRestoredStateResynchronizesProfile()
+    {
+        Assert.True(_vm.SaveStateToFile(PathOf("initial.c65state")));
+        Assert.True(_vm.SetConfiguration(Console6502Configurations.Catalog.Presets[2]));
+        Assert.NotEqual(_vm.Configuration.ClockHz, _vm.ActiveConfiguration!.ClockHz);
+        Assert.True(_vm.Reset());
+        Assert.Equal("console6502-4mhz", _vm.SelectedProfileId);
+        Assert.Equal(_vm.Configuration.ClockHz, _vm.ActiveConfiguration!.ClockHz);
+
+        Assert.True(_vm.LoadStateFromFile(PathOf("initial.c65state")));
+        Assert.Equal(_vm.SelectedProfileId, _vm.Configuration.Id);
+        Assert.Equal(_vm.Configuration.ClockHz, _vm.ActiveConfiguration!.ClockHz);
+    }
+
+    [Fact]
+    public void InvalidConfigurationDoesNotReplaceRunningMachine()
+    {
+        var active = _vm.ActiveConfiguration;
+        Assert.True(_vm.SetConfiguration(_vm.Configuration with { ClockHz = 123 }));
+        Assert.True(_vm.Reset());
+        Assert.NotNull(_vm.ConfigurationRefusal);
+        Assert.Same(active, _vm.ActiveConfiguration);
+        Assert.Equal(active!.Id, _vm.SelectedProfileId);
+    }
+
+    [Fact]
+    public void PowerOnAppliesPendingConfiguration()
+    {
+        Assert.True(_vm.PowerOff());
+        Assert.True(_vm.SetConfiguration(Console6502Configurations.Catalog.Presets[1]));
+        Assert.True(_vm.PowerOn());
+        Assert.Equal(_vm.Configuration.Id, _vm.SelectedProfileId);
+        Assert.Equal(_vm.Configuration.ClockHz, _vm.ActiveConfiguration!.ClockHz);
     }
 
     [Fact]

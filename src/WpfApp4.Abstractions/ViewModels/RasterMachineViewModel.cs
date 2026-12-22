@@ -222,7 +222,10 @@ public abstract partial class RasterMachineViewModel :
 
     public override bool PowerOn()
     {
+        if (!PrepareConfiguration()) return false;
         _session.PowerCycle();
+        SyncSelectedProfile();
+        OnPropertyChanged(nameof(SelectedProfileId));
         DiscardScreen();
         IsPoweredOn = true;
         return Start();
@@ -288,6 +291,7 @@ public abstract partial class RasterMachineViewModel :
             return false;
         }
 
+        if (!PrepareConfiguration()) return true; // The controller reports its refusal without replacing the machine.
         _session.Reset();
         StatusMessage = string.Empty;
         AfterMachineReplaced();
@@ -455,6 +459,12 @@ public abstract partial class RasterMachineViewModel :
     /// <summary>Status shown when a profile cannot be selected.</summary>
     protected virtual string DescribeUnavailableProfile(string profileId) => string.Empty;
 
+    /// <summary>Applies a staged configuration before a reset or power-on.</summary>
+    protected virtual bool PrepareConfiguration() => true;
+
+    /// <summary>Synchronizes a controller after selecting a profile on the machine toolbar.</summary>
+    protected virtual void OnProfileSelected() { }
+
     protected void ReportFileError(string filePath) =>
         StatusMessage = _localizationService.Format("Emulator_FileErrorFormat", Path.GetFileName(filePath));
 
@@ -512,6 +522,7 @@ public abstract partial class RasterMachineViewModel :
         }
 
         OnPropertyChanged(nameof(SelectedProfileId));
+        OnProfileSelected();
         StatusMessage = string.Empty;
         AfterMachineReplaced();
         _ = _userSettingsService.UpdateAsync(settings => settings with

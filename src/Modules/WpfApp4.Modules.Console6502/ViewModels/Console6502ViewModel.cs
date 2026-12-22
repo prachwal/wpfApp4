@@ -4,15 +4,18 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
 using WpfApp4.Emu.Machines.Console6502;
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Modules.Console6502.Services;
 using WpfApp4.Services;
 
 namespace WpfApp4.ViewModels;
 
 /// <summary>Console 6502 screen: the shared raster machine screen plus raw program loading.</summary>
-public sealed partial class Console6502ViewModel : RasterMachineViewModel, IEmulatorProgramController
+public sealed partial class Console6502ViewModel : RasterMachineViewModel, IEmulatorProgramController, IEmulatorConfigurationController
 {
     private readonly Console6502EmulatorSession _session;
+    private MachineConfiguration _configuration;
+    private MachineConfiguration _active;
 
     public Console6502ViewModel(
         Console6502EmulatorSession session,
@@ -22,6 +25,53 @@ public sealed partial class Console6502ViewModel : RasterMachineViewModel, IEmul
         : base(session, userSettingsService, localizationService, "console6502", "Nav_Console6502", "0200", fullscreenService)
     {
         _session = session;
+        _configuration = _active = Console6502Configurations.For(session.SelectedProfile);
+    }
+
+    public ConfigurationCatalog Catalog => Console6502Configurations.Catalog;
+    public MachineConfiguration Configuration => _configuration;
+    public MachineConfiguration? ActiveConfiguration => IsPoweredOn ? _active : null;
+    public string? ConfigurationRefusal { get; private set; }
+
+    public bool SetConfiguration(MachineConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        if (configuration.BoardKey != "console6502") return false;
+        _configuration = configuration;
+        OnPropertyChanged(nameof(Configuration));
+        return true;
+    }
+
+    protected override bool PrepareConfiguration()
+    {
+        var profile = Console6502Profile.All.FirstOrDefault(item => item.ClockHz == _configuration.ClockHz);
+        if (profile is null || _configuration.RamKb != 32 || !new ConfigurationValidator(Catalog).Validate(_configuration).IsValid)
+        {
+            ConfigurationRefusal = Loc.Format("Configurator_Invalid", 1);
+            OnPropertyChanged(nameof(ConfigurationRefusal));
+            return false;
+        }
+
+        if (_session.SelectedProfile != profile) _ = _session.SelectProfile(profile.Id);
+        _active = _configuration;
+        ConfigurationRefusal = null;
+        OnPropertyChanged(nameof(ActiveConfiguration));
+        OnPropertyChanged(nameof(ConfigurationRefusal));
+        return true;
+    }
+
+    protected override void OnProfileSelected()
+    {
+        _configuration = _active = Console6502Configurations.For(_session.SelectedProfile);
+        ConfigurationRefusal = null;
+        OnPropertyChanged(nameof(Configuration));
+        OnPropertyChanged(nameof(ActiveConfiguration));
+    }
+
+    protected override void AfterStateRestored()
+    {
+        OnProfileSelected();
+        base.AfterStateRestored();
     }
 
     public override string StateFileExtension => ".c65state";
