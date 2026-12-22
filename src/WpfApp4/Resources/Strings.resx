@@ -3267,6 +3267,10 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Configurator_Board" xml:space="preserve"><value>Board</value></data>
   <data name="Configurator_Ram" xml:space="preserve"><value>Memory (KB)</value></data>
   <data name="Configurator_Clock" xml:space="preserve"><value>Clock (Hz)</value></data>
+  <data name="Configurator_Parameters" xml:space="preserve"><value>Parameters and ROM sets</value></data>
+  <data name="Configurator_RomAvailable" xml:space="preserve"><value>ROM set available</value></data>
+  <data name="Configurator_RomUnknown" xml:space="preserve"><value>ROM availability unknown</value></data>
+  <data name="Configurator_RomMissing" xml:space="preserve"><value>Missing ROM files: {0}</value></data>
   <data name="Configurator_Slots" xml:space="preserve"><value>Slots</value></data>
   <data name="Configurator_Remove" xml:space="preserve"><value>Remove</value></data>
   <data name="Configurator_Issues" xml:space="preserve"><value>Problems</value></data>

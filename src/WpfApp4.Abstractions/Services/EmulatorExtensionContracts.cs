@@ -637,6 +637,9 @@ public interface IEmulatorConfigurationController
 {
     ConfigurationCatalog Catalog { get; }
 
+    /// <summary>Availability of local ROM sets, when the machine uses external firmware.</summary>
+    IRomSetCatalog? RomSets => null;
+
     /// <summary>The saved configuration; the machine is built from it at the next power-on or reset.</summary>
     MachineConfiguration Configuration { get; }
 

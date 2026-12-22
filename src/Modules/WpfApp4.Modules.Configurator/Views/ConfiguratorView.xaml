@@ -119,6 +119,7 @@
           <ComboBox AutomationProperties.AutomationId="ConfigClockCombo"
                     ItemsSource="{Binding ClockOptions}"
                     SelectedItem="{Binding SelectedClockHz, Mode=TwoWay}" />
+          <TextBlock Text="{Binding Loc[Configurator_Parameters]}" FontWeight="SemiBold" Margin="0,12,0,0" />
           <ItemsControl ItemsSource="{Binding Parameters}">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
@@ -128,6 +129,9 @@
                             ItemsSource="{Binding Options}"
                             DisplayMemberPath="Label"
                             SelectedItem="{Binding Selected, Mode=TwoWay}" />
+                  <TextBlock Text="{Binding SelectedStatus}" TextWrapping="Wrap" FontSize="11"
+                             Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                             Visibility="{Binding SelectedStatus, Converter={StaticResource StringToVisibilityConverter}}" />
                 </StackPanel>
               </DataTemplate>
             </ItemsControl.ItemTemplate>

@@ -10,7 +10,7 @@ using ResourceKind = WpfApp4.Emu.Abstractions.Configuration.ResourceKind;
 namespace WpfApp4.ViewModels;
 
 /// <summary>One choice of a combo box: the stored value and what the user reads.</summary>
-public sealed record ConfigChoice(string Value, string Label)
+public sealed record ConfigChoice(string Value, string Label, string? Detail = null)
 {
     public override string ToString() => Label;
 }
@@ -45,6 +45,7 @@ public sealed partial class ConfigJumperViewModel : ObservableObject
             _changed?.Invoke(this);
         }
     }
+
 }
 
 /// <summary>A board parameter (cpu, bios ...); same behaviour as a jumper.</summary>
@@ -72,11 +73,14 @@ public sealed partial class ConfigParameterViewModel : ObservableObject
 
     partial void OnSelectedChanged(ConfigChoice? value)
     {
+        OnPropertyChanged(nameof(SelectedStatus));
         if (value is not null)
         {
             _changed?.Invoke(this);
         }
     }
+
+    public string? SelectedStatus => Selected?.Detail;
 }
 
 /// <summary>A connector of the selected card with the devices it takes; the first choice (empty value) means "nothing connected".</summary>
@@ -569,7 +573,9 @@ public sealed partial class MachineConfigurationEditorViewModel : ObservableObje
         [
             .. (board?.ParameterList ?? []).Select(parameter =>
             {
-                List<ConfigChoice> options = [.. parameter.Options.Select(option => new ConfigChoice(option.Value, Text(option.Label)))];
+                List<ConfigChoice> options = parameter.Kind == ParameterKind.RomSet
+                    ? [.. (board?.RomSetList ?? []).Select(set => RomChoice(set, controller.RomSets, configuration.BoardKey))]
+                    : [.. parameter.Options.Select(option => new ConfigChoice(option.Value, Text(option.Label)))];
                 string chosen = configuration.Parameter(parameter.Key, parameter.Default) ?? parameter.Default;
                 return new ConfigParameterViewModel(parameter.Key, Text(parameter.Label), options, options.FirstOrDefault(item => item.Value == chosen), OnParameterChanged);
             }),
@@ -862,6 +868,16 @@ public sealed partial class MachineConfigurationEditorViewModel : ObservableObje
         string key = "Configurator_Place_" + code;
         string text = _localization.GetString(key);
         return text == key ? code ?? string.Empty : text;
+    }
+
+    private ConfigChoice RomChoice(RomSetSpec set, IRomSetCatalog? catalog, string board)
+    {
+        RomSetStatus? status = catalog?.Check(board, set.Id);
+        if (status is null) return new(set.Id, set.Label, _localization.GetString("Configurator_RomUnknown"));
+        if (status.IsAvailable) return new(set.Id, "✓ " + set.Label, _localization.GetString("Configurator_RomAvailable"));
+        string missing = string.Join(", ", set.Files.Where(file => status.Missing.Contains(file.Role))
+            .Select(file => string.Join(" / ", file.Paths)));
+        return new(set.Id, "✗ " + set.Label, _localization.Format("Configurator_RomMissing", missing));
     }
 
     private void RemoveRow(ConfigSlotRowViewModel row)

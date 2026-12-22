@@ -89,6 +89,7 @@ public abstract partial class RasterMachineViewModel :
         IsFullScreen = _fullscreenService.IsFullScreen;
         _fullscreenService.FullScreenChanged += OnFullScreenChanged;
         localizationService.LanguageChanged += OnLanguageChanged;
+        PropertyChanged += OnConfigurationSummaryChanged;
     }
 
     public ILocalizationService Loc => _localizationService;
@@ -96,6 +97,37 @@ public abstract partial class RasterMachineViewModel :
     public override string Title => _localizationService.GetString(_titleKey);
 
     public string MachineId { get; }
+
+    public bool HasConfigurationSummary => this is IEmulatorConfigurationController;
+
+    /// <summary>Read-only view of the hardware currently in use, or the saved configuration while off.</summary>
+    public string ConfigurationSummaryText
+    {
+        get
+        {
+            if (this is not IEmulatorConfigurationController controller) return string.Empty;
+            var configuration = controller.ActiveConfiguration ?? controller.Configuration;
+            var board = controller.Catalog.Board(configuration.BoardKey);
+            List<string> lines = [Loc.GetString("Configurator_Board") + ": " + (board?.DisplayName ?? configuration.BoardKey)];
+            if (configuration.RamKb is { } ram) lines.Add(Loc.GetString("Configurator_Ram") + ": " + ram);
+            if (configuration.ClockHz is { } clock) lines.Add(Loc.GetString("Configurator_Clock") + ": " + clock);
+            foreach (var parameter in board?.ParameterList ?? [])
+            {
+                string value = configuration.Parameter(parameter.Key, parameter.Default) ?? parameter.Default;
+                string label = parameter.Kind == WpfApp4.Emu.Abstractions.Configuration.Machines.ParameterKind.RomSet
+                    ? board!.RomSetList.FirstOrDefault(set => set.Id == value)?.Label ?? value
+                    : parameter.Options.FirstOrDefault(option => option.Value == value)?.Label ?? value;
+                lines.Add(parameter.Label + ": " + label);
+            }
+            return string.Join(Environment.NewLine, lines);
+        }
+    }
+
+    private void OnConfigurationSummaryChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is "Configuration" or "ActiveConfiguration" or nameof(IsPoweredOn))
+            OnPropertyChanged(nameof(ConfigurationSummaryText));
+    }
 
     public string CpuArchitecture => _session.CpuArchitecture;
 
@@ -667,6 +699,7 @@ public abstract partial class RasterMachineViewModel :
 
     private void OnLanguageChanged(object? sender, CultureInfo e)
     {
+        OnPropertyChanged(nameof(ConfigurationSummaryText));
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(InputLabel));
         OnPropertyChanged(nameof(DebuggerButtonText));

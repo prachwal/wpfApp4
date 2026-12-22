@@ -3267,6 +3267,10 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Configurator_Board" xml:space="preserve"><value>Płyta</value></data>
   <data name="Configurator_Ram" xml:space="preserve"><value>Pamięć (KB)</value></data>
   <data name="Configurator_Clock" xml:space="preserve"><value>Zegar (Hz)</value></data>
+  <data name="Configurator_Parameters" xml:space="preserve"><value>Parametry i zestawy ROM</value></data>
+  <data name="Configurator_RomAvailable" xml:space="preserve"><value>Zestaw ROM dostępny</value></data>
+  <data name="Configurator_RomUnknown" xml:space="preserve"><value>Dostępność ROM nieznana</value></data>
+  <data name="Configurator_RomMissing" xml:space="preserve"><value>Brakujące pliki ROM: {0}</value></data>
   <data name="Configurator_Slots" xml:space="preserve"><value>Gniazda</value></data>
   <data name="Configurator_Remove" xml:space="preserve"><value>Wyjmij</value></data>
   <data name="Configurator_Issues" xml:space="preserve"><value>Problemy</value></data>

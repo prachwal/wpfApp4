@@ -36,6 +36,32 @@ public sealed class MachineConfigurationEditorViewModelTests
     }
 
     [Fact]
+    public void RomChoicesShowAvailabilityAndMissingFiles()
+    {
+        RomSetSpec available = new("ok", "Available", null, []);
+        RomSetSpec missing = new("missing", "Missing", null, [new("system", ["test/system.rom"])]);
+        var catalog = BuildCatalog();
+        catalog = catalog with { Boards = [catalog.Boards[0] with
+        {
+            Parameters = [new("romSet", "ROM", ParameterKind.RomSet, [], "ok")], RomSets = [available, missing]
+        }] };
+        var controller = CreateController(catalog);
+        controller.RomSets = new TestRomSets(available, missing);
+        using MachineConfigurationEditorViewModel editor = new(new StubLoc());
+        editor.Attach(controller, controller);
+        var parameter = Assert.Single(editor.BoardParameters);
+        Assert.Equal("✓ Available", parameter.Options[0].Label);
+        Assert.Equal("✗ Missing", parameter.Options[1].Label);
+        Assert.Contains("test/system.rom", parameter.Options[1].Detail, StringComparison.Ordinal);
+    }
+
+    private sealed class TestRomSets(RomSetSpec available, RomSetSpec missing) : IRomSetCatalog
+    {
+        public IReadOnlyList<RomSetStatus> Status(string boardKey) => [new(available, true, []), new(missing, false, ["system"])];
+        public RomSetStatus? Check(string boardKey, string romSetId) => Status(boardKey).FirstOrDefault(s => s.Spec.Id == romSetId);
+    }
+
+    [Fact]
     public void Attach_LoadsSlotsParametersPaletteAndIssues()
     {
         ConfigurationCatalog catalog = BuildCatalog();
@@ -199,6 +225,7 @@ public sealed class MachineConfigurationEditorViewModelTests
 
         public event PropertyChangedEventHandler? PropertyChanged;
         public ConfigurationCatalog Catalog { get; }
+        public IRomSetCatalog? RomSets { get; set; }
         public MachineConfiguration Configuration { get; private set; }
         public MachineConfiguration? ActiveConfiguration { get; set; }
         public string? ConfigurationRefusal { get; set; }
