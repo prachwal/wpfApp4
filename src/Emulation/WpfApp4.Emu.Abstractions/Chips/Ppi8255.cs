@@ -234,6 +234,9 @@ public sealed class Ppi8255 : IPortMapped
     /// <summary>Przełączniki SW1 płyty 5150 (bit 0 = stacja dyskietek, bity 6-7 = liczba stacji − 1).</summary>
     public byte Sw1 { get; set; } = 0x2C;
 
+    /// <summary>Stan SW2 płyty 5150, w kolejności bitów od SW2-1 do SW2-8.</summary>
+    public byte Sw2 { get; set; } = 0x12;
+
     private byte ReadPortA()
     {
         if ((_control & 0x10) == 0)
@@ -242,8 +245,6 @@ public sealed class Ppi8255 : IPortMapped
         if (_ibm5150 && !_xtSwitches && (_ports[1] & 0x80) != 0) return Sw1;
         if (_ibm5150 || _xtSwitches)
             return _keyboardLatched && _keyboardScanCodes.TryPeek(out var latched) ? latched : (byte)0;
-        // 5150 PB7 selects motherboard switches on port A: CGA 80 columns,
-        // 64 KiB motherboard RAM, no FPU or floppy controller. SW2 supplies 576 KiB expansion.
         if (!_keyboardScanCodes.TryDequeue(out var scanCode)) return _ibm5150 ? (byte)0 : PortAInput;
         if (_keyboardScanCodes.Count > 0) _irqDelayCycles = KeyboardInterval;
         return scanCode;
@@ -334,7 +335,7 @@ public sealed class Ppi8255 : IPortMapped
         {
             var switches = _xtSwitches
                 ? (byte)((_ports[1] & 0x08) != 0 ? Sw1 >> 4 : Sw1 & 0x0F)
-                : (byte)((_ports[1] & 4) != 0 ? 2 : 1);
+                : (byte)((_ports[1] & 4) != 0 ? Sw2 & 0x0F : Sw2 >> 4);
             input = (byte)((input & 0xF0) | switches);
         }
         var value = ReadPort(2, PortCInputMask, input);

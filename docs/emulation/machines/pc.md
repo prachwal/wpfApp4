@@ -108,6 +108,24 @@ dołączenie `game-joystick`, naciśnięcie i zwolnienie przycisków oraz `VER`
 po rozruchu PC DOS 3.30 z kopii dyskietki. Odczyt impulsów sprawdza program
 syntetyczny w teście, bez pomiaru sprzętowego.
 
+## IBM 5150 BIOS, Cassette BASIC i przełączniki
+
+Obraz 40 KiB jest mapowany pod F6000h–FFFFFh. Pierwsze 32 KiB obejmuje
+Cassette BASIC, a ostatnie 8 KiB BIOS. Sam obraz 8 KiB trafia pod FE000h
+i nie zawiera BASIC-a. Test syntetyczny sprawdza granice mapowania oraz wektor
+resetu. Lokalnie dostępny GLaBIOS 8 KiB przeszedł rozruch w MCP i uruchomił
+program odczytujący porty. Oryginalnego zestawu IBM BIOS/BASIC nie znaleziono,
+więc rozruch do Cassette BASIC pozostaje niezweryfikowany.
+
+W 5150 PB7 wybiera SW1 na porcie A. PB2 wybiera na porcie C dolne cztery bity
+SW2 lub bit SW2-5. BIOS 10/27/82 oblicza pamięć rozszerzeń w blokach 32 KiB.
+Model wyprowadza SW1/SW2 z ustawionej pamięci i wyposażenia. W 5160 wybór
+połówki SW1 odbywa się przez PB3. Testy obejmują wartości pamięci, wybór portów
+i rozdzielenie zachowania obu płyt.
+
+Źródła obejmują [IBM 5150 Technical Reference, kwiecień 1984](https://www.minuszerodegrees.net/manuals/IBM/IBM_5150_Technical_Reference_6322507_APR84.pdf#page=51)
+oraz [ustawienia przełączników 5150](https://www.minuszerodegrees.net/5150/misc/5150_motherboard_switch_settings.htm).
+
 ## Elementy sprzętowe obecne w projekcie
 
 - [x] CPU: Intel 8088 (4,77 MHz); 80386DX (20 MHz, Generic PC 386); 80486DX/SX/DX2 (Generic PC 486, default 33 MHz)
