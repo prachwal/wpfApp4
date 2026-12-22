@@ -1,0 +1,16 @@
+{
+  "schema": 2,
+  "id": "pc5150-games-ega-sb",
+  "name": "PC 5150 games (EGA, Sound Blaster)",
+  "boardKey": "ibm-pc-5150",
+  "ramKb": 640,
+  "components": [
+    {"componentId": "ega", "slotId": "slot1"},
+    {"componentId": "fdc", "slotId": "slot2", "attachments": {"driveA": {"attachmentId": "floppy-525-360"}, "driveB": {"attachmentId": "floppy-525-360"}}},
+    {"componentId": "hdc", "slotId": "slot3", "attachments": {"hd0": {"attachmentId": "hdd-image", "settings": {"image": "ibm-pc-5150/freedos-games-hdd-20mb.img", "writable": "false"}}}},
+    {"componentId": "multiio", "slotId": "slot4", "attachments": {"com": {"attachmentId": "serial-none"}, "lpt": {"attachmentId": "parallel-none"}}},
+    {"componentId": "exacttiming"},
+    {"componentId": "sb", "slotId": "slot5", "settings": {"irq": "5"}},
+    {"componentId": "virtmouse"}
+  ]
+}

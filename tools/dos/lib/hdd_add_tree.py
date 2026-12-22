@@ -23,7 +23,8 @@ FAT_TYPES = (0x01, 0x04, 0x06, 0x0E)
 class Fat:
     def __init__(self, path, partition=0):
         self.path = path
-        self.data = bytearray(open(path, "rb").read())
+        with open(path, "rb") as image:
+            self.data = bytearray(image.read())
         d = self.data
         if d[0x1FE:0x200] != b"\x55\xAA":
             sys.exit("Brak tablicy partycji MBR (sygnatura 55AA na koncu sektora 0).")
@@ -164,7 +165,8 @@ class Fat:
         self.data[slot:slot + 32] = short + bytes([0x20]) + bytes(10) + struct.pack("<HHHI", 0, 0x5A21, first, len(content))  # 2025-01-01
 
     def save(self):
-        open(self.path, "wb").write(self.data)
+        with open(self.path, "wb") as image:
+            image.write(self.data)
 
 
 def short_name(name, used, directory=False):

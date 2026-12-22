@@ -108,6 +108,26 @@ public sealed class PcEmulatorSessionTests : IDisposable
     }
 
     [Fact]
+    public void XtEga_MapsTheLocalOptionRom()
+    {
+        string bios = Path.Combine(_folder, "bios.rom");
+        string ega = Path.Combine(_folder, "ega.rom");
+        File.WriteAllBytes(bios, TestBios([0xF4]));
+        byte[] option = new byte[512];
+        option[0] = 0x55;
+        option[1] = 0xAA;
+        option[2] = 1;
+        File.WriteAllBytes(ega, option);
+        PcEmulatorSession session = new(name => name == PcEmulatorSession.BiosFile ? bios
+            : name == PcEmulatorSession.EgaOptionRomFile ? ega : null);
+        _sessions.Add(session);
+        Assert.True(session.SelectProfile("pc5150-ega"));
+        session.PowerCycle();
+
+        Assert.Equal(option[..3], session.ReadMemory(0xC0000, 3));
+    }
+
+    [Fact]
     public void TextFrame_DrawsTheGlyphInTheLightGrayOfTheAttribute()
     {
         PcEmulatorSession session = Session();

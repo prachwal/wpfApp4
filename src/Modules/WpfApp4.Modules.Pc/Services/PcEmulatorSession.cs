@@ -1196,7 +1196,8 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
                 LptPrinter = _lptPrinter,
                 Cassette = _cassette,
             };
-            ReadOnlyMemory<byte> videoRom = vgaRom ?? (hardware.McgaAdapter && ReadOptionRom(McgaOptionRomFile) is { } mcga ? mcga : []);
+            ReadOnlyMemory<byte> videoRom = vgaRom ?? (hardware.McgaAdapter && ReadOptionRom(McgaOptionRomFile) is { } mcga ? mcga
+                : hardware.EgaAdapter && ReadEgaOptionRom() is { } ega ? ega : []);
             built = PcMachine.Create(machineProfile, bios, hardware, videoRom, xtIdeRom);
         }
 

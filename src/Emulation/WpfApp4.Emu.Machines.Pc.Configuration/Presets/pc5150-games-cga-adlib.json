@@ -1,0 +1,16 @@
+{
+  "schema": 2,
+  "id": "pc5150-games-cga-adlib",
+  "name": "PC 5150 games (CGA, AdLib)",
+  "boardKey": "ibm-pc-5150",
+  "ramKb": 640,
+  "components": [
+    {"componentId": "cga", "slotId": "slot1"},
+    {"componentId": "fdc", "slotId": "slot2", "attachments": {"driveA": {"attachmentId": "floppy-525-360"}, "driveB": {"attachmentId": "floppy-525-360"}}},
+    {"componentId": "hdc", "slotId": "slot3", "attachments": {"hd0": {"attachmentId": "hdd-image", "settings": {"image": "ibm-pc-5150/freedos-games-hdd-20mb.img", "writable": "false"}}}},
+    {"componentId": "multiio", "slotId": "slot4", "attachments": {"com": {"attachmentId": "serial-none"}, "lpt": {"attachmentId": "parallel-none"}}},
+    {"componentId": "exacttiming"},
+    {"componentId": "adlib", "slotId": "slot5"},
+    {"componentId": "virtmouse"}
+  ]
+}

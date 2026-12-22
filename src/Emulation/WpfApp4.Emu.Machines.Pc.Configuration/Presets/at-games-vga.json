@@ -1,0 +1,12 @@
+{
+  "schema": 2,
+  "id": "at-games-vga",
+  "name": "AT games (VGA, PC speaker)",
+  "boardKey": "ibm-pc-5170",
+  "components": [
+    {"componentId": "fdc-hdc-at", "slotId": "slot1", "attachments": {"driveA": {"attachmentId": "floppy-525-12"}, "driveB": {"attachmentId": "floppy-35-144"}, "hd0": {"attachmentId": "hdd-image", "settings": {"image": "ibm-pc-5170/freedos-games-hdd-20mb.img", "writable": "false"}}}},
+    {"componentId": "vga", "slotId": "slot7"},
+    {"componentId": "multiio", "slotId": "slot8", "attachments": {"com": {"attachmentId": "serial-none"}, "lpt": {"attachmentId": "parallel-none"}}},
+    {"componentId": "virtmouse"}
+  ]
+}

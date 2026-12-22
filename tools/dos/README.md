@@ -1,5 +1,7 @@
 # Narzędzia DOS (`tools/dos`)
 
+Launchery gier i instalację na kopii HDD opisuje [dokumentacja gier](games/README.md).
+
 Zbiór natywnych programów testowych, dem graficznych/dźwiękowych, benchmarków i narzędzi użytkowych dla emulowanego IBM PC (XT 8088/8086, AT 286, PS/2 MCGA, 386/387).
 
 Całość jest podzielona na **7 kompaktowych modułów** źródłowych. Wszystkie produkty kompilacji trafiają wyłącznie do katalogu `artifacts/` (który można w każdej chwili usunąć w całości i odbudować od zera dwoma poleceniami). **W Gicie przechowywane są wyłącznie źródła.**

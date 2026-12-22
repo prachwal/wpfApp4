@@ -3904,4 +3904,13 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="CreatiVision_IoInput" xml:space="preserve"><value>Wejście równoległe (hex)</value></data>
   <data name="CreatiVision_IoApply" xml:space="preserve"><value>Ustaw wejście</value></data>
   <data name="CreatiVision_IoOutput" xml:space="preserve"><value>Wyjście / maska kierunku</value></data>
+  <data name="PcPreset_pc5150-games-cga" xml:space="preserve"><value>PC 5150 gry (CGA, głośnik PC)</value></data>
+  <data name="PcPreset_pc5150-games-cga-adlib" xml:space="preserve"><value>PC 5150 gry (CGA, AdLib)</value></data>
+  <data name="PcPreset_pc5150-games-cga-sb" xml:space="preserve"><value>PC 5150 gry (CGA, Sound Blaster)</value></data>
+  <data name="PcPreset_pc5150-games-ega" xml:space="preserve"><value>PC 5150 gry (EGA, głośnik PC)</value></data>
+  <data name="PcPreset_pc5150-games-ega-adlib" xml:space="preserve"><value>PC 5150 gry (EGA, AdLib)</value></data>
+  <data name="PcPreset_pc5150-games-ega-sb" xml:space="preserve"><value>PC 5150 gry (EGA, Sound Blaster)</value></data>
+  <data name="PcPreset_at-games-vga" xml:space="preserve"><value>AT gry (VGA, głośnik PC)</value></data>
+  <data name="PcPreset_at-games-vga-adlib" xml:space="preserve"><value>AT gry (VGA, AdLib)</value></data>
+  <data name="PcPreset_at-games-vga-sb" xml:space="preserve"><value>AT gry (VGA, Sound Blaster)</value></data>
 </root>
