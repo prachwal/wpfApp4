@@ -12,6 +12,7 @@ using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Emu.Abstractions.Media;
 using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Devices.Pc;
+using WpfApp4.Emu.Machines.Pc;
 using WpfApp4.Emu.Machines.Pc.Configuration;
 using WpfApp4.Emu.Machines.Pc.Mapping;
 using WpfApp4.Modules;
@@ -1115,6 +1116,13 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
 
         _hardDiskError = inserted ? null : DescribeError(_session.LastError, filePath);
         StatusMessage = _hardDiskError ?? string.Empty;
+        if (inserted)
+        {
+            var warnings = _session.HardDiskGeometryWarnings;
+            if (warnings.HasFlag(DiskGeometryWarning.ImageSize)) StatusMessage = Loc.GetString("Pc_DiskSizeWarning");
+            if (warnings.HasFlag(DiskGeometryWarning.PartitionTable))
+                StatusMessage = string.Join(Environment.NewLine, new[] { StatusMessage, Loc.GetString("Pc_DiskPartitionWarning") }.Where(s => s.Length > 0));
+        }
         OnMachineTick();
         return inserted;
     }

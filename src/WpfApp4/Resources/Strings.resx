@@ -2751,6 +2751,8 @@
   <data name="Pc_XtIdeRomMissing" xml:space="preserve">
     <value>XT-IDE option ROM missing (roms/ibm-pc-5150/XTIDE_UNIVERSAL_BIOS_r625_XT_300H.ROM): the disk will not boot.</value>
   </data>
+  <data name="Pc_DiskSizeWarning" xml:space="preserve"><value>Warning: the disk image size exceeds or does not fill the selected CHS geometry. Some sectors may be inaccessible.</value></data>
+  <data name="Pc_DiskPartitionWarning" xml:space="preserve"><value>Warning: the MBR partition table does not match the selected disk geometry or image size.</value></data>
   <data name="Pc_Error_NoHardDisk" xml:space="preserve">
     <value>The XT-IDE card is not fitted.</value>
   </data>

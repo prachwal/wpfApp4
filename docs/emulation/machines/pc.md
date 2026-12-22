@@ -248,6 +248,28 @@ i 1000,2 Hz dla sygnału PIT 1 kHz. Pomiar Release 100 × 60 000 taktów i odczy
 i 0 niedoborów. Wynik zależy od hosta. Nagranie MCP sprawdza tor danych i nie
 mierzy opóźnienia fizycznego wyjścia audio ani zachowania pod obciążeniem hosta.
 
+## Obrazy dysków i geometria
+
+Stacja obsługuje obrazy 160, 180, 320, 360, 720, 1200 i 1440 KiB. Rozruch
+zależy od BIOS-u i zgodnego kontrolera. DOS 3.30 obsługuje format 1440 KiB
+oraz FAT16 z ograniczeniami rozmiaru partycji tej wersji. Obraz katalogu
+hosta ma system plików FAT16 i służy do wymiany plików, bez rozruchu.
+
+Przy otwarciu surowego dysku emulator porównuje rozmiar i wpisy MBR z geometrią
+CHS. Jeżeli adresy partycji wskazują zgodną translację obejmującą cały obraz,
+może wybrać ją zamiast domyślnej. Niepełny cylinder lub niespójny wpis partycji
+powoduje ostrzeżenie w stanie maszyny i polu `geometryWarning` narzędzia MCP.
+Adresy CHS zerowe i nasycone nie służą do wyznaczania geometrii. Obraz nie jest
+automatycznie naprawiany. Obraz o rozmiarze niepodzielnym przez 512 B jest odrzucany.
+
+Testy obejmują zapis i odczyt ostatniego sektora każdego formatu oraz walidację
+syntetycznych MBR. Lokalna próba rozruchu objęła PC DOS 3.30 i FreeDOS.
+Oryginalny MS-DOS 3.30 nie był dostępny do osobnej weryfikacji. Próba MCP
+potwierdziła przekazanie obu ostrzeżeń dla niespójnego obrazu.
+
+Źródła formatu DOS i MBR: [IBM DOS 3.30 Reference](https://www.minuszerodegrees.net/manuals/IBM/IBM%20DOS%20Version%203.30%20-%20Reference%20-%20First%20Edition%20APR87.pdf),
+[opis tablicy partycji](https://wiki.osdev.org/Partition_Table).
+
 ## Powiązane materiały
 
 - [Odbiór PC/AT 5170](../pc-at-5170-acceptance.md)

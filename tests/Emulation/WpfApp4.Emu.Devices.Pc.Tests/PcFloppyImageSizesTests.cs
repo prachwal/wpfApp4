@@ -2,7 +2,7 @@ using WpfApp4.Emu.Devices.Fdc;
 
 namespace WpfApp4.Emu.Tests.Devices;
 
-/// <summary>Dyskietki PC 720 KB i 1,44 MB na kontrolerze XT (bez rejestru szybkości): zapis sektora przez DMA do pliku obrazu.</summary>
+/// <summary>Dyskietki PC: zapis ostatniego sektora przez DMA do pliku obrazu.</summary>
 public sealed class PcFloppyImageSizesTests : IDisposable
 {
     private readonly string _path = Path.Combine(Path.GetTempPath(), $"pc-floppy-{Guid.NewGuid():N}.img");
@@ -36,7 +36,12 @@ public sealed class PcFloppyImageSizesTests : IDisposable
     }
 
     [Theory]
+    [InlineData("ibm-160", 39, 0, 8)]
+    [InlineData("ibm-180", 39, 0, 9)]
+    [InlineData("ibm-320", 39, 1, 8)]
+    [InlineData("ibm-360", 39, 1, 9)]
     [InlineData("ibm-720", 79, 1, 9)]
+    [InlineData("ibm-1200", 79, 1, 15)]
     [InlineData("ibm-1440", 79, 1, 18)]
     public void WriteData_ShouldStoreLastSectorInImageOfThatSize(string formatId, int cylinder, int head, int sector)
     {
@@ -66,6 +71,8 @@ public sealed class PcFloppyImageSizesTests : IDisposable
         Assert.Equal(format.ImageSize, bytes.Length);
         Assert.All(bytes.AsSpan(offset, 512).ToArray(), value => Assert.Equal(0x5A, value));
         Assert.Equal(0, bytes[offset - 1]); // poprzedni sektor nietknięty
+        var reopened = RawDiskImage.Open(_path, geometry);
+        Assert.All(reopened.ReadSector(cylinder, head, sector).ToArray(), value => Assert.Equal(0x5A, value));
     }
 
     private static void Command(Fdc765 fdc, params byte[] bytes) { foreach (var value in bytes) fdc.Out(0x3F5, value); }

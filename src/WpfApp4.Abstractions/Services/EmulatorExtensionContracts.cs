@@ -333,7 +333,11 @@ public interface IEmulatorMicrodriveController
 }
 
 /// <summary>The hard disk of a machine's disk controller (IBM PC: XT-IDE drive C:). <see cref="IsWritable"/> is what the image was opened with.</summary>
-public sealed record EmulatorHardDisk(string? ImageName, bool IsWritable, bool IsConnected, string? Description);
+public sealed record EmulatorHardDisk(string? ImageName, bool IsWritable, bool IsConnected, string? Description)
+{
+    /// <summary>Opcjonalne kody ostrzeżeń geometrii obrazu.</summary>
+    public string? GeometryWarning { get; init; }
+}
 
 /// <summary>Optional read-only view of a host folder shared as a hard disk (<c>hdd-folder</c>, T17.13).</summary>
 public interface IEmulatorHostFolderStatus

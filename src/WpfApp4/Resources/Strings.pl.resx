@@ -2751,6 +2751,8 @@
   <data name="Pc_XtIdeRomMissing" xml:space="preserve">
     <value>Brak option ROM-u XT-IDE (roms/ibm-pc-5150/XTIDE_UNIVERSAL_BIOS_r625_XT_300H.ROM): dysk nie wystartuje.</value>
   </data>
+  <data name="Pc_DiskSizeWarning" xml:space="preserve"><value>Uwaga: rozmiar obrazu nie odpowiada pełnym cylindrom wybranej geometrii CHS. Część sektorów może być niedostępna.</value></data>
+  <data name="Pc_DiskPartitionWarning" xml:space="preserve"><value>Uwaga: tablica partycji MBR nie odpowiada wybranej geometrii lub rozmiarowi obrazu.</value></data>
   <data name="Pc_Error_NoHardDisk" xml:space="preserve">
     <value>Karta XT-IDE nie jest zamontowana.</value>
   </data>

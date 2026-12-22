@@ -82,6 +82,11 @@ public sealed partial class PcEmulatorSession
         }
     }
 
+    public DiskGeometryWarning HardDiskGeometryWarnings
+    {
+        get { lock (_sync) return _build?.HardDisk?.GeometryWarnings ?? DiskGeometryWarning.None; }
+    }
+
     /// <summary>The hard disk as the MCP and the screen see it; null while the XT-IDE card is not fitted (the AT always has its WD1003).</summary>
     public EmulatorHardDisk? DescribeHardDisk()
     {
@@ -97,7 +102,10 @@ public sealed partial class PcEmulatorSession
                 Path.GetFileName(_hardDiskPath),
                 _hardDiskWritable,
                 drive?.HasDisk ?? false,
-                drive is { HasDisk: true } ? drive.Description : null);
+                drive is { HasDisk: true } ? drive.Description : null)
+            {
+                GeometryWarning = drive is { GeometryWarnings: not DiskGeometryWarning.None } ? drive.GeometryWarnings.ToString() : null,
+            };
         }
     }
 
