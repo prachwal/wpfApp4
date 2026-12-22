@@ -28,7 +28,7 @@ public sealed class Machine
     private readonly IPendingInterruptSource? _pendingInterrupts;
     private readonly IPicInterruptTarget? _interruptTarget;
 
-    public Machine(ICpuCore cpu, IBus bus, IReadOnlyList<IDevice> devices, MachineTiming timing, bool continueWhenHalted = false, int deviceBatchCycles = 0)
+    public Machine(ICpuCore cpu, IBus bus, IReadOnlyList<IDevice> devices, MachineTiming timing, bool continueWhenHalted = false, int deviceBatchCycles = 0, bool useBusStalls = true)
     {
         ArgumentNullException.ThrowIfNull(cpu);
         ArgumentNullException.ThrowIfNull(bus);
@@ -40,7 +40,7 @@ public sealed class Machine
         Bus = bus;
         Timing = timing;
         _continueWhenHalted = continueWhenHalted;
-        _stallSource = bus as ICpuStallSource;
+        _stallSource = useBusStalls ? bus as ICpuStallSource : null;
         _shutdownState = cpu as ICpuShutdownState;
         _instructionSlice = cpu as ICpuInstructionSlice;
         _inputSynchronizer = cpu as ICpuInputSynchronizer;

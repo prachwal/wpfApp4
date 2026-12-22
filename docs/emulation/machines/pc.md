@@ -20,6 +20,14 @@ Obecność elementu nie oznacza pełnej zgodności z oryginalnym sprzętem. Szcz
 
 Start zależy od BIOS-u i profilu. GLaBIOS dochodzi do komunikatu braku dysku; test MS-DOS z BIOS-em Bochs jest warunkowy. Boot gościa na 386/486 wymaga weryfikacji.
 
+## Czas magistrali PC/XT
+
+Przy włączonej opcji `exacttiming` płyty 5150/5160 przekazują postoje CGA oraz odświeżania DRAM do czasu maszyny. Zbocza kanału 1 PIT wyzwalają transfer DMA kanału 0, jeśli kanał jest odmaskowany. Koszt transferu jest nominalnie równy czterem taktom CPU. Program PIT określa okres odświeżania. Model nie obejmuje arbitrażu HOLD/HLDA.
+
+CGA używa fazy zegara kropki i reguły jednego `hchar`, następnego `lchar` oraz następnego taktu CPU. Przy 4,77 MHz daje to 3–8 taktów w 16 fazach. Opis pomiaru sprzętu zawiera [The CGA wait states](https://www.reenigne.org/blog/the-cga-wait-states/). Model próbuje fazę na granicy instrukcji i uwzględnia wcześniejsze postoje dostępu w tej instrukcji. Nie odtwarza dokładnego momentu każdego cyklu BIU. MDA, EGA i MCGA nie naliczają postojów CGA. Tryb szybki pomija te postoje. AT ma odrębną magistralę.
+
+Testy `PcBusTimingTests` sprawdzają fazy, maskowanie DMA, zmianę dzielnika PIT, inne zegary i migawki. Pomiar Release `PcBusTimingPerformanceTests` przy CGA exact wykazał 17,18 → 19,41 ms na milion odczytów, 0 B. Dla `Advance(6)` 5 mln razy było 155,47 → 157,63 ms, 0 B. Test istniejącego `Advance(6)` 10 mln razy dał 314,3 ms przy 4,77 MHz i 457,5 ms przy 8 MHz, 0 B. Wyniki zależą od obciążenia hosta.
+
 ## Elementy sprzętowe obecne w projekcie
 
 - [x] CPU: Intel 8088 (4,77 MHz); 80386DX (20 MHz, Generic PC 386); 80486DX/SX/DX2 (Generic PC 486, default 33 MHz)

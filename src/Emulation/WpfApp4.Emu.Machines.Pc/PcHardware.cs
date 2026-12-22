@@ -1,4 +1,5 @@
 using WpfApp4.Emu.Devices.Pc;
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
 
 namespace WpfApp4.Emu.Machines.Pc;
 
@@ -34,7 +35,7 @@ public sealed record PcHardware(bool DriveB = true, int RamKb = 640, bool ExactT
     bool Com1 = false, bool SerialMouse = false, bool LptPrinter = false, bool Cassette = false, bool VgaAdapter = false,
     bool AtCompatibleFdc = false, bool Floppy35720 = false, bool Coprocessor = false, bool McgaAdapter = false,
     SoundBlasterConfig? SoundBlasterJumpers = null, PcPortConfig? Com1Jumpers = null, PcPortConfig? Lpt1Jumpers = null,
-    bool Com2 = false, PcPortConfig? Com2Jumpers = null, bool SerialMouseOnCom2 = false, bool VirtMouse = false)
+    bool Com2 = false, PcPortConfig? Com2Jumpers = null, bool SerialMouseOnCom2 = false, bool VirtMouse = false, BoardTiming? Timing = null)
 {
     public static PcHardware Full { get; } = new();
 }

@@ -27,7 +27,7 @@ public static class PcBoards
             new("bios", "Pc_Param_Bios", ParameterKind.Choice, [new("", "Pc_Opt_BiosGlabios")], "", Group: "advanced", Files: new("ibm-pc-5150", "*.rom", 8192))
         ],
         Planar: [],
-        Timing: new(ExactPrefetch: true, DramRefresh: new(Enabled: true, StealClocks: 4), CgaWaitStates: new("average", 5.8125)),
+        Timing: new(ExactPrefetch: true, DramRefresh: new(Enabled: true, StealClocks: 4), CgaWaitStates: new("slots", 5.8125)),
         Onboard: ["coprocessor", "virtmouse", "cassette", "exacttiming"]);
 
     public static readonly BoardSpec Ibm5160 = new("ibm-pc-5160", "IBM PC/XT 5160",
@@ -38,7 +38,7 @@ public static class PcBoards
             new("bios", "Pc_Param_Bios", ParameterKind.Choice, [new("", "Pc_Opt_BiosGlabios")], "", Group: "advanced", Files: new("ibm-pc-5150", "*.rom", 8192))
         ],
         Planar: [],
-        Timing: new(ExactPrefetch: true, DramRefresh: new(Enabled: true, StealClocks: 4), CgaWaitStates: new("average", 5.8125)),
+        Timing: new(ExactPrefetch: true, DramRefresh: new(Enabled: true, StealClocks: 4), CgaWaitStates: new("slots", 5.8125)),
         Onboard: ["coprocessor", "virtmouse", "cassette", "exacttiming"]);
 
     public static readonly BoardSpec Ibm5170 = new("ibm-pc-5170", "IBM PC/AT 5170",

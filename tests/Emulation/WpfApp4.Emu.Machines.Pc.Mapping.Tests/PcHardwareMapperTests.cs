@@ -32,7 +32,7 @@ public sealed class PcHardwareMapperTests
     /// <summary>The records the old PcProfiles built (removed in T17 B2): XT board, drive B, 640 KB, video card by profile.</summary>
     private static PcHardware LegacyXt(string video, bool xtIde) => new(
         DriveB: true, RamKb: 640, ExactTiming: false, MdaAdapter: video == CardIds.Mda, HerculesAdapter: video == CardIds.Hercules,
-        EgaAdapter: video is CardIds.Ega or CardIds.Vga, VgaAdapter: video == CardIds.Vga, XtIde: xtIde);
+        EgaAdapter: video is CardIds.Ega or CardIds.Vga, VgaAdapter: video == CardIds.Vga, XtIde: xtIde, Timing: PcBoards.Ibm5150.TimingOrDefault);
 
     /// <summary>Default jumpers of the multi-I/O card the built-in presets carry.</summary>
     private static readonly PcPortConfig Com1Default = new(0x3F8, 4), Lpt1Default = new(0x378, 7);

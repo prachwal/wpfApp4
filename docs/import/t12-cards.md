@@ -43,7 +43,7 @@ ISA8 w grupie `video`, XT-IDE na 300h–30Eh i 506h z zworką `rom` (domyślnie 
   1,44 MB i 720 KB). Test `IbmPc5150_XtIdeRom_ShouldDetectHardDiskAndBootItsSector` z wpf-app nie przeniesiony.
 - **Hercules/EGA/XT-IDE w UI i MCP** (T12.07), checklista i roadmapa (T12.08) — nie ruszane, bo maszyna nie jest jeszcze
   wpięta w aplikację (checklist nie ma wiersza `pc`).
-- **Wait states, odświeżanie DRAM, timing CGA** — nadal poza zakresem (jak w T11).
+- **Wait states, odświeżanie DRAM, timing CGA** — w pierwotnym etapie T12 poza zakresem. Aktualny model PC/XT, pomiary i ograniczenia dokładności opisuje [PC/XT](../emulation/machines/pc.md#czas-magistrali-pcxt).
 
 ## Wydajność (AGENTS.md)
 

@@ -1,6 +1,7 @@
 using WpfApp4.Emu.Abstractions;
 using System.Security.Cryptography;
 using WpfApp4.Emu.Abstractions.Chips;
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Emu.Cpu.I8086;
 using WpfApp4.Emu.Cpu.I8086.Fpu;
 using WpfApp4.Emu.Devices.Crtc;
@@ -18,7 +19,7 @@ namespace WpfApp4.Emu.Machines.Pc;
 /// </summary>
 // perf-reviewed 2026-12-02: Read/Write/In/Out/Advance bez alokacji i bez LINQ (zmierzono Release, 10 M taktów: PcBus.Advance 0,3-0,5 ms w HEAD -> 1,5-2,5 ms z próbkowaniem głośniczka, które jest domyślnie włączone, ok. 1,2 ms na 10 M taktów; karty wyłączone to tylko sprawdzenia null; karty włączone 114-192 ms, głównie synteza OPL2 z Emu.Music.AdLib; alokacje tylko przy wzroście bufora PcSpeakerSound).
 // perf-todo: T12.01-03 dodały gałęzie Hercules/EGA/XT-IDE w ReadMemory/WriteMemory/In/Out/Advance (sprawdzenia null i bool przy każdym dostępie, zero alokacji). Przed/po nie zmierzono tym samym sposobem (brak działającego benchmarku w tym kroku); do zrobienia przy T12.07 testem PcBusPerformance w Release.
-public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStreamAvailability
+public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStreamAvailability, ICpuStallSource
 {
     /// <summary>Port LPT1 (dane), na którym siedzi Covox.</summary>
     public const ushort Lpt1DataPort = 0x378;
@@ -71,6 +72,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
     // więc przy innym zegarze CPU (PS/2 25/30: 8 MHz) Advance przelicza takty wymierną skalą, jak AtBus. Przy 4,77 MHz skala jest wyłączona.
     private readonly long _cpuClockHz;
     private readonly bool _scaleClock;
+    private readonly PcBusTiming? _timing;
     private long _pcClockRemainder;
     private long _cgaClockRemainder;
     private long _mdaClockRemainder;
@@ -87,7 +89,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         bool covoxPresent = false, bool lpt1Present = false, bool gameJoystickPresent = false, bool com1Present = false, bool serialMousePresent = false,
         bool lptPrinterPresent = false, bool vgaAdapterPresent = false, long cpuClockHz = PcMachine.ClockHz, bool atCompatibleFdc = false, bool mcgaPresent = false,
         SoundBlasterConfig? soundBlasterJumpers = null, PcPortConfig? com1Jumpers = null, PcPortConfig? lpt1Jumpers = null,
-        bool com2Present = false, PcPortConfig? com2Jumpers = null, bool serialMouseOnCom2 = false, bool virtMousePresent = false)
+        bool com2Present = false, PcPortConfig? com2Jumpers = null, bool serialMouseOnCom2 = false, bool virtMousePresent = false, BoardTiming? timing = null)
     {
         if (mcgaPresent && (egaAdapterPresent || mdaAdapterPresent || herculesAdapterPresent))
             throw new ArgumentException("MCGA (PS/2 25/30) is the only video adapter; it excludes EGA, VGA, MDA and Hercules.", nameof(mcgaPresent));
@@ -107,6 +109,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         }
         _cpuClockHz = cpuClockHz;
         _scaleClock = cpuClockHz != PcMachine.ClockHz;
+        _timing = timing is null ? null : new PcBusTiming(timing, cpuClockHz);
         _ram = new byte[ramBytes];
         _bios = bios.ToArray();
         _video = video;
@@ -313,13 +316,13 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         }
     }
 
-    /// <summary>Odczyt przez CPU (bez wait states: model czasu CGA/DRAM nie jest jeszcze przeniesiony).</summary>
+    /// <summary>Odczyt przez CPU.</summary>
     public byte Read(uint address) => ReadMemory(address);
 
     /// <summary>Zapis przez CPU.</summary>
     public void Write(uint address, byte value) => WriteMemory(address, value);
 
-    private byte ReadMemory(uint address)
+    private byte ReadMemory(uint address, bool fromDma = false)
     {
         address &= 0xFFFFF;
         if (Ega is not null && address is >= EgaAdapter.ApertureStart and < EgaAdapter.ApertureEnd) return Ega.ReadMemory(address);
@@ -327,7 +330,11 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         if (_egaBiosRom is not null && address - EgaBiosStart < (uint)_egaBiosRom.Length) return _egaBiosRom[address - EgaBiosStart];
         if (_xtIdeRom is not null && address - _xtIdeRomAddress < (uint)_xtIdeRom.Length) return _xtIdeRom[address - _xtIdeRomAddress];
         if (address is >= VideoStart and < VideoStart + PcVideo.MemorySize)
-            return _mdaAdapterPresent || _herculesAdapterPresent ? (byte)0xFF : _video.Read(address - VideoStart);
+        {
+            if (_mdaAdapterPresent || _herculesAdapterPresent) return 0xFF;
+            if (!fromDma) _timing?.CgaAccess();
+            return _video.Read(address - VideoStart);
+        }
         if (_herculesAdapterPresent && address is >= MonochromeVideoStart and < MonochromeVideoStart + PcVideo.HerculesMemorySize)
             return _video.ReadHerculesMemory(address - MonochromeVideoStart);
         if (address is >= MonochromeVideoStart and < MonochromeVideoStart + PcVideo.MonochromeMemorySize)
@@ -336,7 +343,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         return address < _ram.Length ? _ram[address] : (byte)0xFF; // powyżej zainstalowanej pamięci magistrala jest pusta
     }
 
-    private void WriteMemory(uint address, byte value)
+    private void WriteMemory(uint address, byte value, bool fromDma = false)
     {
         address &= 0xFFFFF;
         if (Ega is not null && address is >= EgaAdapter.ApertureStart and < EgaAdapter.ApertureEnd)
@@ -353,6 +360,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         }
         else if (address is >= VideoStart and < VideoStart + PcVideo.MemorySize && !_mdaAdapterPresent && !_herculesAdapterPresent && Ega is null)
         {
+            if (!fromDma) _timing?.CgaAccess();
             _video.SelectAdapter(false, _cgaCrtc.StartAddress);
             _video.Write(address - VideoStart, value);
         }
@@ -497,7 +505,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
             GamePort?.CaptureState(), Mcga?.CaptureState(), _pcClockRemainder, _cpuClockHz, Ega is VgaAdapter ? null : Ega?.CaptureState(), Covox?.CaptureState(), _lpt1DataPort, Lpt1?.CaptureState(),
             SoundBlaster is null ? AdLib?.CaptureState() : null, SoundBlaster?.CaptureState(), _soundBlasterConfiguration,
             Ega is VgaAdapter vga ? vga.CaptureState() : null, LptPrinter?.CaptureState(), (_fpu as Fpu8087)?.CaptureSnapshot(), _serialDevices.CaptureState(),
-            VirtMouse?.CaptureState(), Lpt1 is null ? null : _lpt1Irq, Cassette?.CaptureState(), _atCompatibleFdc, CaptureFirmware(), SpeakerSound.CaptureState());
+            VirtMouse?.CaptureState(), Lpt1 is null ? null : _lpt1Irq, Cassette?.CaptureState(), _atCompatibleFdc, CaptureFirmware(), SpeakerSound.CaptureState(), _timing?.CaptureState());
     }
 
     private PcFirmwareState CaptureFirmware() => new(HashRom(_bios)!, HashRom(_egaBiosRom), HashRom(_xtIdeRom),
@@ -510,6 +518,8 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
     {
         ArgumentNullException.ThrowIfNull(state);
         if (!SaveStateSupported) throw new NotSupportedException("Zestaw z AT FDC/80287/387, Sound Blaster, plikiem wyjściowym drukarki albo nieobsługiwanym zegarem nie ma jeszcze zapisu stanu.");
+        if ((_timing is null) != (state.Timing is null)) throw new InvalidDataException("Stan pochodzi z innej konfiguracji czasu magistrali.");
+        if (state.Timing is not null) _timing!.ValidateState(state.Timing);
         if (state.Firmware is not null && state.Firmware != CaptureFirmware())
             throw new InvalidDataException("Stan pochodzi z innej konfiguracji BIOS-u lub karty wideo.");
         if (state.SpeakerSound is not null) PcSpeakerSound.ValidateState(state.SpeakerSound, PcMachine.ClockHz);
@@ -598,6 +608,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         if (state.XtIde is not null) XtIde!.RestoreState(state.XtIde);
         if (state.GamePort is not null) GamePort!.RestoreState(state.GamePort);
         _pcClockRemainder = state.PcClockRemainder;
+        if (state.Timing is not null) _timing!.RestoreState(state.Timing);
         if (state.Mcga is not null) Mcga!.RestoreState(state.Mcga);
         if (state.Ega is not null) Ega!.RestoreState(state.Ega);
         if (state.Vga is not null) ((VgaAdapter)Ega!).RestoreState(state.Vga);
@@ -620,6 +631,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
 
     public void Reset()
     {
+        _timing?.Reset();
         Array.Clear(_ram);
         _video.Reset();
         _video.ConfigureHercules(_herculesAdapterPresent);
@@ -660,6 +672,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
 
     /// <summary>Przesuwa urządzenia o <paramref name="cycles"/> taktów zegara CPU (4,77 MHz w 5150; inny zegar jest skalowany do zegara bazowego 4,77 MHz).</summary>
     // perf-reviewed 2026-12-04: MCGA (T15 stage 1b) adds one null check in Advance and in ReadMemory/WriteMemory when off. PcBusTests.Advance_ShouldNotAllocate_WhenCalledInSmallSteps
+    // T-04, Release, Advance(6) x 10 M: 312.1 -> 314.3 ms at 4.77 MHz, 440.2 -> 457.5 ms at 8 MHz, 0 B.
     // (Release, Advance(6) x 10 M, best of 5, 3 series each): before 4,77 MHz 305,7-320,4 ms, 8 MHz 435,1-451,2 ms; after 4,77 MHz 310,6-333,8 ms, 8 MHz 440,7-450,3 ms (same noise band); 0 B allocated.
     // perf-reviewed 2026-12-04: zegar CPU inny niż 4,77 MHz (PS/2 25/30, 8 MHz) dodaje jedną gałąź na readonly bool; przy 4,77 MHz skala jest pominięta, przy 8 MHz to jedno
     // mnożenie i dzielenie long, bez alokacji. Pomiar (Release, PcBusTests.Advance_ShouldNotAllocate_WhenCalledInSmallSteps, Advance(6) x 10 M, najlepszy z 5 serii x 5 przebiegów):
@@ -709,6 +722,8 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
             cpu.RaiseInterrupt(vector);
     }
 
+    public long TakeStallCycles(long cpuCycles) => _timing?.TakeStallCycles(cpuCycles) ?? 0;
+
     /// <summary>
     /// Klawisz XT z kodem skanowania set 1 (np. F1 = 3Bh): wciśnięcie wysyła kod „make”, puszczenie kod „break” (kod | 80h),
     /// tak jak klawiatura 83-klawiszowa (IBM PC Technical Reference, tabela kodów skanowania). Kod trafia do kolejki PPI, a BIOS
@@ -738,7 +753,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
     private void OnTimerOutputChanged(int channel, bool output)
     {
         if (channel == 0 && output) _pic.RequestIrq(0);
-        if (channel == 1 && output) _dma.RequestVerifyTransfer(0);
+        if (channel == 1 && output && _dma.TryNextAddress(0, out _, out _)) _timing?.Refresh();
         if (channel == 2) _ppi.SetPortCInput(5, output);
     }
 
@@ -810,14 +825,14 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         {
             value = 0;
             if (!bus._dma.TryNextAddress(channel, out var address, out terminalCount)) return false;
-            value = bus.ReadMemory((uint)(bus._dmaPage[channel] << 16 | address));
+            value = bus.ReadMemory((uint)(bus._dmaPage[channel] << 16 | address), fromDma: true);
             return true;
         }
 
         public bool WriteByte(byte value, out bool terminalCount)
         {
             if (!bus._dma.TryNextAddress(channel, out var address, out terminalCount)) return false;
-            bus.WriteMemory((uint)(bus._dmaPage[channel] << 16 | address), value);
+            bus.WriteMemory((uint)(bus._dmaPage[channel] << 16 | address), value, fromDma: true);
             return true;
         }
     }
@@ -827,7 +842,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         public bool Write(byte value, out bool terminalCount)
         {
             if (!bus._dma.TryNextAddress(channel, out var address, out terminalCount)) return false;
-            bus.WriteMemory((uint)(bus._dmaPage[channel] << 16 | address), value);
+            bus.WriteMemory((uint)(bus._dmaPage[channel] << 16 | address), value, fromDma: true);
             return true;
         }
 
@@ -835,7 +850,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         {
             value = 0;
             if (!bus._dma.TryNextAddress(channel, out var address, out terminalCount)) return false;
-            value = bus.ReadMemory((uint)(bus._dmaPage[channel] << 16 | address));
+            value = bus.ReadMemory((uint)(bus._dmaPage[channel] << 16 | address), fromDma: true);
             return true;
         }
     }

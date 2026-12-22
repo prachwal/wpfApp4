@@ -43,7 +43,8 @@ public static class PcMachine
             hardware.EgaAdapter, egaRom ?? default, hardware.XtIde, xtIdeRom.Span, hardware.XtIdeRomAddress, hardware.AdLib, hardware.SoundBlaster,
             hardware.Covox, hardware.Lpt1, hardware.GameJoystick, hardware.Com1, hardware.SerialMouse, hardware.LptPrinter, vgaAdapterPresent: hardware.VgaAdapter, cpuClockHz: cpuClockHz, atCompatibleFdc: hardware.AtCompatibleFdc, mcgaPresent: hardware.McgaAdapter,
             soundBlasterJumpers: hardware.SoundBlasterJumpers, com1Jumpers: hardware.Com1Jumpers, lpt1Jumpers: hardware.Lpt1Jumpers,
-            com2Present: hardware.Com2, com2Jumpers: hardware.Com2Jumpers, serialMouseOnCom2: hardware.SerialMouseOnCom2, virtMousePresent: hardware.VirtMouse);
+            com2Present: hardware.Com2, com2Jumpers: hardware.Com2Jumpers, serialMouseOnCom2: hardware.SerialMouseOnCom2, virtMousePresent: hardware.VirtMouse,
+            timing: hardware.ExactTiming ? hardware.Timing : null);
         // Magnetofon: silnik to PB3 portu 61h (0 = włączony), dane wejściowe to PC4, a dane wyjściowe to wyjście kanału 2 PIT
         // (wzór: wpf-app PcMachine.cs:63). Taśma liczy od zegara 4,77 MHz, tak jak magistrala.
         if (hardware.Cassette)
@@ -59,7 +60,8 @@ public static class PcMachine
         }
         var speaker = bus.Speaker;
         // Magistrala jest jedynym IAudioStreamSource maszyny: sumuje głośniczek, AdLib/SB i Covox.
-        var machine = new Machine(cpu, bus, [bus], new MachineTiming(cpuClockHz), continueWhenHalted: true);
+        var machine = new Machine(cpu, bus, [bus], new MachineTiming(cpuClockHz), continueWhenHalted: true,
+            useBusStalls: hardware.ExactTiming && hardware.Timing is not null);
 
         IFloppyDrive[] drives = hardware.DriveB
             ? [MakeDrive("A"), MakeDrive("B")]

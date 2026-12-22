@@ -23,7 +23,7 @@ public sealed record DramRefreshTiming(bool Enabled = false, int StealClocks = 4
 
 /// <summary>
 /// Wait states CPU przy dostępie do pamięci CGA (B8000h–BBFFFh). Model: <c>off</c>, <c>average</c> (stała średnia na dostęp),
-/// <c>slots</c> (zarezerwowane – nieobsługiwane, traktowane jak off). <see cref="Average"/> w taktach CPU.
+/// <c>slots</c> (faza zegara CGA). <see cref="Average"/> w taktach CPU.
 /// </summary>
 public sealed record CgaWaitTiming(string Model = "off", double Average = 0);
 

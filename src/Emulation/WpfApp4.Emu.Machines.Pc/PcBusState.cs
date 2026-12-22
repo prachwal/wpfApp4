@@ -56,4 +56,5 @@ public sealed record PcBusState(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CassetteDeckState? Cassette = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? AtCompatibleFdc = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PcFirmwareState? Firmware = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PcSpeakerSoundState? SpeakerSound = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PcSpeakerSoundState? SpeakerSound = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PcBusTimingState? Timing = null);
