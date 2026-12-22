@@ -1,0 +1,5 @@
+[
+  { "id": "ibm-pc-5160", "board": "ibm-pc-5160", "cpu": "8088", "busBits": 8, "clockHz": 4772727, "ramKb": 640, "dhrystone": "DHRY8" },
+  { "id": "ibm-ps2-30", "board": "ibm-ps2-30", "cpu": "8086", "busBits": 16, "clockHz": 8000000, "ramKb": 640, "dhrystone": "DHRY8" },
+  { "id": "ibm-pc-5170", "board": "ibm-pc-5170", "cpu": "80286", "busBits": 16, "clockHz": 6000000, "ramKb": 2048, "dhrystone": "DHRY2" }
+]
