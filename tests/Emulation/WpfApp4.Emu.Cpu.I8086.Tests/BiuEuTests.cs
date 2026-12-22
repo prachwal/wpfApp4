@@ -236,6 +236,70 @@ public sealed class BiuEuTests(ITestOutputHelper output)
     }
 
     [Theory]
+    [InlineData(false, 0x16, 0x69, 77)]
+    [InlineData(false, 0xA1, 0x4B, 78)]
+    [InlineData(true, 0x6A, 0xCF, 79)]
+    [InlineData(true, 0x23, 0x1D, 82)]
+    public void Aam_ShouldUseTheDivisionMicrocodeTiming(bool empty, byte al, byte divisor, int cycles)
+    {
+        var ram = new Ram();
+        ram.Memory[0x500] = 0xD4;
+        ram.Memory[0x501] = divisor;
+        ram.Memory[0x502] = ram.Memory[0x503] = 0x90;
+        var cpu = new Cpu8086(ram, ram, is8088: true, exactTimingEnabled: true);
+        cpu.SetRegister("CS", 0); cpu.SetRegister("AX", al);
+        cpu.Jump(0x500);
+        cpu.LoadPrefetchQueue(empty ? [] : ram.Memory.AsSpan(0x500, 4));
+        if (empty) cpu.PrimeEmptyQueueInstruction();
+
+        Assert.Equal(cycles, cpu.Step().Cycles);
+        Assert.Equal((al / divisor << 8) | (al % divisor), cpu.GetRegister("AX"));
+    }
+
+    [Theory]
+    [InlineData(false, 77)]
+    [InlineData(true, 80)]
+    public void AamZeroDivisor_ShouldUseTheEarlyFaultTiming(bool empty, int cycles)
+    {
+        var ram = new Ram();
+        ram.Memory[0x500] = 0xD4;
+        ram.Memory[0x501] = 0;
+        var cpu = new Cpu8086(ram, ram, is8088: true, exactTimingEnabled: true);
+        cpu.SetRegister("CS", 0); cpu.SetRegister("SS", 0); cpu.SetRegister("SP", 0x1000);
+        cpu.Jump(0x500);
+        cpu.LoadPrefetchQueue(empty ? [] : ram.Memory.AsSpan(0x500, 4));
+        if (empty) cpu.PrimeEmptyQueueInstruction();
+
+        Assert.Equal(cycles, cpu.Step().Cycles);
+        Assert.Equal(0x0FFA, cpu.GetRegister("SP"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AamAndBranch_ShouldAllocateNothing_WhenWarmed(bool exact)
+    {
+        var ram = new Ram();
+        new byte[] { 0xD4, 0x0A, 0xEB, 0xFC }.CopyTo(ram.Memory, 0x500);
+        var cpu = new Cpu8086(ram, ram, is8088: true, exactTimingEnabled: exact);
+        cpu.SetRegister("CS", 0); cpu.Jump(0x500);
+        void Run(int steps) { for (int i = 0; i < steps; i++) cpu.Step(); }
+        Run(20000);
+        double best = double.MaxValue;
+        long allocated = long.MaxValue;
+        for (int run = 0; run < 5; run++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            long start = Stopwatch.GetTimestamp();
+            Run(250000);
+            best = Math.Min(best, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+            allocated = Math.Min(allocated, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+        output.WriteLine($"AAM/JMP 8088 exact={exact}: {best:F2} ms, {250000000 / best:F0} steps/s, {allocated} B");
+        Assert.Equal(0, allocated);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void AddAndBranch_ShouldAllocateNothing_WhenWarmed(bool exact)

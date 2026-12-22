@@ -275,8 +275,22 @@ public sealed partial class Cpu8086
         }
     }
 
+    // perf-reviewed 2026-12-22: AAM/JMP Release, 250k steps, median of three best-of-5:
+    // fast 18.33→18.61 ms, exact 114.88→111.84 ms, 0 B.
     private void Aam(byte imm8)
     {
+        // AAM uses the unsigned CORD divide loop. Each quotient bit set costs
+        // a clock, and the final low bit selects a two-clock path.
+        if (_exactTimingEnabled && _is8088)
+        {
+            int quotient = imm8 == 0 ? 0 : _state.AL / imm8;
+            _extraCyclesThisStep += -6 + BitOperations.PopCount((uint)quotient) + 2 * (quotient & 1);
+            // The EU can enter CORD while the immediate fetch finishes T4.
+            if (imm8 != 0 && _stepTraceTState > 0 && _lastStepBusTrace[^1].Phase == 4)
+                _extraCyclesThisStep--;
+            // The fault's five word transfers are included in the measured AAM time.
+            if (imm8 == 0) _extraCyclesThisStep -= 5 * 4;
+        }
         if (imm8 == 0)
         {
             // The divide-error path saves the flags from the zero high-half subtraction.

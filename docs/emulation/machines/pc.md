@@ -107,6 +107,15 @@ Próbka SST 8088 obejmowała 25 000 wektorów. Zgodność wyniosła 76,8%
 funkcjonalnie i 41,7% dla liczby cykli, wobec 41,4% przed zmianą. Pełna zgodność T20
 i bramka Area 5150 pozostają otwarte.
 
+Kolejny etap T20 uwzględnia zależny od ilorazu czas AAM w 8088. Na tych samych
+120 000 wektorów SST zgodność funkcjonalna pozostała 100,0%, taktów wzrosła
+z 49,6% do 57,9%, a pełnego śladu z 39,7% do 47,9%. AAM osiągnął 10 000/10 000
+zgodnych czasów i 99,5% pełnych śladów. Pozostałe rozbieżności śladu obejmują
+ścieżkę dzielenia przez zero. Model 8086 nie został zmieniony w tym etapie.
+Pomiar AAM/JMP Release, 250 000 kroków, mediana trzech najlepszych z pięciu,
+dał 18,33 → 18,61 ms w trybie szybkim i 114,88 → 111,84 ms w dokładnym,
+0 B alokacji. Pozostają rozbieżności pozostałych instrukcji i bramka 8088 MPH.
+
 Źródła [CGA](https://book.martypc.net/display-graphics/cga),
 [czasy dostępu CGA](https://www.reenigne.org/blog/the-cga-wait-states/),
 [pomiar CPU 8088 MPH](https://martypc.blogspot.com/2023/08/the-8088mph-cpu-test.html),
