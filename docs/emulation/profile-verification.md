@@ -93,3 +93,31 @@ W trybie `fast` Landmark 2.00 wyświetlił CPU Clock 6,792 MHz dla 5160,
 wynik Video i L2 `pass`. Są to oszacowania Landmark w emulacji.
 ROM-y, program Landmark, obrazy i raporty pozostają lokalne.
 Wyniki nie stanowią sprzętowych wartości odniesienia.
+
+## Konfigurator i MCP
+
+Konfigurator odczytuje pojedyncze raporty JSON zapisane przez `--output`.
+W checkout aplikacja szuka `machines/verification` w katalogach nadrzędnych
+względem katalogu aplikacji. Gdy go nie ma, używa
+`%LOCALAPPDATA%/WpfApp4/profile-verification`.
+Można go zmienić ustawieniem `Emulation:ProfileVerificationDirectory`.
+Zapisz raport w tym katalogu przez `--output` lub skopiuj plik
+`ibm-pc-5160.json`, `ibm-ps2-30.json` lub
+`ibm-pc-5170.json` po udanym przebiegu T10. Pliki zawierają wyniki i skróty
+wejść, bez bajtów ROM-u.
+
+Znaczek pojawia się po dopasowaniu konfiguracji do obsługiwanego presetu
+oraz sprawdzeniu pól CPU, magistrali, RAM, zegara, trybu i pełnych wyników
+L0 i L2. Odcisk konfiguracji SHA-256 wiąże raport z pełnym presetem.
+Starsze raporty bez odcisku wymagają ponownego wygenerowania.
+Zmieniona konfiguracja sprzętu, brak raportu, niepełny wynik lub
+niezgodny tryb pozostawiają profil niezweryfikowany. Znaczek potwierdza
+lokalny raport dla konfiguracji, w tym dostępność wyników benchmarków.
+Raporty nie zawierają identyfikatora wersji emulatora i nie potwierdzają
+zgodności sprzętowej. Po zmianie emulatora należy wykonać pomiary ponownie.
+
+Narzędzie MCP `profile_verify` przyjmuje `machineId` istniejącej kopii
+maszyny. Zwraca stan `verified`, `no-report`, `incomplete`,
+`unmatched`, `invalid` lub `unsupported` oraz identyfikator profilu
+i tryb, gdy są dostępne. Narzędzie odczytuje raport i nie uruchamia
+benchmarku ani nie zmienia maszyny.

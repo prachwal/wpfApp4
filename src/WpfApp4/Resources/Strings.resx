@@ -3282,6 +3282,8 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Configurator_Error" xml:space="preserve"><value>Error</value></data>
   <data name="Configurator_Warning" xml:space="preserve"><value>Warning</value></data>
   <data name="Configurator_Valid" xml:space="preserve"><value>The configuration is valid.</value></data>
+  <data name="Configurator_ProfileVerified" xml:space="preserve"><value>✓ Verified profile ({0})</value></data>
+  <data name="Configurator_ProfileUnverified" xml:space="preserve"><value>Profile not verified</value></data>
   <data name="Configurator_Invalid" xml:space="preserve"><value>The configuration has {0} error(s) and cannot be started.</value></data>
   <data name="Configurator_NoFreeSlots" xml:space="preserve"><value>No free slots.</value></data>
   <data name="Configurator_FreeSlots" xml:space="preserve"><value>Free slots: {0}.</value></data>

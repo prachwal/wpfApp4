@@ -103,7 +103,8 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
         INavigationService? navigationService = null,
         IModuleCatalog? moduleCatalog = null,
         IWindowFullscreenService? fullscreenService = null,
-        IPrintoutFullScreenService? printoutFullScreenService = null)
+        IPrintoutFullScreenService? printoutFullScreenService = null,
+        IProfileVerificationService? verification = null)
         : base(session, userSettingsService, localizationService, PcExpansions.MachineId, "Nav_Pc", "0000", fullscreenService)
     {
         _session = session;
@@ -118,7 +119,7 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
         Serial = new SerialPortViewModel(serialLink, localizationService, () => _session.HasSerialCable);
         Printout = new PrintoutPreviewViewModel(this, localizationService, printoutFullScreenService);
         PcPrinterPanel = new PrinterPanelViewModel(this, localizationService, [], null, "PcPrinter", "pc", showSelector: false);
-        HardwareEditor = new MachineConfigurationEditorViewModel(localizationService);
+        HardwareEditor = new MachineConfigurationEditorViewModel(localizationService, verification);
         HardwareEditor.PropertyChanged += OnHardwareEditorPropertyChanged;
 
         _expansions = new(this, PcExpansions.All, localizationService, InvalidateExpansions, () => Reset());

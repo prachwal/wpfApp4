@@ -462,6 +462,15 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             ChipDemosControlTool.Schema(_serviceProvider.GetService<IChipDemosController>()),
             CpuWorkbenchTool.Schema(),
             MachineConfigureTool.Schema(_serviceProvider.GetServices<ConfigurationCatalog>()),
+            BuildToolSchema("profile_verify", "Check the selected machine configuration against its local profile verification report. Reports without complete L0 and L2 results remain unverified.", new JsonObject
+            {
+                ["type"] = "object",
+                ["properties"] = new JsonObject
+                {
+                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Existing configured machine instance, such as pc or pc-2." }
+                },
+                ["required"] = new JsonArray("machineId")
+            }),
             BuildToolSchema("machine_firmware", "Read or select Apple II firmware for a machine copy. Local files stay at their chosen paths. Select an 8 KiB main ROM, one of the four 2 KiB E000/E800/F000/F800 pages, the 2 KiB Programmer's Aid ROM mapped at D000, Disk II P5/P6 PROMs (256 bytes each), or optional card ROMs for the Super Serial Card and Silentype. Language Card RAM takes priority when enabled.", new JsonObject
             {
                 ["type"] = "object",
@@ -708,6 +717,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 "chip_demos" => await RunOnUiAsync(() => ChipDemosControlTool.Handle(ChipDemosControlTool.Resolve(_serviceProvider), args), cancellationToken).ConfigureAwait(false),
                 "cpu_workbench" => await RunOnUiAsync(() => CpuWorkbenchTool.Handle(_serviceProvider, args), cancellationToken).ConfigureAwait(false),
                 "machine_configure" => await RunOnUiAsync(() => HandleMachineConfigure(args), cancellationToken).ConfigureAwait(false),
+                "profile_verify" => await RunOnUiAsync(() => HandleProfileVerify(args), cancellationToken).ConfigureAwait(false),
                 _ => throw new KeyNotFoundException($"Unknown MCP tool '{toolName}'.")
             };
 
@@ -846,6 +856,28 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         return programs.LoadProgram(filePath, (ushort)loadAddress.Value, (ushort?)startAddress)
             ? true
             : throw new ArgumentException(programs.ProgramError ?? "The program could not be loaded.");
+    }
+
+    private object HandleProfileVerify(JsonObject args)
+    {
+        if (GetOptionalString(args, "machineId") is null)
+            throw new ArgumentException("Parameter 'machineId' is required.");
+        IEmulatorRuntimeController machine = ResolveEmulatorController(args, mayAdd: false);
+        IEmulatorConfigurationController controller = Require<IEmulatorConfigurationController>(machine);
+        IProfileVerificationService? service = _serviceProvider.GetService<IProfileVerificationService>();
+        bool valid = new ConfigurationValidator(controller.Catalog).Validate(controller.Configuration).IsValid;
+        ProfileVerification result = valid
+            ? service?.Inspect(controller.Catalog, controller.Configuration) ?? new("unsupported")
+            : new("invalid");
+        return new
+        {
+            machineId = InstanceIdOf(machine) ?? machine.MachineId,
+            configurationId = controller.Configuration.Id,
+            result.State,
+            result.IsVerified,
+            result.ProfileId,
+            result.Timing
+        };
     }
 
     private object HandleMachineConfigure(JsonObject args)

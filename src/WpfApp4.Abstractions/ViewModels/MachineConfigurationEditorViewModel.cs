@@ -189,6 +189,7 @@ public sealed record ConfigIssueItem(bool IsError, string SeverityText, string T
 public sealed partial class MachineConfigurationEditorViewModel : ObservableObject, IDisposable
 {
     private readonly ILocalizationService _localization;
+    private readonly IProfileVerificationService? _verification;
     private IEmulatorRuntimeController? _machine;
     private IEmulatorConfigurationController? _controller;
     private INotifyPropertyChanged? _watched;
@@ -198,14 +199,23 @@ public sealed partial class MachineConfigurationEditorViewModel : ObservableObje
     private bool _editing;
     private bool _disposed;
 
-    public MachineConfigurationEditorViewModel(ILocalizationService localization)
+    public MachineConfigurationEditorViewModel(ILocalizationService localization, IProfileVerificationService? verification = null)
     {
         ArgumentNullException.ThrowIfNull(localization);
         _localization = localization;
+        _verification = verification;
         _localization.LanguageChanged += OnLanguageChanged;
     }
 
     public bool HasMachine => _controller is not null;
+
+    public bool HasVerification => _verification is not null;
+
+    [ObservableProperty]
+    public partial bool IsProfileVerified { get; set; }
+
+    [ObservableProperty]
+    public partial string ProfileVerificationText { get; set; } = string.Empty;
 
     [ObservableProperty]
     public partial string ConfigurationName { get; set; } = string.Empty;
@@ -507,6 +517,8 @@ public sealed partial class MachineConfigurationEditorViewModel : ObservableObje
         string Text(string key) => _localization.GetString(key);
         if (_controller is not { } controller)
         {
+            IsProfileVerified = false;
+            ProfileVerificationText = string.Empty;
             _lastPaletteConfiguration = null;
             Rows = [];
             Palette = [];
@@ -564,6 +576,11 @@ public sealed partial class MachineConfigurationEditorViewModel : ObservableObje
         ];
 
         ConfigurationValidation validation = new ConfigurationValidator(catalog).Validate(configuration);
+        ProfileVerification? verification = _verification?.Inspect(catalog, configuration);
+        IsProfileVerified = validation.IsValid && verification?.IsVerified == true;
+        ProfileVerificationText = IsProfileVerified
+            ? _localization.Format("Configurator_ProfileVerified", verification!.Timing ?? string.Empty)
+            : Text("Configurator_ProfileUnverified");
         Issues =
         [
             .. validation.Issues.Select(issue => new ConfigIssueItem(issue.Severity == ConfigurationIssueSeverity.Error,

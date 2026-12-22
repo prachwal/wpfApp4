@@ -56,7 +56,7 @@ try
         var busBits = CpuBusWidth(item, mapping);
         var valid = mapping.Board.Key == item.Board && mapping.Cpu == item.Cpu && mapping.ClockHz == item.ClockHz && ram == item.RamKb && busBits == item.BusBits;
         var report = new Report(item.Id, timing, valid ? "pass" : "fail", mapping.Board.Key, mapping.Cpu, busBits, mapping.ClockHz, ram,
-            "skipped", "No local assets supplied.", []);
+            "skipped", "No local assets supplied.", [], ConfigurationSha256: PcProfileFingerprint.Compute(config));
         if (valid && assets is not null && assets.TryGetValue(item.Id, out var local))
         {
             try { report = RunBenchmarks(item, report, mapping, local, Path.GetDirectoryName(Path.GetFullPath(assetsFile!))!, timing); }
@@ -235,4 +235,5 @@ internal sealed record Assets(string Bios, string Floppy, string? VideoRom, stri
     string? LandmarkCompletion);
 internal sealed record Bench(string Name, string Result, double Score, double? BenchmarkSeconds, long? BenchmarkCyclesEstimate, long ObservationCycles);
 internal sealed record Report(string Id, string Timing, string L0, string Board, string Cpu, int BusBits, long ClockHz, int RamKb,
-    string L2, string Detail, IReadOnlyList<Bench> Benchmarks, IReadOnlyDictionary<string, string>? Inputs = null);
+    string L2, string Detail, IReadOnlyList<Bench> Benchmarks, IReadOnlyDictionary<string, string>? Inputs = null,
+    string? ConfigurationSha256 = null);

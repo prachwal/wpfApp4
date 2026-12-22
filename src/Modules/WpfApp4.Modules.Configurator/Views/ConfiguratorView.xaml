@@ -19,6 +19,7 @@
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
       </Grid.RowDefinitions>
       <TextBlock Grid.Column="0" Text="{Binding Loc[Configurator_Machine]}" VerticalAlignment="Center" Margin="0,0,8,0" />
       <ComboBox Grid.Column="1"
@@ -32,6 +33,13 @@
                  TextWrapping="Wrap"
                  Margin="0,6,0,0"
                  Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+      <Border Grid.Row="2" Grid.ColumnSpan="4"
+              AutomationProperties.AutomationId="ConfigProfileVerification"
+              CornerRadius="10" BorderThickness="1" Padding="8,3" HorizontalAlignment="Left" Margin="0,6,0,0"
+              BorderBrush="{DynamicResource TextFillColorSecondaryBrush}"
+              Visibility="{Binding HasMachine, Converter={StaticResource BooleanToVisibilityConverter}}">
+        <TextBlock Text="{Binding Editor.ProfileVerificationText}" />
+      </Border>
       <StackPanel Grid.Column="3" Orientation="Horizontal">
         <Button AutomationProperties.AutomationId="ConfigApplyButton" Command="{Binding ApplyCommand}" Content="{Binding Loc[Configurator_Apply]}" Margin="0,0,6,0" />
         <Button AutomationProperties.AutomationId="ConfigRevertButton" Command="{Binding RevertCommand}" Content="{Binding Loc[Configurator_Revert]}" Margin="0,0,6,0" />

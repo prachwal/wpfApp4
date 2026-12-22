@@ -36,7 +36,8 @@ public sealed partial class ConfiguratorViewModel : ViewModelBase, IDisposable
         IConfigurableMachines machines,
         IConfigurationFileDialogs dialogs,
         ConfigurationStore? store = null,
-        ILogger<ConfiguratorViewModel>? logger = null)
+        ILogger<ConfiguratorViewModel>? logger = null,
+        IProfileVerificationService? verification = null)
     {
         ArgumentNullException.ThrowIfNull(localization);
         ArgumentNullException.ThrowIfNull(machines);
@@ -47,7 +48,7 @@ public sealed partial class ConfiguratorViewModel : ViewModelBase, IDisposable
         _store = store;
         _logger = logger ?? NullLogger<ConfiguratorViewModel>.Instance;
 
-        Editor = new MachineConfigurationEditorViewModel(localization);
+        Editor = new MachineConfigurationEditorViewModel(localization, verification);
         Editor.PropertyChanged += OnEditorPropertyChanged;
         Editor.ConfigurationApplied += LogApplied;
         Editor.ConfigurationApplyRefused += LogRefused;

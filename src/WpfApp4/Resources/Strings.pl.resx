@@ -3282,6 +3282,8 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Configurator_Error" xml:space="preserve"><value>Błąd</value></data>
   <data name="Configurator_Warning" xml:space="preserve"><value>Ostrzeżenie</value></data>
   <data name="Configurator_Valid" xml:space="preserve"><value>Konfiguracja jest poprawna.</value></data>
+  <data name="Configurator_ProfileVerified" xml:space="preserve"><value>✓ Profil zweryfikowany ({0})</value></data>
+  <data name="Configurator_ProfileUnverified" xml:space="preserve"><value>Profil niezweryfikowany</value></data>
   <data name="Configurator_Invalid" xml:space="preserve"><value>Konfiguracja ma błędy ({0}) i nie da się jej uruchomić.</value></data>
   <data name="Configurator_NoFreeSlots" xml:space="preserve"><value>Brak wolnych gniazd.</value></data>
   <data name="Configurator_FreeSlots" xml:space="preserve"><value>Wolne gniazda: {0}.</value></data>

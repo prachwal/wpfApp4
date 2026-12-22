@@ -30,6 +30,7 @@ class ProfileVerificationTests(unittest.TestCase):
             self.assertEqual(['ibm-pc-5160', 'ibm-ps2-30', 'ibm-pc-5170'], [r['Id'] for r in reports])
             for report in reports:
                 self.assertEqual(('pass', 'skipped', 'exact'), (report['L0'], report['L2'], report['Timing']))
+                self.assertRegex(report['ConfigurationSha256'], r'^[0-9A-F]{64}$')
                 self.assertEqual(report, json.loads((Path(output) / (report['Id'] + '.json')).read_text()))
                 self.assertTrue((Path(output) / (report['Id'] + '.md')).is_file())
 
