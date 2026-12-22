@@ -18,6 +18,9 @@ Obecność elementu nie oznacza pełnej zgodności z oryginalnym sprzętem. Szcz
 
 ## Uruchomienie
 
+Płyty `plus4`, `c16` i `c116` określają 64 lub 16 KiB RAM.
+Preset wybiera regionalny zestaw ROM i zegar. ROM-y 3-plus-1 są opcjonalne dla Plus/4.
+
 Brak zgłoszonej ogólnej usterki startu. Nie jest to potwierdzenie pełnej zgodności bootu.
 
 ## Elementy sprzętowe obecne w projekcie

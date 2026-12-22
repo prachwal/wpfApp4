@@ -1,4 +1,6 @@
 using WpfApp4.Emu.Cbm.Hosting;
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
+using System.IO;
 using WpfApp4.Emu.Machines.Plus4;
 using WpfApp4.Emu.Runtime.Profiles;
 using WpfApp4.Services;
@@ -56,8 +58,9 @@ public sealed class Plus4EmulatorSession : CbmEmulatorSession
 
     public override IReadOnlyList<string> MissingRoms(string profileId)
     {
-        string[] needed = [BasicRomFile, IsNtscProfile(profileId) ? NtscKernalRomFile : PalKernalRomFile];
-        return [.. needed.Where(file => ReadRom(file, Plus4RomSet.RomSize) is null)];
+        var spec = Plus4Configurations.RomSetFor(Plus4Configurations.For(profileId));
+        return [.. spec.Files.Select(file => Path.GetFileName(file.Paths[0]))
+            .Where(file => ReadRom(file, Plus4RomSet.RomSize) is null)];
     }
 
     /// <summary>
@@ -84,9 +87,12 @@ public sealed class Plus4EmulatorSession : CbmEmulatorSession
 
     protected override BuiltMachine? Build(string profileId, int hardware)
     {
-        bool ntsc = IsNtscProfile(profileId);
-        byte[]? basic = ReadRom(BasicRomFile, Plus4RomSet.RomSize);
-        byte[]? kernal = ReadRom(ntsc ? NtscKernalRomFile : PalKernalRomFile, Plus4RomSet.RomSize);
+        var configuration = Plus4Configurations.For(profileId);
+        if (!new ConfigurationValidator(Plus4Configurations.Catalog).Validate(configuration).IsValid) return null;
+        var spec = Plus4Configurations.RomSetFor(configuration);
+        byte[]? Read(string role) => ReadRom(Path.GetFileName(spec.Files.Single(file => file.Role == role).Paths[0]), Plus4RomSet.RomSize);
+        byte[]? basic = Read("basic");
+        byte[]? kernal = Read("kernal");
         if (basic is null || kernal is null)
         {
             return null;
@@ -97,7 +103,7 @@ public sealed class Plus4EmulatorSession : CbmEmulatorSession
         try
         {
             return Plus4Machine.Create(new Plus4RomSet(basic, kernal, functions?.Low, functions?.High),
-                pal: !ntsc, ramKb: HasBuiltInPrograms(profileId) ? 64 : 16);
+                pal: configuration.Parameter("romSet") == "pal", ramKb: configuration.RamKb!.Value);
         }
         catch (ArgumentException)
         {

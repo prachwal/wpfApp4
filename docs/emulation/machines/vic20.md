@@ -18,6 +18,10 @@ Obecność elementu nie oznacza pełnej zgodności z oryginalnym sprzętem. Szcz
 
 ## Uruchomienie
 
+Płyta `vic20` wybiera zestaw ROM PAL lub NTSC i odpowiadający mu zegar.
+Parametr `ramBlocks` opisuje maskę czterech bloków RAM pod adresami
+0400h, 2000h, 4000h i A000h. Bloki pozostają dostępne jako rozszerzenia w interfejsie.
+
 Brak zgłoszonej ogólnej usterki startu. Nie jest to potwierdzenie pełnej zgodności bootu.
 
 ## Elementy sprzętowe obecne w projekcie

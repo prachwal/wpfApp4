@@ -1,4 +1,6 @@
 using WpfApp4.Emu.Cbm.Hosting;
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
+using System.IO;
 using WpfApp4.Emu.Devices.Vic6560;
 using WpfApp4.Emu.Machines.Vic20;
 using WpfApp4.Emu.Runtime.Profiles;
@@ -59,14 +61,16 @@ public sealed class Vic20EmulatorSession : CbmEmulatorSession
 
     public override IReadOnlyList<string> MissingRoms(string profileId)
     {
-        (string File, int Length)[] needed =
-        [
-            (BasicRomFile, Vic20RomSet.BasicSize),
-            (profileId == NtscProfileId ? NtscKernalRomFile : PalKernalRomFile, Vic20RomSet.KernalSize),
-            (CharacterRomFile, Vic20RomSet.ChargenSize),
-        ];
-        return [.. needed.Where(rom => ReadRom(rom.File, rom.Length) is null).Select(rom => rom.File)];
+        var spec = Vic20Configurations.RomSetFor(Vic20Configurations.For(profileId, 0));
+        return [.. spec.Files.Where(file => ReadRom(Path.GetFileName(file.Paths[0]), Size(file.Role)) is null)
+            .Select(file => Path.GetFileName(file.Paths[0]))];
     }
+
+    private static int Size(string role) => role switch
+    {
+        "basic" => Vic20RomSet.BasicSize, "kernal" => Vic20RomSet.KernalSize,
+        "characters" => Vic20RomSet.ChargenSize, _ => throw new ArgumentOutOfRangeException(nameof(role))
+    };
 
     /// <summary>Fits another set of RAM blocks and power cycles.</summary>
     public bool SetRamBlocks(Vic20RamBlocks blocks) => Fit((int)blocks);
@@ -110,10 +114,13 @@ public sealed class Vic20EmulatorSession : CbmEmulatorSession
 
     protected override BuiltMachine? Build(string profileId, int hardware)
     {
-        bool ntsc = profileId == NtscProfileId;
-        byte[]? basic = ReadRom(BasicRomFile, Vic20RomSet.BasicSize);
-        byte[]? kernal = ReadRom(ntsc ? NtscKernalRomFile : PalKernalRomFile, Vic20RomSet.KernalSize);
-        byte[]? characters = ReadRom(CharacterRomFile, Vic20RomSet.ChargenSize);
+        var configuration = Vic20Configurations.For(profileId, hardware);
+        if (!new ConfigurationValidator(Vic20Configurations.Catalog).Validate(configuration).IsValid) return null;
+        var spec = Vic20Configurations.RomSetFor(configuration);
+        byte[]? Read(string role) => ReadRom(Path.GetFileName(spec.Files.Single(file => file.Role == role).Paths[0]), Size(role));
+        byte[]? basic = Read("basic");
+        byte[]? kernal = Read("kernal");
+        byte[]? characters = Read("characters");
         if (basic is null || kernal is null || characters is null)
         {
             return null;
@@ -122,7 +129,8 @@ public sealed class Vic20EmulatorSession : CbmEmulatorSession
         try
         {
             return Vic20Machine.Create(new Vic20RomSet(basic, kernal, characters),
-                ntsc ? Vic6560Standard.Ntsc : Vic6560Standard.Pal, ramBlocks: (Vic20RamBlocks)hardware);
+                configuration.Parameter("romSet") == NtscProfileId ? Vic6560Standard.Ntsc : Vic6560Standard.Pal,
+                ramBlocks: Vic20Configurations.RamBlocksFor(configuration));
         }
         catch (ArgumentException)
         {
