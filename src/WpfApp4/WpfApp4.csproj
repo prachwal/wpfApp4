@@ -25,6 +25,8 @@
   <ItemGroup>
     <ProjectReference Include="..\WpfApp4.Abstractions\WpfApp4.Abstractions.csproj" />
     <ProjectReference Include="..\Emulation\WpfApp4.Emu.Devices.Printers\WpfApp4.Emu.Devices.Printers.csproj" />
+    <!-- Carry the ymfm license into the app output and publish directory. -->
+    <ProjectReference Include="..\Emulation\WpfApp4.Emu.Music.AdLib\WpfApp4.Emu.Music.AdLib.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\Modules\*\*.csproj" Exclude="..\Modules\*\*_wpftmp.csproj">
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
       <Private>false</Private>
