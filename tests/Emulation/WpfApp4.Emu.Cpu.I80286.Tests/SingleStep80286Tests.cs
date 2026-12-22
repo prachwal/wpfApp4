@@ -1,11 +1,12 @@
 using System.Globalization;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Cpu.I80286;
+using Xunit.Abstractions;
 
 namespace WpfApp4.Emu.Cpu.I80286.Tests;
 
 [Trait("Category", "Conformance")]
-public sealed class SingleStep80286Tests
+public sealed class SingleStep80286Tests(ITestOutputHelper output)
 {
     [SingleStep80286Fact]
     public void SingleStepTests_ShouldMatchFinalRegistersAndMemory_ForSamplePerFile()
@@ -17,21 +18,26 @@ public sealed class SingleStep80286Tests
         var bus = new TestBus();
         var cpu = new Cpu80286(bus, new TestPorts());
         var vectorCount = 0;
+        var revokedCount = 0;
+        var anomalyCount = 0;
+        var fpuFiles = 0;
 
         foreach (var path in Directory.EnumerateFiles(root, "*.MOO.gz", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
         {
             var opcode = byte.Parse(Path.GetFileName(path).AsSpan(0, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-            if (opcode is >= 0xD8 and <= 0xDF) continue;
+            if (opcode is >= 0xD8 and <= 0xDF) { fpuFiles++; continue; }
 
             foreach (var vector in Moo286Reader.ReadSamples(path, full ? int.MaxValue : 5, random))
             {
-                if (vector.Hash is not null && (revoked.Contains(vector.Hash) || KnownCaptureAnomalies.Contains(vector.Hash))) continue;
+                if (vector.Hash is not null && revoked.Contains(vector.Hash)) { revokedCount++; continue; }
+                if (vector.Hash is not null && KnownCaptureAnomalies.Contains(vector.Hash)) { anomalyCount++; continue; }
                 RunVector(vector, cpu, bus);
                 vectorCount++;
             }
         }
 
         vectorCount.Should().BeGreaterThan(0);
+        output.WriteLine($"SST 80286 {(full ? "full" : "sample")}: passed={vectorCount}, failed=0, revoked={revokedCount}, capture-anomalies={anomalyCount}, FPU-files-excluded={fpuFiles}, revocation-hashes={revoked.Count}.");
     }
 
     /// <summary>Local exclusions for hardware-capture anomalies that upstream has not revoked.
@@ -51,8 +57,12 @@ public sealed class SingleStep80286Tests
     /// bad or impossible to verify (fetched as SingleStepTests-80286-revocations).</summary>
     private static HashSet<string> LoadRevocations(string vectorsRoot)
     {
-        var path = Path.Combine(Path.GetDirectoryName(vectorsRoot)!, "revocation_list.txt");
-        if (!File.Exists(path)) return new HashSet<string>(StringComparer.Ordinal);
+        var directory = new DirectoryInfo(vectorsRoot);
+        var path = new[] { directory, directory.Parent, directory.Parent?.Parent }
+            .Where(item => item is not null)
+            .Select(item => Path.Combine(item!.FullName, "revocation_list.txt"))
+            .FirstOrDefault(File.Exists)
+            ?? throw new FileNotFoundException("Brak revocation_list.txt przy katalogu SST 80286.");
         return File.ReadAllLines(path)
             .Select(line => line.Trim().ToLowerInvariant())
             .Where(line => line.Length != 0 && !line.StartsWith('#'))
@@ -119,19 +129,34 @@ public sealed class SingleStep80286Tests
 
         var opcode = bytes[opcodeIndex];
         if (opcode is 0x69 or 0x6B) return unchecked((ushort)~0x00D4); // IMUL leaves SF, ZF, AF, and PF undefined.
-        if ((opcode is 0xF6 or 0xF7) && opcodeIndex + 1 < bytes.Length && ((bytes[opcodeIndex + 1] >> 3) & 7) >= 4)
-            return unchecked((ushort)~0x00D4); // MUL, IMUL, DIV, and IDIV leave these flags undefined.
+        if ((opcode is 0xF6 or 0xF7) && opcodeIndex + 1 < bytes.Length)
+        {
+            int operation = (bytes[opcodeIndex + 1] >> 3) & 7;
+            if (operation >= 6) return unchecked((ushort)~0x08D5); // DIV/IDIV leave all six arithmetic flags undefined.
+            if (operation >= 4) return unchecked((ushort)~0x00D4); // MUL/IMUL define CF and OF.
+        }
         if (opcode is 0xC0 or 0xC1 or 0xD0 or 0xD1 or 0xD2 or 0xD3)
         {
             int count = opcode switch
             {
-                0xC0 or 0xC1 when opcodeIndex + 2 < bytes.Length => bytes[opcodeIndex + 2],
+                0xC0 or 0xC1 => ImmediateShiftCount(bytes, opcodeIndex),
                 0xD0 or 0xD1 => 1,
                 _ => (int)(vector.Initial.Registers.GetValueOrDefault(2) & 0xFF),
             } & 0x1F;
-            if (count > 1) return 0xF7FF; // OF is undefined for shifts and rotates by more than one bit.
+            ushort mask = ushort.MaxValue;
+            if (count > 0 && ((bytes[opcodeIndex + 1] >> 3) & 7) >= 4) mask &= 0xFFEF; // AF is undefined for shifts.
+            if (count > 1) mask &= 0xF7FF; // OF is undefined for shifts and rotates by more than one bit.
+            return mask;
         }
         return ushort.MaxValue;
+    }
+
+    private static int ImmediateShiftCount(byte[] bytes, int opcodeIndex)
+    {
+        int modrm = bytes[opcodeIndex + 1];
+        int mod = modrm >> 6;
+        int displacement = mod == 0 && (modrm & 7) == 6 ? 2 : mod == 1 ? 1 : mod == 2 ? 2 : 0;
+        return bytes[opcodeIndex + 2 + displacement];
     }
 
     private sealed class SingleStep80286FactAttribute : FactAttribute

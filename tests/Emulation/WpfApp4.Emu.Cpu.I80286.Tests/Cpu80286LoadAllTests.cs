@@ -49,4 +49,26 @@ public sealed class Cpu80286LoadAllTests
         Assert.Equal(0x6677, cpu.Registers.First(r => r.Name == "AX").Value); // słowo z pamięci spod 100000h (baza DS z bufora, nie selektor<<4)
         Assert.Equal(0x5678, cpu.Registers.First(r => r.Name == "BX").Value);
     }
+
+    [Fact]
+    public void LoadAll_InProtectedModeCannotClearPe()
+    {
+        var ram = new Ram();
+        ram.Memory[0x500] = 0x0F;
+        ram.Memory[0x501] = 0x05;
+        Word(ram, 0x06, 0); // attempted real-mode MSW
+        Word(ram, 0x18, 2);
+        Word(ram, 0x1A, 0x502);
+        Descriptor(ram, 0x36, 0, 0x93, 0xFFFF);
+        Descriptor(ram, 0x3C, 0, 0x9B, 0xFFFF);
+        Descriptor(ram, 0x42, 0, 0x93, 0xFFFF);
+        Descriptor(ram, 0x48, 0, 0x93, 0xFFFF);
+        var cpu = new Cpu80286(ram, ram);
+        cpu.SetRegister("CS", 0);
+        cpu.SetRegister("IP", 0x500);
+        cpu.SetRegister("MSW", 1);
+        cpu.Step();
+        Assert.Equal(1, cpu.GetRegister("MSW") & 1);
+        Assert.Equal(0x502, cpu.GetRegister("IP"));
+    }
 }

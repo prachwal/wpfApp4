@@ -58,7 +58,8 @@ public sealed class Cpu80286Tests
     [InlineData(0xFA)] // CLI
     [InlineData(0xFB)] // STI
     [InlineData(0xF4)] // HLT
-    public void ProtectedModeRing3_ShouldRejectPrivilegedIoAndHaltInstructions(byte opcode)
+    [InlineData(0x0F)] // LOADALL (0F 05)
+    public void ProtectedModeRing3_ShouldRejectPrivilegedInstructions(byte opcode)
     {
         var (cpu, bus, ports) = CreateWithPorts(
             [0x0F, 0x01, 0x16, 0x00, 0x02, // LGDT [0200]
@@ -77,6 +78,7 @@ public sealed class Cpu80286Tests
         bus.WriteWord(0x0468, 0x0200); bus.WriteWord(0x046A, 0x0013);
         bus.Write(0x046C, 0x00); bus.Write(0x046D, 0xE6); bus.WriteWord(0x046E, 0x0000);
         bus.Write(0x0230, opcode);
+        bus.Write(0x0231, 0x05);
         bus.Write(0x0200, 0xF4);
         cpu.SetRegister("FLAGS", 0x0202); // IOPL = 0, IF = 1.
         cpu.SetRegister("SP", 0x0800);

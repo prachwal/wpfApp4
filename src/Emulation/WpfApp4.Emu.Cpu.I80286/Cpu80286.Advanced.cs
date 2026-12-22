@@ -129,7 +129,10 @@ public sealed partial class Cpu80286
             case 0x01: Execute0F01(); return;
             case 0x02:
             case 0x03: Execute0F02(second == 0x02); return;
-            case 0x05: LoadAll(); return;
+            case 0x05:
+                if (_state.ProtectedModeEnabled && CurrentPrivilegeLevel != 0) ServiceProtectedFault(13, 0);
+                LoadAll();
+                return;
             case 0x06:
                 if (_state.ProtectedModeEnabled && CurrentPrivilegeLevel != 0)
                     ServiceProtectedFault(13, 0);
@@ -157,7 +160,7 @@ public sealed partial class Cpu80286
         uint Base24(int offset) => (uint)(_bus.Read(table + (uint)offset) | _bus.Read(table + (uint)offset + 1) << 8 | _bus.Read(table + (uint)offset + 2) << 16);
         Cpu80286SegmentCache Descriptor(int offset, ushort selector) => new(selector, Base24(offset), Word(offset + 4), _bus.Read(table + (uint)offset + 3), true);
 
-        _state.MachineStatusWord = Word(0x06);
+        _state.MachineStatusWord = (ushort)(Word(0x06) | (_state.MachineStatusWord & 1)); // LOADALL cannot clear PE
         _state.TrSelector = Word(0x16);
         _state.Flags = Word(0x18);
         _state.IP = Word(0x1A);
