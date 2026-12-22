@@ -403,7 +403,8 @@ public sealed class Console6502EmulatorSession : IRasterMachineSession, IMachine
 
     private static Console6502Machine CreateMachine(Console6502Profile profile, TextScreen screen)
     {
-        Console6502Machine machine = Console6502Machine.Create(profile.ClockHz);
+        var configuration = Console6502Configurations.For(profile);
+        Console6502Machine machine = Console6502Machine.Create((int)configuration.ClockHz!.Value);
         machine.Console.OutputByte += screen.Write;
         return machine;
     }

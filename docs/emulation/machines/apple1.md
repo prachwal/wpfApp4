@@ -66,6 +66,12 @@ To kryteria interfejsu i integracji; nie są miarą zgodności sprzętowej.
 - [x] Save states F5/F9 — gotowe
 - [x] Debugger CPU/RAM — gotowe
 
+## Konfiguracja płyty
+
+Płyta `apple1` ma stały zegar 1 022 727 Hz i wybierane 4, 8, 16, 32 lub 48 KiB RAM.
+Parametr `romSet` wybiera Woz, Integer BASIC, MiniMonitor (generowany) lub Krusader.
+Pliki użytkownika pozostają w `roms/apple1`; ACI i ROM znaków są opcjonalne.
+
 ## Powiązane materiały
 
 - [Indeks maszyn](README.md)

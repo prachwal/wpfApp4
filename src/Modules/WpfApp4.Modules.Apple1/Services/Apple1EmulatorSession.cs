@@ -564,13 +564,16 @@ public sealed class Apple1EmulatorSession : IRasterMachineSession, IDisposable, 
 
     private bool TryLoadRoms(Apple1Profile profile, out Apple1Roms? roms)
     {
+        var configuration = Apple1Configurations.For(profile, RamKb);
+        var romSet = Apple1Configurations.RomSetFor(configuration);
+        string FileFor(string role) => Path.GetFileName(romSet.Files.Single(file => file.Role == role).Paths[0]);
         byte[]? monitor = profile.Firmware switch
         {
             Apple1FirmwareKind.MiniMonitor => Apple1MiniMonitor.CreateRom(),
-            Apple1FirmwareKind.Krusader => ReadRom(KrusaderRomFile, Apple1Machine.LargeMonitorLength),
-            _ => ReadRom(WozRomFile, Apple1Machine.MonitorLength),
+            Apple1FirmwareKind.Krusader => ReadRom(FileFor("monitor"), Apple1Machine.LargeMonitorLength),
+            _ => ReadRom(FileFor("monitor"), Apple1Machine.MonitorLength),
         };
-        byte[]? basic = profile.Firmware == Apple1FirmwareKind.WozBasic ? ReadRom(BasicRomFile, Apple1Machine.BasicLength) : null;
+        byte[]? basic = profile.Firmware == Apple1FirmwareKind.WozBasic ? ReadRom(FileFor("basic"), Apple1Machine.BasicLength) : null;
         roms = monitor is null || (profile.Firmware == Apple1FirmwareKind.WozBasic && basic is null)
             ? null
             : new Apple1Roms(monitor, basic, ReadRom(PromRomFile, Apple1Machine.PromLength));
@@ -589,7 +592,8 @@ public sealed class Apple1EmulatorSession : IRasterMachineSession, IDisposable, 
             // The file cannot be written right now. The recorder keeps the recording, so Stop can be retried.
         }
 
-        _machine = Apple1Machine.Create(roms, _cassette, ramKb: RamKb);
+        var configuration = Apple1Configurations.For(profile, RamKb);
+        _machine = Apple1Machine.Create(roms, _cassette, ramKb: configuration.RamKb!.Value);
         SelectedProfile = profile;
         HasCassetteProm = roms.CassetteProm is not null;
         _pendingInput.Clear();

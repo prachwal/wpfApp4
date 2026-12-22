@@ -66,6 +66,10 @@ To kryteria interfejsu i integracji; nie są miarą zgodności sprzętowej.
 - [x] Save states F5/F9 — gotowe
 - [x] Debugger CPU/RAM — gotowe
 
+## Konfiguracja płyty
+
+Płyta `console6502` ma 32 KiB RAM i generowane firmware. Presety wybierają zegar CPU 1, 2 lub 4 MHz.
+
 ## Powiązane materiały
 
 - [Indeks maszyn](README.md)
