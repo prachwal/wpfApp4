@@ -322,7 +322,7 @@ public sealed partial class Cpu80286
         for (var phase = 1; phase <= 4; phase++)
         {
             if (phase == 3) value = _bus.Read(address);
-            RecordBusTState(phase <= 2 ? "MEMR" : "PASV", phase, address, phase == 3 ? value : null);
+            RecordMemoryBusTState(phase <= 2 ? "MEMR" : "PASV", phase, address, phase == 3 ? value : null);
         }
         return value;
     }
@@ -332,7 +332,7 @@ public sealed partial class Cpu80286
         for (var phase = 1; phase <= (deferT4 ? 3 : 4); phase++)
         {
             if (phase == 3) _bus.Write(address, value);
-            RecordBusTState(phase <= 2 ? "MEMW" : "PASV", phase, address, phase == 3 ? value : null);
+            RecordMemoryBusTState(phase <= 2 ? "MEMW" : "PASV", phase, address, phase == 3 ? value : null);
         }
         if (deferT4)
         {
@@ -357,7 +357,7 @@ public sealed partial class Cpu80286
                     _ = _bus.Read(firstAddress);
                     low = _bus.Read((uint)address);
                 }
-                RecordBusTState(phase <= 2 ? "MEMR" : "PASV", phase, traceAddress, phase == 3 ? low : null);
+                RecordMemoryBusTState(phase <= 2 ? "MEMR" : "PASV", phase, traceAddress, phase == 3 ? low : null);
             }
             var high = ReadBusByteTransfer((uint)PhysicalAddress(segment, (ushort)(offset + 1), segmentRegister));
             return (ushort)(low | (high << 8));
@@ -373,7 +373,7 @@ public sealed partial class Cpu80286
                 lowByte = _bus.Read(alignedAddress);
                 highByte = _bus.Read((uint)PhysicalAddress(segment, (ushort)(offset + 1), segmentRegister));
             }
-            RecordBusTState(phase <= 2 ? "MEMR" : "PASV", phase, alignedAddress, phase == 3 ? lowByte : null);
+            RecordMemoryBusTState(phase <= 2 ? "MEMR" : "PASV", phase, alignedAddress, phase == 3 ? lowByte : null);
         }
         return (ushort)(lowByte | (highByte << 8));
     }
@@ -386,7 +386,7 @@ public sealed partial class Cpu80286
             for (var phase = 1; phase <= 4; phase++)
             {
                 if (phase == 3) _bus.Write((uint)PhysicalAddress(segment, offset, segmentRegister, write: true), (byte)value);
-                RecordBusTState(phase <= 2 ? "MEMW" : "PASV", phase, busAddress, phase == 3 ? (byte)value : null);
+                RecordMemoryBusTState(phase <= 2 ? "MEMW" : "PASV", phase, busAddress, phase == 3 ? (byte)value : null);
             }
             WriteBusByteTransfer((uint)PhysicalAddress(segment, (ushort)(offset + 1), segmentRegister, write: true), (byte)(value >> 8), deferFinalT4);
             return;
@@ -400,7 +400,7 @@ public sealed partial class Cpu80286
                 _bus.Write(address, (byte)value);
                 _bus.Write((uint)PhysicalAddress(segment, (ushort)(offset + 1), segmentRegister, write: true), (byte)(value >> 8));
             }
-            RecordBusTState(phase <= 2 ? "MEMW" : "PASV", phase, address, phase == 3 ? (byte)value : null);
+            RecordMemoryBusTState(phase <= 2 ? "MEMW" : "PASV", phase, address, phase == 3 ? (byte)value : null);
         }
         if (deferFinalT4)
         {
@@ -481,7 +481,7 @@ public sealed partial class Cpu80286
 
         if (_prefetchTransferPhase != 0)
         {
-            var remainingTransferCycles = 4 - _prefetchTransferPhase;
+            var remainingTransferCycles = RemainingPrefetchCycles();
             _extraCyclesThisStep += remainingTransferCycles;
             AdvancePrefetchCycles(remainingTransferCycles);
             if (_prefetchCount != 0 && _prefetchSegments[_prefetchHead] == _state.CS &&
@@ -517,7 +517,7 @@ public sealed partial class Cpu80286
                 }
                 data = fetched;
             }
-            RecordBusTState(phase <= 2 ? "CODE" : "PASV", phase, busAddress, data);
+            RecordMemoryBusTState(phase <= 2 ? "CODE" : "PASV", phase, busAddress, data);
         }
         return fetched;
     }

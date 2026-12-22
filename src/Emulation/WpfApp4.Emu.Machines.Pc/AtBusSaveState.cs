@@ -36,4 +36,5 @@ public sealed record AtBusSaveState(string ProfileKey, int RamBytes, long CpuClo
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ParallelPortState? Lpt1 = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Lpt1Irq = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? SystemControlPortAPresent = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? MdaAdapterPresent = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? MdaAdapterPresent = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long RefreshStallCycles = 0);

@@ -9,7 +9,7 @@ using WpfApp4.Emu.Runtime.Profiles;
 
 namespace WpfApp4.Emu.Machines.Pc;
 
-/// <summary>Składa IBM PC/AT 5170 (80286 przy 6 MHz) z magistralą <see cref="AtBus"/>.</summary>
+/// <summary>Składa IBM PC/AT 5170 (80286 przy 6 lub 8 MHz) z magistralą <see cref="AtBus"/>.</summary>
 public static class PcAtMachine
 {
     public const string ProfileName = "ibm-pc-5170";
@@ -35,7 +35,8 @@ public static class PcAtMachine
             com1: hardware.Com1, serialMouse: hardware.SerialMouse, ps2Mouse: hardware.Ps2Mouse, mdaAdapter: hardware.MdaAdapter,
             herculesAdapter: hardware.HerculesAdapter, vgaAdapter: hardware.VgaAdapter, systemControlPortA: hardware.SystemControlPortA, lpt1: hardware.Lpt1,
             ne2000: hardware.Network, soundBlasterJumpers: hardware.SoundBlasterJumpers, com1Jumpers: hardware.Com1Jumpers, lpt1Jumpers: hardware.Lpt1Jumpers,
-            com2: hardware.Com2, com2Jumpers: hardware.Com2Jumpers, serialMouseOnCom2: hardware.SerialMouseOnCom2, virtMouse: hardware.VirtMouse);
+            com2: hardware.Com2, com2Jumpers: hardware.Com2Jumpers, serialMouseOnCom2: hardware.SerialMouseOnCom2, virtMouse: hardware.VirtMouse,
+            refreshStalls: hardware.ExactTiming);
         // Typ z napędu A (360 KB / 1,2 MB / 720 KB / 1,44 MB); płyty PS/2 z planar-fdc-144 mają zawsze 1,44 MB.
         var planar144 = profile.Board?.Planar?.Contains("planar-fdc-144", StringComparer.Ordinal) == true;
         var floppyType = planar144 ? (byte)4 : hardware.DriveAType;
@@ -48,7 +49,7 @@ public static class PcAtMachine
         bus.Cmos.SetCoprocessorInstalled(hardware.Coprocessor);
         bus.Cmos.SetMonochromeDisplay(hardware.MdaAdapter || hardware.HerculesAdapter);
         bus.Cmos.SetMemorySize(hardware.RamBytes);
-        var cpu = new Cpu80286(bus, bus, hardware.ExactTiming);
+        var cpu = new Cpu80286(bus, bus, hardware.ExactTiming, hardware.ExactTiming ? bus.HasSystemRamWaitState : null);
         bus.AttachCpu(cpu);
         if (hardware.Coprocessor)
         {
@@ -60,7 +61,8 @@ public static class PcAtMachine
         // Dokładne taktowanie zostaje na pojedynczych krokach; szybka ścieżka grupuje takty urządzeń (synchronizacja w AtBus).
         var serialMouse = bus.SerialMouse;
         // The bus advances COM1 and the mouse itself (on the base clock); listing the mouse here too would tick it a second time on CPU cycles.
-        var machine = new Machine(cpu, bus, [bus], new MachineTiming(clockHz), deviceBatchCycles: hardware.ExactTiming ? 0 : 64);
+        var machine = new Machine(cpu, bus, [bus], new MachineTiming(clockHz), deviceBatchCycles: hardware.ExactTiming ? 0 : 64,
+            useBusStalls: hardware.ExactTiming);
         bus.ResetRequested += cpu.Reset;
 
         IFloppyDrive[] drives = hardware.DriveB

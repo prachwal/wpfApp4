@@ -20,9 +20,10 @@ namespace WpfApp4.Emu.Machines.Pc;
 /// Zapis stanu jest dostępny dla bazowego profilu 5170 EGA. Brak: host PCI i głośnik w miksie dźwięku.
 /// </summary>
 // perf-reviewed 2026-12-03: In/Out/Read/Write/Advance bez alokacji i bez LINQ; obsługa portów to switch wzorców (bez Dictionary/foreach na IReadOnlyList),
-// opcjonalne karty sprawdzane przez null; pamięć dense do 16 MiB, reszta w stronach 4 KiB alokowanych leniwie. Brak pomiaru przed/po (klasa nowa);
-// do zrobienia: benchmark Release z tą samą metodą co Cpu6502PerformanceTests, gdy AT dostanie własny test wydajności.
-public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAudioStreamSource, IPendingInterruptSource
+// opcjonalne karty sprawdzane przez null; pamięć dense do 16 MiB, reszta w stronach 4 KiB alokowanych leniwie.
+// perf-reviewed 2026-12-22: AtBusPerformanceTests Release, Advance best of 5: 6 MHz 415.6 -> 397.5 ms,
+// 10 MHz 339.2 -> 327.7 ms, 10 MHz COM 416.6 -> 421.3 ms; all 0 B.
+public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAudioStreamSource, IPendingInterruptSource, ICpuStallSource
 {
     private const long MdaCharacterClockHz = 18_432 * 98;
     public const int MinRamBytes = 512 * 1024;
@@ -38,6 +39,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
     private readonly byte[]? _egaBios;
     private readonly long _cpuClockHz;
     private readonly long _refreshPeriod;
+    private readonly bool _refreshStalls;
     private readonly bool _mdaAdapterPresent;
     private readonly bool _herculesAdapterPresent;
     private IPicInterruptTarget? _cpu;
@@ -62,7 +64,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
     private long _pcClockRemainder;
     private long _cgaClockRemainder;
     private long _mdaClockRemainder;
-    private long _refreshCycles;
+    private long _refreshStallCycles;
     private bool _audioPrimed;
 
     public AtBus(int ramBytes = 2 * 1024 * 1024, string? profile = null, string? cmosStorageDirectory = null, long cpuClockHz = 6_000_000,
@@ -71,7 +73,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         bool vgaAdapter = false, bool systemControlPortA = false, bool lpt1 = false, bool cdRom = false, Ne2000Config? ne2000 = null, SoundBlasterConfig? soundBlasterJumpers = null,
         PcPortConfig? com1Jumpers = null, PcPortConfig? lpt1Jumpers = null,
         bool com2 = false, PcPortConfig? com2Jumpers = null, bool serialMouseOnCom2 = false, bool virtMouse = false,
-        Cpu80386Model? snapshotCpuModel = null)
+        Cpu80386Model? snapshotCpuModel = null, bool refreshStalls = false)
     {
         if (vgaAdapter && !egaAdapter) throw new ArgumentException("Karta VGA zastępuje EGA; wymaga egaAdapter.", nameof(vgaAdapter));
         ArgumentOutOfRangeException.ThrowIfLessThan(ramBytes, MinRamBytes);
@@ -90,6 +92,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         _egaBios = egaBios?.ToArray();
         _cpuClockHz = cpuClockHz;
         _refreshPeriod = cpuClockHz * 15_085L;
+        _refreshStalls = refreshStalls;
         _mdaAdapterPresent = mdaAdapter;
         _herculesAdapterPresent = herculesAdapter;
 
@@ -242,6 +245,13 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
     }
     public string MachineKey => _profileKey;
 
+    // IBM 5170 system RAM uses 16-bit cycles with one wait state.
+    internal bool HasSystemRamWaitState(uint address)
+    {
+        if (!A20Enabled) address &= ~0x0010_0000u;
+        return (address < 0xA0000u || address >= 0x100000u) && address < (uint)_ramBytes;
+    }
+
     public bool Is386Snapshot => _snapshotCpuModel is not null;
 
     public bool SaveStateSupported => _bios is { Length: 0x10000 or 0x40000 }
@@ -258,7 +268,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         return new AtBusSaveState(_profileKey, _ramBytes, _cpuClockHz, Convert.ToHexString(SHA256.HashData(_bios!)),
             _egaBios is null ? null : Convert.ToHexString(SHA256.HashData(_egaBios)),
             (byte[])_ram.Clone(), _pcClockRemainder, _cgaClockRemainder, _mdaClockRemainder,
-            _refreshCycles, _systemControlPortA, _systemControlPortB, _manufacturingStatus, _cgaModeControl,
+            0, _systemControlPortA, _systemControlPortB, _manufacturingStatus, _cgaModeControl,
             _mdaModeControl, Video.CaptureState(), Ega is VgaAdapter ? null : Ega?.CaptureState(), InterruptController.CaptureState(), Dma.CaptureState(),
             KeyboardController.CaptureState(), KeyboardInput.CaptureState(), Cmos.CaptureState(), HardDiskController.CaptureState(), Pit.CaptureState(),
             Ppi.CaptureState(), CgaCrtc.CaptureState(), MdaCrtc.CaptureState(), Fdc.CaptureState(), Post.CaptureState(),
@@ -266,7 +276,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
             _snapshotCpuModel, (_fpu as Fpu80387)?.Capture80387Snapshot(), CdController?.CaptureState(), CaptureExtendedRam(),
             SoundBlaster is null ? AdLib?.CaptureState() : null, SoundBlaster?.CaptureState(), _soundBlasterConfiguration, _serialDevices.CaptureState(),
             Ne2000?.CaptureState(), VirtMouse?.CaptureState(), Lpt1?.CaptureState(), Lpt1 is null ? null : _lpt1Irq,
-            _systemControlPortAPresent, _mdaAdapterPresent);
+            _systemControlPortAPresent, _mdaAdapterPresent, _refreshStallCycles);
     }
 
     private AtBusRamPage[]? CaptureExtendedRam()
@@ -308,7 +318,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         _pcClockRemainder = state.PcClockRemainder;
         _cgaClockRemainder = state.CgaClockRemainder;
         _mdaClockRemainder = state.MdaClockRemainder;
-        _refreshCycles = state.RefreshCycles;
+        _refreshStallCycles = state.RefreshStallCycles;
         _systemControlPortA = state.SystemControlPortA;
         _systemControlPortB = state.SystemControlPortB;
         _manufacturingStatus = state.ManufacturingStatus;
@@ -352,7 +362,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
             || state.Ram is not { Length: var ramLength } || ramLength != _ram.Length
             || state.PcClockRemainder < 0 || state.PcClockRemainder >= _cpuClockHz
             || state.CgaClockRemainder is < 0 or > 7 || state.MdaClockRemainder < 0 || state.MdaClockRemainder >= PcMachine.ClockHz
-            || state.RefreshCycles < 0 || state.RefreshCycles >= _refreshPeriod
+            || state.RefreshCycles < 0 || state.RefreshCycles >= _refreshPeriod || state.RefreshStallCycles is < 0 or > 8
             || state.Video is null || state.Pic is null || state.Dma is null
             || state.KeyboardController is null || state.KeyboardInput is null || state.Cmos is null || state.HardDiskController is null
             || state.Pit is null || state.Ppi is null || state.CgaCrtc is null || state.MdaCrtc is null || state.Fdc is null || state.Post is null)
@@ -848,7 +858,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         MdaCrtc.Reset();
         _cgaModeControl = 0x29;
         _pcClockRemainder = _cgaClockRemainder = _mdaClockRemainder = 0;
-        _refreshCycles = 0;
+        _refreshStallCycles = 0;
         Ppi.SetPortCInput(5, Pit.Channel2Output);
         ConfigureCrtc(CgaCrtc, false);
         ConfigureCrtc(MdaCrtc, true);
@@ -881,7 +891,6 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         Ne2000?.Advance(cycles);
         Pit.Advance(pcCycles);
         Ppi.Advance(pcCycles);
-        AdvanceRefreshToggle(cycles);
         if (pcCycles > 0)
         {
             Ega?.Advance(pcCycles);
@@ -936,6 +945,14 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
             if (output) InterruptController.RequestIrq(0);
             else InterruptController.ClearIrq(0);
         }
+        // AT refresh logic owns the bus directly. It does not use DMA channel 0.
+        // IBM 5170 Technical Reference, sections 1-7 and 1-22.
+        if (channel == 1 && output)
+        {
+            Ppi.PortBInput ^= 0x10;
+            // A pending refresh request is latched until the CPU yields the bus.
+            if (_refreshStalls) _refreshStallCycles = 8;
+        }
         if (channel == 2)
         {
             Ppi.SetPortCInput(5, output);
@@ -943,14 +960,11 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         }
     }
 
-    // Port 61h bit 4 w AT to sprzętowy przerzutnik odświeżania DRAM (~15,085 µs), niezależny od PIT.
-    private void AdvanceRefreshToggle(long cpuCycles)
+    public long TakeStallCycles(long cpuCycles)
     {
-        _refreshCycles += cpuCycles * 1_000_000_000L;
-        if (_refreshCycles < _refreshPeriod) return;
-        var toggles = _refreshCycles / _refreshPeriod;
-        _refreshCycles %= _refreshPeriod;
-        if ((toggles & 1) != 0) Ppi.PortBInput ^= 0x10;
+        var cycles = _refreshStallCycles;
+        _refreshStallCycles = 0;
+        return cycles;
     }
 
     private void SetTimer2Status(bool high) =>

@@ -44,7 +44,7 @@ public static class PcBoards
 
     public static readonly BoardSpec Ibm5170 = new("ibm-pc-5170", "IBM PC/AT 5170",
         [new("slot1", SlotBus.Isa16, "Gniazdo 1"), new("slot2", SlotBus.Isa16, "Gniazdo 2"), new("slot3", SlotBus.Isa16, "Gniazdo 3"), new("slot4", SlotBus.Isa16, "Gniazdo 4"), new("slot5", SlotBus.Isa16, "Gniazdo 5"), new("slot6", SlotBus.Isa16, "Gniazdo 6"), new("slot7", SlotBus.Isa8, "Gniazdo 7"), new("slot8", SlotBus.Isa8, "Gniazdo 8")],
-        [512, 640, 1024, 2048, 3072, 4096, 8192, 16384], 2048, [6000000], 6000000L,
+        [512, 640, 1024, 2048, 3072, 4096, 8192, 16384], 2048, [6000000, 8000000], 6000000L,
         Parameters: [
             new("cpu", "Pc_Param_Cpu", ParameterKind.Model, [new("80286", "Pc_Opt_Cpu80286")], "80286", Group: "general"),
             new("bios", "Pc_Param_Bios", ParameterKind.Choice, [new("", "Pc_Opt_BiosAt5170"), new(Atlas286Bios, "Pc_Opt_BiosAtlas286")], "", Group: "advanced", Files: new("ibm-pc-at-5170", "*.rom", 65536))

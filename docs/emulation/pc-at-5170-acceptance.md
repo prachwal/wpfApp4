@@ -57,6 +57,14 @@ wymaga 386+, więc w próbie użyto lokalnego [FDXMS286](https://help.fdos.org/e
 Brak zgodnej, zweryfikowanej licencyjnie pary extendera i hosta pozostawia
 ten warunek T23 otwarty.
 
+## T24 — czas 80286 i odświeżanie AT
+
+Płyta udostępnia 6 i 8 MHz zgodnie z [IBM 5170 Technical Reference](https://www.minuszerodegrees.net/manuals/IBM/IBM_5170_Technical_Reference_MAR86.pdf#page=22). Domyślna konfiguracja pozostaje przy 6 MHz. W trybie dokładnego taktowania RAM systemowy dodaje jeden stan oczekiwania do transferu magistrali. Kolejka 286 ma sześć bajtów i uwzględnia oczekiwanie przed zakończeniem pobrania. Czas podstawowy instrukcji pochodzi z tabel rdzenia i [dokumentacji Intela](https://bitsavers.trailing-edge.com/components/intel/80286/210498-005_80286_and_80287_Programmers_Reference_Manual_1987.pdf). Model faz BIU pozostaje przybliżony i nie stanowi pomiaru sprzętowego każdego rozkazu.
+
+Kanał 1 PIT wyzwala odświeżanie AT, które zmienia bit 4 portu 61h. W dokładnym trybie żądanie zajmuje magistralę przez osiem taktów, a oczekujące żądania są scalane. DMA0 nie uczestniczy w tym procesie. Opis sprzętu znajduje się w [IBM Technical Reference](https://www.minuszerodegrees.net/manuals/IBM/IBM_5170_Technical_Reference_MAR86.pdf#page=39). Tryb szybki zachowuje przybliżony czas CPU bez tych postojów i stanów oczekiwania RAM.
+
+Próba MCP z dokładnym taktowaniem uruchomiła FreeDOS i wykonała `A20TEST` oraz `XMSTEST` (`XMS OK`). Lokalny Dhrystone 2.1 Open Watcom `-2 -ms -os -fpc` dał 478,6 przebiegów/s przy 6 MHz i 653,8 przy 8 MHz, po 364 tikach BIOS-u. Próba 8 MHz użyła odizolowanej konfiguracji weryfikatora. Kontrola 8 MHz bez oczekiwania RAM i postojów odświeżania dała 930,3/s, a tryb szybki przy 6 MHz dał 1821,1/s. [Opublikowane wyniki 2.1](https://fossies.org/linux/privat/old/dhrystone-2.1.tar.gz/byperf) dla AT 8 MHz i Microsoft C 5.0 są znacznie wyższe, 1706–1784 zależnie od modelu pamięci i wariantu. Kompilatory i modele pamięci różnią się, a model dokładny wymaga kalibracji, więc wynik nie potwierdza zgodności wydajności. [TOPBENCH](https://gist.github.com/kubilus1/b8d58bb3f86e174238191197fdad99f0) publikuje wyniki 6 i 8 MHz, ale lokalnego programu do tego pomiaru brak.
+
 ## Ograniczenia
 
 - Nieudokumentowane zachowania i pełna zgodność trybu chronionego wymagają

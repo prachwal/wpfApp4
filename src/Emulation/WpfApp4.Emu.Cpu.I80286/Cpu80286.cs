@@ -22,6 +22,7 @@ public sealed partial class Cpu80286 : IDebuggableCpu, IInterruptible, IPicInter
     private const int HaltedStepCycles = 2;
     private static readonly FaultAbortException FaultAbort = new();
     private readonly IBus _bus;
+    private readonly Func<uint, bool>? _memoryWaitState;
     private Cpu80286State _state;
     private readonly Cpu80286PortAdapter _ports;
     private int _protectedFaultDeliveryDepth;
@@ -110,9 +111,10 @@ public sealed partial class Cpu80286 : IDebuggableCpu, IInterruptible, IPicInter
     public long TotalCycles { get; private set; }
 
     public bool IsInstructionSliceContinuation => _repContinuation;
-    public Cpu80286(IBus bus, IPortBus ports, bool exactTimingEnabled = false)
+    public Cpu80286(IBus bus, IPortBus ports, bool exactTimingEnabled = false, Func<uint, bool>? memoryWaitState = null)
     {
         _exactTimingEnabled = exactTimingEnabled;
+        _memoryWaitState = memoryWaitState;
         ArgumentNullException.ThrowIfNull(bus);
         ArgumentNullException.ThrowIfNull(ports);
         _bus = bus;
@@ -387,6 +389,24 @@ public sealed partial class Cpu80286 : IDebuggableCpu, IInterruptible, IPicInter
         _stepTraceTState++;
     }
 
+    // perf-reviewed 2026-12-22: Release exact MOV/JMP, 20k steps best of 5: no RAM wait 14.0 ms,
+    // RAM wait 15.4 ms, both 0 B (Cpu80286WaitPerformanceTests).
+    private void RecordMemoryBusTState(string bus, int phase, uint address, byte? data = null)
+    {
+        RecordBusTState(bus, phase, address, data);
+        if (phase == 3 && _memoryWaitState?.Invoke(address) == true)
+        {
+            RecordBusTState("WAIT", 5, address, data);
+            _extraCyclesThisStep++;
+        }
+    }
+
+    private bool PrefetchNeedsWait() => _memoryWaitState is not null &&
+        _memoryWaitState((uint)PhysicalAddress(_prefetchTransferSegment, _prefetchTransferOffset, Cpu80286SegmentRegister.CS, execute: true));
+
+    private int RemainingPrefetchCycles() => _prefetchTransferPhase == 5 ? 1
+        : 4 - _prefetchTransferPhase + (_prefetchTransferPhase <= 3 && PrefetchNeedsWait() ? 1 : 0);
+
     /// <summary>
     /// Takt magistrali zapisany jako dane. Tekst jest składany dopiero przy odczycie <see cref="LastStepBusTrace"/>:
     /// zatrzymany procesor (HLT) w trybie dokładnego czasu produkuje takt bezczynny co 2 cykle, więc łańcuchy
@@ -396,6 +416,8 @@ public sealed partial class Cpu80286 : IDebuggableCpu, IInterruptible, IPicInter
     {
         public override string ToString() => Phase == 0
             ? $"{TState}:{Bus}:Ti"
+            : Phase == 5
+                ? $"{TState}:{Bus}:Tw:{Address:X5}:"
             : Data < 0
                 ? $"{TState}:{Bus}:T{Phase}:{Address:X5}:"
                 : $"{TState}:{Bus}:T{Phase}:{Address:X5}:{(byte)Data:X2}";
@@ -410,7 +432,7 @@ public sealed partial class Cpu80286 : IDebuggableCpu, IInterruptible, IPicInter
     private void StallForPrefetchTransfer()
     {
         if (!_exactTimingEnabled || _prefetchTransferPhase == 0) return;
-        var remainingTransferCycles = 4 - _prefetchTransferPhase;
+        var remainingTransferCycles = RemainingPrefetchCycles();
         AdvancePrefetchCycles(remainingTransferCycles);
     }
 
@@ -429,7 +451,9 @@ public sealed partial class Cpu80286 : IDebuggableCpu, IInterruptible, IPicInter
             var euRequestDue = _euReadRequestTState >= 0 && _stepTraceTState >= _euReadRequestTState;
             if (_prefetchTransferPhase != 0)
             {
-                var phase = _prefetchTransferPhase + 1;
+                // Phase 5 represents the optional Tw between T3 and T4.
+                var phase = _prefetchTransferPhase == 5 ? 4
+                    : _prefetchTransferPhase == 3 && PrefetchNeedsWait() ? 5 : _prefetchTransferPhase + 1;
                 RecordPrefetchTransferTState(phase);
                 if (phase == 4) CompletePrefetchTransfer();
 
@@ -508,6 +532,12 @@ public sealed partial class Cpu80286 : IDebuggableCpu, IInterruptible, IPicInter
             ? (ushort)(_prefetchTransferOffset - 1)
             : _prefetchTransferOffset;
         var busAddress = (uint)PhysicalAddress(_prefetchTransferSegment, busOffset, Cpu80286SegmentRegister.CS, execute: true);
+        if (phase == 5)
+        {
+            _prefetchTransferPhase = phase;
+            RecordBusTState("WAIT", 5, busAddress);
+            return;
+        }
         byte? busData = null;
         if (phase == 3)
         {
