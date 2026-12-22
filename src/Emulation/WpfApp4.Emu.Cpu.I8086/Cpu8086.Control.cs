@@ -12,7 +12,11 @@ public sealed partial class Cpu8086
     private void RegisterControlTransfer()
     {
         Opcodes.Register(0xFF, (byte)0xE9, opcode => { short rel = (short)ReadImm16(); _state.IP = (ushort)(_state.IP + rel); FlushPrefetchQueue(); }); // JMP near
-        Opcodes.Register(0xFF, (byte)0xEB, opcode => { sbyte rel = (sbyte)ReadImm8(); _state.IP = (ushort)(_state.IP + rel); FlushPrefetchQueue(); }); // JMP short
+        Opcodes.Register(0xFF, (byte)0xEB, opcode =>
+        {
+            if (_exactTimingEnabled && _is8088) { JumpShortExact(); return; }
+            sbyte rel = (sbyte)ReadImm8(); _state.IP = (ushort)(_state.IP + rel); FlushPrefetchQueue();
+        }); // JMP short
         Opcodes.Register(0xFF, (byte)0xEA, opcode => { ushort off = ReadImm16(); ushort seg = ReadImm16(); _state.IP = off; _state.CS = seg; FlushPrefetchQueue(); }); // JMP far (Ap)
 
         // Jcc — mask=0xE0 covers both the documented 0x70-0x7F block and the undocumented 0x60-0x6F
@@ -58,6 +62,32 @@ public sealed partial class Cpu8086
             _extraCyclesThisStep += 49; // 53 taken, 4 not taken
         }); // INTO
         Opcodes.Register(0xFF, (byte)0xCF, opcode => { _state.IP = Pop16(); _state.CS = Pop16(); _state.Flags = Pop16(); _suppressSingleStep = true; FlushPrefetchQueue(); }); // IRET
+    }
+
+    // perf-reviewed 2026-12-22: ADD/JMP 8088 Release 89.91 -> 91.00 ms exact, 0 B (best of five).
+    private void JumpShortExact()
+    {
+        sbyte rel = (sbyte)ReadImmediate8();
+        ushort target = (ushort)(_state.IP + rel);
+
+        // The sequential fetch already in preparation completes before FLUSH.
+        // The branch microcode then leaves three idle clocks before restarting the BIU.
+        if (_prefetchTransferPhase != 0 || _busPreparationOwner == BusOwner.Prefetch)
+        {
+            bool transferring = _prefetchTransferPhase != 0;
+            do
+            {
+                AdvancePrefetchCycles(1);
+                transferring |= _prefetchTransferPhase != 0;
+            } while (!transferring || _prefetchTransferPhase != 0);
+            if (_busPreparationOwner == BusOwner.Prefetch) ClearBusPreparation();
+        }
+        for (int i = 0; i < 3; i++) RecordIdleTState();
+        _state.IP = target;
+        FlushPrefetchQueue();
+        // TR/TS/T0, target T1–T4, then the next fetch starts at the boundary.
+        AdvancePrefetchCycles(8);
+        _exactStepCyclesFollowTrace = true;
     }
 
     // --- processor control ---

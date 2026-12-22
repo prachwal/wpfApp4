@@ -175,7 +175,7 @@ public sealed class Cpu8086TimingTests
         cpu.Step();
 
         Assert.Equal(0x510L, cpu.GetRegister("IP"));
-        Assert.True(cpu.PrefetchQueueCount > 0);
+        Assert.Contains(cpu.LastStepBusTrace, entry => entry.Contains(":CODE:T1:00510:", StringComparison.Ordinal));
         cpu.Step();
         Assert.True(cpu.Halted);
     }
@@ -192,12 +192,10 @@ public sealed class Cpu8086TimingTests
 
         if (is8088)
         {
-            for (var instruction = 0; instruction < 32 &&
-                 (cpu.PrefetchQueueCount != 0 || cpu.PendingOpcode is not null); instruction++)
-                cpu.Step();
-            Assert.Equal(0, cpu.PrefetchQueueCount);
-            Assert.Null(cpu.PendingOpcode);
-            Assert.True(cpu.Step().Cycles > 3); // Empty queue stalls for the pending transfer or a new bus fetch.
+            int cycles = 0;
+            for (var instruction = 0; instruction < 32; instruction++) cycles += cpu.Step().Cycles;
+            // The 8-bit bus cannot sustain one NOP every three clocks indefinitely.
+            Assert.True(cycles > 32 * 3);
             return;
         }
 

@@ -100,6 +100,54 @@ public sealed class BiuEuTests(ITestOutputHelper output)
     }
 
     [Theory]
+    [InlineData(false, false, 17, 12)]
+    [InlineData(true, false, 18, 13)]
+    [InlineData(false, true, 17, 12)]
+    [InlineData(true, true, 22, 17)]
+    public void ShortJump_ShouldFetchTargetAfterFlush(bool empty, bool prefix, int cycles, int targetT1)
+    {
+        var ram = new Ram();
+        int pos = 0x500;
+        if (prefix) ram.Memory[pos++] = 0x3E;
+        ram.Memory[pos++] = 0xEB;
+        ram.Memory[pos] = 0x0F;
+        int target = pos + 1 + 0x0F;
+        ram.Memory[target] = 0x90;
+        var cpu = new Cpu8086(ram, ram, is8088: true, exactTimingEnabled: true);
+        cpu.SetRegister("CS", 0);
+        cpu.Jump(0x500);
+        if (empty)
+        {
+            cpu.LoadPrefetchQueue([]);
+            cpu.PrimeEmptyQueueInstruction();
+        }
+        else cpu.LoadPrefetchQueue(ram.Memory.AsSpan(0x500, 4));
+
+        Assert.Equal(cycles, cpu.Step().Cycles);
+        Assert.Equal(target, cpu.GetRegister("IP"));
+        Assert.StartsWith($"{targetT1}:CODE:T1:{target:X5}:", cpu.LastStepBusTrace[targetT1], StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false, 4)]
+    [InlineData(true, 8)]
+    public void EmptyQueue_ShouldStartWithFetchAtT2(bool prefix, int cycles)
+    {
+        var ram = new Ram();
+        ram.Memory[0x500] = prefix ? (byte)0x3E : (byte)0x90;
+        ram.Memory[0x501] = 0x90;
+        var cpu = new Cpu8086(ram, ram, is8088: true, exactTimingEnabled: true);
+        cpu.SetRegister("CS", 0);
+        cpu.Jump(0x500);
+        cpu.LoadPrefetchQueue([]);
+        cpu.PrimeEmptyQueueInstruction();
+
+        Assert.Equal(cycles, cpu.Step().Cycles);
+        Assert.StartsWith("0:CODE:T2:", cpu.LastStepBusTrace[0], StringComparison.Ordinal);
+        Assert.StartsWith($"{cycles - 1}:CODE:T1:", cpu.LastStepBusTrace[^1], StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void AddAndBranch_ShouldAllocateNothing_WhenWarmed(bool exact)

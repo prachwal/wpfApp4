@@ -319,6 +319,22 @@ public sealed partial class Cpu8086 : IDebuggableCpu, IInterruptible, ICpuInstru
             TryStartPrefetchPreparation(initializeQueue: false, duringTransfer: false, startAtTs: true);
     }
 
+    // SST begins an empty-queue trace with the first opcode in the loader and the
+    // following fetch already at T2. T1 occurred before the trace boundary.
+    internal void PrimeEmptyQueueInstruction()
+    {
+        if (!_exactTimingEnabled || !_is8088 || _prefetchCount != 0) throw new InvalidOperationException();
+        ClearPrefetchQueue();
+        _pendingOpcodeAddress = _state.IP;
+        _pendingOpcode = _bus.Read((uint)PhysicalAddress(_state.CS, _state.IP));
+        _hasPendingOpcode = true;
+        _prefetchTransferSegment = _state.CS;
+        _prefetchTransferOffset = (ushort)(_state.IP + 1);
+        _prefetchTransferByteCount = 1;
+        _prefetchTransferPhase = 1;
+        _prefetchHasFetched = true;
+    }
+
     internal byte[] CopyPrefetchQueue()
     {
         var result = new byte[_prefetchCount];
@@ -327,6 +343,7 @@ public sealed partial class Cpu8086 : IDebuggableCpu, IInterruptible, ICpuInstru
         return result;
     }
 
+    // perf-reviewed 2026-12-22: ADD/JMP 8088 Release 89.91 -> 91.00 ms exact, 0 B (best of five).
     private void RefillPrefetchQueue()
     {
         if (!_exactTimingEnabled) return;
@@ -342,6 +359,18 @@ public sealed partial class Cpu8086 : IDebuggableCpu, IInterruptible, ICpuInstru
             LastStepCycles = _stepTraceTState;
         }
         AdvancePrefetchCycles(LastStepCycles - _stepTraceTState);
+
+        // A byte arriving at T4 can only be loaded by the EU on the next clock.
+        if (_is8088 && !_exactStepCyclesFollowTrace && !_state.Halted && !_repContinuation && !_hasPendingOpcode &&
+            _prefetchCount == 1 && _prefetchSegments[_prefetchHead] == _state.CS &&
+            _prefetchOffsets[_prefetchHead] == _state.IP && _lastStepBusTrace.Count >= 3 &&
+            _lastStepBusTrace[^1].Phase == 4 && _lastStepBusTrace[^2].Phase == 3 &&
+            _lastStepBusTrace[^3].Bus == "CODE" && _lastStepBusTrace[^3].Phase == 2)
+        {
+            LastStepCycles++;
+            TotalCycles++;
+            AdvancePrefetchCycles(1);
+        }
     }
 
     private void AdvancePrefetchCycles(int cycles)

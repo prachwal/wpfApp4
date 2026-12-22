@@ -202,6 +202,7 @@ internal sealed class SstRunner
         foreach (var reg in RegNames)
             _cpu.SetRegister(reg, regs.GetProperty(reg).GetInt32());
         _cpu.LoadPrefetchQueue(queue);
+        if (queue.Length == 0) _cpu.PrimeEmptyQueueInstruction();
 
         _bus.Logging = true;
         int actualCycles;
