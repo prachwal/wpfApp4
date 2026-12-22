@@ -3268,6 +3268,7 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Configurator_Ram" xml:space="preserve"><value>Memory (KB)</value></data>
   <data name="Configurator_RamBlocks" xml:space="preserve"><value>RAM blocks</value></data>
   <data name="Configurator_Firmware" xml:space="preserve"><value>Firmware</value></data>
+  <data name="Configurator_BootRom" xml:space="preserve"><value>Boot ROM</value></data>
   <data name="Configurator_SystemRom" xml:space="preserve"><value>System ROM</value></data>
   <data name="Configurator_ExpansionInterface" xml:space="preserve"><value>Expansion Interface</value></data>
   <data name="Configurator_On" xml:space="preserve"><value>On</value></data>

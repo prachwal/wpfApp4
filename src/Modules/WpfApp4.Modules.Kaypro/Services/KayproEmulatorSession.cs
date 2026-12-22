@@ -162,6 +162,16 @@ public sealed partial class KayproEmulatorSession : IMediaHolder, IDisposable, I
         }
     }
 
+    public IReadOnlyList<string> MissingRoms(string profileId)
+    {
+        var profile = AvailableProfiles.FirstOrDefault(item => item.Id == profileId);
+        if (profile is null) return [];
+        var set = KayproConfigurations.RomSetFor(KayproConfigurations.For(profile));
+        if (set.Files.Count == 0) return [];
+        string file = Path.GetFileName(set.Files[0].Paths[0]);
+        return IsValidRomFile(_findRom(file), KayproMachine.RomSize) ? [] : [file];
+    }
+
     /// <summary>The computer's end of the virtual RS-232 cable.</summary>
     public SerialSocket SerialSocket { get; } = new();
 

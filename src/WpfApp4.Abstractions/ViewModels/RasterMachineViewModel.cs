@@ -106,20 +106,7 @@ public abstract partial class RasterMachineViewModel :
         get
         {
             if (this is not IEmulatorConfigurationController controller) return string.Empty;
-            var configuration = controller.ActiveConfiguration ?? controller.Configuration;
-            var board = controller.Catalog.Board(configuration.BoardKey);
-            List<string> lines = [Loc.GetString("Configurator_Board") + ": " + (board?.DisplayName ?? configuration.BoardKey)];
-            if (configuration.RamKb is { } ram) lines.Add(Loc.GetString("Configurator_Ram") + ": " + ram);
-            if (configuration.ClockHz is { } clock) lines.Add(Loc.GetString("Configurator_Clock") + ": " + clock);
-            foreach (var parameter in board?.ParameterList ?? [])
-            {
-                string value = configuration.Parameter(parameter.Key, parameter.Default) ?? parameter.Default;
-                string label = parameter.Kind == WpfApp4.Emu.Abstractions.Configuration.Machines.ParameterKind.RomSet
-                    ? board!.RomSetList.FirstOrDefault(set => set.Id == value)?.Label ?? value
-                    : parameter.Options.FirstOrDefault(option => option.Value == value)?.Label ?? value;
-                lines.Add(Loc.GetString(parameter.Label) + ": " + Loc.GetString(label));
-            }
-            return string.Join(Environment.NewLine, lines);
+            return ConfigurationSummary.Describe(controller, Loc);
         }
     }
 

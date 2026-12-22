@@ -136,6 +136,35 @@ public sealed class KayproViewModelTests
     }
 
     [Fact]
+    public void ConfigurationAppliesSelectedRomAndRefusesMissingFiles()
+    {
+        string rom = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllBytes(rom, new byte[KayproMachine.RomSize]);
+            IConfiguration config = new ConfigurationBuilder().AddInMemoryCollection(
+                new Dictionary<string, string?> { ["Emulation:KayproRomPath"] = rom }).Build();
+            using KayproEmulatorSession session = new(config);
+            using KayproViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService());
+            Assert.True(vm.RomSets.Check("kaypro-4", "146")!.IsAvailable);
+            Assert.True(vm.SetConfiguration(KayproConfigurations.For(KayproProfile.Kaypro4Rom)));
+            Assert.True(vm.Reset());
+            Assert.Equal(KayproProfile.Kaypro4Rom, session.SelectedProfile);
+            Assert.Equal("kaypro-4", vm.ActiveConfiguration!.BoardKey);
+
+            File.WriteAllBytes(rom, [0]);
+            Assert.True(vm.SetConfiguration(KayproConfigurations.For(KayproProfile.Kaypro2Rom)));
+            Assert.True(vm.Reset());
+            Assert.NotNull(vm.ConfigurationRefusal);
+            Assert.Equal(KayproProfile.Kaypro4Rom, session.SelectedProfile);
+        }
+        finally
+        {
+            File.Delete(rom);
+        }
+    }
+
+    [Fact]
     public void KayproEmulatorSession_BootsToKayproIIBanner_AndRendersBgra32Framebuffer()
     {
         using KayproEmulatorSession session = new();

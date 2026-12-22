@@ -11,6 +11,7 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Machines.Kaypro;
 using WpfApp4.Modules.Kaypro.Behaviors;
@@ -33,6 +34,7 @@ public sealed partial class KayproViewModel :
     IEmulatorDisplayOptions,
     IEmulatorSpeedController,
     IEmulatorProfileSelector,
+    IEmulatorConfigurationController,
     IEmulatorStateController,
     IEmulatorPrinterController,
     IEmulatorPrinterNotifications,
@@ -51,6 +53,63 @@ public sealed partial class KayproViewModel :
     private int _debuggerRefreshDivider;
     private double _loopFramePeriodSeconds;
     private bool _isSyncingProfile;
+    private MachineConfiguration? _configuration;
+    private MachineConfiguration? _activeConfiguration;
+
+    public ConfigurationCatalog Catalog => KayproConfigurations.Catalog;
+    public IRomSetCatalog RomSets => new ProfileRomSetCatalog(Catalog, _session.MissingRoms);
+    public MachineConfiguration Configuration => _configuration ??= KayproConfigurations.For(_session.SelectedProfile);
+    public MachineConfiguration? ActiveConfiguration => IsPoweredOn ? _activeConfiguration ??= KayproConfigurations.For(_session.SelectedProfile) : null;
+    public string? ConfigurationRefusal { get; private set; }
+    public string ConfigurationSummaryText => ConfigurationSummary.Describe(this, Loc);
+
+    public bool SetConfiguration(MachineConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        if (Catalog.Board(configuration.BoardKey) is null) return false;
+        _ = ActiveConfiguration;
+        _configuration = configuration;
+        OnPropertyChanged(nameof(Configuration));
+        OnPropertyChanged(nameof(ConfigurationSummaryText));
+        return true;
+    }
+
+    private bool PrepareConfiguration()
+    {
+        var configuration = Configuration;
+        var profile = Catalog.Presets.FirstOrDefault(item => item.BoardKey == configuration.BoardKey
+            && item.Parameter("romSet") == configuration.Parameter("romSet", "builtin")
+            && item.RamKb == configuration.RamKb && (configuration.ClockHz is null || item.ClockHz == configuration.ClockHz));
+        if (profile is null || !new ConfigurationValidator(Catalog).ValidateForStart(configuration, RomSets).IsValid)
+        {
+            ConfigurationRefusal = Loc.Format("Configurator_Invalid", 1);
+            OnPropertyChanged(nameof(ConfigurationRefusal));
+            return false;
+        }
+        var selected = AvailableProfiles.Single(item => item.Id == profile.Id);
+        if (selected != _session.SelectedProfile)
+        {
+            ExecuteWithEmulationRestart(() => _session.Reconfigure(selected));
+            SyncSelectedProfileFromSession();
+            PersistSelectedProfile(selected.Id);
+        }
+        _activeConfiguration = configuration;
+        ConfigurationRefusal = null;
+        OnPropertyChanged(nameof(ActiveConfiguration));
+        OnPropertyChanged(nameof(ConfigurationRefusal));
+        OnPropertyChanged(nameof(ConfigurationSummaryText));
+        return true;
+    }
+
+    private void SyncConfiguration()
+    {
+        _configuration = _activeConfiguration = KayproConfigurations.For(_session.SelectedProfile);
+        ConfigurationRefusal = null;
+        OnPropertyChanged(nameof(Configuration));
+        OnPropertyChanged(nameof(ActiveConfiguration));
+        OnPropertyChanged(nameof(ConfigurationRefusal));
+        OnPropertyChanged(nameof(ConfigurationSummaryText));
+    }
 
     /// <summary>The serial port panel.</summary>
     public SerialPortViewModel Serial { get; }
@@ -196,6 +255,7 @@ public sealed partial class KayproViewModel :
         }
 
         ExecuteWithEmulationRestart(() => _session.Reconfigure(value));
+        SyncConfiguration();
         PersistSelectedProfile(value.Id);
     }
 
@@ -335,6 +395,7 @@ public sealed partial class KayproViewModel :
     protected override void AfterStateRestored()
     {
         SyncSelectedProfileFromSession();
+        SyncConfiguration();
         UpdateBadges();
         SyncAudioFromSettings(_userSettingsService.Current);
         RefreshPeripheralState();
@@ -459,9 +520,16 @@ public sealed partial class KayproViewModel :
         DispatchUi(PresentFrame);
     }
 
+    public override bool PowerOn()
+    {
+        if (!PrepareConfiguration()) return false;
+        return base.PowerOn();
+    }
+
     protected override void OnPoweredOff()
     {
         ClearPicture();
+        OnPropertyChanged(nameof(ConfigurationSummaryText));
     }
 
     public bool InsertDisk(string filePath, int driveIndex = 0)
@@ -507,6 +575,8 @@ public sealed partial class KayproViewModel :
         {
             return false;
         }
+
+        if (!PrepareConfiguration()) return true;
 
         DispatchUi(ResetMachine);
         return true;
@@ -794,6 +864,7 @@ public sealed partial class KayproViewModel :
     private void OnLanguageChanged(object? sender, CultureInfo e)
     {
         OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(ConfigurationSummaryText));
         Debugger.Title = DebuggerTitle();
         RefreshPeripheralState();
     }

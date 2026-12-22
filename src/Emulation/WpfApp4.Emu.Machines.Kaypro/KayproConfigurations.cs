@@ -27,7 +27,8 @@ public static class KayproConfigurations
 
     private static BoardSpec Board(string key, string name, RomSetSpec rom) => new(key, name, [], [64], 64,
         [KayproProfile.DefaultClockHz], KayproProfile.DefaultClockHz,
-        [new("romSet", "Boot ROM", ParameterKind.RomSet, [], "builtin")], [RomSets[0], rom]);
+        [new("romSet", "Configurator_BootRom", ParameterKind.RomSet, [], key == "kaypro-ii" ? "builtin" : rom.Id)],
+        key == "kaypro-ii" ? [RomSets[0], rom] : [rom]);
 
     private static MachineConfiguration Preset(KayproProfile profile, string board, string rom) =>
         new(profile.Id, profile.DisplayName, board, [], RamKb: 64, ClockHz: profile.ClockHz, BuiltIn: true,

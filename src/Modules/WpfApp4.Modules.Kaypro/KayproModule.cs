@@ -20,7 +20,7 @@ public sealed class KayproModule : MachineModuleBase
                 BadgeCaptionSize: 10,
                 BadgeOverride: "pack://application:,,,/WpfApp4.Modules.Kaypro;component/Resources/KayproBadge.xaml"),
             typeof(KayproEmulatorSession), typeof(KayproViewModel),
-            typeof(IEmulatorRuntimeController))
+            typeof(IEmulatorRuntimeController), typeof(IEmulatorConfigurationController))
     {
     }
 
