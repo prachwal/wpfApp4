@@ -1,9 +1,11 @@
+using System.Diagnostics;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Cpu.I8086;
+using Xunit.Abstractions;
 
 namespace WpfApp4.Emu.Cpu.I8086.Tests;
 
-public sealed class BiuEuTests
+public sealed class BiuEuTests(ITestOutputHelper output)
 {
     private sealed class Ram : IBus, IPortBus
     {
@@ -54,5 +56,73 @@ public sealed class BiuEuTests
         if (word) Assert.Equal((ushort)0, cpu.ExecuteShift16(4, 0x8000, 2));
         else Assert.Equal((byte)0, cpu.ExecuteShift8(4, 0x80, 2));
         Assert.Equal(0, cpu.GetRegister("FLAGS") & 0x0800);
+    }
+
+    // Register operands and saved arithmetic flags from SST 8088 v2 divide-error vectors.
+    [Theory]
+    [InlineData(0xF6, 0xF1, 0xD92D, 0x3498, 0xE950, 0xB15D, 0xF8D7, 0x0080)]
+    [InlineData(0xF7, 0xF1, 0x7B00, 0xA99B, 0x841C, 0x17F2, 0xF493, 0x0010)]
+    [InlineData(0xF6, 0xFB, 0x6122, 0x7125, 0x3A24, 0xFF2C, 0xF843, 0x0014)]
+    [InlineData(0xF7, 0xFB, 0x3215, 0xECC1, 0x20BC, 0xFD12, 0xF4D7, 0x0004)]
+    [InlineData(0xF6, 0xFB, 0x35F4, 0x6745, 0xC376, 0x7542, 0xF8C6, 0x0004)]
+    [InlineData(0xF7, 0xFB, 0x8312, 0x6D6F, 0x1F14, 0x8C28, 0xF013, 0x0094)]
+    public void DivideFault_ShouldSaveCordFlags(
+        byte opcode, byte modrm, int ax, int dx, int cx, int bx, int flags, int expected)
+    {
+        var ram = new Ram();
+        ram.Memory[0x500] = opcode;
+        ram.Memory[0x501] = modrm;
+        var cpu = new Cpu8086(ram, ram, is8088: true);
+        cpu.SetRegister("CS", 0); cpu.SetRegister("SS", 0); cpu.SetRegister("SP", 0x8000);
+        cpu.SetRegister("AX", ax); cpu.SetRegister("DX", dx); cpu.SetRegister("CX", cx);
+        cpu.SetRegister("BX", bx); cpu.SetRegister("FLAGS", flags);
+        cpu.Jump(0x500);
+        cpu.Step();
+
+        Assert.Equal(0x7FFA, cpu.GetRegister("SP"));
+        int saved = ram.Memory[0x7FFE] | ram.Memory[0x7FFF] << 8;
+        Assert.Equal(expected, saved & 0x08D5);
+    }
+
+    [Fact]
+    public void AamZero_ShouldSaveZeroSubtractionFlags()
+    {
+        var ram = new Ram();
+        ram.Memory[0x500] = 0xD4;
+        ram.Memory[0x501] = 0;
+        var cpu = new Cpu8086(ram, ram, is8088: true);
+        cpu.SetRegister("CS", 0); cpu.SetRegister("SS", 0); cpu.SetRegister("SP", 0x8000);
+        cpu.SetRegister("FLAGS", 0xF0D6);
+        cpu.Jump(0x500);
+        cpu.Step();
+        int saved = ram.Memory[0x7FFE] | ram.Memory[0x7FFF] << 8;
+        Assert.Equal(0x0044, saved & 0x08D5);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AddAndBranch_ShouldAllocateNothing_WhenWarmed(bool exact)
+    {
+        var ram = new Ram();
+        ram.Memory[0x500] = 0x00; ram.Memory[0x501] = 0x07; // ADD [BX],AL
+        ram.Memory[0x502] = 0xEB; ram.Memory[0x503] = 0xFC; // JMP 0500
+        var cpu = new Cpu8086(ram, ram, is8088: true, exactTimingEnabled: exact);
+        cpu.SetRegister("CS", 0); cpu.SetRegister("DS", 0); cpu.SetRegister("BX", 0x600);
+        cpu.Jump(0x500);
+        void Run(int steps) { for (int i = 0; i < steps; i++) cpu.Step(); }
+        Run(20000);
+        double best = double.MaxValue;
+        long allocated = long.MaxValue;
+        for (int run = 0; run < 5; run++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            long start = Stopwatch.GetTimestamp();
+            Run(250000);
+            best = Math.Min(best, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+            allocated = Math.Min(allocated, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+        output.WriteLine($"8088 exact={exact}: {best:F2} ms, {250000000 / best:F0} steps/s, {allocated} B");
+        Assert.Equal(0, allocated);
     }
 }

@@ -49,20 +49,19 @@ public sealed partial class Cpu8086
 
     private void Div8(byte src)
     {
-        if (src == 0) { ServiceFault(0); return; }
+        int high = _state.AH;
+        if (high >= src) { EarlyDivideFault(high, src, false); return; }
         int dividend = _state.AX;
         int quotient = dividend / src;
-        if (quotient > 0xFF) { ServiceFault(0); return; }
         _state.AH = (byte)(dividend % src);
         _state.AL = (byte)quotient;
     }
 
     private void Div16(ushort src)
     {
-        if (src == 0) { ServiceFault(0); return; }
+        if (_state.DX >= src) { EarlyDivideFault(_state.DX, src, true); return; }
         uint dividend = (uint)((_state.DX << 16) | _state.AX);
         uint quotient = dividend / src;
-        if (quotient > 0xFFFF) { ServiceFault(0); return; }
         _state.DX = (ushort)(dividend % src);
         _state.AX = (ushort)quotient;
     }
@@ -70,14 +69,16 @@ public sealed partial class Cpu8086
     private void Idiv8(byte srcByte)
     {
         sbyte src = (sbyte)srcByte;
-        if (src == 0) { ServiceFault(0); return; }
         short dividend = (short)_state.AX;
+        int high = Math.Abs((int)dividend) >> 8;
+        int divisor = Math.Abs((int)src);
+        if (high >= divisor) { EarlyDivideFault(high, divisor, false); return; }
         int quotient = dividend / src;
         // Quotient is truncated toward zero, but the range check is on the MAGNITUDE — -128 has
         // magnitude 128 which exceeds the byte's 127, so it faults even though -128 is otherwise
         // representable (e.g. 15693 / -122 = -128.63 truncates to -128 and faults). Verified against
         // the SingleStepTests hardware suite (see the E24 implementation report).
-        if (quotient > 127 || quotient < -127) { ServiceFault(0); return; }
+        if (quotient > 127 || quotient < -127) { LateSignedDivideFault((uint)Math.Abs((int)dividend), divisor, 8); return; }
         // A REP prefix (any of F2/F3) preceding IDIV inverts the sign of the quotient — a real
         // 8086 silicon quirk captured by the SingleStepTests hardware suite (the overflow check
         // happens on the true quotient first, then the inversion — so -128 inverts to +128 and
@@ -94,12 +95,18 @@ public sealed partial class Cpu8086
     private void Idiv16(ushort srcWord)
     {
         short src = (short)srcWord;
-        if (src == 0) { ServiceFault(0); return; }
         int dividend = (_state.DX << 16) | _state.AX; // bit pattern reinterpreted as signed 32-bit
+        int high = (int)(Math.Abs((long)dividend) >> 16);
+        int divisor = Math.Abs((int)src);
+        if (high >= divisor) { EarlyDivideFault(high, divisor, true); return; }
         long quotient = (long)dividend / src; // avoid host overflow for int.MinValue / -1
         // Same magnitude-based range check as Idiv8 — -32768 has magnitude 32768 which exceeds the
         // word's 32767, so it faults.
-        if (quotient > short.MaxValue || quotient < -short.MaxValue) { ServiceFault(0); return; }
+        if (quotient > short.MaxValue || quotient < -short.MaxValue)
+        {
+            LateSignedDivideFault((uint)Math.Abs((long)dividend), divisor, 16);
+            return;
+        }
         if (_repPrefix != RepPrefix.None)
         {
             quotient = -quotient;
@@ -107,6 +114,32 @@ public sealed partial class Cpu8086
         }
         _state.DX = (ushort)(short)(dividend % src);
         _state.AX = (ushort)(short)quotient;
+    }
+
+    private void EarlyDivideFault(int high, int divisor, bool word)
+    {
+        // CORD first subtracts the divisor from the high half. If there is no borrow,
+        // INT 0 saves the flags from that subtraction (after signed magnitude conversion).
+        SetSubFlags(high, divisor, 0, high - divisor, word);
+        ServiceFault(0);
+    }
+
+    private void LateSignedDivideFault(uint magnitude, int divisor, int width)
+    {
+        // CORD updates flags on trial subtraction unless the shifted remainder carries out.
+        // Its final rotate supplies the quotient sign bit to CF before POSTIDIV faults.
+        int mask = (1 << width) - 1;
+        int remainder = (int)(magnitude >> width);
+        int lastTrial = remainder;
+        for (int bit = width - 1; bit >= 0; bit--)
+        {
+            int shifted = (remainder << 1) | (int)((magnitude >> bit) & 1);
+            if (shifted <= mask) lastTrial = shifted;
+            remainder = shifted >= divisor ? shifted - divisor : shifted;
+        }
+        SetSubFlags(lastTrial, divisor, 0, lastTrial - divisor, width == 16);
+        _state.CF = false;
+        ServiceFault(0);
     }
 
     private static int UnsignedDivideCycles(uint highHalf, uint lowHalf, uint divisor, int width)
@@ -246,8 +279,8 @@ public sealed partial class Cpu8086
     {
         if (imm8 == 0)
         {
-            // Hardware (SingleStepTests): flags are set as for a zero result before #0 is taken.
-            _state.SF = false; _state.ZF = true; _state.PF = true;
+            // The divide-error path saves the flags from the zero high-half subtraction.
+            SetSubFlags(0, 0, 0, 0, false);
             ServiceFault(0);
             return;
         }

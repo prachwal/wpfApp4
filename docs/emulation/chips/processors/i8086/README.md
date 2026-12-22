@@ -29,9 +29,29 @@ z obserwacją wektorów 8088. Tryb szybki zachowuje rozliczanie instrukcji.
 Porównanie SST v2 na pierwszych 1000 wektorach z każdego z 13 plików
 `00,01,89,8B,90,EB,D2.4,D3.4,D4,F6.6,F6.7,F7.6,F7.7` dało 73,4% → 80,7%
 zgodności funkcjonalnej, 27,3% → 31,1% zgodności liczby taktów i 15,5% → 20,7%
-zgodności pełnego śladu. To pomiar wybranego zbioru. Nadal wymagają pracy
-granice instrukcji z pustą kolejką, część śladów skoków i flagi przy DIV/IDIV.
+zgodności pełnego śladu. To wcześniejszy pomiar wybranego zbioru. Wtedy pracy
+wymagały granice instrukcji z pustą kolejką, część śladów skoków i flagi przy DIV/IDIV.
 Pełna zgodność T-20 pozostaje otwarta.
+
+Obsługa wyjątków DIV/IDIV odtwarza flagi zapisane przez CORD i POSTIDIV.
+Wczesny błąd używa wyniku odjęcia dzielnika od górnej połowy po
+normalizacji znaku, a późny błąd IDIV uwzględnia ostatnie odejmowanie próbne
+i końcowy obrót CF. AAM z podstawą zero zapisuje flagi odejmowania 0−0.
+Źródłem modelu jest analiza [mikrokodu dzielenia](https://www.righto.com/2023/04/reverse-engineering-8086-divide-microcode.html)
+oraz ślady sprzętowe SST. Testy regresji sprawdzają flagi na stosie dla obu
+szerokości i obu ścieżek wyjątku IDIV.
+
+Po poprawce pełne 120 000 wektorów z tych 13 plików osiągnęło 100,0%
+zgodności funkcjonalnej według masek SST i porównania RAM. Zgodność liczby
+taktów wyniosła 30,9% (pełna kolejka 53,6%, pusta 8,3%), kształtu śladu 21,4%,
+a pełnego śladu 21,3%. Dla krótkiego JMP pełny ślad nie pasował w żadnym
+z 10 000 przypadków. Harmonogram pobrań po skoku i stan magistrali na początku
+instrukcji przy pustej kolejce pozostają do zbadania. Wynik nie obejmuje
+pozostałych instrukcji ani pełnego pomiaru sprzętowego 8086.
+
+Pomiar Release ADD/JMP, 250 000 kroków, najlepszy z pięciu po rozgrzaniu:
+tryb szybki 40,32 → 39,30 ms, dokładny 90,48 → 91,00 ms, 0 B alokacji
+w obu trybach. Wyniki zależą od obciążenia hosta.
 
 Źródła i uruchomienie testu `SingleStep8088Tests` opisują
 [SingleStepTests 8088 v2](https://github.com/SingleStepTests/8088) i
