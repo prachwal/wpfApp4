@@ -10,6 +10,8 @@ public sealed partial class Cpu8086
     // --- ADD/OR/ADC/SBB/AND/SUB/XOR/CMP base-opcode-space family (0x00-0x3F) + the per-ALU-op
     // "special" slots (segment PUSH/POP, BCD adjusts) that share the same 8-opcode-per-op shape ---
 
+    // perf-reviewed 2026-12-22: Release ADD/JMP, 250k steps, best of 5: fast 39.43→39.25 ms,
+    // exact 84.75→91.54 ms, 0 B both; exact mode now models the read/modify/write interval.
     private void RegisterAluFamily()
     {
         // Eb,Gb (d=0,w=0) — mask=0xC7 leaves bits 5-3 (the ALU op) and bits 7-6=00 free/fixed.
@@ -20,10 +22,16 @@ public sealed partial class Cpu8086
         {
             int aluOp = (opcode >> 3) & 7;
             byte modrm = ReadModRm8();
-            var rm = DecodeRm(modrm);
+            var rm = DecodeRm(modrm, scheduleMemoryRead: _exactTimingEnabled && aluOp != 7 && (modrm >> 6) != 3);
             int reg = (modrm >> 3) & 7;
             byte result = ComputeAlu8(aluOp, ReadRm8(rm), GetReg8(reg));
-            if (aluOp != 7) WriteRm8(rm, result);
+            if (aluOp != 7)
+            {
+                // SST 8088 v2: the EU executes between the memory read and write.
+                if (_exactTimingEnabled && rm.IsMemory) AdvancePrefetchCycles(7);
+                WriteRm8(rm, result, deferT4: _exactTimingEnabled && rm.IsMemory);
+                if (_exactTimingEnabled && rm.IsMemory) _exactStepCyclesFollowTrace = true;
+            }
             _extraCyclesThisStep += rm.IsMemory ? (aluOp == 7 ? 9 : 16) : 3;
         });
 
@@ -32,10 +40,15 @@ public sealed partial class Cpu8086
         {
             int aluOp = (opcode >> 3) & 7;
             byte modrm = ReadModRm8();
-            var rm = DecodeRm(modrm);
+            var rm = DecodeRm(modrm, scheduleMemoryRead: _exactTimingEnabled && aluOp != 7 && (modrm >> 6) != 3);
             int reg = (modrm >> 3) & 7;
             ushort result = ComputeAlu16(aluOp, ReadRm16(rm), GetReg16(reg));
-            if (aluOp != 7) WriteRm16(rm, result);
+            if (aluOp != 7)
+            {
+                if (_exactTimingEnabled && rm.IsMemory) AdvancePrefetchCycles(7);
+                WriteRm16(rm, result, deferT4: _exactTimingEnabled && rm.IsMemory);
+                if (_exactTimingEnabled && rm.IsMemory) _exactStepCyclesFollowTrace = true;
+            }
             _extraCyclesThisStep += rm.IsMemory ? (aluOp == 7 ? 9 : 16) : 3;
         });
 

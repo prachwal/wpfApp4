@@ -44,7 +44,8 @@ public sealed partial class Cpu8086
             _state.PF = EvenParity(result);
         }
 
-        if (count == 1)
+        // On the 8088, SHL also exposes the final shift's overflow for CL counts above one.
+        if (count == 1 || op == 4)
         {
             bool resultMsb = (result & 0x80) != 0;
             _state.OF = op switch
@@ -98,7 +99,7 @@ public sealed partial class Cpu8086
             _state.PF = EvenParity((byte)result);
         }
 
-        if (count == 1)
+        if (count == 1 || op == 4)
         {
             bool resultMsb = (result & 0x8000) != 0;
             _state.OF = op switch

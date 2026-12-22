@@ -1,5 +1,10 @@
 # Pokrycie dokumentacji przez MCP runtime
 
+Weryfikacja profili PC jest dostępna przez `profile_verify`. Narzędzie odczytuje
+lokalny raport L0/L2 dla istniejącej kopii maszyny i sprawdza odcisk konfiguracji.
+Brak pełnego raportu pozostawia profil niezweryfikowany. Szczegóły opisuje
+[weryfikacja profili](emulation/profile-verification.md).
+
 MTX FDX udostępnia ustawienia napędów w `emulator_media` przez `disk_configure` i `driveConfigurations`. Szczegóły testu rozruchu oraz ograniczenia opisuje [dokumentacja FDX/HDX](emulation/plans/peripheral-gaps/mtx-fdx-hdx.md).
 
 Profil Dragon 32 udostępnia adapter Maplin przez `set_expansion` z `expansionId: dragon-maplin-rs232`. Po podłączeniu działają akcje `serial_*`. [Odbiór adaptera](emulation/plans/peripheral-gaps/coco-dragon-maplin-serial.md).
