@@ -398,6 +398,7 @@ public sealed class MegaDriveAudioDemo : ChipDemo
         var ym = new Ym2612();
         WriteFm(ym, null, 0, 0xA4, 0x22); WriteFm(ym, null, 0, 0xA0, 0x84);
         WriteFm(ym, null, 0, 0x30, 1); WriteFm(ym, null, 0, 0x40, 0); WriteFm(ym, null, 0, 0x50, 0x1F);
+        WriteFm(ym, null, 0, 0x80, 0x0F); // RR = 15: szybkie wybrzmiewanie w oknie 100 ms.
         WriteFm(ym, null, 0, 0xB0, 7); WriteFm(ym, null, 0, 0xB4, 0xC0); WriteFm(ym, null, 0, 0x28, 0x10);
         var buffer = new short[4410];
         ym.Advance(Profile.CpuClockHz / 10, Profile.CpuClockHz);

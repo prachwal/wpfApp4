@@ -115,21 +115,23 @@ public sealed class ChipDemoFamilyTests
 
     private static void AssertScenarioInvariants(ChipDemo demo)
     {
-        demo.Scenarios.Select(static scenario => scenario.Id).Should().OnlyHaveUniqueItems();
+        demo.Scenarios.Select(static scenario => scenario.Id).Should().OnlyHaveUniqueItems(demo.Id);
         foreach (var scenario in demo.Scenarios)
         {
             foreach (var (key, value) in scenario.Preset ?? new Dictionary<string, double>())
             {
                 var parameter = demo.Parameters.Single(parameter => parameter.Key == key);
-                value.Should().BeInRange(parameter.Min, parameter.Max);
+                value.Should().BeInRange(parameter.Min, parameter.Max, $"{demo.Id}/{scenario.Id}/{key}");
             }
             foreach (var key in scenario.ParameterKeys ?? Array.Empty<string>()) demo.Parameters.Should().Contain(parameter => parameter.Key == key);
-            demo.RunScenario(scenario.Id, CancellationToken.None).Status.Should().Be(VerdictStatus.Passed);
+            var verdict = demo.RunScenario(scenario.Id, CancellationToken.None);
+            verdict.Status.Should().Be(VerdictStatus.Passed, $"{demo.Id}/{scenario.Id}: {verdict.Error} " +
+                string.Join("; ", verdict.Checks.Where(static check => !check.Passed).Select(static check => $"{check.Name}: {check.Expected} / {check.Actual}")));
         }
         var scenarioChecks = demo.Scenarios.Sum(scenario => demo.RunScenario(scenario.Id, CancellationToken.None).Checks.Count);
         var auto = demo.RunAuto(CancellationToken.None);
-        auto.Status.Should().Be(VerdictStatus.Passed);
-        auto.Checks.Count.Should().Be(scenarioChecks);
+        auto.Status.Should().Be(VerdictStatus.Passed, demo.Id);
+        auto.Checks.Count.Should().Be(scenarioChecks, demo.Id);
     }
 
     private sealed class ScenarioDemo : ChipDemo
