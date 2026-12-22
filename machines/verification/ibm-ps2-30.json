@@ -1,0 +1,15 @@
+{
+  "Id": "ibm-ps2-30",
+  "Timing": "fast",
+  "L0": "pass",
+  "Board": "ibm-ps2-30",
+  "Cpu": "8086",
+  "BusBits": 16,
+  "ClockHz": 8000000,
+  "RamKb": 640,
+  "L2": "skipped",
+  "Detail": "No local assets supplied.",
+  "Benchmarks": [],
+  "Inputs": null,
+  "ConfigurationSha256": "1F286CA1FC97BB91CCE0E47E1107C3445FA300AF7614833C63B324171FE675CD"
+}

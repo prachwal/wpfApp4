@@ -1,0 +1,36 @@
+{
+  "Id": "ibm-pc-5170",
+  "Timing": "fast",
+  "L0": "pass",
+  "Board": "ibm-pc-5170",
+  "Cpu": "80286",
+  "BusBits": 16,
+  "ClockHz": 6000000,
+  "RamKb": 2048,
+  "L2": "pass",
+  "Detail": "Guest result markers observed.",
+  "Benchmarks": [
+    {
+      "Name": "Dhrystone",
+      "Result": "RESULT DHRY runs=36408 ticks=364 dps=1821.1",
+      "Score": 1821.1,
+      "BenchmarkSeconds": 19.9928596929668,
+      "BenchmarkCyclesEstimate": 119957158,
+      "ObservationCycles": 141002004
+    },
+    {
+      "Name": "Landmark",
+      "Result": "CPU Clock: 6.177 MHz",
+      "Score": 6.177,
+      "BenchmarkSeconds": null,
+      "BenchmarkCyclesEstimate": null,
+      "ObservationCycles": 88200983
+    }
+  ],
+  "Inputs": {
+    "biosSha256": "74E7B36B4EC0ADC5AC3277A887579996C1D2AA755B9892EF3AFE7485C10CE04F",
+    "videoSha256": "BF1583DD387D6E078AB3F5039BCB3F7020A66A63D5F0E57039883C5081DBBF9C",
+    "floppySha256": "265EB56BA3A7432D9799B60E07DA9257CCAB7FA66A20E9CC3C9718D950ABBD2D"
+  },
+  "ConfigurationSha256": "CF785A200D03657475E455CB50F6D3232CD566FCDBDF227931DC26E9AC941839"
+}

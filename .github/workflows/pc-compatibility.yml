@@ -1,0 +1,46 @@
+name: PC compatibility
+
+on:
+  workflow_dispatch:
+    inputs:
+      slow:
+        description: Run DOS benchmarks on a configured self-hosted runner
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Build verifier
+        run: dotnet build tools/profile-verify/profile-verify.csproj -c Release
+      - name: Check reports and verifier
+        run: python -m unittest discover -s tools/profile-verify -p "test_*.py" -v
+
+  slow:
+    if: ${{ inputs.slow }}
+    runs-on: [self-hosted, Windows, X64, wpfapp4-dos]
+    env:
+      WPFAPP4_PROFILE_ASSETS: ${{ vars.WPFAPP4_PROFILE_ASSETS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Require local assets
+        shell: pwsh
+        run: |
+          if (-not $env:WPFAPP4_PROFILE_ASSETS -or -not (Test-Path -LiteralPath $env:WPFAPP4_PROFILE_ASSETS)) {
+            throw "WPFAPP4_PROFILE_ASSETS must point to local licensed assets."
+          }
+      - name: Build verifier
+        run: dotnet build tools/profile-verify/profile-verify.csproj -c Release
+      - name: Compare DOS results with baseline
+        run: python -m unittest discover -s tools/profile-verify -p "test_baselines.py" -v
