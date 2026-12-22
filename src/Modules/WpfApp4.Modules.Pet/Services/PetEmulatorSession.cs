@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO;
+using Microsoft.Extensions.Configuration;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Emu.Abstractions;
@@ -29,6 +30,13 @@ public sealed class PetEmulatorSession : CbmEmulatorSession
 
     public PetEmulatorSession()
         : this(file => FindLocalRom("pet", file) ?? FindLocalRom("superpet", file))
+    {
+    }
+
+    public PetEmulatorSession(IConfiguration configuration)
+        : this(ConfiguredRomPaths.CreateFinder(configuration,
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { [WaterlooRomFile] = "SuperPetWaterlooRomPath" },
+            file => FindLocalRom("pet", file) ?? FindLocalRom("superpet", file)))
     {
     }
 

@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using Microsoft.Extensions.Configuration;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Cpu.Mos6502;
@@ -49,6 +50,15 @@ public sealed class Apple1EmulatorSession : IRasterMachineSession, IDisposable, 
 
     public Apple1EmulatorSession()
         : this(FindLocalRom)
+    {
+    }
+
+    public Apple1EmulatorSession(IConfiguration configuration)
+        : this(ConfiguredRomPaths.CreateFinder(configuration, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            [WozRomFile] = "Apple1MonitorRomPath", [BasicRomFile] = "Apple1BasicRomPath",
+            [PromRomFile] = "Apple1AciRomPath", [KrusaderRomFile] = "Apple1KrusaderRomPath"
+        }, FindLocalRom))
     {
     }
 

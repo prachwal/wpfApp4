@@ -1,5 +1,6 @@
 using WpfApp4.Emu.Devices.Console;
 using System.IO;
+using Microsoft.Extensions.Configuration;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Cpu.Z80;
@@ -25,6 +26,7 @@ public sealed partial class KayproEmulatorSession : IMediaHolder, IDisposable, I
     public static IReadOnlyList<KayproProfile> AvailableProfiles => KayproProfile.All;
 
     private readonly Lock _sync = new();
+    private readonly Func<string, string?> _findRom;
     private readonly Lock _frameSwapLock = new();
     private readonly WavStreamRecorder _wavRecorder = new();
     private readonly HashSet<ushort> _breakpoints = [];
@@ -37,8 +39,18 @@ public sealed partial class KayproEmulatorSession : IMediaHolder, IDisposable, I
     private int _frontHeight;
     private long _publishedFrameVersion;
 
-    public KayproEmulatorSession()
+    public KayproEmulatorSession() : this(null)
     {
+    }
+
+    public KayproEmulatorSession(IConfiguration? configuration)
+    {
+        static string? FindLocal(string file) => FindRomFile("kaypro", file) ?? FindRomFile("kaypro-ii", file);
+        _findRom = configuration is null ? FindLocal : ConfiguredRomPaths.CreateFinder(configuration,
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["kaypro-81-149c.bin"] = "KayproRomPath", ["kaypro-81-146.bin"] = "KayproRomPath"
+            }, FindLocal);
         MediaLocks.Register(this); // asked about media only, which is empty until one is inserted
         _printerHost = new PrinterHost(PrinterTransport.Centronics, AttachPrinterFromHost);
         _printerHost.Changed += OnPrinterHostChanged;
@@ -683,13 +695,13 @@ public sealed partial class KayproEmulatorSession : IMediaHolder, IDisposable, I
         RomSourceDescription = romDesc;
     }
 
-    private static byte[] ResolveProfileRom(KayproProfile profile, out string description)
+    private byte[] ResolveProfileRom(KayproProfile profile, out string description)
     {
         var romSet = KayproConfigurations.RomSetFor(KayproConfigurations.For(profile));
         if (romSet.Files.Count != 0)
         {
             string fileName = System.IO.Path.GetFileName(romSet.Files[0].Paths[0]);
-            string? path = FindRomFile("kaypro", fileName) ?? FindRomFile("kaypro-ii", fileName);
+            string? path = _findRom(fileName);
             if (IsValidRomFile(path, KayproMachine.RomSize))
             {
                 try

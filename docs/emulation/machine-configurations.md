@@ -39,3 +39,12 @@ Raport dostępności nie potwierdza wersji ani poprawności bajtów ROM-u.
 Obecne katalogi PC używają parametrów BIOS-u rodzaju `Choice` i zachowują
 dotychczasowe mapowanie. Nowe zestawy wymagają definicji płyty i obsługi
 wyboru przez moduł maszyny.
+
+## Lokalne ścieżki ROM
+
+Apple I, Kaypro, TRS-80 i SuperPET przyjmują opcjonalne ścieżki
+`Emulation:Apple1MonitorRomPath`, `Apple1BasicRomPath`, `Apple1AciRomPath`,
+`Apple1KrusaderRomPath`, `KayproRomPath`, `Trs80RomPath` i
+`SuperPetWaterlooRomPath`. Ścieżki względne są liczone od `Emulation:RomDirectory`
+(`roms` domyślnie). Gdy wskazany plik nie istnieje, moduł szuka go w swoim
+standardowym katalogu. Rozmiar ROM-u jest sprawdzany podczas ładowania.

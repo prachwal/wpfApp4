@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using Microsoft.Extensions.Configuration;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Cpu.Z80;
@@ -52,6 +53,12 @@ public sealed partial class Trs80EmulatorSession : IRasterMachineSession, IDispo
 
     public Trs80EmulatorSession()
         : this(FindLocalRom)
+    {
+    }
+
+    public Trs80EmulatorSession(IConfiguration configuration)
+        : this(ConfiguredRomPaths.CreateFinder(configuration,
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { [Level2RomFile] = "Trs80RomPath" }, FindLocalRom))
     {
     }
 
