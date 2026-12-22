@@ -58,22 +58,27 @@ zakłóceń śniegu ani dekodowania sygnału composite.
 Testy `PcCgaTests` sprawdzają zegar, VSYNC i raster bloków. W aplikacji
 tester CGA wyświetlił wzorce RGBI przez MCP. Profile 5150/5160 domyślnie
 włączają opcję `exacttiming`; można ją wyłączyć w konfiguratorze. Oryginalny
-8088 MPH w profilu 5150 CGA uzyskał 1632 takty PIT i zwrócił `FALSE`.
+8088 MPH w profilu 5150 CGA uzyskał 1640 taktów PIT i zwrócił `FALSE`.
 Oczekiwane okno wynosi 1668–1688. W trybie szybkim pomiar wyniósł 1250.
 Area 5150 z kopii dyskietki i dysku XT-IDE uruchomiła kod, lecz po
 12–40 s obraz pozostał czarny. Bramka obu dem nie została zaliczona.
 W T20 poprawiono powtórne pobranie z nieaktualnego adresu podczas przygotowania
 BIU. Dla źródła testu CPU z artykułu MartyPC przebieg bez DMA zmienił się
-z 7604 na 6171 cykli, wobec 6328 na sprzęcie. Z odświeżaniem wynik wynosi
-6526 wobec 6676 cykli. Pozostają różnice faz skoków, kolejki i pracy EU.
+z 7604 na 6199 cykli, wobec 6328 na sprzęcie. Z odświeżaniem wynik wynosi
+6554 wobec 6676 cykli. Żądania magistrali ALU, PUSH/POP i LODS uwzględniają
+kolejność mikroinstrukcji. Ślad T1 odpowiada sprzętowi do około taktu 1957.
+Przy kolejnych PUSH model może pobrać dodatkowy bajt kodu przed zapisem stosu.
+Pozostają różnice faz skoków, kolejki i pracy EU. Próba prostej blokady
+pobierania przy trzech zajętych miejscach pogorszyła zgodność SST i została wycofana.
 Próbka SST 8088 obejmowała 25 000 wektorów. Zgodność wyniosła 76,8%
-funkcjonalnie i 41,4% dla liczby cykli, jak przed zmianą. Pełna zgodność T20
+funkcjonalnie i 41,7% dla liczby cykli, wobec 41,4% przed zmianą. Pełna zgodność T20
 i bramka Area 5150 pozostają otwarte.
 
 Źródła [CGA](https://book.martypc.net/display-graphics/cga),
 [czasy dostępu CGA](https://www.reenigne.org/blog/the-cga-wait-states/),
 [pomiar CPU 8088 MPH](https://martypc.blogspot.com/2023/08/the-8088mph-cpu-test.html),
-[analiza magistrali 8088](https://martypc.blogspot.com/2024/02/the-complete-bus-logic-of-intel-8088.html).
+[analiza magistrali 8088](https://martypc.blogspot.com/2024/02/the-complete-bus-logic-of-intel-8088.html)
+oraz [listing mikroprogramu 8086](https://nand2mario.github.io/8086_microcode.html).
 
 ## Port gier i klawiatura XT
 

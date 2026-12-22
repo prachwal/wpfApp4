@@ -10,8 +10,8 @@ public sealed partial class Cpu8086
     // --- ADD/OR/ADC/SBB/AND/SUB/XOR/CMP base-opcode-space family (0x00-0x3F) + the per-ALU-op
     // "special" slots (segment PUSH/POP, BCD adjusts) that share the same 8-opcode-per-op shape ---
 
-    // perf-reviewed 2026-12-22: Release ADD/JMP, 250k steps, best of 5: fast 39.43→39.25 ms,
-    // exact 84.75→91.54 ms, 0 B both; exact mode now models the read/modify/write interval.
+    // perf-reviewed 2026-12-22: Release direct ADD/JMP, 250k steps, median of three best-of-5 runs:
+    // fast 47.59→47.91 ms, exact 119.50→124.54 ms, 0 B; exact now schedules all ALU reads.
     private void RegisterAluFamily()
     {
         // Eb,Gb (d=0,w=0) — mask=0xC7 leaves bits 5-3 (the ALU op) and bits 7-6=00 free/fixed.
@@ -22,7 +22,7 @@ public sealed partial class Cpu8086
         {
             int aluOp = (opcode >> 3) & 7;
             byte modrm = ReadModRm8();
-            var rm = DecodeRm(modrm, scheduleMemoryRead: _exactTimingEnabled && aluOp != 7 && (modrm >> 6) != 3);
+            var rm = DecodeRm(modrm, scheduleMemoryRead: _exactTimingEnabled && (modrm >> 6) != 3);
             int reg = (modrm >> 3) & 7;
             byte result = ComputeAlu8(aluOp, ReadRm8(rm), GetReg8(reg));
             if (aluOp != 7)
@@ -40,7 +40,7 @@ public sealed partial class Cpu8086
         {
             int aluOp = (opcode >> 3) & 7;
             byte modrm = ReadModRm8();
-            var rm = DecodeRm(modrm, scheduleMemoryRead: _exactTimingEnabled && aluOp != 7 && (modrm >> 6) != 3);
+            var rm = DecodeRm(modrm, scheduleMemoryRead: _exactTimingEnabled && (modrm >> 6) != 3);
             int reg = (modrm >> 3) & 7;
             ushort result = ComputeAlu16(aluOp, ReadRm16(rm), GetReg16(reg));
             if (aluOp != 7)
@@ -58,7 +58,7 @@ public sealed partial class Cpu8086
         {
             int aluOp = (opcode >> 3) & 7;
             byte modrm = ReadModRm8();
-            var rm = DecodeRm(modrm);
+            var rm = DecodeRm(modrm, scheduleMemoryRead: _exactTimingEnabled && (modrm >> 6) != 3);
             int reg = (modrm >> 3) & 7;
             byte result = ComputeAlu8(aluOp, GetReg8(reg), ReadRm8(rm));
             if (aluOp != 7) SetReg8(reg, result);
@@ -70,7 +70,7 @@ public sealed partial class Cpu8086
         {
             int aluOp = (opcode >> 3) & 7;
             byte modrm = ReadModRm8();
-            var rm = DecodeRm(modrm);
+            var rm = DecodeRm(modrm, scheduleMemoryRead: _exactTimingEnabled && (modrm >> 6) != 3);
             int reg = (modrm >> 3) & 7;
             ushort result = ComputeAlu16(aluOp, GetReg16(reg), ReadRm16(rm));
             if (aluOp != 7) SetReg16(reg, result);
@@ -97,14 +97,14 @@ public sealed partial class Cpu8086
         // segment-register PUSH/POP for ALU-op-index 0-3, BCD adjusts for ALU-op-index 4-7.
         // (0x26/0x2E/0x36/0x3E — the segment-override prefixes — are consumed entirely in
         // ExecuteOneInstruction's prefix loop and never reach this table.)
-        Opcodes.Register(0xFF, (byte)0x06, opcode => Push16(_state.ES));
-        Opcodes.Register(0xFF, (byte)0x07, opcode => _state.ES = Pop16());
-        Opcodes.Register(0xFF, (byte)0x0E, opcode => Push16(_state.CS));
-        Opcodes.Register(0xFF, (byte)0x0F, opcode => { _state.CS = Pop16(); FlushPrefetchQueue(); }); // undocumented "POP CS"
-        Opcodes.Register(0xFF, (byte)0x16, opcode => Push16(_state.SS));
-        Opcodes.Register(0xFF, (byte)0x17, opcode => { _state.SS = Pop16(); _maskableInterruptShadow = true; _suppressSingleStep = true; });
-        Opcodes.Register(0xFF, (byte)0x1E, opcode => Push16(_state.DS));
-        Opcodes.Register(0xFF, (byte)0x1F, opcode => _state.DS = Pop16());
+        Opcodes.Register(0xFF, (byte)0x06, opcode => PushOperand16(_state.ES));
+        Opcodes.Register(0xFF, (byte)0x07, opcode => _state.ES = PopOperand16());
+        Opcodes.Register(0xFF, (byte)0x0E, opcode => PushOperand16(_state.CS));
+        Opcodes.Register(0xFF, (byte)0x0F, opcode => { _state.CS = PopOperand16(); FlushPrefetchQueue(); }); // undocumented "POP CS"
+        Opcodes.Register(0xFF, (byte)0x16, opcode => PushOperand16(_state.SS));
+        Opcodes.Register(0xFF, (byte)0x17, opcode => { _state.SS = PopOperand16(); _maskableInterruptShadow = true; _suppressSingleStep = true; });
+        Opcodes.Register(0xFF, (byte)0x1E, opcode => PushOperand16(_state.DS));
+        Opcodes.Register(0xFF, (byte)0x1F, opcode => _state.DS = PopOperand16());
         Opcodes.Register(0xFF, (byte)0x27, opcode => Daa());
         Opcodes.Register(0xFF, (byte)0x2F, opcode => Das());
         Opcodes.Register(0xFF, (byte)0x37, opcode => Aaa());
@@ -204,8 +204,8 @@ public sealed partial class Cpu8086
         // polling, not because this emulator needs it to actually block. See
         // docs/intel-8087/02-esc-interface.md.
         Opcodes.Register(0xFF, (byte)0x9B, opcode => { if (_coprocessor is not null) { _coprocessor.OnWait(); _extraCyclesThisStep += _coprocessor.DrainBusyCycles(); } }); // WAIT
-        Opcodes.Register(0xFF, (byte)0x9C, opcode => Push16(_state.Flags)); // PUSHF
-        Opcodes.Register(0xFF, (byte)0x9D, opcode => { _state.Flags = Pop16(); _suppressSingleStep = true; }); // POPF
+        Opcodes.Register(0xFF, (byte)0x9C, opcode => PushOperand16(_state.Flags)); // PUSHF
+        Opcodes.Register(0xFF, (byte)0x9D, opcode => { _state.Flags = PopOperand16(); _suppressSingleStep = true; }); // POPF
         Opcodes.Register(0xFF, (byte)0x9E, opcode => // SAHF: AH -> low byte of flags
         {
             byte ah = _state.AH;
@@ -225,13 +225,13 @@ public sealed partial class Cpu8086
 
         Opcodes.Register(0xF8, (byte)0x40, opcode => SetReg16(opcode & 7, Inc16(GetReg16(opcode & 7)))); // INC reg16
         Opcodes.Register(0xF8, (byte)0x48, opcode => SetReg16(opcode & 7, Dec16(GetReg16(opcode & 7)))); // DEC reg16
-        Opcodes.Register(0xF8, (byte)0x50, opcode => // PUSH reg16 — reg=4 (SP) needs PushSp's special ordering
+        Opcodes.Register(0xF8, (byte)0x50, opcode => // PUSH reg16 — SP is pushed after decrementing
         {
             int reg = opcode & 7;
-            if (reg == 4) PushSp();
-            else Push16(GetReg16(reg));
+            if (reg == 4) PushOperand16((ushort)(_state.SP - 2));
+            else PushOperand16(GetReg16(reg));
         });
-        Opcodes.Register(0xF8, (byte)0x58, opcode => SetReg16(opcode & 7, Pop16())); // POP reg16
+        Opcodes.Register(0xF8, (byte)0x58, opcode => SetReg16(opcode & 7, PopOperand16())); // POP reg16
 
         Opcodes.Register(0xFF, (byte)0xE4, opcode => _state.AL = _ports.ReadByte(ReadImm8())); // IN AL,Ib
         Opcodes.Register(0xFF, (byte)0xE5, opcode => _state.AX = _ports.ReadWord(ReadImm8())); // IN eAX,Ib

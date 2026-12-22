@@ -9,13 +9,18 @@ public sealed partial class Cpu8086
 {
     // --- string instructions + REP/REPE/REPNE — see docs/emulation/archive/tasks/E24-cpu-8086.md ---
 
+    // perf-reviewed 2026-12-22: Release LODSW/JMP, 250k steps, median of three best-of-5 runs:
+    // fast 30.31→31.00 ms, exact 69.15→79.13 ms; 4–12 MB→0 B by caching LODS delegates.
     private void RegisterStringOps()
     {
         // Costs use the Intel 8086 manual's separate non-REP and REP iteration rates.
         Opcodes.Register(0xFE, (byte)0xA4, opcode => ExecuteStringOp(18, 17, () => Movs((opcode & 1) != 0), conditional: false));
         Opcodes.Register(0xFE, (byte)0xA6, opcode => ExecuteStringOp(22, 22, () => Cmps((opcode & 1) != 0), conditional: true));
         Opcodes.Register(0xFE, (byte)0xAA, opcode => ExecuteStringOp(11, 10, () => Stos((opcode & 1) != 0), conditional: false));
-        Opcodes.Register(0xFE, (byte)0xAC, opcode => ExecuteStringOp(12, 13, () => Lods((opcode & 1) != 0), conditional: false));
+        Action lodsb = () => Lods(false);
+        Action lodsw = () => Lods(true);
+        Opcodes.Register(0xFF, (byte)0xAC, opcode => ExecuteStringOp(12, 13, lodsb, conditional: false));
+        Opcodes.Register(0xFF, (byte)0xAD, opcode => ExecuteStringOp(12, 13, lodsw, conditional: false));
         Opcodes.Register(0xFE, (byte)0xAE, opcode => ExecuteStringOp(15, 15, () => Scas((opcode & 1) != 0), conditional: true));
     }
 
@@ -163,9 +168,13 @@ public sealed partial class Cpu8086
         _state.DI = (ushort)(_state.DI + (_state.DF ? -delta : delta));
     }
 
+    // perf-reviewed 2026-12-22: LODSW/JMP exact 69.15→79.13 ms, 4–12 MB→0 B;
+    // the source read now waits for the EU bus handoff.
     private void Lods(bool word)
     {
         ushort srcSeg = _segmentOverride ?? _state.DS;
+        // MOVS/LODS microcode puts the index on IND before requesting the read.
+        if (_exactTimingEnabled && _repPrefix == RepPrefix.None) _euBusRequestTState = _stepTraceTState + 2;
         if (word) _state.AX = ReadMem16(srcSeg, _state.SI);
         else _state.AL = ReadMem8(srcSeg, _state.SI);
         int delta = word ? 2 : 1;

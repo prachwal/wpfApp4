@@ -17,6 +17,73 @@ public sealed class BiuEuTests(ITestOutputHelper output)
     }
 
     [Theory]
+    [InlineData(0x01)] // ADD [disp16],AX
+    [InlineData(0x03)] // ADD AX,[disp16]
+    [InlineData(0x39)] // CMP [disp16],AX
+    [InlineData(0x3B)] // CMP AX,[disp16]
+    public void DirectMemoryOperand_ShouldFinishAddressDecodeBeforeRequestingTheBus(byte opcode)
+    {
+        var ram = new Ram();
+        new byte[] { opcode, 0x06, 0xD6, 0x12, 0x90, 0x90 }.CopyTo(ram.Memory, 0x500);
+        var cpu = new Cpu8086(ram, ram, is8088: true, exactTimingEnabled: true);
+        cpu.SetRegister("CS", 0);
+        cpu.SetRegister("DS", 0);
+        cpu.Jump(0x500);
+        cpu.LoadPrefetchQueue([]);
+        cpu.PrimeEmptyQueueInstruction();
+        cpu.Step();
+
+        var trace = cpu.LastStepBusTrace;
+        int nextFetch = Enumerable.Range(0, trace.Count).First(i => trace[i].Contains(":CODE:T1:00504:", StringComparison.Ordinal));
+        int read = Enumerable.Range(0, trace.Count).First(i => trace[i].Contains(":MEMR:T1:012D6:", StringComparison.Ordinal));
+        Assert.True(nextFetch < read, $"Next code fetch {nextFetch}, memory read {read}");
+    }
+
+    [Fact]
+    public void PushPopSegment_ShouldAllowPrefetchBeforeStackTransfers()
+    {
+        var ram = new Ram();
+        new byte[] { 0x06, 0x07, 0x90, 0x90, 0x90 }.CopyTo(ram.Memory, 0x500);
+        var cpu = new Cpu8086(ram, ram, is8088: true, exactTimingEnabled: true);
+        cpu.SetRegister("CS", 0); cpu.SetRegister("SS", 0);
+        cpu.SetRegister("SP", 0x1000); cpu.SetRegister("ES", 0x1234);
+        cpu.Jump(0x500);
+        cpu.LoadPrefetchQueue([]);
+        cpu.PrimeEmptyQueueInstruction();
+        cpu.Step();
+        var push = cpu.LastStepBusTrace.ToArray();
+        cpu.Step();
+        var pop = cpu.LastStepBusTrace.ToArray();
+
+        int write = Array.FindIndex(push, s => s.Contains(":MEMW:T1:00FFE:", StringComparison.Ordinal));
+        int fetch = Array.FindIndex(push, s => s.Contains(":CODE:T1:00502:", StringComparison.Ordinal));
+        int read = Array.FindIndex(pop, s => s.Contains(":MEMR:T1:00FFE:", StringComparison.Ordinal));
+        int nextFetch = Array.FindIndex(pop, s => s.Contains(":CODE:T1:00503:", StringComparison.Ordinal));
+        Assert.True(fetch >= 0 && write > fetch, string.Join(" ", push));
+        Assert.True(nextFetch >= 0 && read > nextFetch, string.Join(" ", pop));
+        Assert.Equal(0x1234, cpu.GetRegister("ES"));
+        Assert.Equal(0x1000, cpu.GetRegister("SP"));
+    }
+
+    [Theory]
+    [InlineData(0xAC)]
+    [InlineData(0xAD)]
+    public void Lods_ShouldHandOffTheSourceReadToTheBus(byte opcode)
+    {
+        var ram = new Ram();
+        new byte[] { opcode, 0x90, 0x90, 0x90 }.CopyTo(ram.Memory, 0x500);
+        var cpu = new Cpu8086(ram, ram, is8088: true, exactTimingEnabled: true);
+        cpu.SetRegister("CS", 0); cpu.SetRegister("DS", 0); cpu.SetRegister("SI", 0x600);
+        cpu.Jump(0x500);
+        cpu.LoadPrefetchQueue([]);
+        cpu.PrimeEmptyQueueInstruction();
+        cpu.Step();
+        var trace = cpu.LastStepBusTrace.ToArray();
+        int read = Array.FindIndex(trace, s => s.Contains(":MEMR:T1:00600:", StringComparison.Ordinal));
+        Assert.True(read >= 0 && trace[read].StartsWith("5:", StringComparison.Ordinal), string.Join(" ", trace));
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void AddMemory_ShouldLeaveExecutionTimeBetweenReadAndWrite(bool is8088)

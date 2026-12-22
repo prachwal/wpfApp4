@@ -100,7 +100,7 @@ public sealed partial class Cpu8086
         var addr = PhysicalAddress(segment, offset);
         if (_exactTimingEnabled && countBusCycle)
         {
-            ConsumeEuMemoryReadRequest();
+            ConsumeEuMemoryRequest();
             StallForPendingDataBusT4();
             StallForPrefetchTransfer();
             return ReadBusByteTransfer((uint)addr);
@@ -129,7 +129,7 @@ public sealed partial class Cpu8086
         _extraCyclesThisStep += WordTransferPenalty(offset);
         if (_exactTimingEnabled)
         {
-            ConsumeEuMemoryReadRequest();
+            ConsumeEuMemoryRequest();
             StallForPendingDataBusT4();
             StallForPrefetchTransfer();
             return ReadBusWordTransfer(segment, offset);
@@ -398,10 +398,27 @@ public sealed partial class Cpu8086
         return (ushort)((hi << 8) | lo);
     }
 
-    internal void Push16(ushort value)
+    internal void Push16(ushort value, bool deferT4 = false)
     {
         _state.SP = (ushort)(_state.SP - 2);
-        WriteMem16(_state.SS, _state.SP, value);
+        WriteMem16(_state.SS, _state.SP, value, deferT4);
+    }
+
+    // perf-reviewed 2026-12-22: Release PUSH/POP/JMP, 250k steps, median of three best-of-5 runs:
+    // fast 46.13→44.23 ms, exact 87.94→93.89 ms, 0 B; bus handoff now follows stack microcode.
+    // The stack microcode requests the bus after opcode handoff. PUSH first computes
+    // SP-2, while POP requests the read in its first microinstruction.
+    private void PushOperand16(ushort value)
+    {
+        if (_exactTimingEnabled) _euBusRequestTState = _stepTraceTState + 4;
+        ConsumeEuMemoryRequest();
+        Push16(value, deferT4: _exactTimingEnabled);
+    }
+
+    private ushort PopOperand16()
+    {
+        if (_exactTimingEnabled) _euBusRequestTState = _stepTraceTState + 2;
+        return Pop16();
     }
 
     /// <summary>PUSH SP specifically pushes the value AFTER decrementing (its own new value) — the
@@ -442,6 +459,8 @@ public sealed partial class Cpu8086
     /// <summary>The 16-bit ModR/M effective-address table — see docs/emulation/archive/tasks/E24-cpu-8086.md
     /// for the full table this implements, including the mod=00,r/m=110 direct-address exception
     /// (no BP, just a raw disp16) handled as the first branch below.</summary>
+    // perf-reviewed 2026-12-22: Release direct ADD/JMP, 250k steps, median of three best-of-5 runs:
+    // fast 47.59→47.91 ms, exact 119.50→124.54 ms, 0 B; bus request follows displacement decode.
     private ushort ComputeEffectiveAddress(int mod, int rm, out ushort defaultSegment, bool scheduleMemoryRead = false)
     {
         // EA-calculation cost table (docs/emulation/archive/tasks/E24-cpu-8086.md) — added here rather than
@@ -451,11 +470,12 @@ public sealed partial class Cpu8086
         if (mod == 0 && rm == 6)
         {
             defaultSegment = _state.DS;
-            if (scheduleMemoryRead) ScheduleEuMemoryRead(6);
             AdvancePrefetchCycles(2);
             var low = ReadImm8();
             AdvancePrefetchCycles(1);
             var high = ReadImm8();
+            // EAFINISH follows the displacement fetch before the EU requests the bus.
+            if (scheduleMemoryRead) _euBusRequestTState = _stepTraceTState + 2;
             _extraCyclesThisStep += 6; // displacement only
             AdvancePrefetchCycles(4);
             return (ushort)((high << 8) | low);
@@ -485,7 +505,7 @@ public sealed partial class Cpu8086
             AdvancePrefetchCycles(baseEaCost - 1);
             baseSum = (ushort)(baseSum + (sbyte)ReadImm8());
             eaCost += 4;
-            if (scheduleMemoryRead) ScheduleEuMemoryRead(eaCost);
+            if (scheduleMemoryRead) ScheduleEuMemoryAccess(eaCost);
             AdvancePrefetchCycles(6);
         }
         else if (mod == 2)
@@ -496,12 +516,12 @@ public sealed partial class Cpu8086
             var high = ReadImm8(currentCycleQueuePop: true);
             baseSum = (ushort)(baseSum + (short)((high << 8) | low));
             eaCost += 4;
-            if (scheduleMemoryRead) ScheduleEuMemoryRead(eaCost);
+            if (scheduleMemoryRead) ScheduleEuMemoryAccess(eaCost);
             AdvancePrefetchCycles(6);
         }
         else
         {
-            if (scheduleMemoryRead) ScheduleEuMemoryRead(eaCost);
+            if (scheduleMemoryRead) ScheduleEuMemoryAccess(eaCost);
             AdvancePrefetchCycles(eaCost + 1);
         }
         _extraCyclesThisStep += eaCost;
