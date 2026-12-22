@@ -1,5 +1,7 @@
 # bench — benchmark Dhrystone 2.1 dla 8086/8088 i 80286
 
+Pakiet diagnostyk DOS i TOPBENCH opisuje [raport T72](../../../docs/emulation/dos-tools-t72.md).
+
 Zestaw benchmarków porównujących wydajność CPU (Dhrystone 2.1, R. P. Weicker, public domain) kompilowanych Open Watcomem dla dwóch architektur:
 
 - **`DHRY8.EXE`** — kompilacja dla 8086/8088 (`-0 -ms`), uruchamiana skryptem `BENCHALL.BAT` (wynik w `RESULT.TXT`),

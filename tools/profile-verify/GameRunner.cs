@@ -3,6 +3,8 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Cpu.I80286;
+using WpfApp4.Emu.Cpu.I8086;
 using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Machines.Pc;
 using WpfApp4.Emu.Machines.Pc.Configuration;
@@ -229,12 +231,23 @@ internal static class GameRunner
                 }
                 Capture("final");
                 if (measuring) Drain(built.Machine.TotalCpuCycles * audio.SampleRate / mapping.ClockHz, flush: true);
+                var screen = ScreenText();
+                var screenLines = screen.Length == 2000
+                    ? string.Join("\n", Enumerable.Range(0, 25).Select(row => screen.Substring(row * 80, 80).TrimEnd())).TrimEnd()
+                    : "";
                 double rms = sampleCount == 0 ? 0 : Math.Sqrt(squares / sampleCount);
                 if (ok && (s.RequireNonBlank && !captures[^1].NonBlank || rms < s.MinimumRms ||
-                    s.ExpectedText is not null && !ScreenText().Contains(s.ExpectedText, StringComparison.OrdinalIgnoreCase)))
+                    s.ExpectedText is not null && !screen.Contains(s.ExpectedText, StringComparison.OrdinalIgnoreCase)))
                 { ok = false; detail = "Final screen or audio expectation failed."; }
+                string cpuAddress = built.Machine.Cpu switch
+                {
+                    Cpu8086 cpu => $"{cpu.GetRegister("CS"):X4}:{cpu.GetRegister("IP"):X4}",
+                    Cpu80286 cpu => $"{cpu.GetRegister("CS"):X4}:{cpu.GetRegister("IP"):X4}",
+                    _ => ""
+                };
                 return new GameReport(1, s.Id, s.Profile, s.Timing, PcProfileFingerprint.Compute(preset), fingerprint, hashes,
-                    ok ? "pass" : "fail", detail, captures, rms, sampleCount, audio.SampleRate, built.Machine.TotalCpuCycles, start);
+                    ok ? "pass" : "fail", detail, captures, rms, sampleCount, audio.SampleRate, built.Machine.TotalCpuCycles, start,
+                    ScreenText: screenLines, CpuAddress: cpuAddress);
             }
             finally
             {
@@ -339,4 +352,5 @@ internal sealed record GameStep(string? Text = null, string? Key = null, bool? D
 internal sealed record GameCapture(string Name, string File, string Sha256, int Width, int Height, bool NonBlank, long Cycles);
 internal sealed record GameReport(int Version, string Id, string Profile, string Timing, string ConfigurationSha256,
     string ScenarioSha256, Dictionary<string, string> Inputs, string Verdict, string Detail, List<GameCapture> Captures,
-    double Rms, long SampleCount, int SampleRate, long Cycles, long BootCycles, bool? BaselineMatch = null);
+    double Rms, long SampleCount, int SampleRate, long Cycles, long BootCycles, bool? BaselineMatch = null,
+    string? ScreenText = null, string? CpuAddress = null);

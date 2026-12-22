@@ -50,6 +50,8 @@ and its images together. Changed paths in the scenario change its hash.
 Exit codes are 0 for pass, 1 for failed expectations or comparison, and 2
 for invalid arguments or execution errors.
 
+Text-mode reports also include the final screen text and CPU address.
+
 The local Keen 1 EGA trial reached the title screen and reproduced its
 baseline. A local Monkey Island 2 VGA/SB trial booted DOS and entered
 320×200 graphics but produced a black picture through 2.1 billion further

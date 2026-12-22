@@ -1,0 +1,10 @@
+{
+  "profile": "pc5150-games-ega",
+  "timing": "exact",
+  "bios": "ibm-pc-5150-glabios.rom",
+  "videoRom": "ibm-ega-option.rom",
+  "xtIdeRom": "XTIDE_UNIVERSAL_BIOS_r625_XT_300H.ROM",
+  "hardDisk": "dos-tools-test.img",
+  "bootPrompt": "C:\\>",
+  "bootCycles": 900000000
+}
