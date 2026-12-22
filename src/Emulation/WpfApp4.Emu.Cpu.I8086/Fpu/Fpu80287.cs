@@ -8,17 +8,20 @@ namespace WpfApp4.Emu.Cpu.I8086.Fpu;
 /// <list type="bullet">
 /// <item><description>FSETPM (DB E4) przełącza format środowiska na chroniony: słowa selektor+offset zamiast
 /// adresów 20-bitowych i bez kodu rozkazu (14 bajtów, jak FSTENV/FSAVE w 287).</description></item>
-/// <item><description>FENI/FDISI (DB E0/E1) są NOP-ami – tak jak w 8087 w tej emulacji.</description></item>
+/// <item><description>FENI/FDISI (DB E0/E1) są NOP-ami.</description></item>
 /// <item><description>Brak instrukcji 387 (FPREM1, FSIN, FCOS…) – nieznane kody zachowują się jak w 8087.</description></item>
 /// </list>
-/// Czasy rozkazów to <see cref="Fpu8087Timing"/>: karta katalogowa 287 podaje te same wartości co 8087 (ten sam rdzeń wykonawczy).
+/// Czasy NPX są przeliczane na takty CPU dla zegarów AT (CPU = CLK/2, NPX = CLK/3).
 /// </summary>
-public sealed class Fpu80287(Fpu8087State state, IBus bus, ICoprocessorHost host) : Fpu8087(state, bus, host)
+public sealed class Fpu80287(Fpu8087State state, IBus bus, ICoprocessorHost host) : Fpu8087(state, bus, host, true)
 {
     private bool _protectedEnvironment;
 
     /// <inheritdoc/>
     protected override bool ProtectedEnvironment => _protectedEnvironment;
+
+    protected override bool HasInterruptMask => false;
+
 
     /// <inheritdoc/>
     protected override void SetProtectedEnvironment() => _protectedEnvironment = true;

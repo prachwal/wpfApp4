@@ -31,6 +31,7 @@ public sealed class Fpu80387 : Fpu8087, ICoprocessor8087
     }
 
     protected override bool ProjectiveInfinity => false;
+    protected override bool HasInterruptMask => false;
 
     public Fpu80387Snapshot Capture80387Snapshot() => new(CaptureSnapshot(), _busyCycles, _skipNextElapse);
 
@@ -334,7 +335,7 @@ public sealed class Fpu80387 : Fpu8087, ICoprocessor8087
 
     private void LoadEnvironment32(RmOperand operand)
     {
-        _state.ControlWord = ReadWord(operand, 0);
+        _state.ControlWord = (ushort)(ReadWord(operand, 0) & ~0x0080);
         _state.StatusWord = ReadWord(operand, 4);
         LoadTagWord(ReadWord(operand, 8));
         _state.IpOffset = ReadDword(operand, 12);

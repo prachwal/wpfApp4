@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using WpfApp4.Emu.Devices.Pc;
+using WpfApp4.Emu.Cpu.I8086;
+using WpfApp4.Emu.Cpu.I8086.Fpu;
 using WpfApp4.Emu.Runtime.Profiles;
 using Xunit.Abstractions;
 
@@ -25,6 +27,31 @@ public sealed class PcBusTests(ITestOutputHelper output)
         bus.Write(0xB8000, 0x41);
         bus.Read(0xB8000).Should().Be(0x41);
         bus.Read(0xFFFF0).Should().Be(0xF4); // BIOS na końcu 1 MiB
+    }
+
+    [Fact]
+    public void FpuInterrupt_UsesTheNmiGateAtPortA0()
+    {
+        var built = BuildWithBlankBios();
+        var bus = (PcBus)built.Machine.Bus;
+        var cpu = (Cpu8086)built.Machine.Cpu;
+        var state = new Fpu8087State { InvalidMask = false };
+        var fpu = new Fpu8087(state, bus, cpu);
+        bus.AttachCoprocessor(fpu);
+        bus.Write(8, 0x00); bus.Write(9, 0x06); // NMI vector 0000:0600
+        bus.Write(10, 0); bus.Write(11, 0);
+        state.Stack[0] = -1;
+        state.SlotOccupied[0] = true;
+        fpu.Execute(0xD9, 0xFA, default);
+        cpu.Step(); // NMI is masked at reset; execute BIOS HLT
+        Assert.True(cpu.Halted);
+        bus.Out(0xA0, 0x80); // enabling a pending source creates the NMI edge
+        Assert.True(bus.CaptureState().NmiEnabled);
+        cpu.Step();
+        Assert.Equal(0x600, cpu.GetRegister("IP"));
+        Assert.Equal(0, cpu.GetRegister("CS"));
+        bus.Reset();
+        Assert.False(bus.CaptureState().NmiEnabled);
     }
 
     [Fact]

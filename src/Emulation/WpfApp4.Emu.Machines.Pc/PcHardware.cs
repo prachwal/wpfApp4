@@ -24,7 +24,7 @@ namespace WpfApp4.Emu.Machines.Pc;
 /// <param name="VgaAdapter">Karta VGA zamiast EGA (wymaga <see cref="EgaAdapter"/>): DAC 3C6h–3C9h, tryby 13h i 12h; option ROM VGA pod C0000h.</param>
 /// <param name="AtCompatibleFdc">Kontroler dyskietek z rejestrem szybkości 3F7h (jak w AT i PS/2); bez niego jak w IBM PC/XT (tylko 3F2h–3F5h).</param>
 /// <param name="Floppy35720">Stacje 3,5″ 720 KB (80 ścieżek, format <c>IbmPcAt</c>) zamiast 5,25″ 360 KB; PS/2 Model 25/30.</param>
-/// <param name="Coprocessor">Koprocesor 8087 (ESC przez CPU, bit 1 przełącznika SW1). Jego wyjście INT/NMI nie jest podłączone.</param>
+/// <param name="Coprocessor">Koprocesor 8087 (ESC przez CPU, bit 1 przełącznika SW1); INT jest połączone z bramką NMI portu A0h.</param>
 /// <param name="McgaAdapter">Video subsystem of the PS/2 Model 25/30 (MCGA: A0000h and B8000h, ports 3C6h-3C9h and 3D4h-3DFh) instead of CGA; excludes EGA, VGA, MDA and Hercules. Option ROM at C0000h optional.</param>
 /// <param name="Com2">Druga karta szeregowa COM2 (domyślnie UART 8250 pod 2F8h, IRQ 3).</param>
 /// <param name="Com2Jumpers">Port i IRQ drugiego portu szeregowego (zworki); null = 2F8h, IRQ 3.</param>

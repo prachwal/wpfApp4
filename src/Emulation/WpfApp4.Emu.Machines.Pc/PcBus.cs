@@ -68,6 +68,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
     private readonly uint _xtIdeRomAddress;
     private Cpu8086? _cpu;
     private ICoprocessor8087? _fpu;
+    private bool _nmiEnabled;
     // Zegar CPU maszyny. Układy (PIT, PPI, CRTC, UART, karty dźwiękowe) liczą na zegarze bazowym IBM PC 4,77 MHz (PcMachine.ClockHz),
     // więc przy innym zegarze CPU (PS/2 25/30: 8 MHz) Advance przelicza takty wymierną skalą, jak AtBus. Przy 4,77 MHz skala jest wyłączona.
     private readonly long _cpuClockHz;
@@ -229,8 +230,19 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
     /// <summary>Zegar CPU w Hz (4 772 727 w IBM PC/XT, 8 MHz w PS/2 Model 25/30).</summary>
     public long CpuClockHz => _cpuClockHz;
 
-    /// <summary>Podłącza 8087 (tylko do resetu i do decyzji o zapisie stanu; ESC obsługuje CPU).</summary>
-    public void AttachCoprocessor(ICoprocessor8087 fpu) => _fpu = fpu ?? throw new ArgumentNullException(nameof(fpu));
+    /// <summary>IBM 5150 routes the 8087 interrupt through the NMI gate (port A0h bit 7).</summary>
+    public void AttachCoprocessor(ICoprocessor8087 fpu)
+    {
+        ArgumentNullException.ThrowIfNull(fpu);
+        if (_fpu is not null) _fpu.UnmaskedErrorRaised -= OnFpuError;
+        _fpu = fpu;
+        fpu.UnmaskedErrorRaised += OnFpuError;
+    }
+
+    private void OnFpuError()
+    {
+        if (_nmiEnabled) _cpu?.RaiseNmi();
+    }
     /// <summary>Kontroler dyskietek 765 (IRQ 6, DMA 2).</summary>
     public Fdc765 Fdc { get; }
     /// <summary>Karta EGA (null, gdy zainstalowano CGA/MDA/Hercules).</summary>
@@ -425,6 +437,11 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
             case 0x20 or 0x21: _pic.Out(port, value); break;
             case >= 0x60 and <= 0x63: _ppi.Out(port, value); break;
             case 0x80: Post.Out(port, value); break;
+            case 0xA0:
+                var enabled = (value & 0x80) != 0;
+                if (enabled && !_nmiEnabled && _fpu?.InterruptRequested == true) _cpu?.RaiseNmi();
+                _nmiEnabled = enabled;
+                break;
             case 0x81: _dmaPage[2] = (byte)(value & 0x0F); break;
             case 0x82: _dmaPage[3] = (byte)(value & 0x0F); break;
             case 0x83: _dmaPage[1] = (byte)(value & 0x0F); break;
@@ -505,7 +522,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
             GamePort?.CaptureState(), Mcga?.CaptureState(), _pcClockRemainder, _cpuClockHz, Ega is VgaAdapter ? null : Ega?.CaptureState(), Covox?.CaptureState(), _lpt1DataPort, Lpt1?.CaptureState(),
             SoundBlaster is null ? AdLib?.CaptureState() : null, SoundBlaster?.CaptureState(), _soundBlasterConfiguration,
             Ega is VgaAdapter vga ? vga.CaptureState() : null, LptPrinter?.CaptureState(), (_fpu as Fpu8087)?.CaptureSnapshot(), _serialDevices.CaptureState(),
-            VirtMouse?.CaptureState(), Lpt1 is null ? null : _lpt1Irq, Cassette?.CaptureState(), _atCompatibleFdc, CaptureFirmware(), SpeakerSound.CaptureState(), _timing?.CaptureState());
+            VirtMouse?.CaptureState(), Lpt1 is null ? null : _lpt1Irq, Cassette?.CaptureState(), _atCompatibleFdc, CaptureFirmware(), SpeakerSound.CaptureState(), _timing?.CaptureState(), _nmiEnabled);
     }
 
     private PcFirmwareState CaptureFirmware() => new(HashRom(_bios)!, HashRom(_egaBiosRom), HashRom(_xtIdeRom),
@@ -627,6 +644,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         if (state.SpeakerSound is not null) SpeakerSound.RestoreState(state.SpeakerSound);
         else SpeakerSound.Reset();
         _pic.RestoreState(state.Pic);
+        _nmiEnabled = state.NmiEnabled;
     }
 
     public void Reset()
@@ -648,6 +666,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         XtIde?.Reset();
         Post.Reset();
         _pcClockRemainder = 0;
+        _nmiEnabled = false;
         _fpu?.Reset();
         SpeakerSound.Reset();
         AdLib?.Reset(); // SB: także DSP (SoundBlaster.Reset)

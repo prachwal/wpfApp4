@@ -1,5 +1,6 @@
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Cpu.I80286;
+using WpfApp4.Emu.Cpu.I8086.Fpu;
 using WpfApp4.Emu.Machines.Pc;
 using WpfApp4.Emu.Runtime.Profiles;
 
@@ -19,6 +20,26 @@ public sealed class PcAtMachineTests
         Assert.Equal("ibm-pc-5170", PcAtMachine.ProfileName);
         Assert.Equal(6_000_000, PcAtMachine.ClockHz);
         Assert.Equal("80286", AtProfile().Cpu);
+    }
+
+    [Fact]
+    public void CoprocessorError_RequestsIrq13UntilBoardAcknowledgement()
+    {
+        var built = Build();
+        var bus = Assert.IsType<AtBus>(built.Machine.Bus);
+        var cpu = Assert.IsType<Cpu80286>(built.Machine.Cpu);
+        var state = new Fpu8087State { InvalidMask = false };
+        var fpu = new Fpu80287(state, bus, cpu);
+        bus.AttachCoprocessor(fpu);
+        state.Stack[0] = -1;
+        state.SlotOccupied[0] = true;
+        fpu.Execute(0xD9, 0xFA, default);
+        Assert.NotEqual(0, bus.InterruptController.Slave.RequestRegister & 0x20);
+        fpu.Execute(0xDB, 0xE2, default); // FNCLEX clears the NPX, not the board latch
+        Assert.NotEqual(0, bus.InterruptController.Slave.RequestRegister & 0x20);
+        bus.Out(0xF0, 0);
+        Assert.Equal(0, bus.InterruptController.Slave.RequestRegister & 0x20);
+        Assert.False(state.ErrorSummary);
     }
 
     [Fact]

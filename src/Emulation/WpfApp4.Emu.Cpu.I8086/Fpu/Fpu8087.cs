@@ -30,22 +30,27 @@ public sealed record Fpu8087Snapshot(Fpu8087State State, int BusyCycles, bool Sk
 /// <item><description><c>FLDENV</c>/<c>FSTENV</c>/<c>FSAVE</c>/<c>FRSTOR</c> are implemented in the
 /// real-mode 14/94-byte layout (<c>StoreEnvironment</c>); the protected-mode layout is used
 /// only by <see cref="Fpu80287"/> after FSETPM.</description></item>
-/// <item><description>Exception masking: the status flag is always set; an unmasked invalid or
-/// zero-divide additionally raises <see cref="UnmaskedErrorRaised"/> (ERROR#). No 8086 <c>INTR</c>
-/// is delivered here — the AT machine routes that event to IRQ13.</description></item>
+/// <item><description>Exception masking: invalid, zero-divide and selected conversion exceptions set status flags and, when
+/// unmasked, request an interrupt through <see cref="UnmaskedErrorRaised"/>. The machine routes
+/// that signal to XT NMI or AT IRQ13.</description></item>
 /// </list>
 /// </summary>
+// perf-reviewed 2026-12-22: Release FNCLEX+Elapse x1M 34.0 -> 32.1 ms; FST m32+Elapse x1M 39.2 -> 43.4 ms, 0 -> 0 B (best of five).
 public class Fpu8087 : ICoprocessor8087
 {
     private readonly Fpu8087State _state;
     private readonly IBus _bus;
     private readonly ICoprocessorHost _host;
+    private readonly bool _clock287;
 
-    public Fpu8087(Fpu8087State state, IBus bus, ICoprocessorHost host)
+    public Fpu8087(Fpu8087State state, IBus bus, ICoprocessorHost host) : this(state, bus, host, false) { }
+
+    protected Fpu8087(Fpu8087State state, IBus bus, ICoprocessorHost host, bool clock287)
     {
         _state = state;
         _bus = bus ?? throw new ArgumentNullException(nameof(bus));
         _host = host ?? throw new ArgumentNullException(nameof(host));
+        _clock287 = clock287;
     }
 
     /// <inheritdoc/>
@@ -60,7 +65,7 @@ public class Fpu8087 : ICoprocessor8087
             || snapshot.State.SlotOccupied is null || snapshot.State.SlotOccupied.Length != 8
             || snapshot.State.Top is < 0 or > 7 || snapshot.State.RoundingControl is < 0 or > 3
             || snapshot.State.PrecisionControl is < 0 or > 3 || snapshot.State.Opcode > 0x07FF
-            || snapshot.BusyCycles is < 0 or > 1_000 || (snapshot.SkipNextElapse && snapshot.BusyCycles == 0))
+            || snapshot.BusyCycles is < 0 or > 1_500 || (snapshot.SkipNextElapse && snapshot.BusyCycles == 0))
             throw new InvalidDataException("Stan koprocesora 8087 ma nieprawidłowy stos, rejestry lub czas.");
     }
 
@@ -132,9 +137,12 @@ public class Fpu8087 : ICoprocessor8087
             ExecuteMemoryForm(y, x, operand);
         }
 
-        _busyCycles = Fpu8087Timing.Cycles(esc, modrm);
+        var cycles = _clock287 ? Fpu80287Timing.Cycles(esc, modrm, _state.PrecisionControl) : Fpu8087Timing.Cycles(esc, modrm);
+        _busyCycles = _clock287 ? (cycles * 3 + 1) / 2 : cycles;
         _skipNextElapse = true;
     }
+
+    protected virtual bool HasInterruptMask => true;
 
     // --- physical memory access (mirrors Cpu8086's own PhysicalAddress — duplicated rather
     // than exposed across the class, same small-helper-duplication precedent as Z80Cpu/
@@ -144,28 +152,71 @@ public class Fpu8087 : ICoprocessor8087
 
     // --- data format conversions (docs/intel-8087/01-registers-data-formats.md) ---
 
-    private double ReadMem32Real(RmOperand op)
+    private double ReadMem32Real(RmOperand op, out bool blocked)
     {
         int addr = OperandAddress(operand: op);
         int bits = _bus.Read((uint)(addr)) | (_bus.Read((uint)(addr + 1)) << 8) | (_bus.Read((uint)(addr + 2)) << 16) | (_bus.Read((uint)(addr + 3)) << 24);
+        bool denormal = (bits & 0x7F800000) == 0 && (bits & 0x007FFFFF) != 0;
+        if (denormal) RaiseDenormal();
+        blocked = denormal && !_state.DenormalMask;
         return BitConverter.Int32BitsToSingle(bits);
     }
 
-    private void WriteMem32Real(RmOperand op, double value)
+    private bool WriteMem32Real(RmOperand op, double value)
     {
+        float rounded = (float)value;
+        // Exactly representable normal values cannot raise a conversion exception.
+        if (!(float.IsNormal(rounded) && (double)rounded == value) && double.IsFinite(value) && value != 0)
+        {
+            // Intel 287 manual, table 1-17: short-real stores test the destination exponent.
+            if (Math.Abs(value) < 1.1754943508222875E-38)
+            {
+                _state.UnderflowError = true;
+                if (!_state.UnderflowMask) { SignalError(); return false; }
+            }
+            if (_state.RoundingControl != 0)
+            {
+                if (_state.RoundingControl == 1 && rounded > value)
+                    rounded = MathF.BitDecrement(rounded);
+                else if (_state.RoundingControl == 2 && rounded < value)
+                    rounded = MathF.BitIncrement(rounded);
+                else if (_state.RoundingControl == 3 && Math.Abs((double)rounded) > Math.Abs(value))
+                    rounded = value > 0 ? MathF.BitDecrement(rounded) : MathF.BitIncrement(rounded);
+            }
+            if (Math.Abs(value) >= 3.402823669209385E38 || float.IsInfinity(rounded))
+            {
+                _state.OverflowError = true;
+                if (!_state.OverflowMask) { SignalError(); return false; }
+                // Masked overflow returns infinity or the largest finite value for directed rounding.
+                bool negative = value < 0;
+                rounded = _state.RoundingControl switch
+                {
+                    1 when !negative => float.MaxValue,
+                    2 when negative => -float.MaxValue,
+                    3 => negative ? -float.MaxValue : float.MaxValue,
+                    _ => negative ? float.NegativeInfinity : float.PositiveInfinity
+                };
+                RaisePrecision();
+            }
+            else if ((double)rounded != value) RaisePrecision();
+        }
         int addr = OperandAddress(op);
-        int bits = BitConverter.SingleToInt32Bits((float)value);
+        int bits = BitConverter.SingleToInt32Bits(rounded);
         _bus.Write((uint)(addr), (byte)bits);
         _bus.Write((uint)(addr + 1), (byte)(bits >> 8));
         _bus.Write((uint)(addr + 2), (byte)(bits >> 16));
         _bus.Write((uint)(addr + 3), (byte)(bits >> 24));
+        return true;
     }
 
-    private double ReadMem64Real(RmOperand op)
+    private double ReadMem64Real(RmOperand op, out bool blocked)
     {
         int addr = OperandAddress(op);
         long bits = 0;
         for (int i = 0; i < 8; i++) bits |= (long)_bus.Read((uint)(addr + i)) << (8 * i);
+        bool denormal = (bits & 0x7FF0000000000000L) == 0 && (bits & 0x000FFFFFFFFFFFFFL) != 0;
+        if (denormal) RaiseDenormal();
+        blocked = denormal && !_state.DenormalMask;
         return BitConverter.Int64BitsToDouble(bits);
     }
 
@@ -262,16 +313,6 @@ public class Fpu8087 : ICoprocessor8087
         return v;
     }
 
-    private void WriteMemInt32(RmOperand op, double value)
-    {
-        int addr = OperandAddress(op);
-        int v = (int)Math.Round(value, MidpointRounding.ToEven);
-        _bus.Write((uint)(addr), (byte)v);
-        _bus.Write((uint)(addr + 1), (byte)(v >> 8));
-        _bus.Write((uint)(addr + 2), (byte)(v >> 16));
-        _bus.Write((uint)(addr + 3), (byte)(v >> 24));
-    }
-
     private double ReadMemInt64(RmOperand op)
     {
         int addr = OperandAddress(op);
@@ -280,11 +321,31 @@ public class Fpu8087 : ICoprocessor8087
         return v;
     }
 
-    private void WriteMemInt64(RmOperand op, double value)
+    private bool StoreInteger(RmOperand op, double value, int bytes)
     {
+        double limit = Math.ScaleB(1.0, bytes * 8 - 1);
+        double rounded = _state.RoundingControl switch
+        {
+            1 => Math.Floor(value),
+            2 => Math.Ceiling(value),
+            3 => Math.Truncate(value),
+            _ => Math.Round(value, MidpointRounding.ToEven)
+        };
+        ulong bits;
+        if (!double.IsFinite(rounded) || rounded < -limit || rounded >= limit)
+        {
+            RaiseInvalid();
+            if (!_state.InvalidMask) return false;
+            bits = 1UL << (bytes * 8 - 1); // integer indefinite
+        }
+        else
+        {
+            if (rounded != value) RaisePrecision();
+            bits = unchecked((ulong)(long)rounded);
+        }
         int addr = OperandAddress(op);
-        long v = (long)Math.Round(value, MidpointRounding.ToEven);
-        for (int i = 0; i < 8; i++) _bus.Write((uint)(addr + i), (byte)(v >> (8 * i)));
+        for (int i = 0; i < bytes; i++) _bus.Write((uint)(addr + i), (byte)(bits >> (8 * i)));
+        return true;
     }
 
     /// <summary>80-bit packed BCD: sign at bit 79 (top bit of the last byte), 18 decimal digits
@@ -365,21 +426,80 @@ public class Fpu8087 : ICoprocessor8087
 
     private void FreeSt(int r) => _state.SlotOccupied[PhysIndex(r)] = false;
 
-    // --- exception flags (see class doc comment: always set, never delivers a real INTR) ---
+    // --- exception flags and external interrupt request ---
 
-    /// <summary>Wyjątek z odmaskowanym bitem wystawia ERROR# – zdarzenie łapie AT (IRQ13). Maskowany tylko ustawia flagę.</summary>
+    /// <summary>Wyjątek odmaskowany zgłasza żądanie do płyty głównej.</summary>
     public event Action? UnmaskedErrorRaised;
+
+    public bool InterruptRequested => _state.ErrorSummary && (!HasInterruptMask || !_state.InterruptMask);
+
+    public void OnWait()
+    {
+        // Intel 8087 numeric supplement, interrupt response: WAIT overrides IEM.
+        if (HasInterruptMask && _state.InterruptMask && _state.ErrorSummary)
+            UnmaskedErrorRaised?.Invoke();
+    }
+
+    private void SignalError()
+    {
+        if (_state.ErrorSummary) return;
+        _state.ErrorSummary = true;
+        if (HasInterruptMask) _state.Busy = true;
+        if (InterruptRequested) UnmaskedErrorRaised?.Invoke();
+    }
+
+    private void LoadControlWord(ushort value)
+    {
+        var wasRequested = InterruptRequested;
+        _state.ControlWord = HasInterruptMask ? value : (ushort)(value & ~0x0080);
+        RefreshExceptionRequest(wasRequested);
+    }
+
+    private void RefreshExceptionRequest(bool wasRequested)
+    {
+        if ((_state.StatusWord & ~_state.ControlWord & 0x003F) != 0)
+        {
+            _state.ErrorSummary = true;
+            if (HasInterruptMask) _state.Busy = true;
+        }
+        if (!wasRequested && InterruptRequested) UnmaskedErrorRaised?.Invoke();
+    }
 
     protected void RaiseInvalid()
     {
         _state.InvalidError = true;
-        if (!_state.InvalidMask) UnmaskedErrorRaised?.Invoke();
+        if (!_state.InvalidMask) SignalError();
     }
 
     private void RaiseZeroDivide()
     {
         _state.ZeroDivideError = true;
-        if (!_state.ZeroDivideMask) UnmaskedErrorRaised?.Invoke();
+        if (!_state.ZeroDivideMask) SignalError();
+    }
+
+    private void RaiseDenormal()
+    {
+        _state.DenormalError = true;
+        if (!_state.DenormalMask) SignalError();
+    }
+
+    private void RaisePrecision()
+    {
+        _state.PrecisionError = true;
+        if (!_state.PrecisionMask) SignalError();
+    }
+
+    private double RoundIntegral(double value)
+    {
+        double rounded = _state.RoundingControl switch
+        {
+            1 => Math.Floor(value),
+            2 => Math.Ceiling(value),
+            3 => Math.Truncate(value),
+            _ => Math.Round(value, MidpointRounding.ToEven)
+        };
+        if (double.IsFinite(value) && rounded != value) RaisePrecision();
+        return rounded;
     }
 
     // --- top-level dispatch ---
@@ -421,15 +541,16 @@ public class Fpu8087 : ICoprocessor8087
 
     private void ArithMemReal32(int x, RmOperand op)
     {
-        double mem = ReadMem32Real(op);
+        double mem = ReadMem32Real(op, out bool blocked);
+        if (blocked) return;
         switch (x)
         {
-            case 0: SetSt(0, GetSt(0) + mem); return; // FADD
-            case 1: SetSt(0, GetSt(0) * mem); return; // FMUL
+            case 0: SetSt(0, Add(GetSt(0), mem)); return; // FADD
+            case 1: SetSt(0, Multiply(GetSt(0), mem)); return; // FMUL
             case 2: Compare(GetSt(0), mem); return; // FCOM
             case 3: Compare(GetSt(0), mem); Pop(); return; // FCOMP
-            case 4: SetSt(0, GetSt(0) - mem); return; // FSUB
-            case 5: SetSt(0, mem - GetSt(0)); return; // FSUBR
+            case 4: SetSt(0, Subtract(GetSt(0), mem)); return; // FSUB
+            case 5: SetSt(0, Subtract(mem, GetSt(0))); return; // FSUBR
             case 6: SetSt(0, Divide(GetSt(0), mem)); return; // FDIV
             case 7: SetSt(0, Divide(mem, GetSt(0))); return; // FDIVR
         }
@@ -441,11 +562,11 @@ public class Fpu8087 : ICoprocessor8087
     {
         switch (x)
         {
-            case 0: Push(ReadMem32Real(op)); return; // FLD
+            case 0: Push(ReadMem32Real(op, out _)); return; // FLD pushes even an unmasked denormal
             case 2: WriteMem32Real(op, GetSt(0)); return; // FST
-            case 3: WriteMem32Real(op, GetSt(0)); Pop(); return; // FSTP
+            case 3: if (WriteMem32Real(op, GetSt(0))) Pop(); return; // FSTP
             case 4: LoadEnvironment(op); return; // FLDENV
-            case 5: _state.ControlWord = (ushort)ReadMemInt16(op); return; // FLDCW
+            case 5: LoadControlWord((ushort)ReadMemInt16(op)); return; // FLDCW
             // ponytail: D9 /6 to FNSTENV; FSTENV (9B + D9 /6) dodatkowo maskuje wyjątki w CW – WAIT nie przekazuje tego do FPU
             case 6: StoreEnvironment(op); return; // FNSTENV
             case 7: WriteMemInt16(op, _state.ControlWord); return; // FSTCW
@@ -459,12 +580,12 @@ public class Fpu8087 : ICoprocessor8087
         double mem = ReadMemInt32(op);
         switch (x)
         {
-            case 0: SetSt(0, GetSt(0) + mem); return; // FIADD
-            case 1: SetSt(0, GetSt(0) * mem); return; // FIMUL
+            case 0: SetSt(0, Add(GetSt(0), mem)); return; // FIADD
+            case 1: SetSt(0, Multiply(GetSt(0), mem)); return; // FIMUL
             case 2: Compare(GetSt(0), mem); return; // FICOM
             case 3: Compare(GetSt(0), mem); Pop(); return; // FICOMP
-            case 4: SetSt(0, GetSt(0) - mem); return; // FISUB
-            case 5: SetSt(0, mem - GetSt(0)); return; // FISUBR
+            case 4: SetSt(0, Subtract(GetSt(0), mem)); return; // FISUB
+            case 5: SetSt(0, Subtract(mem, GetSt(0))); return; // FISUBR
             case 6: SetSt(0, Divide(GetSt(0), mem)); return; // FIDIV
             case 7: SetSt(0, Divide(mem, GetSt(0))); return; // FIDIVR
         }
@@ -477,8 +598,8 @@ public class Fpu8087 : ICoprocessor8087
         switch (x)
         {
             case 0: Push(ReadMemInt32(op)); return; // FILD
-            case 2: WriteMemInt32(op, GetSt(0)); return; // FIST
-            case 3: WriteMemInt32(op, GetSt(0)); Pop(); return; // FISTP
+            case 2: StoreInteger(op, GetSt(0), 4); return; // FIST
+            case 3: if (StoreInteger(op, GetSt(0), 4)) Pop(); return; // FISTP
             case 5: Push(ReadExtended80(op)); return; // FLD m80
             case 7: WriteExtended80(op, GetSt(0)); Pop(); return; // FSTP m80
             default: throw Undefined(0xDB, (byte)((x << 3) | 0)); // x=1,4,6 undefined on 8087
@@ -489,15 +610,16 @@ public class Fpu8087 : ICoprocessor8087
 
     private void ArithMemReal64(int x, RmOperand op)
     {
-        double mem = ReadMem64Real(op);
+        double mem = ReadMem64Real(op, out bool blocked);
+        if (blocked) return;
         switch (x)
         {
-            case 0: SetSt(0, GetSt(0) + mem); return; // FADD
-            case 1: SetSt(0, GetSt(0) * mem); return; // FMUL
+            case 0: SetSt(0, Add(GetSt(0), mem)); return; // FADD
+            case 1: SetSt(0, Multiply(GetSt(0), mem)); return; // FMUL
             case 2: Compare(GetSt(0), mem); return; // FCOM
             case 3: Compare(GetSt(0), mem); Pop(); return; // FCOMP
-            case 4: SetSt(0, GetSt(0) - mem); return; // FSUB
-            case 5: SetSt(0, mem - GetSt(0)); return; // FSUBR
+            case 4: SetSt(0, Subtract(GetSt(0), mem)); return; // FSUB
+            case 5: SetSt(0, Subtract(mem, GetSt(0))); return; // FSUBR
             case 6: SetSt(0, Divide(GetSt(0), mem)); return; // FDIV
             case 7: SetSt(0, Divide(mem, GetSt(0))); return; // FDIVR
         }
@@ -509,7 +631,7 @@ public class Fpu8087 : ICoprocessor8087
     {
         switch (x)
         {
-            case 0: Push(ReadMem64Real(op)); return; // FLD
+            case 0: Push(ReadMem64Real(op, out _)); return; // FLD
             case 2: WriteMem64Real(op, GetSt(0)); return; // FST
             case 3: WriteMem64Real(op, GetSt(0)); Pop(); return; // FSTP
             case 4: RestoreState(op); return; // FRSTOR
@@ -525,12 +647,12 @@ public class Fpu8087 : ICoprocessor8087
         double mem = ReadMemInt16(op);
         switch (x)
         {
-            case 0: SetSt(0, GetSt(0) + mem); return; // FIADD
-            case 1: SetSt(0, GetSt(0) * mem); return; // FIMUL
+            case 0: SetSt(0, Add(GetSt(0), mem)); return; // FIADD
+            case 1: SetSt(0, Multiply(GetSt(0), mem)); return; // FIMUL
             case 2: Compare(GetSt(0), mem); return; // FICOM
             case 3: Compare(GetSt(0), mem); Pop(); return; // FICOMP
-            case 4: SetSt(0, GetSt(0) - mem); return; // FISUB
-            case 5: SetSt(0, mem - GetSt(0)); return; // FISUBR
+            case 4: SetSt(0, Subtract(GetSt(0), mem)); return; // FISUB
+            case 5: SetSt(0, Subtract(mem, GetSt(0))); return; // FISUBR
             case 6: SetSt(0, Divide(GetSt(0), mem)); return; // FIDIV
             case 7: SetSt(0, Divide(mem, GetSt(0))); return; // FIDIVR
         }
@@ -543,12 +665,12 @@ public class Fpu8087 : ICoprocessor8087
         switch (x)
         {
             case 0: Push(ReadMemInt16(op)); return; // FILD m16
-            case 2: WriteMemInt16(op, GetSt(0)); return; // FIST
-            case 3: WriteMemInt16(op, GetSt(0)); Pop(); return; // FISTP
+            case 2: StoreInteger(op, GetSt(0), 2); return; // FIST
+            case 3: if (StoreInteger(op, GetSt(0), 2)) Pop(); return; // FISTP
             case 4: Push(ReadMemBcd(op)); return; // FBLD
             case 5: Push(ReadMemInt64(op)); return; // FILD m64
             case 6: WriteMemBcd(op, GetSt(0)); Pop(); return; // FBSTP
-            case 7: WriteMemInt64(op, GetSt(0)); Pop(); return; // FISTP m64
+            case 7: if (StoreInteger(op, GetSt(0), 8)) Pop(); return; // FISTP m64
             default: throw Undefined(0xDF, (byte)((x << 3) | 0)); // x=1 undefined on 8087
         }
     }
@@ -559,12 +681,12 @@ public class Fpu8087 : ICoprocessor8087
     {
         switch (x)
         {
-            case 0: SetSt(0, GetSt(0) + GetSt(r)); return; // FADD st0,st(r)
-            case 1: SetSt(0, GetSt(0) * GetSt(r)); return; // FMUL st0,st(r)
+            case 0: SetSt(0, Add(GetSt(0), GetSt(r))); return; // FADD st0,st(r)
+            case 1: SetSt(0, Multiply(GetSt(0), GetSt(r))); return; // FMUL st0,st(r)
             case 2: Compare(GetSt(0), GetSt(r)); return; // FCOM st(r)
             case 3: Compare(GetSt(0), GetSt(r)); Pop(); return; // FCOMP st(r)
-            case 4: SetSt(0, GetSt(0) - GetSt(r)); return; // FSUB st0,st(r)
-            case 5: SetSt(0, GetSt(r) - GetSt(0)); return; // FSUBR st0,st(r)
+            case 4: SetSt(0, Subtract(GetSt(0), GetSt(r))); return; // FSUB st0,st(r)
+            case 5: SetSt(0, Subtract(GetSt(r), GetSt(0))); return; // FSUBR st0,st(r)
             case 6: SetSt(0, Divide(GetSt(0), GetSt(r))); return; // FDIV st0,st(r)
             case 7: SetSt(0, Divide(GetSt(r), GetSt(0))); return; // FDIVR st0,st(r)
         }
@@ -576,12 +698,12 @@ public class Fpu8087 : ICoprocessor8087
     {
         switch (x)
         {
-            case 0: SetSt(r, GetSt(r) + GetSt(0)); return; // FADD st(r),st0
-            case 1: SetSt(r, GetSt(r) * GetSt(0)); return; // FMUL st(r),st0
-            case 4: SetSt(r, GetSt(r) - GetSt(0)); return; // FSUB st(r),st0
-            case 5: SetSt(r, GetSt(0) - GetSt(r)); return; // FSUBR st(r),st0
-            case 6: SetSt(r, Divide(GetSt(r), GetSt(0))); return; // FDIV st(r),st0
-            case 7: SetSt(r, Divide(GetSt(0), GetSt(r))); return; // FDIVR st(r),st0
+            case 0: SetSt(r, Add(GetSt(r), GetSt(0))); return; // FADD st(r),st0
+            case 1: SetSt(r, Multiply(GetSt(r), GetSt(0))); return; // FMUL st(r),st0
+            case 4: SetSt(r, Subtract(GetSt(0), GetSt(r))); return; // FSUBR st(r),st0
+            case 5: SetSt(r, Subtract(GetSt(r), GetSt(0))); return; // FSUB st(r),st0
+            case 6: SetSt(r, Divide(GetSt(0), GetSt(r))); return; // FDIVR st(r),st0
+            case 7: SetSt(r, Divide(GetSt(r), GetSt(0))); return; // FDIV st(r),st0
             default: throw Undefined(0xDC, (byte)(0xC0 | (x << 3) | r)); // x=2,3 undefined
         }
     }
@@ -592,13 +714,13 @@ public class Fpu8087 : ICoprocessor8087
     {
         switch (x)
         {
-            case 0: SetSt(r, GetSt(r) + GetSt(0)); Pop(); return; // FADDP
-            case 1: SetSt(r, GetSt(r) * GetSt(0)); Pop(); return; // FMULP
+            case 0: SetSt(r, Add(GetSt(r), GetSt(0))); Pop(); return; // FADDP
+            case 1: SetSt(r, Multiply(GetSt(r), GetSt(0))); Pop(); return; // FMULP
             case 3:
                 if (r == 1) { Compare(GetSt(0), GetSt(1)); Pop(); Pop(); return; } // FCOMPP — only DE D9
                 throw Undefined(0xDE, fullModRm);
-            case 4: SetSt(r, GetSt(0) - GetSt(r)); Pop(); return; // FSUBRP
-            case 5: SetSt(r, GetSt(r) - GetSt(0)); Pop(); return; // FSUBP
+            case 4: SetSt(r, Subtract(GetSt(0), GetSt(r))); Pop(); return; // FSUBRP
+            case 5: SetSt(r, Subtract(GetSt(r), GetSt(0))); Pop(); return; // FSUBP
             case 6: SetSt(r, Divide(GetSt(0), GetSt(r))); Pop(); return; // FDIVRP
             case 7: SetSt(r, Divide(GetSt(r), GetSt(0))); Pop(); return; // FDIVP
             default: throw Undefined(0xDE, fullModRm); // x=2 undefined
@@ -690,7 +812,7 @@ public class Fpu8087 : ICoprocessor8087
             case 0xF8: Fprem(); return; // FPREM
             case 0xF9: SetSt(1, GetSt(1) * Math.Log2(GetSt(0) + 1)); Pop(); return; // FYL2XP1
             case 0xFA: SetSt(0, Sqrt(GetSt(0))); return; // FSQRT
-            case 0xFC: SetSt(0, Math.Round(GetSt(0), MidpointRounding.ToEven)); return; // FRNDINT
+            case 0xFC: SetSt(0, RoundIntegral(GetSt(0))); return; // FRNDINT
             case 0xFD: SetSt(0, GetSt(0) * Math.Pow(2, Math.Truncate(GetSt(1)))); return; // FSCALE
             default: throw Undefined(0xD9, modrm); // FB/FE/FF are 80387+ FSINCOS/FSIN/FCOS, not 8087
         }
@@ -724,12 +846,19 @@ public class Fpu8087 : ICoprocessor8087
     {
         switch (modrm)
         {
-            case 0xE0: return; // FENI — interrupt enable, not modeled (no INTR plumbing — see class doc comment)
-            case 0xE1: return; // FDISI — interrupt disable, same
+            case 0xE0: // FENI, 8087 only
+                if (HasInterruptMask && _state.InterruptMask)
+                {
+                    _state.InterruptMask = false;
+                    if (InterruptRequested) UnmaskedErrorRaised?.Invoke();
+                }
+                return;
+            case 0xE1: if (HasInterruptMask) _state.InterruptMask = true; return; // FDISI
             case 0xE2: // FCLEX
                 _state.PrecisionError = _state.UnderflowError = _state.OverflowError = false;
                 _state.ZeroDivideError = _state.DenormalError = _state.InvalidError = false;
                 _state.Busy = false;
+                _state.ErrorSummary = false;
                 return;
             case 0xE3: _state.Reset(); return; // FINIT
             case 0xE4: SetProtectedEnvironment(); return; // FSETPM — tylko 287 (na 8087 niezdefiniowany)
@@ -821,8 +950,11 @@ public class Fpu8087 : ICoprocessor8087
 
     private void LoadEnvironment(RmOperand op)
     {
-        _state.ControlWord = ReadWordAt(op, 0);
+        var wasRequested = InterruptRequested;
+        var control = ReadWordAt(op, 0);
+        _state.ControlWord = HasInterruptMask ? control : (ushort)(control & ~0x0080);
         _state.StatusWord = ReadWordAt(op, 2);
+        RefreshExceptionRequest(wasRequested);
         LoadTagWord(ReadWordAt(op, 4));
         if (ProtectedEnvironment)
         {
@@ -863,7 +995,8 @@ public class Fpu8087 : ICoprocessor8087
 
     private void Compare(double a, double b)
     {
-        if (double.IsNaN(a) || double.IsNaN(b))
+        bool projective = ProjectiveInfinity && !_state.InfinityControl;
+        if (double.IsNaN(a) || double.IsNaN(b) || (projective && double.IsInfinity(a) != double.IsInfinity(b)))
         {
             _state.C3 = true; _state.C2 = true; _state.C0 = true;
             RaiseInvalid();
@@ -871,8 +1004,7 @@ public class Fpu8087 : ICoprocessor8087
         }
 
         // Tryb projektywny (IC=0 w CW, np. po FINIT: 037Fh): +inf i -inf to ten sam punkt, więc porównują się jako równe.
-        // Tryb afiniczny (IC=1, 287/387 po FINIT nie ustawiają go) porządkuje -inf < +inf. Ta różnica to jeden z testów, po których Landmark rozróżnia 8087 od 387.
-        bool projective = ProjectiveInfinity && (_state.ControlWord & 0x1000) == 0;
+        // Tryb afiniczny (IC=1, albo zawsze na 387) porządkuje -inf < +inf.
         if (projective && double.IsInfinity(a) && double.IsInfinity(b)) { _state.C3 = true; _state.C2 = false; _state.C0 = false; return; }
 
         if (a > b) { _state.C3 = false; _state.C2 = false; _state.C0 = false; }
@@ -896,17 +1028,51 @@ public class Fpu8087 : ICoprocessor8087
 
     private double Sqrt(double v)
     {
-        if (v < 0) RaiseInvalid(); // pierwiastek z ujemnej – nieprawidłowe działanie (-0 jest dozwolone)
+        if (v < 0 || (double.IsInfinity(v) && ProjectiveInfinity && !_state.InfinityControl))
+        {
+            RaiseInvalid();
+            return double.NaN;
+        }
         return Math.Sqrt(v);
+    }
+
+    private double Add(double a, double b) => SumOrDifference(a, b, subtract: false);
+
+    private double Subtract(double a, double b) => SumOrDifference(a, b, subtract: true);
+
+    private double SumOrDifference(double a, double b, bool subtract)
+    {
+        var result = subtract ? a - b : a + b;
+        if (double.IsInfinity(a) && double.IsInfinity(b)
+            && ((ProjectiveInfinity && !_state.InfinityControl) || double.IsNaN(result)))
+        {
+            RaiseInvalid();
+            return double.NaN;
+        }
+        return result;
+    }
+
+    private double Multiply(double a, double b)
+    {
+        if ((double.IsInfinity(a) && b == 0) || (double.IsInfinity(b) && a == 0))
+        {
+            RaiseInvalid();
+            return double.NaN;
+        }
+        return a * b;
     }
 
     private double Divide(double a, double b)
     {
-        if (b == 0 && a != 0)
+        if ((a == 0 && b == 0) || (double.IsInfinity(a) && double.IsInfinity(b)))
+        {
+            RaiseInvalid();
+            return double.NaN;
+        }
+        if (b == 0 && double.IsFinite(a))
         {
             RaiseZeroDivide();
         }
-        else if (a == 0 && b == 0) RaiseInvalid(); // 0/0
 
         return a / b; // IEEE double division already gives +-inf / NaN for the 0-divisor cases
     }

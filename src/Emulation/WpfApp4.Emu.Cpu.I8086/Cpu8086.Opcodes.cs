@@ -203,7 +203,7 @@ public sealed partial class Cpu8086
         // it — the gate is here for interface-shape completeness with real hardware's WAIT/BUSY
         // polling, not because this emulator needs it to actually block. See
         // docs/intel-8087/02-esc-interface.md.
-        Opcodes.Register(0xFF, (byte)0x9B, opcode => { if (_coprocessor is not null) _extraCyclesThisStep += _coprocessor.DrainBusyCycles(); }); // WAIT: czeka na koniec obliczeń 8087
+        Opcodes.Register(0xFF, (byte)0x9B, opcode => { if (_coprocessor is not null) { _coprocessor.OnWait(); _extraCyclesThisStep += _coprocessor.DrainBusyCycles(); } }); // WAIT
         Opcodes.Register(0xFF, (byte)0x9C, opcode => Push16(_state.Flags)); // PUSHF
         Opcodes.Register(0xFF, (byte)0x9D, opcode => { _state.Flags = Pop16(); _suppressSingleStep = true; }); // POPF
         Opcodes.Register(0xFF, (byte)0x9E, opcode => // SAHF: AH -> low byte of flags

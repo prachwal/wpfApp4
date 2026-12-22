@@ -60,19 +60,16 @@ public class Fpu8087State
 
     /// <summary>IC (bit 12) słowa sterującego: tryb nieskończoności; false = projektywny.</summary>
     public bool InfinityControl { get; set; }
+    /// <summary>8087 IEM (control bit 7).</summary>
+    public bool InterruptMask { get; set; }
 
     public ushort ControlWord
     {
         get => (ushort)(
-            0x0040 // bit 6 fixed at 1 — the documented 0x037F default has it set, and this
-                   // emulator doesn't model whatever real 8087 semantics it carries (IEM/
-                   // reserved — genuinely unclear even from primary sources, see
-                   // docs/intel-8087/04-exceptions-quirks.md's "undocumented boundary" note);
-                   // without a fixed value here, round-tripping a loaded 0x037F would silently
-                   // drop this bit and never produce 0x037F back out, the same fixed-bits pattern
-                   // Cpu8086State.Flags already uses for its own always-1 reserved bit
+            0x0040 // reserved bit, set in the documented reset value
             | (InfinityControl ? 0x1000 : 0) // IC (bit 12): 0 = projektywna (8087/287 po FINIT), 1 = afiniczna; wpływa na porównania +-inf
             | ((RoundingControl & 3) << 10)
+            | (InterruptMask ? 0x0080 : 0)
             | ((PrecisionControl & 3) << 8)
             | (PrecisionMask ? 0x0020 : 0)
             | (UnderflowMask ? 0x0010 : 0)
@@ -83,6 +80,7 @@ public class Fpu8087State
         set
         {
             InfinityControl = (value & 0x1000) != 0;
+            InterruptMask = (value & 0x0080) != 0;
             RoundingControl = (value >> 10) & 3;
             PrecisionControl = (value >> 8) & 3;
             PrecisionMask = (value & 0x0020) != 0;
@@ -108,12 +106,8 @@ public class Fpu8087State
     public bool DenormalError { get; set; }
     public bool InvalidError { get; set; }
 
-    /// <summary>Error summary — OR of the six exception flags. Computed, not stored, per the doc:
-    /// "the OR of all six unmasked exception bits". Note this repo's model raises the flag
-    /// regardless of masking (matching a real status-word read) — masking only decides whether an
-    /// interrupt would also fire, which this emulator doesn't model (see Execute's own doc note).</summary>
-    public bool ErrorSummary =>
-        PrecisionError || UnderflowError || OverflowError || ZeroDivideError || DenormalError || InvalidError;
+    /// <summary>Latched interrupt request / exception summary (status bit 7).</summary>
+    public bool ErrorSummary { get; set; }
 
     public ushort StatusWord
     {
@@ -139,9 +133,7 @@ public class Fpu8087State
             C2 = (value & 0x0400) != 0;
             C1 = (value & 0x0200) != 0;
             C0 = (value & 0x0100) != 0;
-            // ES (bit 7) intentionally not settable — it's derived from the six flags below, same
-            // as the getter computes it; a caller restoring a saved status word (FRSTOR, not yet
-            // implemented) would set the six flags directly, which recomputes ES for free.
+            ErrorSummary = (value & 0x0080) != 0;
             PrecisionError = (value & 0x0020) != 0;
             UnderflowError = (value & 0x0010) != 0;
             OverflowError = (value & 0x0008) != 0;
@@ -173,16 +165,15 @@ public class Fpu8087State
         PrecisionMask = source.PrecisionMask; UnderflowMask = source.UnderflowMask; OverflowMask = source.OverflowMask;
         ZeroDivideMask = source.ZeroDivideMask; DenormalMask = source.DenormalMask; InvalidMask = source.InvalidMask;
         InfinityControl = source.InfinityControl;
+        InterruptMask = source.InterruptMask;
+        ErrorSummary = source.ErrorSummary;
         Busy = source.Busy; C3 = source.C3; C2 = source.C2; C1 = source.C1; C0 = source.C0;
         PrecisionError = source.PrecisionError; UnderflowError = source.UnderflowError; OverflowError = source.OverflowError;
         ZeroDivideError = source.ZeroDivideError; DenormalError = source.DenormalError; InvalidError = source.InvalidError;
     }
 
     /// <summary>FINIT/reset: control word to the documented default <c>0x037F</c> (round-nearest,
-    /// extended precision, all six exceptions masked — the exact bit meaning of CW bits 6-7 on
-    /// real 8087 hardware, an IEM/reserved split not modeled here, doesn't affect any behavior
-    /// this emulator implements — see docs/intel-8087/04-exceptions-quirks.md's "undocumented
-    /// boundary" note), status word cleared, stack empty, TOP=0.</summary>
+    /// extended precision, all six exceptions masked), status word cleared, stack empty, TOP=0.</summary>
     public void Reset()
     {
         ControlWord = 0x037F;

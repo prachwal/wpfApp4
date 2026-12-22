@@ -5,6 +5,12 @@ public interface ICoprocessor8087
 {
     event Action? UnmaskedErrorRaised;
 
+    /// <summary>Current external interrupt output.</summary>
+    bool InterruptRequested => false;
+
+    /// <summary>CPU WAIT is observing the coprocessor.</summary>
+    void OnWait() { }
+
     void Reset();
 
     /// <summary>Wykonuje jedną instrukcję ESC; <paramref name="modrm"/> jest już pobrany ze strumienia, <paramref name="operand"/> to wynik DecodeRm procesora.</summary>
