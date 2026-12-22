@@ -117,7 +117,7 @@ public static class ConfigurationEdits
     {
         if (catalog.Board(configuration.BoardKey) is not { } board) return Fail("unknown-board", configuration.BoardKey);
         if (board.ParameterList.FirstOrDefault(item => item.Key == key) is not { } parameter) return Fail("unknown-parameter", key, string.Join(", ", board.ParameterList.Select(item => item.Key)));
-        if (!parameter.Options.Any(item => item.Value == value)) return Fail("parameter-value", value, string.Join(", ", parameter.Options.Select(item => item.Value)));
+        if (!BoardParameters.Accepts(board, parameter, value)) return Fail(parameter.Kind == ParameterKind.RomSet ? "romset-unknown" : "parameter-value", value, string.Join(", ", parameter.Options.Select(item => item.Value)));
         Dictionary<string, string> parameters = new(configuration.Parameters ?? new Dictionary<string, string>()) { [key] = value };
         return new(configuration with { Parameters = parameters });
     }

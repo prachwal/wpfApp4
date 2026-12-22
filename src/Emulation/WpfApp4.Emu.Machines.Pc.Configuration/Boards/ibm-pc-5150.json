@@ -1,0 +1,46 @@
+{
+  "board": {
+    "key": "ibm-pc-5150",
+    "displayName": "IBM PC 5150",
+    "slots": [
+      { "id": "slot1", "bus": "isa8", "label": "Gniazdo 1" },
+      { "id": "slot2", "bus": "isa8", "label": "Gniazdo 2" },
+      { "id": "slot3", "bus": "isa8", "label": "Gniazdo 3" },
+      { "id": "slot4", "bus": "isa8", "label": "Gniazdo 4" },
+      { "id": "slot5", "bus": "isa8", "label": "Gniazdo 5" }
+    ],
+    "ramKb": [64, 128, 192, 256, 320, 384, 448, 512, 576, 640],
+    "defaultRamKb": 640,
+    "clocksHz": [4772727, 6000000, 7159090, 8000000, 10000000, 12000000],
+    "defaultClockHz": 4772727,
+    "parameters": [
+      {
+        "key": "cpu",
+        "label": "Pc_Param_Cpu",
+        "kind": "model",
+        "options": [
+          { "value": "8088", "label": "Pc_Opt_Cpu8088" },
+          { "value": "8086", "label": "Pc_Opt_Cpu8086" }
+        ],
+        "default": "8088",
+        "group": "general"
+      },
+      {
+        "key": "bios",
+        "label": "Pc_Param_Bios",
+        "kind": "choice",
+        "options": [{ "value": "", "label": "Pc_Opt_BiosGlabios" }],
+        "default": "",
+        "files": { "directory": "ibm-pc-5150", "pattern": "*.rom", "sizeBytes": 8192 },
+        "group": "advanced"
+      }
+    ],
+    "planar": [],
+    "timing": {
+      "exactPrefetch": true,
+      "dramRefresh": { "enabled": true, "stealClocks": 4 },
+      "cgaWaitStates": { "model": "slots", "average": 5.8125 }
+    },
+    "onboard": ["coprocessor", "virtmouse", "cassette", "exacttiming"]
+  }
+}

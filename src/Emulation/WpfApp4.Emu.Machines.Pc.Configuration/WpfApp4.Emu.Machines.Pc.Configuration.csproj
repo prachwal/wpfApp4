@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Presets\*.json" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Boards\*.json" LogicalName="board.%(Filename)" />
   </ItemGroup>
 
 </Project>

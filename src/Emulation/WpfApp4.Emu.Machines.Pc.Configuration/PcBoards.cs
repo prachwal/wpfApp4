@@ -3,8 +3,8 @@ using WpfApp4.Emu.Abstractions.Configuration.Machines;
 namespace WpfApp4.Emu.Machines.Pc.Configuration;
 
 /// <summary>
-/// Płyty IBM PC/XT/AT, PS/2 i generic 386: sekcja <c>board</c> z <c>machines/pc/*/machine.json</c> (wpf-app), przepisana do kodu
-/// (bez pliku JSON). Nazwy wyświetlane to literały (nazwy własne), klucze parametrów i opcji to klucze resx <c>Pc_Param_*</c> / <c>Pc_Opt_*</c>.
+/// Płyty IBM PC/XT/AT, PS/2 i generic 386. Definicja 5150 jest zasobem JSON, pozostałe są zapisane w kodzie.
+/// Nazwy własne są literałami, a etykiety parametrów i opcji to klucze resx.
 /// </summary>
 public static class PcBoards
 {
@@ -20,16 +20,7 @@ public static class PcBoards
     public const string Ps2Model50Key = "ibm-ps2-50";
     public const string Ps2Model60Key = "ibm-ps2-60";
 
-    public static readonly BoardSpec Ibm5150 = new("ibm-pc-5150", "IBM PC 5150",
-        [new("slot1", SlotBus.Isa8, "Gniazdo 1"), new("slot2", SlotBus.Isa8, "Gniazdo 2"), new("slot3", SlotBus.Isa8, "Gniazdo 3"), new("slot4", SlotBus.Isa8, "Gniazdo 4"), new("slot5", SlotBus.Isa8, "Gniazdo 5")],
-        [64, 128, 192, 256, 320, 384, 448, 512, 576, 640], 640, [4772727, 6000000, 7159090, 8000000, 10000000, 12000000], 4772727L,
-        Parameters: [
-            new("cpu", "Pc_Param_Cpu", ParameterKind.Model, [new("8088", "Pc_Opt_Cpu8088"), new("8086", "Pc_Opt_Cpu8086")], "8088", Group: "general"),
-            new("bios", "Pc_Param_Bios", ParameterKind.Choice, [new("", "Pc_Opt_BiosGlabios")], "", Group: "advanced", Files: new("ibm-pc-5150", "*.rom", 8192))
-        ],
-        Planar: [],
-        Timing: new(ExactPrefetch: true, DramRefresh: new(Enabled: true, StealClocks: 4), CgaWaitStates: new("slots", 5.8125)),
-        Onboard: ["coprocessor", "virtmouse", "cassette", "exacttiming"]);
+    public static readonly BoardSpec Ibm5150 = LoadBoard("ibm-pc-5150");
 
     public static readonly BoardSpec Ibm5160 = new("ibm-pc-5160", "IBM PC/XT 5160",
         [new("slot1", SlotBus.Isa8, "Gniazdo 1"), new("slot2", SlotBus.Isa8, "Gniazdo 2"), new("slot3", SlotBus.Isa8, "Gniazdo 3"), new("slot4", SlotBus.Isa8, "Gniazdo 4"), new("slot5", SlotBus.Isa8, "Gniazdo 5"), new("slot6", SlotBus.Isa8, "Gniazdo 6"), new("slot7", SlotBus.Isa8, "Gniazdo 7"), new("slot8", SlotBus.Isa8, "Gniazdo 8")],
@@ -154,4 +145,12 @@ public static class PcBoards
     public static readonly IReadOnlyList<string> Ps2Boards = [Ps2Model25Key, Ps2Model30Key, Ps2Model30286Key, Ps2Model50Key, Ps2Model60Key];
 
     public static IReadOnlyList<BoardSpec> All { get; } = [Ibm5150, Ibm5160, Ibm5170, Generic386, Generic486, Ps2Model25, Ps2Model30, Ps2Model30286, Ps2Model50, Ps2Model60];
+
+    private static BoardSpec LoadBoard(string key)
+    {
+        using var stream = typeof(PcBoards).Assembly.GetManifestResourceStream("board." + key)
+            ?? throw new InvalidOperationException($"Brak definicji płyty '{key}'.");
+        using var reader = new StreamReader(stream);
+        return BoardCatalog.ParseBoard(reader.ReadToEnd());
+    }
 }

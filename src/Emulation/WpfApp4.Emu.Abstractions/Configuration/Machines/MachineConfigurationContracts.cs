@@ -227,6 +227,9 @@ public interface IConfigurationValidator
 {
     /// <summary>Sprawdza gniazda (zajęte, szerokość), grupy wyłączności, wymagania, zgodność z płytą i konflikty zasobów (porty/IRQ/DMA).</summary>
     ConfigurationValidation Validate(MachineConfiguration configuration);
+
+    /// <summary>Przed startem sprawdza również dostępność wybranego zestawu ROM.</summary>
+    ConfigurationValidation ValidateForStart(MachineConfiguration configuration, IRomSetCatalog romSets);
 }
 
 /// <summary>Wbudowane presety + profile użytkownika; zapis atomowy, wbudowanych nie da się zmienić ani usunąć.</summary>

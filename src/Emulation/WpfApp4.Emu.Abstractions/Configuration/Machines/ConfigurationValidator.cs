@@ -28,8 +28,10 @@ public sealed class ConfigurationValidator(ConfigurationCatalog catalog) : IConf
             var declared = board.ParameterList.FirstOrDefault(parameter => string.Equals(parameter.Key, key, StringComparison.Ordinal));
             if (declared is null)
                 issues.Add(Error("parameter-unknown", [key], parameterKey: key));
-            else if (declared.Options.All(option => option.Value != value))
-                issues.Add(Error("parameter-value", [key, value], parameterKey: key));
+            else if (!BoardParameters.Accepts(board, declared, value))
+                issues.Add(declared.Kind == ParameterKind.RomSet
+                    ? Error("romset-unknown", [value], parameterKey: key)
+                    : Error("parameter-value", [key, value], parameterKey: key));
         }
 
         // RAM tylko gdy płyta deklaruje listę i konfiguracja ją ustawia.
@@ -103,6 +105,31 @@ public sealed class ConfigurationValidator(ConfigurationCatalog catalog) : IConf
             issues.Add(Error(code, [owners[conflict.A.Owner].ComponentId, culprit.ComponentId], culprit.ComponentId, culprit.SlotId));
         }
 
+        return new(issues);
+    }
+
+    /// <summary>Sprawdza także dostępność wybranego ROM-u przed uruchomieniem. Zapis konfiguracji używa Validate.</summary>
+    public ConfigurationValidation ValidateForStart(MachineConfiguration configuration, IRomSetCatalog romSets)
+    {
+        ArgumentNullException.ThrowIfNull(romSets);
+        var validation = Validate(configuration);
+        if (catalog.Board(configuration.BoardKey) is not { } board) return validation;
+        var issues = validation.Issues.ToList();
+        foreach (var parameter in board.ParameterList.Where(item => item.Kind == ParameterKind.RomSet))
+        {
+            var id = configuration.Parameter(parameter.Key, parameter.Default)!;
+            if (!BoardParameters.Accepts(board, parameter, id))
+            {
+                if (!issues.Any(issue => issue.ParameterKey == parameter.Key))
+                    issues.Add(Error("romset-unknown", [id], parameterKey: parameter.Key));
+            }
+            else
+            {
+                var status = romSets.Check(board.Key, id);
+                if (status is not { IsAvailable: true })
+                    issues.Add(Error("romset-missing", [id, string.Join(", ", status?.Missing ?? [])], parameterKey: parameter.Key));
+            }
+        }
         return new(issues);
     }
 
