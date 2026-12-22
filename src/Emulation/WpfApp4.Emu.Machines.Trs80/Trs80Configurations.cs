@@ -12,8 +12,9 @@ public static class Trs80Configurations
 
     private static readonly BoardSpec Board = new("trs80-model-1", "TRS-80 Model I", [],
         Trs80Machine.RamSizesKb, Trs80Machine.DefaultRamKb, [Trs80Machine.ClockHz], Trs80Machine.ClockHz,
-        [new("romSet", "System ROM", ParameterKind.RomSet, [], "level2"),
-         new("expansion", "Expansion Interface", ParameterKind.Choice, [new("on", "On"), new("off", "Off")], "on")], RomSets);
+        [new("romSet", "Configurator_SystemRom", ParameterKind.RomSet, [], "level2"),
+         new("expansion", "Configurator_ExpansionInterface", ParameterKind.Choice,
+             [new("on", "Configurator_On"), new("off", "Configurator_Off")], "on")], RomSets);
 
     public static ConfigurationCatalog Catalog { get; } = new("trs80", [Board], [], [],
         [.. Trs80Profile.All.Select(profile => Create(profile, Trs80Machine.DefaultRamKb, true))]);

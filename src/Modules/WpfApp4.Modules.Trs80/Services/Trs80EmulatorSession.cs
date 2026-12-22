@@ -154,6 +154,19 @@ public sealed partial class Trs80EmulatorSession : IRasterMachineSession, IDispo
         return true;
     }
 
+    public bool Configure(string profileId, int ramKb, bool expansion)
+    {
+        if (!Trs80Machine.RamSizesKb.Contains(ramKb) || (!expansion && ramKb > Trs80Machine.MaximumRamWithoutInterfaceKb)
+            || Trs80Profile.FindById(profileId) is not { } profile || LoadFirmware(profile) is not { } rom) return false;
+        lock (_sync)
+        {
+            if (SelectedProfile == profile && RamKb == ramKb && HasExpansionInterface == expansion) return true;
+            HasExpansionInterface = expansion;
+            ReplaceUnsafe(profile, rom, ramKb);
+        }
+        return true;
+    }
+
     /// <summary>
     /// Connects or removes the Expansion Interface and power cycles. Removing it leaves at most 16 KiB; the drives
     /// and their disks stay with the interface.

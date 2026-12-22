@@ -19,7 +19,7 @@ public sealed class Trs80Module : MachineModuleBase
                 BadgeCaptionSize: 9.5,
                 BadgeOverride: "pack://application:,,,/WpfApp4.Modules.Trs80;component/Resources/Trs80Badge.xaml"),
             typeof(Trs80EmulatorSession), typeof(Trs80ViewModel),
-            typeof(IEmulatorRuntimeController))
+            typeof(IEmulatorRuntimeController), typeof(IEmulatorConfigurationController))
     {
     }
 

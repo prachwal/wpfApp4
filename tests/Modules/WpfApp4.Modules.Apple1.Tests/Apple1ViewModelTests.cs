@@ -47,6 +47,22 @@ public sealed class Apple1ViewModelTests : IDisposable
     private string PathOf(string name) => Path.Combine(_folder, name);
 
     [Fact]
+    public void ConfigurationAppliesRamAndRefusesMissingFirmware()
+    {
+        Assert.True(_vm.RomSets.Check("apple1", "minimonitor")!.IsAvailable);
+        Assert.Contains("monitor", _vm.RomSets.Check("apple1", "woz")!.Missing);
+        Assert.True(_vm.SetConfiguration(_vm.Configuration with { RamKb = 16 }));
+        Assert.True(_vm.Reset());
+        Assert.Equal(16, _session.RamKb);
+        var active = _vm.ActiveConfiguration;
+        Assert.True(_vm.SetConfiguration(Apple1Configurations.Catalog.Presets[0]));
+        Assert.True(_vm.Reset());
+        Assert.NotNull(_vm.ConfigurationRefusal);
+        Assert.Same(active, _vm.ActiveConfiguration);
+        Assert.Equal(16, _session.RamKb);
+    }
+
+    [Fact]
     public void WithoutRoms_StartsMiniMonitorAndRefusesOtherProfiles()
     {
         Run();

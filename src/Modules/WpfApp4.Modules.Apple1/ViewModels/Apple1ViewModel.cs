@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
 using WpfApp4.Emu.Devices.Cassette;
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Emu.Machines.Apple1;
 using WpfApp4.Modules.Apple1.Services;
 using WpfApp4.Services;
@@ -11,7 +12,7 @@ using WpfApp4.Services;
 namespace WpfApp4.ViewModels;
 
 /// <summary>Apple I screen: the shared raster machine screen plus the cassette recorder and listing paste.</summary>
-public sealed partial class Apple1ViewModel : RasterMachineViewModel, IEmulatorExpansionController
+public sealed partial class Apple1ViewModel : RasterMachineViewModel, IEmulatorExpansionController, IEmulatorConfigurationController
 {
     private const long MaxListingBytes = Apple1EmulatorSession.MaxPendingInput;
     private const string RamSettingKey = "apple1.ram";
@@ -23,6 +24,72 @@ public sealed partial class Apple1ViewModel : RasterMachineViewModel, IEmulatorE
     private readonly IClipboardService? _clipboard;
     private readonly IUserSettingsService _settings;
     private string? _tapePath;
+    private MachineConfiguration? _configuration;
+    private MachineConfiguration? _active;
+
+    public ConfigurationCatalog Catalog => Apple1Configurations.Catalog;
+    public IRomSetCatalog RomSets => new ProfileRomSetCatalog(Catalog, _session.MissingRoms);
+    public MachineConfiguration Configuration => _configuration ??= Apple1Configurations.For(_session.SelectedProfile, _session.RamKb);
+    public MachineConfiguration? ActiveConfiguration => IsPoweredOn ? _active ??= Apple1Configurations.For(_session.SelectedProfile, _session.RamKb) : null;
+    public string? ConfigurationRefusal { get; private set; }
+
+    public bool SetConfiguration(MachineConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        if (configuration.BoardKey != "apple1") return false;
+        _ = ActiveConfiguration;
+        _configuration = configuration;
+        OnPropertyChanged(nameof(Configuration));
+        return true;
+    }
+
+    protected override bool PrepareConfiguration()
+    {
+        var configuration = Configuration;
+        var previousProfile = _session.SelectedProfile;
+        int previousRam = _session.RamKb;
+        var profile = Catalog.Presets.FirstOrDefault(item => item.Parameter("romSet") == configuration.Parameter("romSet", "woz"));
+        if (profile is null || configuration.RamKb is not { } ram || (configuration.ClockHz is { } clock && clock != Apple1Machine.ClockHz)
+            || !new ConfigurationValidator(Catalog).ValidateForStart(configuration, RomSets).IsValid
+            || !_session.Configure(profile.Id, ram))
+        {
+            ConfigurationRefusal = Loc.Format("Configurator_Invalid", 1);
+            OnPropertyChanged(nameof(ConfigurationRefusal));
+            return false;
+        }
+        _active = configuration;
+        ConfigurationRefusal = null;
+        OnPropertyChanged(nameof(ActiveConfiguration));
+        OnPropertyChanged(nameof(ConfigurationRefusal));
+        if (previousProfile != _session.SelectedProfile || previousRam != _session.RamKb) PersistConfiguration();
+        return true;
+    }
+
+    protected override void OnProfileSelected() => SyncConfiguration();
+
+    protected override void AfterStateRestored()
+    {
+        SyncConfiguration();
+        base.AfterStateRestored();
+    }
+
+    private void SyncConfiguration()
+    {
+        _configuration = _active = Apple1Configurations.For(_session.SelectedProfile, _session.RamKb);
+        ConfigurationRefusal = null;
+        OnPropertyChanged(nameof(Configuration));
+        OnPropertyChanged(nameof(ActiveConfiguration));
+        OnPropertyChanged(nameof(ConfigurationRefusal));
+    }
+
+    private void PersistConfiguration() => _ = _settings.UpdateAsync(settings => settings with
+    {
+        MachineProfiles = new Dictionary<string, string>(settings.MachineProfiles, StringComparer.OrdinalIgnoreCase)
+        {
+            ["apple1"] = _session.SelectedProfile.Id,
+            [RamSettingKey] = _session.RamKb.ToString(CultureInfo.InvariantCulture),
+        },
+    });
 
     public Apple1ViewModel(
         Apple1EmulatorSession session,
@@ -200,6 +267,8 @@ public sealed partial class Apple1ViewModel : RasterMachineViewModel, IEmulatorE
         {
             return false;
         }
+
+        SyncConfiguration();
 
         _ = _settings.UpdateAsync(settings => settings with
         {

@@ -3267,6 +3267,11 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Configurator_Board" xml:space="preserve"><value>Płyta</value></data>
   <data name="Configurator_Ram" xml:space="preserve"><value>Pamięć (KB)</value></data>
   <data name="Configurator_RamBlocks" xml:space="preserve"><value>Bloki RAM</value></data>
+  <data name="Configurator_Firmware" xml:space="preserve"><value>Oprogramowanie układowe</value></data>
+  <data name="Configurator_SystemRom" xml:space="preserve"><value>ROM systemowy</value></data>
+  <data name="Configurator_ExpansionInterface" xml:space="preserve"><value>Interfejs rozszerzeń</value></data>
+  <data name="Configurator_On" xml:space="preserve"><value>Włączony</value></data>
+  <data name="Configurator_Off" xml:space="preserve"><value>Wyłączony</value></data>
   <data name="Configurator_Clock" xml:space="preserve"><value>Zegar (Hz)</value></data>
   <data name="Configurator_Parameters" xml:space="preserve"><value>Parametry i zestawy ROM</value></data>
   <data name="Configurator_RomAvailable" xml:space="preserve"><value>Zestaw ROM dostępny</value></data>

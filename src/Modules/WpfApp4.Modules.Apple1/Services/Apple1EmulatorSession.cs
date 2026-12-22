@@ -183,6 +183,19 @@ public sealed class Apple1EmulatorSession : IRasterMachineSession, IDisposable, 
         return true;
     }
 
+    public bool Configure(string profileId, int ramKb)
+    {
+        if (!Apple1Machine.RamSizesKb.Contains(ramKb) || Apple1Profile.FindById(profileId) is not { } profile
+            || !TryLoadRoms(profile, out Apple1Roms? roms)) return false;
+        lock (_sync)
+        {
+            if (SelectedProfile == profile && RamKb == ramKb) return true;
+            RamKb = ramKb;
+            ReplaceUnsafe(profile, roms!);
+        }
+        return true;
+    }
+
     public void PowerCycle()
     {
         lock (_sync)

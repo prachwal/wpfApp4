@@ -55,6 +55,27 @@ public sealed class Trs80ViewModelTests : IDisposable
     }
 
     [Fact]
+    public void ConfigurationAppliesHardwareAndRejectsImpossibleRam()
+    {
+        Assert.True(_vm.RomSets.Check("trs80-model-1", "demo")!.IsAvailable);
+        Assert.Contains("system", _vm.RomSets.Check("trs80-model-1", "level2")!.Missing);
+        var config = _vm.Configuration with
+        {
+            RamKb = 16,
+            Parameters = new Dictionary<string, string> { ["romSet"] = "demo", ["expansion"] = "off" },
+        };
+        Assert.True(_vm.SetConfiguration(config));
+        Assert.True(_vm.Reset());
+        Assert.Equal(16, _session.RamKb);
+        Assert.False(_session.HasExpansionInterface);
+        Assert.True(_vm.SetConfiguration(config with { RamKb = 48 }));
+        Assert.True(_vm.Reset());
+        Assert.NotNull(_vm.ConfigurationRefusal);
+        Assert.Equal(16, _session.RamKb);
+        Assert.False(_session.HasExpansionInterface);
+    }
+
+    [Fact]
     public void WithoutLevel2Rom_ShouldSayWhatIsMissingAndRunTheDemo()
     {
         Assert.Equal("trs80-demo", _vm.SelectedProfileId);

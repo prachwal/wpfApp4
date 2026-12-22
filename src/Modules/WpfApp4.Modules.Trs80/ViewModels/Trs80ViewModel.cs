@@ -6,6 +6,7 @@ using Microsoft.Win32;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Machines.Trs80;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Modules.Trs80.Services;
 using WpfApp4.Services;
@@ -13,7 +14,7 @@ using WpfApp4.Services;
 namespace WpfApp4.ViewModels;
 
 /// <summary>TRS-80 Model I screen: the shared raster machine screen plus cassette, disk and memory.</summary>
-public sealed partial class Trs80ViewModel : RasterMachineViewModel, IEmulatorExpansionController, IEmulatorCopyExpansions, IEmulatorPrinterController, IEmulatorPrinterNotifications
+public sealed partial class Trs80ViewModel : RasterMachineViewModel, IEmulatorExpansionController, IEmulatorCopyExpansions, IEmulatorPrinterController, IEmulatorPrinterNotifications, IEmulatorConfigurationController
 {
     public const string InterfaceExpansionId = "expansion-interface";
 
@@ -27,6 +28,75 @@ public sealed partial class Trs80ViewModel : RasterMachineViewModel, IEmulatorEx
     private readonly PrintoutPreviewViewModel _printout;
     private string? _tapePath;
     private readonly string?[] _diskPaths = new string?[Trs80ExpansionInterface.DriveCount];
+    private MachineConfiguration? _configuration;
+    private MachineConfiguration? _active;
+
+    public ConfigurationCatalog Catalog => Trs80Configurations.Catalog;
+    public IRomSetCatalog RomSets => new ProfileRomSetCatalog(Catalog, id =>
+        Trs80Profile.FindById(id) is { NeedsLevel2Rom: true } && !_session.HasLevel2Rom ? [Trs80EmulatorSession.Level2RomFile] : []);
+    public MachineConfiguration Configuration => _configuration ??= CurrentConfiguration();
+    public MachineConfiguration? ActiveConfiguration => IsPoweredOn ? _active ??= CurrentConfiguration() : null;
+    public string? ConfigurationRefusal { get; private set; }
+
+    private MachineConfiguration CurrentConfiguration() =>
+        Trs80Configurations.For(_session.SelectedProfile, _session.RamKb, _session.HasExpansionInterface);
+
+    public bool SetConfiguration(MachineConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        if (configuration.BoardKey != "trs80-model-1") return false;
+        _ = ActiveConfiguration;
+        _configuration = configuration;
+        OnPropertyChanged(nameof(Configuration));
+        return true;
+    }
+
+    protected override bool PrepareConfiguration()
+    {
+        var configuration = Configuration;
+        string previousProfile = _session.SelectedProfileId;
+        int previousRam = _session.RamKb;
+        bool previousExpansion = _session.HasExpansionInterface;
+        var profile = Trs80Profile.All.FirstOrDefault(item => (item.NeedsLevel2Rom ? "level2" : "demo") == configuration.Parameter("romSet", "level2"));
+        bool expansion = configuration.Parameter("expansion", "on") == "on";
+        if (profile is null || configuration.RamKb is not { } ram
+            || (configuration.ClockHz is { } clock && clock != Trs80Machine.ClockHz)
+            || !new ConfigurationValidator(Catalog).ValidateForStart(configuration, RomSets).IsValid
+            || !_session.Configure(profile.Id, ram, expansion))
+        {
+            ConfigurationRefusal = Loc.Format("Configurator_Invalid", 1);
+            OnPropertyChanged(nameof(ConfigurationRefusal));
+            return false;
+        }
+        _active = configuration;
+        ConfigurationRefusal = null;
+        OnPropertyChanged(nameof(ActiveConfiguration));
+        OnPropertyChanged(nameof(ConfigurationRefusal));
+        if (previousProfile != profile.Id || previousRam != ram || previousExpansion != expansion)
+        {
+            Persist(MachineId, profile.Id);
+            Persist(RamSettingKey, ram.ToString(CultureInfo.InvariantCulture));
+            Persist(InterfaceSettingKey, expansion ? "1" : "0");
+        }
+        return true;
+    }
+
+    protected override void OnProfileSelected() => SyncConfiguration();
+
+    protected override void AfterStateRestored()
+    {
+        SyncConfiguration();
+        base.AfterStateRestored();
+    }
+
+    private void SyncConfiguration()
+    {
+        _configuration = _active = CurrentConfiguration();
+        ConfigurationRefusal = null;
+        OnPropertyChanged(nameof(Configuration));
+        OnPropertyChanged(nameof(ActiveConfiguration));
+        OnPropertyChanged(nameof(ConfigurationRefusal));
+    }
 
     private static IReadOnlyList<PrinterPanelChoice> PrinterExpansionChoices =>
         [.. PrinterProfiles.For(PrinterTransport.Centronics).Select(profile => new PrinterPanelChoice(profile.Id, profile.Name))];
@@ -510,6 +580,7 @@ public sealed partial class Trs80ViewModel : RasterMachineViewModel, IEmulatorEx
         }
 
         Persist(RamSettingKey, ramKb.ToString(CultureInfo.InvariantCulture));
+        SyncConfiguration();
         StatusMessage = string.Empty;
         AfterMachineReplaced();
         return true;
@@ -549,6 +620,7 @@ public sealed partial class Trs80ViewModel : RasterMachineViewModel, IEmulatorEx
 
         Persist(InterfaceSettingKey, present ? "1" : "0");
         Persist(RamSettingKey, _session.RamKb.ToString(CultureInfo.InvariantCulture));
+        SyncConfiguration();
         StatusMessage = string.Empty;
         AfterMachineReplaced();
         return true;

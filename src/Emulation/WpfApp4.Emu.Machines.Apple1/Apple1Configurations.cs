@@ -14,7 +14,7 @@ public static class Apple1Configurations
 
     private static readonly BoardSpec Board = new("apple1", "Apple I", [], Apple1Machine.RamSizesKb,
         Apple1Machine.DefaultRamKb, [Apple1Machine.ClockHz], Apple1Machine.ClockHz,
-        [new("romSet", "Firmware", ParameterKind.RomSet, [], "woz")], RomSets);
+        [new("romSet", "Configurator_Firmware", ParameterKind.RomSet, [], "woz")], RomSets);
 
     public static ConfigurationCatalog Catalog { get; } = new("apple1", [Board], [], [],
         [.. Apple1Profile.All.Select(profile => Create(profile, Apple1Machine.DefaultRamKb))]);

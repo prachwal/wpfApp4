@@ -117,7 +117,7 @@ public abstract partial class RasterMachineViewModel :
                 string label = parameter.Kind == WpfApp4.Emu.Abstractions.Configuration.Machines.ParameterKind.RomSet
                     ? board!.RomSetList.FirstOrDefault(set => set.Id == value)?.Label ?? value
                     : parameter.Options.FirstOrDefault(option => option.Value == value)?.Label ?? value;
-                lines.Add(Loc.GetString(parameter.Label) + ": " + label);
+                lines.Add(Loc.GetString(parameter.Label) + ": " + Loc.GetString(label));
             }
             return string.Join(Environment.NewLine, lines);
         }

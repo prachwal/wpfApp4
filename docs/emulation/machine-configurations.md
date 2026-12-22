@@ -36,6 +36,8 @@ Plus/4 i PET używają także kontroli rozmiaru ROM przez sesję. Brak lub
 nieprawidłowy ROM blokuje zastosowanie ustawień i zachowuje działającą maszynę.
 VIC-20 stosuje wybrane bloki RAM, Plus/4 wybiera płytę i region, a PET
 ogranicza wybór do obsługiwanych kombinacji modelu, RAM i firmware.
+Apple I stosuje wybór monitora i RAM, a TRS-80 wybór ROM, RAM i Expansion
+Interface. W TRS-80 bez interfejsu dostępne jest najwyżej 16 KB RAM.
 
 ## Ograniczenia
 

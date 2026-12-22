@@ -21,7 +21,7 @@ public sealed class Apple1Module : MachineModuleBase
                 BadgeCaptionSize: 15,
                 BadgeOverride: "pack://application:,,,/WpfApp4.Modules.Apple1;component/Resources/Apple1Badge.xaml"),
             typeof(Apple1EmulatorSession), typeof(Apple1ViewModel),
-            typeof(IEmulatorRuntimeController))
+            typeof(IEmulatorRuntimeController), typeof(IEmulatorConfigurationController))
     {
     }
 

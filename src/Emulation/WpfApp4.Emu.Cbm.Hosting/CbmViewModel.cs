@@ -35,7 +35,7 @@ public abstract partial class CbmViewModel :
     private IRomSetCatalog? _romSets;
 
     public abstract ConfigurationCatalog Catalog { get; }
-    public IRomSetCatalog RomSets => _romSets ??= new ProfileRomCatalog(Catalog, _session);
+    public IRomSetCatalog RomSets => _romSets ??= new ProfileRomSetCatalog(Catalog, _session.MissingRoms);
     public MachineConfiguration Configuration => _configuration ??= CurrentConfiguration();
     public MachineConfiguration? ActiveConfiguration => IsPoweredOn ? _activeConfiguration ??= CurrentConfiguration() : null;
     public string? ConfigurationRefusal { get; private set; }
@@ -95,23 +95,6 @@ public abstract partial class CbmViewModel :
     {
         SynchronizeConfiguration();
         base.AfterStateRestored();
-    }
-
-    private sealed class ProfileRomCatalog(ConfigurationCatalog catalog, CbmEmulatorSession session) : IRomSetCatalog
-    {
-        public IReadOnlyList<RomSetStatus> Status(string boardKey) => catalog.Board(boardKey)?.RomSetList
-            .Select(set => Check(boardKey, set.Id)).OfType<RomSetStatus>().ToArray() ?? [];
-
-        public RomSetStatus? Check(string boardKey, string romSetId)
-        {
-            var set = catalog.Board(boardKey)?.RomSetList.FirstOrDefault(item => item.Id == romSetId);
-            var profile = catalog.Presets.FirstOrDefault(item => item.BoardKey == boardKey && item.Parameter("romSet") == romSetId);
-            if (set is null || profile is null) return null;
-            var missing = session.MissingRoms(profile.Id);
-            var roles = set.Files.Where(file => file.Paths.Any(path =>
-                missing.Contains(Path.GetFileName(path), StringComparer.OrdinalIgnoreCase))).Select(file => file.Role).ToArray();
-            return new(set, missing.Count == 0, roles);
-        }
     }
 
     private const string DiskWriteExpansionId = "disk-write";
