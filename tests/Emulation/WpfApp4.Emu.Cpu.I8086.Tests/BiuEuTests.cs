@@ -147,6 +147,27 @@ public sealed class BiuEuTests(ITestOutputHelper output)
         Assert.StartsWith($"{cycles - 1}:CODE:T1:", cpu.LastStepBusTrace[^1], StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void EmptyQueue_ShouldPrefetchAfterTheOpcodeBeingFetched()
+    {
+        var ram = new Ram();
+        new byte[] { 0xB8, 0x34, 0x12, 0x31, 0xDB, 0x89, 0xD9, 0x90 }.CopyTo(ram.Memory, 0x500);
+        var cpu = new Cpu8086(ram, ram, is8088: true, exactTimingEnabled: true);
+        cpu.SetRegister("CS", 0);
+        cpu.Jump(0x500);
+        cpu.LoadPrefetchQueue([]);
+        cpu.PrimeEmptyQueueInstruction();
+        var fetches = new List<string>();
+        for (var step = 0; step < 3; step++)
+        {
+            cpu.Step();
+            fetches.AddRange(cpu.LastStepBusTrace.Where(t => t.Contains(":CODE:T1:", StringComparison.Ordinal)));
+        }
+        Assert.True(fetches.Count >= 3);
+        for (var index = 0; index < fetches.Count; index++)
+            Assert.Contains($":CODE:T1:{0x502 + index:X5}:", fetches[index], StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

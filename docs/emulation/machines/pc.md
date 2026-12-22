@@ -56,16 +56,24 @@ Nie modelujemy jeszcze zmian rejestrów i palety w trakcie rysowania ramki,
 zakłóceń śniegu ani dekodowania sygnału composite.
 
 Testy `PcCgaTests` sprawdzają zegar, VSYNC i raster bloków. W aplikacji
-tester CGA wyświetlił wzorce RGBI przez MCP. Oryginalny 8088 MPH zatrzymał
-się na kalibracji z wynikiem 1250 taktów PIT, 26% poza oczekiwaniem.
+tester CGA wyświetlił wzorce RGBI przez MCP. Profile 5150/5160 domyślnie
+włączają opcję `exacttiming`; można ją wyłączyć w konfiguratorze. Oryginalny
+8088 MPH w profilu 5150 CGA uzyskał 1632 takty PIT i zwrócił `FALSE`.
+Oczekiwane okno wynosi 1668–1688. W trybie szybkim pomiar wyniósł 1250.
 Area 5150 z kopii dyskietki i dysku XT-IDE uruchomiła kod, lecz po
 12–40 s obraz pozostał czarny. Bramka obu dem nie została zaliczona.
-Dokładność BIU/EU wymaga dalszej pracy w T20; sam wynik nie rozstrzyga
-przyczyny bramki Area 5150.
+W T20 poprawiono powtórne pobranie z nieaktualnego adresu podczas przygotowania
+BIU. Dla źródła testu CPU z artykułu MartyPC przebieg bez DMA zmienił się
+z 7604 na 6171 cykli, wobec 6328 na sprzęcie. Z odświeżaniem wynik wynosi
+6526 wobec 6676 cykli. Pozostają różnice faz skoków, kolejki i pracy EU.
+Próbka SST 8088 obejmowała 25 000 wektorów. Zgodność wyniosła 76,8%
+funkcjonalnie i 41,4% dla liczby cykli, jak przed zmianą. Pełna zgodność T20
+i bramka Area 5150 pozostają otwarte.
 
 Źródła [CGA](https://book.martypc.net/display-graphics/cga),
 [czasy dostępu CGA](https://www.reenigne.org/blog/the-cga-wait-states/),
-[pomiar CPU 8088 MPH](https://martypc.blogspot.com/2023/08/the-8088mph-cpu-test.html).
+[pomiar CPU 8088 MPH](https://martypc.blogspot.com/2023/08/the-8088mph-cpu-test.html),
+[analiza magistrali 8088](https://martypc.blogspot.com/2024/02/the-complete-bus-logic-of-intel-8088.html).
 
 ## Port gier i klawiatura XT
 
