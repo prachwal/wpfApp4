@@ -54,7 +54,11 @@ public sealed class PcHardwareMapperTests
         var check = PcStartCheck.Run(PcModuleConfigurations.FindBasic(id)!);
 
         Assert.True(check.CanStart, string.Join(", ", check.InvalidCodes.Concat(check.Gaps)));
-        Assert.Equal(LegacyXt(video, xtIde: false) with { XtIdeRomAddress = PcHardwareMapper.DefaultXtIdeRomAddress }, check.Mapping!.Xt);
+        Assert.Equal(LegacyXt(video, xtIde: false) with
+        {
+            XtIdeRomAddress = PcHardwareMapper.DefaultXtIdeRomAddress,
+            XtSwitches = board == PcBoards.Ibm5160Key
+        }, check.Mapping!.Xt);
         Assert.Equal(board, check.Mapping.Board.Key);
     }
 
@@ -112,7 +116,7 @@ public sealed class PcHardwareMapperTests
         // The XT-IDE ROM default (CA000) no longer overlaps the VGA BIOS (C0000-C95FF), so no card needs a jumper change.
         var mapped = Map(ProfileLike(preset, video)).Xt;
 
-        Assert.Equal(LegacyXt(video, xtIde: true) with { XtIdeRomAddress = 0xCA000 }, mapped);
+        Assert.Equal(LegacyXt(video, xtIde: true) with { XtIdeRomAddress = 0xCA000, XtSwitches = preset == PcBoards.Ibm5160Key }, mapped);
     }
 
     public static TheoryData<string, string> XtProfiles()
@@ -146,9 +150,9 @@ public sealed class PcHardwareMapperTests
     }
 
     [Fact]
-    public void Preset5160_EqualsPreset5150ApartFromBoard()
+    public void Preset5160_UsesXtSwitchWiring()
     {
-        Assert.Equal(Map(Preset("ibm-pc-5150")).Xt, Map(Preset("ibm-pc-5160")).Xt);
+        Assert.Equal(Map(Preset("ibm-pc-5150")).Xt! with { XtSwitches = true }, Map(Preset("ibm-pc-5160")).Xt);
     }
 
     [Fact]

@@ -49,6 +49,29 @@ public sealed class Ppi8255Tests
     }
 
     [Fact]
+    public void XtKeyboard_ShouldLatchUntilPortBBitSevenClearsIt()
+    {
+        var ppi = new Ppi8255(ibm5150: true, xtSwitches: true);
+        var interrupts = 0;
+        ppi.ScanCodeConsumed += () => interrupts++;
+        ppi.Out(0x63, 0x99);
+        ppi.Out(0x61, 0x40);
+        Assert.True(ppi.TryEnqueueKeyScanCodes([0x1E, 0x9E]));
+        Assert.Equal(1, interrupts);
+        Assert.Equal(0x1E, ppi.In(0x60));
+        Assert.Equal(0x1E, ppi.In(0x60));
+        ppi.Out(0x61, 0xC0);
+        Assert.Equal(0, ppi.In(0x60));
+        ppi.Out(0x61, 0x40);
+        ppi.Advance(Ppi8255.KeyboardInterval);
+        Assert.Equal(2, interrupts);
+        Assert.Equal(0x9E, ppi.In(0x60));
+        ppi.Out(0x61, 0xC0);
+        ppi.Out(0x61, 0x40);
+        Assert.Equal(0, ppi.In(0x60));
+    }
+
+    [Fact]
     public void IbmKeyboard_ShouldSignalSelfTestAfterClockHeldLowAndInterfaceEnabled()
     {
         var ppi = new Ppi8255(ibm5150: true);

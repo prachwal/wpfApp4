@@ -5,6 +5,24 @@ namespace WpfApp4.Emu.Tests.Devices;
 public sealed class Pic8259Tests
 {
     [Fact]
+    public void Icw1_ShouldClearPendingAndInServiceRequestsAndRestoreIrrReadSelection()
+    {
+        var pic = new Pic8259();
+        pic.RequestIrq(1);
+        Assert.True(pic.TryAcknowledge(out _));
+        pic.RequestIrq(3);
+        pic.Out(0x20, 0x0B);
+        pic.Out(0x21, 0xFF);
+
+        pic.Out(0x20, 0x11);
+
+        Assert.Equal(0, pic.RequestRegister);
+        Assert.Equal(0, pic.InServiceRegister);
+        Assert.Equal(0, pic.MaskRegister);
+        Assert.Equal(0, pic.In(0x20));
+    }
+
+    [Fact]
     public void Acknowledge_ShouldReturnHighestUnmaskedVectorAndRespectMask()
     {
         var pic = new Pic8259();

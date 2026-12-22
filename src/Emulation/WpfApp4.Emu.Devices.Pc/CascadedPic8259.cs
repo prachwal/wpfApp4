@@ -7,6 +7,7 @@ public sealed class CascadedPic8259 : IPortMapped
 {
     private readonly Pic8259 _master = new();
     private readonly Pic8259 _slave = new(0x70);
+    private bool _cascadeAsserted;
 
     public string Name => "Dual Intel 8259A PIC";
     public bool InterruptPending
@@ -42,7 +43,7 @@ public sealed class CascadedPic8259 : IPortMapped
         ValidateState(state);
         _master.RestoreState(state.Master);
         _slave.RestoreState(state.Slave);
-        SynchronizeCascadeRequest();
+        _cascadeAsserted = _slave.InterruptPending;
     }
 
     public void RequestIrq(int irq)
@@ -68,8 +69,11 @@ public sealed class CascadedPic8259 : IPortMapped
     {
         SynchronizeCascadeRequest();
         if (!_master.TryAcknowledge(out vector)) return false;
-        if (vector == _master.VectorBase + 2 && _slave.TryAcknowledge(out var slaveVector))
-            vector = slaveVector;
+        if (vector == _master.VectorBase + 2)
+        {
+            _cascadeAsserted = false;
+            if (_slave.TryAcknowledge(out var slaveVector)) vector = slaveVector;
+        }
         SynchronizeCascadeRequest();
         return true;
     }
@@ -99,6 +103,7 @@ public sealed class CascadedPic8259 : IPortMapped
     {
         _master.Reset();
         _slave.Reset();
+        _cascadeAsserted = false;
     }
 
     public void Advance(long cycles)
@@ -107,7 +112,13 @@ public sealed class CascadedPic8259 : IPortMapped
         _slave.Advance(cycles);
     }
 
-    private void SynchronizeCascadeRequest() => _master.SetIrqRequest(2, _slave.InterruptPending);
+    private void SynchronizeCascadeRequest()
+    {
+        var asserted = _slave.InterruptPending;
+        if (asserted == _cascadeAsserted) return;
+        _cascadeAsserted = asserted;
+        _master.SetIrqRequest(2, asserted);
+    }
     private static void ValidatePicState(Pic8259State state)
     {
         ArgumentNullException.ThrowIfNull(state);

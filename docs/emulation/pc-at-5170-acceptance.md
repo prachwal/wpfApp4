@@ -82,6 +82,41 @@ Próba MCP na bieżącym buildzie z `exacttiming` uruchomiła FreeDOS z kopii HD
 
 Pomiar Release na pustej magistrali, najlepszy z pięciu przebiegów, dał dla `AtBus.Advance(6)` × 5 mln 389,5 → 409,3 ms przy 6 MHz, 323,6 → 337,4 ms przy 10 MHz i 392,5 → 416,5 ms przy 10 MHz z COM1. `Machine.Run` dla 3 mln taktów dał odpowiednio 25,2 → 25,0 ms, 23,7 → 24,3 ms i 28,1 → 24,4 ms. Wszystkie pomiary alokacji wyniosły 0 B. Powtórzenia wykazały wyższy czas `Advance`; wyniki zależą od obciążenia hosta.
 
+## T31 — przerwania i zegary
+
+Testy urządzeń obejmują tryby PIT 0–5, bramki, zatrzask odczytu i granice taktów,
+maski PIC, IRR/ISR, EOI, kaskadę oraz polecenia i kolejki 8042. ICW1 zeruje
+IRR i ISR, a utrzymany sygnał kaskady nie tworzy nowego zbocza. Model PIC
+upraszcza przebieg INTA i nie emuluje wszystkich przypadków przerwania pozornego.
+
+Na AT bit 4 portu 61h zmienia się na zboczu OUT1 PIT. Na XT impuls PB7
+czyści zatrzask klawiatury, a przełączniki SW1 są odczytywane przez PC0–PC3
+z wyborem połówki przez PB3. Odczyt rejestru C RTC kasuje flagi i zwalnia IRQ8.
+RESET zachowuje kalendarz i RAM, kasuje bity włączenia przerwań i SQWE.
+Ustawienie SET wstrzymuje aktualizację i kasuje UIE.
+Reset dzielnika zatrzymuje zegar i przerwania okresowe. Po jego zwolnieniu
+pierwsza aktualizacja następuje po pół sekundy.
+
+Podstawy stanowią [Intel 8259A](https://www.scs.stanford.edu/26sp-cs212/pintos/specs/8259A.pdf),
+[Intel 8253](https://datasheet.lcsc.com/datasheet/pdf/8183a3872317c3c0684882d5099c342c.pdf?productCode=C3231603),
+[Motorola MC146818A](https://www.scs.stanford.edu/23wi-cs212/pintos/specs/mc146818a.pdf) oraz
+[IBM PC/XT Technical Reference](https://bitsavers.trailing-edge.com/pdf/ibm/pc/xt/6361459_PC_XT_Technical_Reference_Apr84.pdf).
+Model 8042 i RTC nie odtwarza elektrycznych czasów sygnałów ani pełnego
+przebiegu oscylatora. [ATIRQ](../../tools/dos/pctest/README.md) sprawdza
+interfejsy przez program DOS.
+
+Próba rozruchu syntetycznej dyskietki 360 KB na 5160 z lokalnym BIOS-em
+GLaBIOS 5150 zatrzymała się przed wczytaniem sektora. Brak osobnego BIOS-u
+5160 ogranicza weryfikację klawiatury XT w działającej maszynie. Zatrzask PB7
+i wybór przełączników sprawdzają testy jednostkowe.
+
+Na bieżącym buildzie MCP uruchomiło FreeDOS i `ATIRQ` z wynikiem `PIC OK`,
+`REFRESH OK`, `PIT OK`, `RTC OK`, `KBC OK`. Testy urządzeń przeszły 211/211,
+mapowania 124/124, a testy maszyn PC 505 z 4 pominiętymi. Pomiar Release
+`AtBusPerformanceTests`, najlepszy z pięciu przebiegów, dał dla `Advance(6)`
+× 5 mln 405,9 ms przy 6 MHz, 337,6 ms przy 10 MHz i 423,8 ms przy 10 MHz
+z COM1. Alokacje wyniosły 0 B. Wyniki zależą od obciążenia hosta.
+
 ## Ograniczenia
 
 - Nieudokumentowane zachowania i pełna zgodność trybu chronionego wymagają

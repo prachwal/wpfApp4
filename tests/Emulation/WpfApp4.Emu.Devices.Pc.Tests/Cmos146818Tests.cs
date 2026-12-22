@@ -70,7 +70,7 @@ public sealed class Cmos146818Tests
         var saved = cmos.CaptureState();
 
         cmos.Advance(10);
-        Assert.Equal(1024, savedIrqs);
+        Assert.Equal(1, savedIrqs); // IRQ remains asserted until C is read.
         Assert.Equal(0xD0, Read(cmos, 0x0C));
         Assert.Equal(46, Read(cmos, 0x00));
 
@@ -80,9 +80,72 @@ public sealed class Cmos146818Tests
         restored.RestoreState(saved);
         restored.Advance(10);
 
-        Assert.Equal(1, restoredIrqs);
+        Assert.Equal(0, restoredIrqs);
         Assert.Equal(0xD0, Read(restored, 0x0C));
         Assert.Equal(46, Read(restored, 0x00));
+        restored.Advance(32);
+        Assert.Equal(1, restoredIrqs);
+    }
+
+    [Fact]
+    public void ResetAndSet_ShouldClearOnlyDocumentedControlBits()
+    {
+        var clears = 0;
+        var cmos = new Cmos146818(cpuClockHz: 32768, clearIrq8: () => clears++);
+        Write(cmos, 0x00, 0x45);
+        Write(cmos, 0x0E, 0xA5);
+        Write(cmos, 0x0B, 0x7F);
+        cmos.Advance(32);
+        Write(cmos, 0x0B, 0xFF);
+        Assert.Equal(0xEF, Read(cmos, 0x0B)); // SET clears UIE.
+        cmos.Advance(32768);
+        Assert.Equal(0x45, Read(cmos, 0x00));
+        cmos.Reset();
+        Assert.Equal(1, clears);
+        Assert.Equal(0x87, Read(cmos, 0x0B));
+        Assert.Equal(0, Read(cmos, 0x0C));
+        Assert.Equal(0xA5, Read(cmos, 0x0E));
+        Assert.Equal(0x45, Read(cmos, 0x00));
+    }
+
+    [Fact]
+    public void EnablingPeriodicInterruptWithPendingFlag_ShouldAssertUntilRegisterCIsRead()
+    {
+        var requests = 0;
+        var clears = 0;
+        var cmos = new Cmos146818(() => requests++, cpuClockHz: 32768, clearIrq8: () => clears++);
+        cmos.Advance(32);
+        Assert.Equal(0, requests);
+        Write(cmos, 0x0B, 0x42);
+        cmos.Advance(64);
+        Assert.Equal(1, requests);
+        Assert.Equal(0xC0, Read(cmos, 0x0C));
+        Assert.Equal(1, clears);
+        cmos.Advance(32);
+        Assert.Equal(2, requests);
+    }
+
+    [Theory]
+    [InlineData(0x66)]
+    [InlineData(0x76)]
+    public void DividerReset_ShouldStopEventsAndRestartWithHalfSecondToFirstUpdate(byte reset)
+    {
+        var requests = 0;
+        var cmos = new Cmos146818(() => requests++, cpuClockHz: 32768);
+        Write(cmos, 0x00, 0x45);
+        Write(cmos, 0x0B, 0x50);
+        Write(cmos, 0x0A, reset);
+        cmos.Advance(65536);
+        Assert.Equal(0x45, Read(cmos, 0x00));
+        Assert.Equal(0, Read(cmos, 0x0C));
+        Assert.Equal(0, requests);
+        Assert.Equal(0, Read(cmos, 0x0A) & 0x80);
+        Write(cmos, 0x0A, 0x26);
+        cmos.Advance(16383);
+        Assert.Equal(0x45, Read(cmos, 0x00));
+        cmos.Advance(1);
+        Assert.Equal(0x46, Read(cmos, 0x00));
+        Assert.Equal(1, requests);
     }
 
     [Fact]

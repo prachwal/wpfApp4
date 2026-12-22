@@ -9,6 +9,7 @@ public sealed class Cmos146818 : IPortMapped
 {
     private readonly byte[] _ram = new byte[64];
     private readonly Action? _requestIrq8;
+    private readonly Action? _clearIrq8;
     private readonly long _cpuClockHz;
     private readonly string? _filePath;
     private readonly ushort _basePort;
@@ -16,10 +17,11 @@ public sealed class Cmos146818 : IPortMapped
     private long _subsecondCycles;
     private long _periodicCycles;
 
-    public Cmos146818(Action? requestIrq8 = null, long cpuClockHz = 6_000_000, string? profile = null, string? storageDirectory = null, TimeProvider? timeProvider = null, int installedRamBytes = 2 * 1024 * 1024, ushort basePort = 0x70)
+    public Cmos146818(Action? requestIrq8 = null, long cpuClockHz = 6_000_000, string? profile = null, string? storageDirectory = null, TimeProvider? timeProvider = null, int installedRamBytes = 2 * 1024 * 1024, ushort basePort = 0x70, Action? clearIrq8 = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(cpuClockHz);
         _requestIrq8 = requestIrq8;
+        _clearIrq8 = clearIrq8;
         _cpuClockHz = cpuClockHz;
         _basePort = basePort;
         Ports = [new(basePort, (ushort)(basePort + 1))];
@@ -175,25 +177,40 @@ public sealed class Cmos146818 : IPortMapped
         if (port != _basePort + 1) return;
         var register = (byte)(_index & 0x3F);
         if (register == 0x0C || register == 0x0D) return;
-        if (register == 0x0A) { _ram[register] = (byte)((value & 0x7F) | (_ram[register] & 0x80)); return; }
-        if (register == 0x0B) { _ram[register] = value; return; }
+        if (register == 0x0A)
+        {
+            var wasReset = DividerReset;
+            _ram[register] = (byte)(value & 0x7F);
+            if (DividerReset) _subsecondCycles = _periodicCycles = 0;
+            else if (wasReset) _subsecondCycles = _cpuClockHz / 2;
+            return;
+        }
+        if (register == 0x0B)
+        {
+            _ram[register] = (byte)((value & 0x80) != 0 ? value & ~0x10 : value);
+            UpdateInterrupt();
+            return;
+        }
         _ram[register] = value;
         if (register is >= 0x0E and <= 0x3F) { UpdateChecksum(); Save(); }
     }
 
-    public void Reset() { _index = 0; _ram[0x0C] = 0; }
+    public void Reset()
+    {
+        _index = 0;
+        _ram[0x0B] &= 0x87; // RESET clears PIE, AIE, UIE and SQWE; calendar and RAM survive.
+        if ((_ram[0x0C] & 0x80) != 0) _clearIrq8?.Invoke();
+        _ram[0x0C] = 0;
+    }
 
     public void Advance(long cycles)
     {
-        if (cycles <= 0) return;
-        if ((_ram[0x0B] & 0x80) == 0)
+        if (cycles <= 0 || DividerReset) return;
+        _subsecondCycles += cycles;
+        while (_subsecondCycles >= _cpuClockHz)
         {
-            _subsecondCycles += cycles;
-            while (_subsecondCycles >= _cpuClockHz)
-            {
-                _subsecondCycles -= _cpuClockHz;
-                UpdateClock();
-            }
+            _subsecondCycles -= _cpuClockHz;
+            if ((_ram[0x0B] & 0x80) == 0) UpdateClock();
         }
         var rate = _ram[0x0A] & 0x0F;
         var periodicHz = rate switch { 0 => 0, 1 => 256, 2 => 128, _ => 32768 >> (rate - 1) };
@@ -202,10 +219,10 @@ public sealed class Cmos146818 : IPortMapped
             _periodicCycles += cycles * periodicHz;
             var ticks = _periodicCycles / _cpuClockHz;
             _periodicCycles %= _cpuClockHz;
-            for (long i = 0; i < ticks; i++)
+            if (ticks > 0)
             {
                 _ram[0x0C] |= 0x40;
-                RaiseIrqIfEnabled(0x40);
+                UpdateInterrupt();
             }
         }
     }
@@ -216,11 +233,14 @@ public sealed class Cmos146818 : IPortMapped
         if (register != 0x0C) return _ram[register];
         var value = _ram[register];
         _ram[register] = 0;
+        if ((value & 0x80) != 0) _clearIrq8?.Invoke();
         return value;
     }
 
     // UIP (0Ah bit 7) trwa około 244 µs przed każdą zmianą sekundy, jak w MC146818 (nie 1% sekundy).
-    private bool UpdateInProgress() => _cpuClockHz - _subsecondCycles <= _cpuClockHz * 244 / 1_000_000;
+    private bool DividerReset => (_ram[0x0A] & 0x60) == 0x60;
+    private bool UpdateInProgress() => !DividerReset && (_ram[0x0B] & 0x80) == 0
+        && _cpuClockHz - _subsecondCycles <= _cpuClockHz * 244 / 1_000_000;
 
     private void UpdateClock()
     {
@@ -235,12 +255,19 @@ public sealed class Cmos146818 : IPortMapped
         SetCalendar(next);
         _ram[0x0C] |= 0x10;
         if (AlarmMatches(binary, hour24)) _ram[0x0C] |= 0x20;
-        RaiseIrqIfEnabled(0x10); RaiseIrqIfEnabled(0x20);
+        UpdateInterrupt();
     }
 
     private bool AlarmMatches(bool binary, bool hour24) => MatchesAlarm(1, Decode(_ram[1], binary), Decode(_ram[0], binary)) && MatchesAlarm(3, Decode(_ram[3], binary), Decode(_ram[2], binary)) && MatchesAlarm(5, DecodeHour(_ram[5], binary, hour24), DecodeHour(_ram[4], binary, hour24));
     private bool MatchesAlarm(int index, int alarm, int current) => (_ram[index] & 0xC0) == 0xC0 || alarm == current;
-    private void RaiseIrqIfEnabled(byte flag) { if ((_ram[0x0B] & flag) == 0) return; _ram[0x0C] |= 0x80; _requestIrq8?.Invoke(); }
+    private void UpdateInterrupt()
+    {
+        var wasAsserted = (_ram[0x0C] & 0x80) != 0;
+        var asserted = (_ram[0x0C] & _ram[0x0B] & 0x70) != 0;
+        _ram[0x0C] = (byte)((_ram[0x0C] & 0x70) | (asserted ? 0x80 : 0));
+        if (asserted && !wasAsserted) _requestIrq8?.Invoke();
+        else if (!asserted && wasAsserted) _clearIrq8?.Invoke();
+    }
     private void SetCalendar(DateTime now)
     {
         var binary = (_ram[0x0B] & 4) != 0;

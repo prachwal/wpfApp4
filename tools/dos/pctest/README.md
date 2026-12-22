@@ -40,6 +40,14 @@ sektor 0/0/1 obu napędów i sprawdza sygnaturę 55AAh. Oczekiwane komunikaty
 to `INT13 HDD OK` oraz `INT13 FLOPPY OK`. Przy błędzie wyświetla kod BIOS-u
 lub FF dla niezgodnej sygnatury.
 
+## Próba przerwań AT
+
+Zbuduj `python tools/asm/assemble.py 8086 tools/dos/pctest/atirq.asm -o ATIRQ.COM`.
+Dodaj program do nowej kopii obrazu DOS i uruchom `ATIRQ` na 5170. Oczekiwane
+komunikaty to `PIC OK`, `REFRESH OK`, `PIT OK`, `RTC OK`, `KBC OK`.
+Program przywraca maski PIC i port 61h, ale zmienia konfigurację kanału 2 PIT.
+Próba nie mierzy czasu sprzętowego i wymaga odizolowanej sesji DOS.
+
 `A20TEST.EXE` sprawdza alias A20 i obecność XMS, `CMOSDUMP.EXE` odczytuje
 CMOS z pominięciem rejestru C, a `KBCTEST.EXE` pokazuje stan 8042 i dostępność
 klawisza bez jego pobierania. `XMSTEST.EXE` sprawdza alokację i transfer

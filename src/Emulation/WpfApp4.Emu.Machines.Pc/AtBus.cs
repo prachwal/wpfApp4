@@ -106,7 +106,8 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         KeyboardController = new Kbc8042(() => InterruptController.RequestIrq(1), () => InterruptController.ClearIrq(1),
             () => InterruptController.RequestIrq(12), () => InterruptController.ClearIrq(12)) { MouseAttached = ps2Mouse };
         KeyboardInput = new AtKeyboardConsoleEndpoint(KeyboardController);
-        Cmos = new Cmos146818(() => InterruptController.RequestIrq(8), cpuClockHz, profile, cmosStorageDirectory, installedRamBytes: ramBytes);
+        Cmos = new Cmos146818(() => InterruptController.RequestIrq(8), cpuClockHz, profile, cmosStorageDirectory,
+            installedRamBytes: ramBytes, clearIrq8: () => InterruptController.ClearIrq(8));
         Cmos.SetPointingDeviceInstalled(ps2Mouse);
         HardDiskController = new Wd1003Controller(() => InterruptController.RequestIrq(14), timedStorage, cpuClockHz);
         HardDriveC = new HardDrive(HardDiskController, "C");
