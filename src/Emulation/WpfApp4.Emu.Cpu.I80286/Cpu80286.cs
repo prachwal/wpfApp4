@@ -230,7 +230,7 @@ public sealed partial class Cpu80286 : IDebuggableCpu, IInterruptible, IPicInter
             case "DH": _state.DH = (byte)registerValue; break; case "DL": _state.DL = (byte)registerValue; break;
             case "SP": _state.SP = registerValue; break; case "BP": _state.BP = registerValue; break;
             case "SI": _state.SI = registerValue; break; case "DI": _state.DI = registerValue; break;
-            case "CS": SetSegmentSelector(1, registerValue, RealModeSegmentCache(1, registerValue)); break;
+            case "CS": SetSegmentSelector(1, registerValue, RealModeSegmentCache(1, registerValue)); _state.ProtectedModeEntryPending = false; break;
             case "DS": SetSegmentSelector(3, registerValue, RealModeSegmentCache(3, registerValue)); break;
             case "SS": SetSegmentSelector(2, registerValue, RealModeSegmentCache(2, registerValue)); break;
             case "ES": SetSegmentSelector(0, registerValue, RealModeSegmentCache(0, registerValue)); break;
@@ -1118,6 +1118,7 @@ public sealed partial class Cpu80286 : IDebuggableCpu, IInterruptible, IPicInter
             _state.SsCache = stack;
             _state.SP = newSp;
             _state.CS = (ushort)((targetSelector & 0xFFFC) | dpl);
+            _state.ProtectedModeEntryPending = false;
             _state.CsCache = code with { Selector = _state.CS, AccessRights = accessed };
             _state.IP = targetIp;
             Push16(oldSs);
@@ -1130,6 +1131,7 @@ public sealed partial class Cpu80286 : IDebuggableCpu, IInterruptible, IPicInter
         if (!privilegeChange)
         {
             _state.CS = (ushort)((targetSelector & 0xFFFC) | oldCpl);
+            _state.ProtectedModeEntryPending = false;
             _state.CsCache = code with { Selector = _state.CS, AccessRights = accessed };
             _state.IP = targetIp;
         }

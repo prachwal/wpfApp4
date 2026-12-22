@@ -44,6 +44,7 @@ public sealed class Cpu80286State
     /// <summary>Instruction pointer — offset into CS.</summary>
     public ushort IP { get; set; }
     public ushort MachineStatusWord { get; set; }
+    public bool ProtectedModeEntryPending { get; set; }
     public ushort GdtrLimit { get; set; }
     public uint GdtrBase { get; set; }
     public ushort IdtrLimit { get; set; }
@@ -128,6 +129,7 @@ public sealed class Cpu80286State
         IP = 0xFFF0;
         DS = SS = ES = 0;
         MachineStatusWord = GdtrLimit = IdtrLimit = 0;
+        ProtectedModeEntryPending = false;
         GdtrBase = IdtrBase = 0;
         LdtrSelector = TrSelector = 0;
         LdtrCache = TrCache = default;
@@ -161,6 +163,7 @@ public sealed class Cpu80286State
         ES = ES,
         IP = IP,
         MachineStatusWord = MachineStatusWord,
+        ProtectedModeEntryPending = ProtectedModeEntryPending,
         GdtrLimit = GdtrLimit,
         GdtrBase = GdtrBase,
         IdtrLimit = IdtrLimit,

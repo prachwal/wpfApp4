@@ -1261,28 +1261,35 @@ public sealed class Cpu80286Tests
         cpu.Halted.Should().BeTrue();
     }
 
-    [Fact]
-    public void ProtectedModeFarJump_ShouldSetCodeSelectorRplToCurrentPrivilege()
+    [Theory]
+    [InlineData(3)]
+    [InlineData(0x201D)]
+    public void ProtectedModeEntry_ShouldStartAtRingZeroRegardlessOfRealModeCs(ushort realCs)
     {
         byte[] program = [0x0F, 0x01, 0x16, 0x00, 0x02, 0xB8, 0x01, 0x00, 0x0F, 0x01, 0xF0,
             0xEA, 0x00, 0x02, 0x08, 0x00]; // JMP 0008:0200
         var (cpu, bus) = Create(program, memorySize: 0x1000000);
-        cpu.SetRegister("CS", 3);
+        cpu.SetRegister("CS", realCs);
         cpu.SetRegister("IP", 0x0100);
-        for (var index = 0; index < program.Length; index++) bus.Write(0x0130u + (uint)index, program[index]);
+        for (var index = 0; index < program.Length; index++) bus.Write(((uint)realCs << 4) + 0x0100u + (uint)index, program[index]);
         bus.WriteWord(0x0200, 0x000F);
         bus.WriteWord(0x0202, 0x0300);
         bus.WriteWord(0x0204, 0x0000);
-        WriteDescriptor(bus, 0x0308, limit: 0xFFFF, baseAddress: 0x100000, access: 0xFA); // DPL-3 code
+        WriteDescriptor(bus, 0x0308, limit: 0xFFFF, baseAddress: 0x100000, access: 0x9A); // DPL-0 code
         bus.Write(0x100200, 0xF4); // HLT
         cpu.SetRegister("AX", 1);
 
-        for (var index = 0; index < 5; index++) cpu.Step();
+        for (var index = 0; index < 3; index++) cpu.Step(); // LGDT, MOV, LMSW
+        var entry = cpu.Capture();
+        cpu.Step(); // First protected far jump.
+        cpu.Restore(entry);
+        cpu.Step();
+        cpu.Step(); // HLT
 
-        cpu.GetRegister("CS").Should().Be(0x000B);
-        cpu.GetRegister("IP").Should().Be(0x0200); // HLT at CPL 3 faults before advancing IP.
+        cpu.GetRegister("CS").Should().Be(0x0008);
+        cpu.GetRegister("IP").Should().Be(0x0201);
         cpu.Halted.Should().BeTrue();
-        cpu.Shutdown.Should().BeTrue(); // Missing #GP and #DF gates cause processor shutdown.
+        cpu.Shutdown.Should().BeFalse();
     }
 
     [Fact]
@@ -1378,7 +1385,10 @@ public sealed class Cpu80286Tests
         bus.Write(0x046D, 0x86);
         bus.Write(0, 0x90); // #GP handler: NOP, valid at CPL 3.
 
-        for (var index = 0; index < 6; index++) cpu.Step();
+        for (var index = 0; index < 4; index++) cpu.Step(); // Enter protected mode at CPL 0.
+        cpu.SetRegister("CS", 3); // Set CPL 3 for the isolated CLTS check.
+        cpu.Step();
+        cpu.Step();
 
         cpu.Halted.Should().BeFalse();
         cpu.GetRegister("CS").Should().Be(0x000B);

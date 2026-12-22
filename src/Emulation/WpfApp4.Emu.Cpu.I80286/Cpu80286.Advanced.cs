@@ -165,6 +165,7 @@ public sealed partial class Cpu80286
         _state.DS = Word(0x1E);
         _state.SS = Word(0x20);
         _state.CS = Word(0x22);
+        _state.ProtectedModeEntryPending = false;
         _state.ES = Word(0x24);
         _state.DI = Word(0x26);
         _state.SI = Word(0x28);
@@ -259,7 +260,9 @@ public sealed partial class Cpu80286
                     ServiceProtectedFault(13, 0);
                     return;
                 }
-                _state.MachineStatusWord = (ushort)((_state.MachineStatusWord & 1) | (ReadRm16(operand) & 0x000F));
+                ushort msw = (ushort)((_state.MachineStatusWord & 1) | (ReadRm16(operand) & 0x000F));
+                if (!_state.ProtectedModeEnabled && (msw & 1) != 0) _state.ProtectedModeEntryPending = true;
+                _state.MachineStatusWord = msw;
                 targetCycles = operand.IsMemory ? 6 : 3;
                 break;
             default: RaiseUndefinedOpcode(); return;

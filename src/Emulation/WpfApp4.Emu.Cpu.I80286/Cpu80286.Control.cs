@@ -245,6 +245,7 @@ public sealed partial class Cpu80286
         }
         if (isCall) { Push16(returnCs); Push16(returnIp); }
         _state.CS = (ushort)((targetSelector & 0xFFFC) | newCpl);
+        _state.ProtectedModeEntryPending = false;
         _state.CsCache = targetCode with { Selector = _state.CS };
         _state.IP = targetOffset;
         FlushPrefetchQueue();
@@ -379,6 +380,7 @@ public sealed partial class Cpu80286
         byte iopl = _state.IOPL;
         bool oldIf = _state.IF;
         _state.CS = (ushort)((targetCs & 0xFFFC) | returnCpl);
+        _state.ProtectedModeEntryPending = false;
         _state.CsCache = code with { Selector = _state.CS };
         _state.IP = targetIp;
         _state.SS = targetSs;
@@ -473,6 +475,7 @@ public sealed partial class Cpu80286
         }
 
         _state.CS = (ushort)((targetCs & 0xFFFC) | returnCpl);
+        _state.ProtectedModeEntryPending = false;
         _state.CsCache = code with { Selector = _state.CS };
         _state.IP = targetIp;
         _state.SS = targetSs;

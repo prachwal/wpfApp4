@@ -2,7 +2,8 @@ namespace WpfApp4.Emu.Cpu.I80286;
 
 public sealed partial class Cpu80286
 {
-    private int CurrentPrivilegeLevel => _state.CS & 3;
+    // The old real-mode CS remains visible until the first protected code load.
+    private int CurrentPrivilegeLevel => _state.ProtectedModeEntryPending ? 0 : _state.CS & 3;
 
     private bool CheckIoPrivilege()
     {
@@ -199,6 +200,7 @@ public sealed partial class Cpu80286
         ushort taskLdtr = ReadTaskWord(baseAddress, 42);
 
         _state.CS = taskCs;
+        _state.ProtectedModeEntryPending = false;
         _state.Flags = nested ? (ushort)(taskFlags | 0x4000) : taskFlags;
         _state.IP = taskIp;
         if (!TryValidateTaskCode(taskCs, taskIp, out var code, out uint codeAddress)) return;
@@ -368,6 +370,7 @@ public sealed partial class Cpu80286
     {
         selector = (ushort)((selector & 0xFFFC) | CurrentPrivilegeLevel);
         _state.CS = selector;
+        _state.ProtectedModeEntryPending = false;
         descriptor = descriptor with { Selector = selector };
         _state.CsCache = descriptor;
         _state.IP = offset;
