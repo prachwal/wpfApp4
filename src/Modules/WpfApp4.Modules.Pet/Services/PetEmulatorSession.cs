@@ -142,29 +142,18 @@ public sealed class PetEmulatorSession : CbmEmulatorSession
     public override IReadOnlyList<string> MissingRoms(string profileId)
     {
         PetModel model = ModelOf(profileId);
-        List<string> missing = [.. new PetRomCatalog(this, model, IsSuperPetProfile(profileId)).Check(model.BoardKey, model.RomSetId)!.Missing];
-        if (IsSuperPetProfile(profileId))
-        {
-            if (ReadRom(WaterlooRomFile, SuperPetRomSet.WaterlooRomSize) is null)
-            {
-                missing.Add(WaterlooRomFile);
-            }
-
-            if (ReadRom(SuperPetCharacterFile, SuperPetRomSet.CharacterGeneratorSize) is null)
-            {
-                missing.Add(SuperPetCharacterFile);
-            }
-        }
-        return missing;
+        var configuration = PetConfigurations.ForProfile(profileId);
+        return new PetRomCatalog(this, model).Check(configuration.BoardKey, configuration.Parameter("romSet")!)!.Missing;
     }
 
     protected override BuiltMachine? Build(string profileId, int hardware)
     {
         PetModel model = ModelOf(profileId);
-        var catalog = new PetRomCatalog(this, model, IsSuperPetProfile(profileId));
-        if (!new ConfigurationValidator(PetConfigurations.Catalog).ValidateForStart(PetConfigurations.Configuration(model), catalog).IsValid)
+        var configuration = PetConfigurations.ForProfile(profileId);
+        var catalog = new PetRomCatalog(this, model);
+        if (!new ConfigurationValidator(PetConfigurations.Catalog).ValidateForStart(configuration, catalog).IsValid)
             return null;
-        var spec = PetConfigurations.RomSet(model);
+        var spec = PetConfigurations.RomSet(configuration);
         if (ReadRole(spec, "basic", model.BasicSize) is not { } basic
             || ReadRole(spec, "editor", PetRomSet.EditorSize) is not { } editor
             || ReadRole(spec, "kernal", PetRomSet.KernalSize) is not { } kernal)
@@ -180,11 +169,11 @@ public sealed class PetEmulatorSession : CbmEmulatorSession
         }
 
         // The first half of the SuperPET generator is the 8032 one; the second holds ASCII and APL.
-        return ReadRom(WaterlooRomFile, SuperPetRomSet.WaterlooRomSize) is { } waterloo
-            && ReadRom(SuperPetCharacterFile, SuperPetRomSet.CharacterGeneratorSize) is { } generator
+        return ReadRole(spec, "waterloo", SuperPetRomSet.WaterlooRomSize) is { } waterloo
+            && ReadRole(spec, "characters", SuperPetRomSet.CharacterGeneratorSize) is { } generator
                 ? SuperPetMachine.Create(
                     new SuperPetRomSet(new PetRomSet(basic, editor, kernal, generator.AsMemory(0, PetRomSet.CharactersSize)), waterloo, generator),
-                    start6809: profileId == SuperPet6809ProfileId)
+                    start6809: configuration.Parameter("startupCpu") == "6809")
                 : null;
     }
 
@@ -200,7 +189,7 @@ public sealed class PetEmulatorSession : CbmEmulatorSession
     private byte[]? ReadRole(RomSetSpec spec, string role, int size) => spec.Files.Single(file => file.Role == role).Paths
         .Select(path => ReadRom(Path.GetFileName(path), size)).FirstOrDefault(data => data is not null);
 
-    private sealed class PetRomCatalog(PetEmulatorSession session, PetModel model, bool superPet) : IRomSetCatalog
+    private sealed class PetRomCatalog(PetEmulatorSession session, PetModel model) : IRomSetCatalog
     {
         public IReadOnlyList<RomSetStatus> Status(string boardKey) => PetConfigurations.Catalog.Board(boardKey)?.RomSetList
             .Select(CheckSet).ToArray() ?? [];
@@ -215,10 +204,11 @@ public sealed class PetEmulatorSession : CbmEmulatorSession
                 "basic" => model.BasicSize,
                 "editor" => PetRomSet.EditorSize,
                 "kernal" => PetRomSet.KernalSize,
-                "characters" => PetRomSet.CharactersSize,
+                "characters" => spec.Id == "waterloo" ? SuperPetRomSet.CharacterGeneratorSize : PetRomSet.CharactersSize,
+                "waterloo" => SuperPetRomSet.WaterlooRomSize,
                 _ => throw new InvalidOperationException("Unknown PET ROM role.")
             };
-            var missing = spec.Files.Where(file => !(superPet && file.Role == "characters") && session.ReadRole(spec, file.Role, Size(file.Role)) is null)
+            var missing = spec.Files.Where(file => session.ReadRole(spec, file.Role, Size(file.Role)) is null)
                 .Select(file => Path.GetFileName(file.Paths[0])!).ToArray();
             return new(spec, missing.Length == 0, missing);
         }

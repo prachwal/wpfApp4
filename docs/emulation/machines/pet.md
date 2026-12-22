@@ -23,6 +23,9 @@ Płyty `pet-2001`, `pet-4000` i `pet-8000` mają presety odpowiednio
 Wybór profilu ustawia RAM oraz zestaw ROM. 2001-8k używa BASIC 1, 2001-16k i 32k BASIC 2,
 pozostałe BASIC 4. 96 KiB obejmuje 32 KiB pamięci podstawowej i 64 KiB bankowane przez $FFF0.
 Stare identyfikatory profili nie są obsługiwane. Nazwy plików ROM zachowują dotychczasowe brzmienie.
+SuperPET ma osobną płytę `superpet-sp9000`, zestaw `waterloo` i parametr
+`startupCpu` wybierający procesor przy starcie. Zestaw wymaga ROM-ów 8032,
+Waterloo i generatora znaków SuperPET.
 Mapowanie rozszerzenia 8096 odnosi się do [PET 64K Expansion](https://www.vintagecomputer.net/Commodore/8096/CBMPET64KExpansion.pdf)
 oraz [mapy pamięci PET w VICE](https://fossies.org/dox/vice-3.10/petmem_8c_source.html).
 Testy lokalnych ROM-ów sprawdzają rozruch i wykonanie prostego wyrażenia BASIC dla każdego presetu.

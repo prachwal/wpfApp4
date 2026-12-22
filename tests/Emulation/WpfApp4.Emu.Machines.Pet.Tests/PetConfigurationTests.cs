@@ -40,6 +40,20 @@ public sealed class PetConfigurationTests
             Assert.Null(PetModel.For(id));
     }
 
+    [Theory]
+    [InlineData("superpet-6809", "6809")]
+    [InlineData("superpet-6502", "6502")]
+    public void SuperPetProfiles_SelectTheStartupCpuAndRequireWaterloo(string id, string cpu)
+    {
+        var config = PetConfigurations.ForProfile(id);
+        Assert.Equal("superpet-sp9000", config.BoardKey);
+        Assert.Equal(cpu, config.Parameter("startupCpu"));
+        Assert.True(new ConfigurationValidator(PetConfigurations.Catalog).Validate(config).IsValid);
+        Assert.Contains(PetConfigurations.RomSet(config).Files, file => file.Role == "waterloo");
+        Assert.Contains(PetConfigurations.RomSet(config).Files, file => file.Role == "characters"
+            && file.Paths[0].StartsWith("superpet/", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Expanded8000_BanksBothWindows_AndProtectsWrites()
     {
