@@ -2,6 +2,8 @@ using System.IO;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
+using WpfApp4.Emu.Machines.Cpm;
 using WpfApp4.Modules.Cpm.Services;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
@@ -46,6 +48,24 @@ public sealed class CpmViewModelTests : IDisposable
     }
 
     private string Screen => _vm.GetStatus().ScreenText!;
+
+    [Fact]
+    public void ConfigurationAppliesOnResetAndSurvivesStateRestore()
+    {
+        MachineConfiguration config = CpmConfigurations.For(CpmProfile.All[1]) with { ClockHz = 3_000_000 };
+        Assert.True(_vm.SetConfiguration(config));
+        Assert.Equal("Zilog Z80", _vm.CpuArchitecture);
+        Assert.True(_vm.Reset());
+        Assert.Equal("Intel 8080", _vm.CpuArchitecture);
+        Assert.Equal(3_000_000, _session.ClockHz);
+        byte[] state = _session.SaveState();
+        Assert.True(_session.SelectProfile("cpm-z80"));
+        _session.LoadState(state);
+        Assert.Equal(3_000_000, _session.ClockHz);
+        Assert.Equal("Intel 8080", _vm.CpuArchitecture);
+        Assert.True(_vm.Reset());
+        Assert.Equal(3_000_000, _session.ClockHz);
+    }
 
     [Fact]
     public void BootsToThePromptAndRunsACommand()

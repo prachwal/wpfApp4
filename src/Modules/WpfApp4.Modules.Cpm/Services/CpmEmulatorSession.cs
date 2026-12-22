@@ -2,6 +2,7 @@ using System.IO;
 using System.Text.Json;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Emu.Abstractions.Terminal;
 using WpfApp4.Emu.Cpu.Z80;
 using WpfApp4.Emu.Devices.Printers;
@@ -15,7 +16,7 @@ namespace WpfApp4.Modules.Cpm.Services;
 public sealed record CpmSaveState(
     int Version, string ProfileId, long TotalCycles, CpuSnapshot Cpu, byte[] Ram,
     byte[] Screen, int CursorColumn, int CursorRow, byte[] PendingInput,
-    CpmBdosState Bdos, CpmCommandState Command);
+    CpmBdosState Bdos, CpmCommandState Command, int? ClockHz = null);
 
 /// <summary>
 /// Thread-safe host of the CP/M computer: 60 Hz stepping, the key queue, the 80x25 terminal, drive A: as a host
@@ -106,6 +107,18 @@ public sealed partial class CpmEmulatorSession : IRasterMachineSession, IDisposa
 
     public CpmProfile SelectedProfile { get; private set; }
 
+    public MachineConfiguration Configuration { get; private set; } = CpmConfigurations.For(CpmProfile.All[0]);
+
+    public MachineConfiguration ActiveConfiguration { get; private set; } = CpmConfigurations.For(CpmProfile.All[0]);
+
+    public bool SetConfiguration(MachineConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        if (CpmConfigurations.Resolve(configuration) is null) return false;
+        lock (_sync) Configuration = configuration;
+        return true;
+    }
+
     public int FrameWidth => TextScreen.Columns * BuiltInRetroFont.Instance.GlyphWidth;
 
     public int FrameHeight => TextScreen.Rows * BuiltInRetroFont.Instance.GlyphHeight;
@@ -151,6 +164,8 @@ public sealed partial class CpmEmulatorSession : IRasterMachineSession, IDisposa
 
         lock (_sync)
         {
+            Configuration = CpmConfigurations.For(profile);
+            ActiveConfiguration = Configuration;
             ReplaceUnsafe(profile);
         }
 
@@ -161,7 +176,11 @@ public sealed partial class CpmEmulatorSession : IRasterMachineSession, IDisposa
     {
         lock (_sync)
         {
-            ReplaceUnsafe(SelectedProfile);
+            if (CpmConfigurations.Resolve(Configuration) is { } profile)
+            {
+                ActiveConfiguration = Configuration;
+                ReplaceUnsafe(profile);
+            }
         }
     }
 
@@ -406,7 +425,7 @@ public sealed partial class CpmEmulatorSession : IRasterMachineSession, IDisposa
             return JsonSerializer.SerializeToUtf8Bytes(new CpmSaveState(
                 SaveStateVersion, SelectedProfile.Id, TotalCycles, _machine.Machine.Cpu.Capture(),
                 ReadMemory(0, MemoryLength), _screen.Cells.ToArray(), _screen.CursorColumn, _screen.CursorRow,
-                [.. _pendingInput], _machine.Bdos.CaptureState(), _machine.CaptureCommandState()));
+                [.. _pendingInput], _machine.Bdos.CaptureState(), _machine.CaptureCommandState(), (int)SelectedProfile.ClockHz));
         }
     }
 
@@ -433,6 +452,8 @@ public sealed partial class CpmEmulatorSession : IRasterMachineSession, IDisposa
 
             lock (_sync)
             {
+                MachineConfiguration configuration = CpmConfigurations.For(profile) with { ClockHz = state.ClockHz ?? profile.ClockHz };
+                profile = CpmConfigurations.Resolve(configuration) ?? throw new InvalidDataException("Invalid CP/M clock.");
                 TextScreen screen = new();
                 CpmMachine machine = CreateMachine(profile, screen);
                 for (int i = 0; i < MemoryLength; i++)
@@ -448,6 +469,8 @@ public sealed partial class CpmEmulatorSession : IRasterMachineSession, IDisposa
                 _machine = machine;
                 _screen = screen;
                 SelectedProfile = profile;
+                Configuration = configuration;
+                ActiveConfiguration = configuration;
                 _pendingInput.Clear();
                 foreach (byte value in state.PendingInput)
                 {

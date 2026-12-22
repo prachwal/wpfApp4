@@ -46,7 +46,7 @@ public sealed class PcModule : MachineModuleBase
         base.RegisterServices(services, configuration);
         services.AddExpansions(PcExpansions.All);
         // The host (MCP machine_configure) describes the catalog from here; the type is shared, the data is the module's.
-        services.TryAddSingleton(PcModuleConfigurations.Catalog);
+        services.AddSingleton(PcModuleConfigurations.Catalog);
         string verificationDirectory = configuration["Emulation:ProfileVerificationDirectory"] is { Length: > 0 } verificationPath
             ? verificationPath
             : FindVerificationDirectory();

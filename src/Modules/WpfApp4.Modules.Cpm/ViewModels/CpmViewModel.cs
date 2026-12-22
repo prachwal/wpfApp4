@@ -5,18 +5,21 @@ using Microsoft.Win32;
 using WpfApp4.Emu.Machines.Cpm;
 using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Modules.Cpm.Services;
 using WpfApp4.Services;
 
 namespace WpfApp4.ViewModels;
 
 /// <summary>CP/M screen: the shared raster machine screen plus drive A: and .COM loading.</summary>
-public sealed partial class CpmViewModel : RasterMachineViewModel, IEmulatorProgramController, IEmulatorCopyExpansions, IEmulatorPrinterController, IEmulatorPrinterNotifications
+public sealed partial class CpmViewModel : RasterMachineViewModel, IEmulatorProgramController, IEmulatorCopyExpansions, IEmulatorPrinterController, IEmulatorPrinterNotifications, IEmulatorConfigurationController
 {
     /// <summary>Expansion id that stands for the drive's write enable switch.</summary>
     public const string DriveWriteExpansionId = "drive-a-write";
 
     private readonly CpmEmulatorSession _session;
+    private MachineConfiguration? _lastConfiguration;
+    private MachineConfiguration? _lastActiveConfiguration;
     private readonly PrintoutPreviewViewModel _printout;
 
     private static IReadOnlyList<PrinterPanelChoice> PrinterExpansionChoices =>
@@ -43,6 +46,17 @@ public sealed partial class CpmViewModel : RasterMachineViewModel, IEmulatorProg
     public override string InputLabel => Loc.GetString("Cpm_InputLabel");
 
     public override string DebuggerButtonText => Loc.GetString("Cpm_DebugButton");
+
+    public ConfigurationCatalog Catalog => CpmConfigurations.Catalog;
+    public MachineConfiguration Configuration => _session.Configuration;
+    public MachineConfiguration? ActiveConfiguration => IsPoweredOn ? _session.ActiveConfiguration : null;
+
+    public bool SetConfiguration(MachineConfiguration configuration)
+    {
+        bool stored = _session.SetConfiguration(configuration);
+        if (stored) OnPropertyChanged(nameof(Configuration));
+        return stored;
+    }
 
     public string? ProgramError { get; private set; }
 
@@ -190,6 +204,16 @@ public sealed partial class CpmViewModel : RasterMachineViewModel, IEmulatorProg
             return;
         }
 
+        if (!ReferenceEquals(_lastConfiguration, _session.Configuration))
+        {
+            _lastConfiguration = _session.Configuration;
+            OnPropertyChanged(nameof(Configuration));
+        }
+        if (!ReferenceEquals(_lastActiveConfiguration, ActiveConfiguration))
+        {
+            _lastActiveConfiguration = ActiveConfiguration;
+            OnPropertyChanged(nameof(ActiveConfiguration));
+        }
         DrivePathText = _session.DriveDirectory;
         OnPropertyChanged(nameof(IsDriveWritable));
         MachineNoteText = _session.IsHalted ? Loc.GetString("Cpm_Halted") : string.Empty;

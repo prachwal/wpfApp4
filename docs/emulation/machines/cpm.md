@@ -8,7 +8,7 @@
 
 | Element | Stan opisany w repo |
 |---|---|
-| CPU | Zilog Z80 (4 MHz) / Intel 8080 (2 MHz) |
+| CPU | Zilog Z80 (4 MHz) / Intel 8080 (2 MHz) / Intel 8085 (3 MHz) |
 | Wideo | Terminal tekstowy 80x25 (font Spleen) |
 | Audio | brak |
 | Modele / profile | cpm-z80, cpm-8080, cpm-8085 |
@@ -19,6 +19,8 @@ Obecność elementu nie oznacza pełnej zgodności z oryginalnym sprzętem. Szcz
 ## Uruchomienie
 
 CP/M-lite ma CCP/BDOS po stronie hosta; nie bootuje z obrazu dysku ani oryginalnego BIOS-u.
+Płyta `cpm` ma 64 KiB RAM. Konfigurator wybiera procesor i zegar 2, 3 lub 4 MHz.
+Zmiana konfiguracji jest stosowana przy resecie lub ponownym włączeniu.
 
 ## Elementy sprzętowe obecne w projekcie
 

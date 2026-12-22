@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using WpfApp4.Emu.Machines.Cpm;
 using WpfApp4.Modules.Cpm.Services;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
@@ -37,6 +38,7 @@ public sealed class CpmModule : MachineModuleBase
 
         // One per machine on the start page; see MachineInstances.
         services.TryAddScoped<MachineCopy>();
+        services.AddSingleton(CpmConfigurations.Catalog);
         services.AddScoped<CpmEmulatorSession>(sp => new CpmEmulatorSession(
             CpmEmulatorSession.DriveDirectoryFor(sp.GetRequiredService<MachineCopy>().Number)));
         services.AddScoped<CpmViewModel>();
