@@ -5,7 +5,7 @@
 Profil 5170 może jawnie wybrać BIOS Atlas286 z lokalnego obrazu PB686.
 Domyślny wybór BIOS-u IBM pozostaje bez zmian. Atlas286 jest projektem
 [BarelyBooting](https://github.com/BarelyBooting/Atlas286/tree/42ad5d593d7dc2a74fa07cbe92c81dc92f9d3188),
-udostępnionym na [licencji MIT](atlas286-license.txt), Copyright (c) 2026 Tony Atkins.
+udostępnionym na [licencji MIT](atlas286-license.md), Copyright (c) 2026 Tony Atkins.
 Dokumentacja upstream ma osobną licencję CC BY 4.0. PB686 jest płytą docelową
 Atlas286, a nie oryginalnym IBM 5170. Wynik rozruchu nie potwierdza pełnej
 zgodności sprzętowej z 5170.
