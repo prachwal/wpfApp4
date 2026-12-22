@@ -761,7 +761,7 @@
       "module": "WpfApp4.Modules.Pc",
       "cpu": "Intel 8088 (4,77 MHz); 80386DX (20 MHz, Generic PC 386); 80486DX/SX/DX2 (Generic PC 486, default 33 MHz)",
       "video": "CGA, MDA, Hercules, EGA, VGA (wybór w profilu)",
-      "audio": "głośnik PC (PIT 8253 + PPI), AdLib (OPL2), Sound Blaster 2.0/16 (PCM 8/16-bit, stereo, ADPCM), Covox na LPT1",
+      "audio": "głośnik PC (PIT 8253 + port 61h, PWM i RealSound, PCM mono 44,1 kHz), AdLib (OPL2), Sound Blaster 2.0/16 (PCM 8/16-bit, stereo, ADPCM), Covox na LPT1",
       "models": [
         "pc5150-cga",
         "pc5150-mda",

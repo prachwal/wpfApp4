@@ -17,7 +17,7 @@ namespace WpfApp4.Emu.Machines.Pc;
 /// EGA lub CGA/MDA/Hercules, dwa PIC-i 8259 w kaskadzie (IRQ 8-15 przez slave), DMA 8237 x2 (kanały 0-3 i 4-7 z portami stron),
 /// 8042 (klawiatura i mysz PS/2), CMOS RTC, kontroler WD1003 (dwa dyski), FDC 765 (tryb AT), PIT, PPI, COM1, AdLib/Sound Blaster.
 /// ATAPI CD-ROM na drugim kanale IDE (opcjonalny, <see cref="CdController"/>). NE2000 (opcjonalna, <see cref="Ne2000"/>, backend net-none).
-/// Zapis stanu jest dostępny dla bazowego profilu 5170 EGA. Brak: host PCI i głośnik w miksie dźwięku.
+/// Zapis stanu jest dostępny dla bazowego profilu 5170 EGA. Brak: host PCI.
 /// </summary>
 // perf-reviewed 2026-12-03: In/Out/Read/Write/Advance bez alokacji i bez LINQ; obsługa portów to switch wzorców (bez Dictionary/foreach na IReadOnlyList),
 // opcjonalne karty sprawdzane przez null; pamięć dense do 16 MiB, reszta w stronach 4 KiB alokowanych leniwie.
@@ -117,6 +117,8 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         Ppi = new Ppi8255();
         Ppi.PortBInput = 0;
         Pit.SetGate(2, false);
+        Speaker = new PcSpeaker(Pit, Ppi);
+        SpeakerSound = new PcSpeakerSound(Speaker, PcMachine.ClockHz);
         SetTimer2Status(Pit.Channel2Output);
         Video = new PcVideo();
         Video.ConfigureHercules(herculesAdapter);
@@ -283,7 +285,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
             _snapshotCpuModel, (_fpu as Fpu80387)?.Capture80387Snapshot(), CdController?.CaptureState(), CaptureExtendedRam(),
             SoundBlaster is null ? AdLib?.CaptureState() : null, SoundBlaster?.CaptureState(), _soundBlasterConfiguration, _serialDevices.CaptureState(),
             Ne2000?.CaptureState(), VirtMouse?.CaptureState(), Lpt1?.CaptureState(), Lpt1 is null ? null : _lpt1Irq,
-            _systemControlPortAPresent, _mdaAdapterPresent, _refreshStallCycles, _dmaStallCycles);
+            _systemControlPortAPresent, _mdaAdapterPresent, _refreshStallCycles, _dmaStallCycles, SpeakerSound.CaptureState());
     }
 
     private AtBusRamPage[]? CaptureExtendedRam()
@@ -354,6 +356,8 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         if (state.Ne2000 is not null) Ne2000!.RestoreState(state.Ne2000);
         if (state.VirtMouse is not null) VirtMouse!.RestoreState(state.VirtMouse);
         if (state.Lpt1 is not null) Lpt1!.RestoreState(state.Lpt1);
+        if (state.SpeakerSound is not null) SpeakerSound.RestoreState(state.SpeakerSound);
+        else SpeakerSound.Reset();
         _serialDevices.RestoreState(state.Serial);
         Dma.RestoreState(state.Dma);
         InterruptController.RestoreState(state.Pic);
@@ -377,6 +381,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
             || state.Pit is null || state.Ppi is null || state.CgaCrtc is null || state.MdaCrtc is null || state.Fdc is null || state.Post is null)
             throw new InvalidDataException("AT save state does not match the machine configuration.");
         ValidateExtendedRam(state.ExtendedRamPages);
+        if (state.SpeakerSound is not null) PcSpeakerSound.ValidateState(state.SpeakerSound, PcMachine.ClockHz);
         _serialDevices.ValidateState(state.Serial);
         if ((Lpt1 is null) != (state.Lpt1 is null) || (Lpt1 is null && state.Lpt1Irq is not null)
             || (Lpt1 is not null && (state.Lpt1Irq ?? PcBus.Lpt1Irq) != _lpt1Irq))
@@ -487,26 +492,29 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
 
     /// <summary>Układ FM (OPL2) pod 388h/389h: osobna karta AdLib albo - gdy jest Sound Blaster - ta sama instancja co <see cref="SoundBlaster"/>.</summary>
     public AdLibOpl2? AdLib { get; }
+    public PcSpeaker Speaker { get; }
+    public PcSpeakerSound SpeakerSound { get; }
     public SoundBlaster? SoundBlaster { get; }
     public int SampleRate => AdLib?.SampleRate ?? AdLibOpl2.OutputSampleRate;
-    /// <summary>Ile razy odbiorca zastał pusty bufor AdLiba i musiał czekać na nowy zapas.</summary>
+    /// <summary>Ile razy odbiorca AdLiba musiał czekać na nowy zapas.</summary>
     public long AudioUnderruns { get; private set; }
 
     /// <summary>Wywoływane przed każdym dostępem CPU do urządzenia; maszyna podpina tu synchronizację partii taktów.</summary>
     public Action? BeforeDeviceAccess { get; set; }
 
-    /// <summary>Próbki kart dźwiękowych (AdLib, a przy SB także DSP). Po opróżnieniu bufora cisza, aż zbierze się 100 ms zapasu.</summary>
+    /// <summary>Próbki głośniczka i kart dźwiękowych.</summary>
     public int ReadSamples(Span<short> destination)
     {
-        if (AdLib is null) { destination.Clear(); return 0; }
-        var buffered = AdLib.AudioStats.Buffered;
-        if (_audioPrimed && buffered < destination.Length) { _audioPrimed = false; AudioUnderruns++; }
-        if (!_audioPrimed)
+        var count = destination.Length;
+        destination.Clear();
+        if (AdLib is not null)
         {
-            if (buffered < PrefillSamples) { destination.Clear(); return 0; }
-            _audioPrimed = true;
+            var buffered = AdLib.AudioStats.Buffered;
+            if (_audioPrimed && buffered < destination.Length) { _audioPrimed = false; AudioUnderruns++; }
+            if (!_audioPrimed && buffered >= PrefillSamples) _audioPrimed = true;
+            count = _audioPrimed ? AdLib.ReadSamples(destination) : 0;
         }
-        return AdLib.ReadSamples(destination);
+        return Math.Max(AdLib is null ? 0 : count, SpeakerSound.MixInto(destination));
     }
 
     public void AttachCpu(IPicInterruptTarget cpu) => _cpu = cpu ?? throw new ArgumentNullException(nameof(cpu));
@@ -857,6 +865,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         CdController?.Reset();
         Ne2000?.Reset();
         Pit.Reset();
+        SpeakerSound.Reset();
         Ppi.Reset();
         Ppi.PortBInput = 0;
         Pit.SetGate(2, false);
@@ -904,7 +913,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         HardDiskController.Advance(cycles);
         CdController?.Advance(cycles);
         Ne2000?.Advance(cycles);
-        Pit.Advance(pcCycles);
+        Pit.Advance(pcCycles, SpeakerSound);
         Ppi.Advance(pcCycles);
         if (pcCycles > 0)
         {

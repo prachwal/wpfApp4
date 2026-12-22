@@ -111,9 +111,13 @@ public sealed class Pit8253 : IPortMapped
         foreach (var channel in _channels) channel.Reset();
     }
 
-    public void Advance(long cycles)
+    public void Advance(long cycles) => Advance(cycles, null);
+
+    /// <summary>Przesuwa PIT i przekazuje chwile zmian OUT2 do toru głośniczka.</summary>
+    public void Advance(long cycles, PcSpeakerSound? sound)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(cycles);
+        var firstTick = InputClockDivider - _clockRemainder;
         var ticks = cycles / InputClockDivider;
         var remainder = _clockRemainder + cycles % InputClockDivider;
         if (remainder >= InputClockDivider)
@@ -122,12 +126,14 @@ public sealed class Pit8253 : IPortMapped
             remainder -= InputClockDivider;
         }
         _clockRemainder = remainder;
-        if (ticks == 0) return;
-        for (var index = 0; index < _channels.Length; index++)
+        long lastEdge = 0;
+        if (ticks > 0)
         {
-            var channel = _channels[index];
-            channel.Advance(ticks, _notifiers[index]);
+            _channels[0].Advance(ticks, _notifiers[0]);
+            _channels[1].Advance(ticks, _notifiers[1]);
+            lastEdge = _channels[2].Advance(ticks, _notifiers[2], sound is { DataEnabled: true } ? sound : null, firstTick);
         }
+        sound?.AdvanceLevel(cycles - lastEdge, _channels[2].Output);
     }
 
     private void NotifyOutputChanged(int channel, bool output)
@@ -302,15 +308,24 @@ public sealed class Pit8253 : IPortMapped
             return value;
         }
 
-        public void Advance(long ticks, Action<bool> outputChanged)
+        public long Advance(long ticks, Action<bool> outputChanged, PcSpeakerSound? sound = null, long firstTick = 0)
         {
-            if (!_running) return;
+            if (!_running) return 0;
+            var initialTicks = ticks;
+            long lastEdge = 0;
             while (ticks > 0 && _running)
             {
                 var step = (int)Math.Min(ticks, _remaining);
                 _remaining -= step;
                 ticks -= step;
                 if (_remaining != 0) continue;
+
+                if (sound is not null)
+                {
+                    var edge = firstTick + (initialTicks - ticks - 1) * InputClockDivider;
+                    sound.AdvanceLevel(edge - lastEdge, Output);
+                    lastEdge = edge;
+                }
 
                 switch (_mode)
                 {
@@ -363,6 +378,7 @@ public sealed class Pit8253 : IPortMapped
                         break;
                 }
             }
+            return lastEdge;
         }
 
         public void Reset()

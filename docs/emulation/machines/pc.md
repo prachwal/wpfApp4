@@ -171,6 +171,30 @@ To kryteria interfejsu i integracji; nie są miarą zgodności sprzętowej.
 - [x] Save states F5/F9 — gotowe
 - [x] Debugger CPU/RAM — gotowe
 
+## Głośniczek PC i RealSound
+
+Bit 0 portu 61h steruje bramką kanału 2 PIT, a bit 1 włącza dane głośniczka.
+PCM mono 44,1 kHz powstaje przez całkowanie poziomu OUT2 w czasie. Obejmuje
+impulsy trybu 0, przebiegi okresowe i bezpośrednie przełączanie bitu 1.
+Tor działa na PC/XT i AT, także bez karty dźwiękowej. Migawka zachowuje
+niepełną próbkę i stan filtra, a bufor już wysłanych próbek jest czyszczony.
+
+Filtr sprzężenia zmiennego jest przybliżony. Model nie odwzorowuje mechaniki
+głośnika ani analogowego toru wzmacniacza. Całkowanie prostokątne nie usuwa
+całego aliasingu. Zapis portu jest umieszczany na granicy synchronizacji CPU
+z urządzeniami. Źródła obejmują [Intel 8253](https://datasheet.lcsc.com/datasheet/pdf/8183a3872317c3c0684882d5099c342c.pdf?productCode=C3231603),
+[IBM PC/AT Technical Reference](https://bitsavers.trailing-edge.com/pdf/ibm/pc/at/1502494_PC_AT_Technical_Reference_Mar84.pdf)
+oraz [model 86Box 7.0](https://github.com/86Box/86Box/blob/b3c6cbd257d996c703d42771e6b968595536e399/src/sound/snd_speaker.c)
+(filtr 120 Hz).
+
+Testy `PcSpeakerSoundTests` i `PcSpeakerBusTests` obejmują impulsy, bit danych,
+podział taktów, reset i odtwarzanie. Próba MCP nagrała WAV z programu PWM
+na 5150 i 5170. Debugger zatrzymał oba programy w pętli rozruchowej pod
+CS:IP w zakresie `0000:7C1C–7C23`. W pomiarze Release `Advance(6)` 10 mln razy PC uzyskał
+334,8 → 284,4 ms przy 4,77 MHz i 451,2 → 411,5 ms przy 8 MHz. AT przy 5 mln
+wywołań uzyskał 417,2 → 454,9 ms (6 MHz), 339,1 → 369,7 ms (10 MHz)
+i 402,3 → 453,0 ms (10 MHz z COM1). Wszystkie pomiary wykazały 0 B alokacji.
+
 ## Sound Blaster 16
 
 Karta SB16 jest dostępna na płytach z ISA 16-bit. Zworki wybierają port 220h lub 240h, IRQ oraz osobne kanały DMA dla próbek 8- i 16-bitowych. DSP obsługuje transfery pojedyncze i auto-init, odtwarzanie i nagrywanie PCM ze znakiem i bez znaku oraz potwierdzanie przerwań obu szerokości. Kanały stereo są sumowane do wyjścia mono. Polecenia ADPCM 2-, 2,6- i 4-bitowe działają również w modelu SB 2.0. Dekoder ADPCM jest przybliżeniem na podstawie publicznego opisu formatu.

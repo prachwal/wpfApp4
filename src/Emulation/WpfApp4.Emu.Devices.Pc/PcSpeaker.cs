@@ -5,8 +5,7 @@ namespace WpfApp4.Emu.Devices.Pc;
 
 /// <summary>
 /// Głośniczek IBM PC: wyjście timera 2 (8253) bramkowane bitami portu B układu 8255 (bit 0 = bramka timera, bit 1 = dane głośniczka).
-/// Odwzorowuje typowy „beep” (fala prostokątna, tryb 2/3 timera) jako stan „włączony + częstotliwość”; nie odtwarza dźwięku cyfrowego
-/// uzyskiwanego przez bezpośrednie przełączanie bitu 1 portu 61h z kodu programu.
+/// Stan częstotliwości służy do prezentacji tonu. Tor PCM korzysta bezpośrednio z wyjścia PIT i bitu danych.
 /// </summary>
 public sealed class PcSpeaker(Pit8253 pit, Ppi8255 ppi) : IDevice, ISpeakerSource
 {
@@ -15,6 +14,9 @@ public sealed class PcSpeaker(Pit8253 pit, Ppi8255 ppi) : IDevice, ISpeakerSourc
     private const double MinAudibleHz = 20, MaxAudibleHz = 20_000;
 
     public string Name => "PC speaker";
+
+    internal bool DataEnabled => (ppi.PortB & 2) != 0;
+    internal bool TimerOutput => pit.Channel2Output;
 
     public SpeakerState State
     {

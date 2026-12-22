@@ -715,13 +715,12 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
             _pcClockRemainder = scaled % _cpuClockHz;
         }
 
-        _pit.Advance(deviceCycles);
+        _pit.Advance(deviceCycles, SpeakerSound);
         _ppi.Advance(deviceCycles);
         Fdc.Advance(cycles); // FDC dostał zegar CPU w konstruktorze
         Ega?.Advance(deviceCycles);
         Mcga?.Advance(deviceCycles);
         XtIde?.Advance(deviceCycles);
-        SpeakerSound.Advance(deviceCycles);
         AdLib?.Advance(deviceCycles); // SB jest tym samym obiektem
         Covox?.Advance(deviceCycles);
         GamePort?.Advance(deviceCycles);
