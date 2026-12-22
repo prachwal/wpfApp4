@@ -132,54 +132,13 @@
         </StackPanel>
       </Border>
 
-      <!-- Board Parameters (RAM, Clock, CPU/BIOS) -->
+      <!-- Board parameters are edited in the configurator. -->
       <Expander Style="{DynamicResource SectionExpanderStyle}"
                 IsExpanded="True"
                 Header="{Binding Loc[Pc_Section_Board]}"
                 controls:SectionBadgeBehavior.Badge="{Binding BoardSummaryText}">
-        <StackPanel>
-          <Grid Margin="0,0,0,6">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="110" />
-              <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0" Text="{Binding Loc[Configurator_Ram]}" VerticalAlignment="Center" FontSize="12" />
-            <ComboBox Grid.Column="1"
-                      AutomationProperties.AutomationId="PcBoardRamCombo"
-                      ItemsSource="{Binding HardwareEditor.BoardRamOptions}"
-                      SelectedItem="{Binding HardwareEditor.SelectedRamKb, Mode=TwoWay}" />
-          </Grid>
-
-          <Grid Margin="0,0,0,6">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="110" />
-              <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0" Text="{Binding Loc[Configurator_Clock]}" VerticalAlignment="Center" FontSize="12" />
-            <ComboBox Grid.Column="1"
-                      AutomationProperties.AutomationId="PcBoardClockCombo"
-                      ItemsSource="{Binding HardwareEditor.BoardClockOptions}"
-                      SelectedItem="{Binding HardwareEditor.SelectedClockHz, Mode=TwoWay}" />
-          </Grid>
-
-          <ItemsControl ItemsSource="{Binding HardwareEditor.BoardParameters}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate>
-                <Grid Margin="0,0,0,6">
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="110" />
-                    <ColumnDefinition Width="*" />
-                  </Grid.ColumnDefinitions>
-                  <TextBlock Grid.Column="0" Text="{Binding Label}" VerticalAlignment="Center" FontSize="12" TextWrapping="Wrap" />
-                  <ComboBox Grid.Column="1"
-                            ItemsSource="{Binding Options}"
-                            DisplayMemberPath="Label"
-                            SelectedItem="{Binding Selected, Mode=TwoWay}" />
-                </Grid>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-        </StackPanel>
+        <TextBlock AutomationProperties.AutomationId="PcBoardConfigurationSummary"
+                   Text="{Binding ConfigurationSummaryText}" TextWrapping="Wrap" />
       </Expander>
 
       <!-- Expansion Slots, Selected Slot Jumpers/Connectors & Card Palette -->
