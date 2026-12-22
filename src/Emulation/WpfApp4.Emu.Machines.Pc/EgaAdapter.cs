@@ -7,11 +7,15 @@ public sealed record EgaAdapterState(
     byte[] Sequencer, byte[] GraphicsController, byte[] AttributeController, byte[] Crtc,
     byte[][] Planes, byte[] Latches, byte[] TextCells, ushort[] TextAttributes,
     long Clock, byte SequencerIndex, byte GraphicsIndex, byte AttributeIndex, byte CrtcIndex,
-    byte MiscellaneousOutput, bool AttributeDataPhase, bool VideoEnabled);
+    byte MiscellaneousOutput, bool AttributeDataPhase, bool VideoEnabled)
+{
+    public ushort? LatchedStart { get; init; }
+    public bool StartPending { get; init; }
+    public long StartSyncClock { get; init; }
+}
 
-/// <summary>Rejestry I/O adaptera IBM EGA. Pamięć i dekodowanie obrazu obsługuje osobna warstwa.</summary>
+/// <summary>Rejestry, pamięć planarna i dekodowanie obrazu adaptera IBM EGA.</summary>
 [SuppressMessage("Design", "CA1051", Justification = "Pola pamięci karty na gorącej ścieżce renderowania.")]
-// perf-todo: T12.02 kopia z wpf-app; ReadMemory/WriteMemory działają per bajt tylko przy zainstalowanej karcie EGA (poza nią koszt to jedno porównanie w PcBus). Brak pomiaru przed/po; cel: benchmark jak PcBusPerformance.
 public class EgaAdapter : IPcGraphicsDisplay, IPortMapped
 {
     public const int Columns = 80;
@@ -38,6 +42,9 @@ public class EgaAdapter : IPcGraphicsDisplay, IPortMapped
     protected byte _miscellaneousOutput;
     protected bool _attributeDataPhase;
     protected bool _videoEnabled;
+    private ushort _latchedStart;
+    private bool _startPending;
+    private long _startSyncClock;
 
     public EgaAdapter(Func<byte>? status1 = null)
     {
@@ -47,11 +54,20 @@ public class EgaAdapter : IPcGraphicsDisplay, IPortMapped
 
     public virtual string Name => "IBM EGA registers";
 
-    public EgaAdapterState CaptureState() => new(
+    public EgaAdapterState CaptureState()
+    {
+        SyncStartAddress();
+        return new(
         (byte[])_sequencer.Clone(), (byte[])_graphicsController.Clone(), (byte[])_attributeController.Clone(), (byte[])_crtc.Clone(),
         _planes.Select(static plane => (byte[])plane.Clone()).ToArray(), (byte[])_latches.Clone(),
         (byte[])_textCells.Clone(), (ushort[])_textAttributes.Clone(), _clock, _sequencerIndex, _graphicsIndex,
-        _attributeIndex, _crtcIndex, _miscellaneousOutput, _attributeDataPhase, _videoEnabled);
+        _attributeIndex, _crtcIndex, _miscellaneousOutput, _attributeDataPhase, _videoEnabled)
+        {
+            LatchedStart = _latchedStart,
+            StartPending = _startPending,
+            StartSyncClock = _startSyncClock
+        };
+    }
 
     public static void ValidateState(EgaAdapterState state)
     {
@@ -61,7 +77,8 @@ public class EgaAdapter : IPcGraphicsDisplay, IPortMapped
             || state.TextCells is null || state.TextAttributes is null
             || state.Sequencer.Length != 5 || state.GraphicsController.Length != 9 || state.AttributeController.Length != 0x15 || state.Crtc.Length != 0x19
             || state.Planes.Length != 4 || state.Latches.Length != 4 || state.TextCells.Length != Columns * Rows || state.TextAttributes.Length != Columns * Rows
-            || state.Clock < 0 || state.SequencerIndex > 7 || state.GraphicsIndex > 0x0F || state.AttributeIndex > 0x1F || state.CrtcIndex > 0x1F)
+            || state.Clock < 0 || state.StartSyncClock < 0 || state.StartSyncClock > state.Clock
+            || state.SequencerIndex > 7 || state.GraphicsIndex > 0x0F || state.AttributeIndex > 0x1F || state.CrtcIndex > 0x1F)
             throw new InvalidDataException("Stan EGA ma nieprawidłowy rozmiar lub rejestry.");
     }
 
@@ -85,13 +102,25 @@ public class EgaAdapter : IPcGraphicsDisplay, IPortMapped
         _miscellaneousOutput = state.MiscellaneousOutput;
         _attributeDataPhase = state.AttributeDataPhase;
         _videoEnabled = state.VideoEnabled;
+        _latchedStart = state.LatchedStart ?? (ushort)((_crtc[0x0C] << 8) | _crtc[0x0D]);
+        _startPending = state.StartPending;
+        _startSyncClock = state.StartSyncClock;
         _frameVersion++;
     }
 
     /// <summary>Rejestry atrybutów/sequencera/grafiki (3C0h–3CFh), CRTC (3D4h/3D5h) i status (3DAh).</summary>
-    IReadOnlyList<PortRange> IPortMapped.Ports => [new(0x3C0, 0x3CF), new(0x3D4, 0x3D5), new(0x3DA, 0x3DA)];
+    IReadOnlyList<PortRange> IPortMapped.Ports => [new(0x3B4, 0x3B5), new(0x3BA, 0x3BA), new(0x3C0, 0x3CF), new(0x3D4, 0x3D5), new(0x3DA, 0x3DA)];
 
-    public virtual long FrameVersion => _frameVersion;
+    private bool CrtcPortEnabled(ushort port) => (port >= 0x3D0) == ((_miscellaneousOutput & 1) != 0);
+
+    public virtual long FrameVersion
+    {
+        get
+        {
+            SyncStartAddress();
+            return _frameVersion;
+        }
+    }
     public ReadOnlySpan<byte> TextCells => _textCells;
     public ReadOnlySpan<ushort> Attributes => _textAttributes;
     int IMachineDisplay.Columns => Columns;
@@ -113,15 +142,20 @@ public class EgaAdapter : IPcGraphicsDisplay, IPortMapped
         0x3CC => _miscellaneousOutput,
         0x3CE => _graphicsIndex,
         0x3CF => ReadRegister(_graphicsController, _graphicsIndex),
-        0x3D4 => _crtcIndex,
-        0x3D5 => ReadRegister(_crtc, _crtcIndex),
-        0x3DA => ReadStatus1(),
+        0x3B4 or 0x3D4 when CrtcPortEnabled(port) => _crtcIndex,
+        0x3B5 or 0x3D5 when CrtcPortEnabled(port) => ReadRegister(_crtc, _crtcIndex),
+        0x3BA or 0x3DA when CrtcPortEnabled(port) => ReadStatus1(),
         0x3C3 => (byte)(_videoEnabled ? 1 : 0),
         _ => 0xFF
     };
 
     public virtual void Out(ushort port, byte value)
     {
+        if (port is 0x3B4 or 0x3B5 or 0x3BA or 0x3D4 or 0x3D5 or 0x3DA)
+        {
+            if (!CrtcPortEnabled(port)) return;
+            if (port < 0x3C0) port += 0x20;
+        }
         switch (port)
         {
             case 0x3C0:
@@ -135,30 +169,44 @@ public class EgaAdapter : IPcGraphicsDisplay, IPortMapped
                 _attributeDataPhase = !_attributeDataPhase;
                 _frameVersion++;
                 break;
-            case 0x3C2: _miscellaneousOutput = value; _frameVersion++; break;
+            case 0x3C2: SyncStartAddress(); _miscellaneousOutput = value; _frameVersion++; break;
             case 0x3C3: _videoEnabled = (value & 1) != 0; _frameVersion++; break;
             case 0x3C4: _sequencerIndex = (byte)(value & 7); break;
-            case 0x3C5: WriteRegister(_sequencer, _sequencerIndex, value); _frameVersion++; break;
+            case 0x3C5:
+                if (_sequencerIndex == 1) SyncStartAddress();
+                WriteRegister(_sequencer, _sequencerIndex, value);
+                _frameVersion++;
+                break;
             case 0x3CE: _graphicsIndex = (byte)(value & 0x0F); break;
             case 0x3CF: WriteRegister(_graphicsController, _graphicsIndex, value); _frameVersion++; break;
             case 0x3D4: _crtcIndex = (byte)(value & 0x1F); break;
-            case 0x3D5: WriteRegister(_crtc, _crtcIndex, value); _frameVersion++; break;
+            case 0x3D5:
+                SyncStartAddress();
+                WriteRegister(_crtc, _crtcIndex, value);
+                if (_crtcIndex is 0x0C or 0x0D)
+                {
+                    _startPending = true;
+                    _startSyncClock = _clock;
+                }
+                _frameVersion++;
+                break;
         }
     }
 
+    // perf-reviewed 2026-12-20: Release, 1M zapisów i odczytów, 0 B. Tekst 10,46 -> 17,26 ms,
+    // grafika 29,13 -> 31,58 ms. Odczyt ładuje teraz cztery zatrzaski także w trybie tekstowym.
     public virtual byte ReadMemory(uint address)
     {
         if (!TryMapAddress(address, out var offset)) return 0xFF;
-        if (!IsGraphics)
-        {
-            var plane = (int)(offset & 1);
-            var textOffset = (int)(offset >> 1);
-            return textOffset < PlaneSize ? _planes[plane][textOffset] : (byte)0xFF;
-        }
-
-        for (var plane = 0; plane < 4; plane++) _latches[plane] = _planes[plane][offset];
+        var oddEven = (_graphicsController[5] & 0x10) != 0;
+        var readPlane = oddEven ? (_graphicsController[4] & 2) | (offset & 1) : _graphicsController[4] & 3;
+        if (oddEven) offset >>= 1;
+        _latches[0] = _planes[0][offset];
+        _latches[1] = _planes[1][offset];
+        _latches[2] = _planes[2][offset];
+        _latches[3] = _planes[3][offset];
         if ((_graphicsController[5] & 0x08) == 0)
-            return _latches[_graphicsController[4] & 3];
+            return _latches[readPlane];
 
         var compare = _graphicsController[2];
         var care = _graphicsController[7];
@@ -175,21 +223,27 @@ public class EgaAdapter : IPcGraphicsDisplay, IPortMapped
     public virtual void WriteMemory(uint address, byte value)
     {
         if (!TryMapAddress(address, out var offset)) return;
-        if (!IsGraphics)
+        var oddEven = (_sequencer[4] & 4) == 0;
+        var planeMask = _sequencer[2] & (oddEven ? 0x5 << (offset & 1) : 0x0F);
+        if (!IsGraphics && oddEven && (_graphicsController[5] & 3) == 0 &&
+            _graphicsController[3] == 0 && _graphicsController[1] == 0 && _graphicsController[8] == 0xFF)
         {
-            var plane = (int)(offset & 1);
-            var textOffset = (int)(offset >> 1);
-            if (textOffset >= PlaneSize || (_sequencer[2] & (1 << plane)) == 0) return;
-            _planes[plane][textOffset] = value;
-            if (textOffset < _textCells.Length)
+            var plane = offset & 1;
+            offset >>= 1;
+            if ((planeMask & (1 << plane)) != 0)
             {
-                if (plane == 0) _textCells[textOffset] = value;
-                else _textAttributes[textOffset] = value;
+                _planes[plane][offset] = value;
+                if (offset < _textCells.Length)
+                {
+                    if (plane == 0) _textCells[offset] = value;
+                    else _textAttributes[offset] = value;
+                }
             }
+            if ((planeMask & (4 << plane)) != 0) _planes[plane + 2][offset] = value;
             _frameVersion++;
             return;
         }
-
+        if (oddEven) offset >>= 1;
         var mode = _graphicsController[5] & 3;
         var rotate = _graphicsController[3] & 7;
         var rotated = (byte)((value >> rotate) | (value << (8 - rotate)));
@@ -199,14 +253,15 @@ public class EgaAdapter : IPcGraphicsDisplay, IPortMapped
         var enableSetReset = _graphicsController[1];
         for (var plane = 0; plane < 4; plane++)
         {
-            if ((_sequencer[2] & (1 << plane)) == 0) continue;
+            if ((planeMask & (1 << plane)) == 0) continue;
             byte source;
             byte mask = bitMask;
             switch (mode)
             {
                 case 1:
-                    _planes[plane][offset] = _latches[plane];
-                    continue;
+                    source = _latches[plane];
+                    mask = 0xFF;
+                    break;
                 case 2:
                     source = (value & (1 << plane)) != 0 ? (byte)0xFF : (byte)0;
                     break;
@@ -221,8 +276,14 @@ public class EgaAdapter : IPcGraphicsDisplay, IPortMapped
                     break;
             }
 
-            source = ApplyLogicalOperation(source, _latches[plane], logicalOperation);
-            _planes[plane][offset] = (byte)((source & mask) | (_latches[plane] & ~mask));
+            if (mode != 1) source = ApplyLogicalOperation(source, _latches[plane], logicalOperation);
+            var result = (byte)((source & mask) | (_latches[plane] & ~mask));
+            _planes[plane][offset] = result;
+            if (!IsGraphics && plane < 2 && offset < _textCells.Length)
+            {
+                if (plane == 0) _textCells[offset] = result;
+                else _textAttributes[offset] = result;
+            }
         }
         _frameVersion++;
     }
@@ -253,39 +314,67 @@ public class EgaAdapter : IPcGraphicsDisplay, IPortMapped
         return version;
     }
 
+    // perf-reviewed 2026-12-20: dekodowanie bajtami i paleta na klatkę; Release 100 klatek
+    // 320x200 12,89 ms, 640x200 25,80 ms, 640x350 44,69 ms, 0 B (EgaPerformanceTests).
     public virtual long CopyGraphicsFrameTo(Span<byte> indices)
     {
         if (indices.Length != GraphicsWidth * GraphicsHeight)
             throw new ArgumentException("Bufor musi odpowiadać rozdzielczości ustawionej w rejestrach CRTC.", nameof(indices));
-        var version = _frameVersion; // przed renderowaniem (patrz VgaAdapter.CopyGraphicsFrameTo)
-        indices.Clear();
-        if (!IsGraphics || !_videoEnabled) return version;
+        var version = FrameVersion; // przed renderowaniem (patrz VgaAdapter.CopyGraphicsFrameTo)
+        if (!IsGraphics || !_videoEnabled)
+        {
+            indices.Clear();
+            return version;
+        }
 
         var width = GraphicsWidth;
         var height = GraphicsHeight;
         var cgaMonitor = height <= 200; // tryby 200-liniowe (0Dh/0Eh): monitor pracuje jak CGA (RGBI), patrz CgaMonitorColor
-        // Adres startowy (CRTC 0Ch/0Dh), pitch (13h, w słowach; 0 = szerokość/8 jak w prostych programach), linia porównania (18h + bit 8 w 7)
-        // i pixel panning (AC 13h) – jak w VGA, ale bez DAC/Mode X.
-        var start = (_crtc[0x0C] << 8) | _crtc[0x0D];
-        var pitch = _crtc[0x13] != 0 ? _crtc[0x13] * 2 : width >> 3;
+        // EGA zatrzaskuje adres na retrace. Panning obowiązuje również poniżej linii porównania.
+        var start = _latchedStart;
+        var paired = (_sequencer[1] & 4) != 0; // Shift Load: dwa znaki na odczyt pamięci
+        var pitch = _crtc[0x13] != 0 ? _crtc[0x13] * 2 : width >> (paired ? 4 : 3);
         var compare = _crtc[0x18] | ((_crtc[7] & 0x10) << 4);
         var pan = _attributeController[0x13] & 0x07;
-        var panInSplit = (_attributeController[0x10] & 0x20) == 0; // PPM: bit 5 rejestru trybu AC = 1 wyłącza panning w dolnym ekranie
+        var planes = _attributeController[0x12] & 0x0F;
+        var scansPerRow = (_crtc[9] & 0x1F) + 1;
+        var preset = _crtc[8] & 0x1F;
+        var addressMode = _crtc[0x17];
+        Span<byte> palette = stackalloc byte[16];
+        for (var color = 0; color < palette.Length; color++)
+        {
+            var value = (byte)(_attributeController[color & planes] & 0x3F);
+            palette[color] = cgaMonitor ? CgaMonitorColor(value) : value;
+        }
         for (var y = 0; y < height; y++)
         {
             var split = y > compare;
-            var row = split ? (y - compare - 1) * pitch : (start + y * pitch);
-            var shift = split && !panInSplit ? 0 : pan;
-            for (var x = 0; x < width; x++)
+            var scan = split ? y - compare - 1 : y + preset;
+            var row = (split ? 0 : start) + (scan / scansPerRow) * pitch;
+            var rowScan = scan % scansPerRow;
+            var destination = indices.Slice(y * width, width);
+            var x = 0;
+            var bit = 7 - pan;
+            while (x < width)
             {
-                var source = x + shift;
-                var offset = (row + (source >> 3)) & 0xFFFF;
-                var mask = (byte)(0x80 >> (source & 7));
-                var color = 0;
-                for (var plane = 0; plane < 4; plane++)
-                    if ((_planes[plane][offset] & mask) != 0) color |= 1 << plane;
-                var value = (byte)(_attributeController[color] & 0x3F);
-                indices[y * width + x] = cgaMonitor ? CgaMonitorColor(value) : value;
+                var source = x + pan;
+                var offset = (row + (source >> (paired ? 4 : 3))) & 0xFFFF;
+                if ((addressMode & 0x40) == 0)
+                    offset = ((offset << 1) & 0xFFFE) | ((offset >> ((addressMode & 0x20) != 0 ? 15 : 13)) & 1);
+                if ((addressMode & 1) == 0) offset = (offset & ~0x2000) | ((rowScan & 1) << 13);
+                if ((addressMode & 2) == 0) offset = (offset & ~0x4000) | ((rowScan & 2) << 13);
+                var swap = paired ? (source >> 3) & 1 : 0;
+                var p0 = _planes[swap][offset];
+                var p1 = _planes[swap ^ 1][offset];
+                var p2 = _planes[swap + 2][offset];
+                var p3 = _planes[(swap ^ 1) + 2][offset];
+                for (; bit >= 0 && x < width; bit--, x++)
+                {
+                    var color = ((p0 >> bit) & 1) | (((p1 >> bit) & 1) << 1)
+                        | (((p2 >> bit) & 1) << 2) | (((p3 >> bit) & 1) << 3);
+                    destination[x] = palette[color];
+                }
+                bit = 7;
             }
         }
         return version;
@@ -310,7 +399,9 @@ public class EgaAdapter : IPcGraphicsDisplay, IPortMapped
         Array.Clear(_sequencer);
         Array.Clear(_graphicsController);
         Array.Clear(_attributeController);
+        _attributeController[0x12] = 0x0F;
         Array.Clear(_crtc);
+        _crtc[0x17] = 0xC3; // liniowe adresowanie bajtowe przed zaprogramowaniem CRTC
         _crtc[0x18] = 0xFF; // linia porównania po resecie = 1FFh (split screen wyłączony), jak ustawia go BIOS EGA
         _crtc[7] = 0x10;
         foreach (var plane in _planes) Array.Clear(plane);
@@ -318,17 +409,47 @@ public class EgaAdapter : IPcGraphicsDisplay, IPortMapped
         Array.Fill(_textCells, (byte)' ');
         Array.Fill(_textAttributes, (ushort)0x07);
         _sequencer[0] = 0x03;
-        _sequencer[2] = 0x0F;
+        _sequencer[2] = 0x03;
         _sequencer[4] = 0x02;
         _graphicsController[6] = 0x0C; // text aperture B8000h, so PC BIOS text writes are visible before EGA setup
+        _graphicsController[5] = 0x10;
+        _graphicsController[7] = 0x0F;
+        _graphicsController[8] = 0xFF;
         _sequencerIndex = 0;
         _graphicsIndex = 0;
         _attributeIndex = 0;
         _crtcIndex = 0;
-        _miscellaneousOutput = 0;
+        _miscellaneousOutput = 1;
         _attributeDataPhase = false;
         _videoEnabled = true;
+        _latchedStart = 0;
+        _startPending = false;
+        _startSyncClock = _clock;
         _frameVersion++;
+    }
+
+    // Aktualizacja leniwa pozwala zachować tani Advance. Przed zmianą parametrów wiązki
+    // synchronizujemy zatrzask według poprzednich rejestrów.
+    private void SyncStartAddress()
+    {
+        if (!_startPending || _clock == _startSyncClock) return;
+        var totalLines = (_crtc[6] | ((_crtc[7] & 1) << 8)) + 2;
+        var retraceLine = (_crtc[0x10] | ((_crtc[7] & 4) << 6)) + 1;
+        if (retraceLine < totalLines)
+        {
+            var lineDots = (_crtc[0] + 2) * ((_sequencer[1] & 1) != 0 ? 8 : 9) * ((_sequencer[1] & 8) != 0 ? 2 : 1);
+            var dotRate = (((_miscellaneousOutput & 0x0C) == 4 ? 16_257_000.0 : 14_318_180.0) * 3) / 14_318_180.0;
+            var frameDots = (double)lineDots * totalLines;
+            var retraceDot = (double)lineDots * retraceLine;
+            if (Math.Floor((_clock * dotRate - retraceDot) / frameDots) >
+                Math.Floor((_startSyncClock * dotRate - retraceDot) / frameDots))
+            {
+                _latchedStart = (ushort)((_crtc[0x0C] << 8) | _crtc[0x0D]);
+                _startPending = false;
+                _frameVersion++;
+            }
+        }
+        _startSyncClock = _clock;
     }
 
     /// <summary>Podnosi wersję klatki (podklasy zmieniające stan wyświetlania).</summary>

@@ -58,6 +58,34 @@ public sealed class EgaAdapterTests
     }
 
     [Fact]
+    public void Ega_MonochromeCrtcPortsFollowMiscellaneousOutput()
+    {
+        var (bus, _) = BuildEga();
+        bus.Out(0x3C2, 0xA2); // 0Fh: monochrome display
+        bus.Out(0x3B4, 0x0D);
+        bus.Out(0x3B5, 0x42);
+        bus.In(0x3B5).Should().Be(0x42);
+        bus.In(0x3D5).Should().Be(0xFF);
+        bus.Out(0x3D5, 0x11); // inactive color ports
+        bus.In(0x3B5).Should().Be(0x42);
+        bus.Out(0x3C2, 0xA7);
+        bus.In(0x3B5).Should().Be(0xFF);
+        bus.In(0x3D5).Should().Be(0x42);
+    }
+
+    [Fact]
+    public void AtBus_RoutesMonochromeEgaPorts()
+    {
+        var profile = new MachineProfile(PcAtMachine.ProfileName, "80286", PcAtMachine.ClockHz, [], [], []);
+        var bus = (AtBus)PcAtMachine.Create(profile, hardware: new PcAtHardware(CmosDirectory: AtTestSupport.TempCmosDirectory())).Machine.Bus;
+        bus.Out(0x3C2, 0xA2);
+        bus.Out(0x3B4, 0x0D);
+        bus.Out(0x3B5, 0x42);
+        bus.In(0x3B5).Should().Be(0x42);
+        bus.In(0x3D5).Should().Be(0xFF);
+    }
+
+    [Fact]
     public void Ega_TextAperture_StoresCharacterInPlane0AndAttributeInPlane1()
     {
         var (bus, ega) = BuildEga();
@@ -77,6 +105,8 @@ public sealed class EgaAdapterTests
         var (bus, _) = BuildEga();
 
         bus.Out(0x3CE, 6); bus.Out(0x3CF, 0x01); // grafika, okno A0000h (128 KiB)
+        bus.Out(0x3CE, 5); bus.Out(0x3CF, 0x00); // odczyt sekwencyjny
+        bus.Out(0x3C4, 4); bus.Out(0x3C5, 0x06); // zapis sekwencyjny
         bus.Out(0x3CE, 8); bus.Out(0x3CF, 0xFF); // maska bitów: wszystkie
         bus.Out(0x3C4, 2); bus.Out(0x3C5, 0x01); // mapa zapisu: tylko plan 0
         bus.Write(0xA0000, 0x80);

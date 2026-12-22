@@ -157,7 +157,7 @@ public sealed class VgaAdapter : EgaAdapter, IPcDacDisplay, IPcPictureGeometry, 
             case 0x3C7: return (byte)(_dacReadMode ? 3 : 0);
             case 0x3C8: return _dacWriteIndex;
             case 0x3C9: return ReadDac();
-            case 0x3B4 or 0x3B5 or 0x3BA: return ColourPorts ? (byte)0xFF : base.In((ushort)(port + 0x20));
+            case 0x3B4 or 0x3B5 or 0x3BA: return ColourPorts ? (byte)0xFF : base.In(port);
             case 0x3D4 or 0x3D5 or 0x3DA: return ColourPorts ? base.In(port) : (byte)0xFF;
             default: return base.In(port);
         }
@@ -196,7 +196,7 @@ public sealed class VgaAdapter : EgaAdapter, IPcDacDisplay, IPcPictureGeometry, 
             }
             value = index switch { 0x0A => (byte)(value & 0x3F), 0x0B => (byte)(value & 0x7F), 0x14 => (byte)(value & 0x7F), 0x11 => (byte)(value & 0xBF), _ => value };
         }
-        base.Out(port, value);
+        base.Out(ColourPorts ? port : (ushort)(port - 0x20), value);
     }
 
     private static byte MaskAttribute(byte index, byte value) => index switch

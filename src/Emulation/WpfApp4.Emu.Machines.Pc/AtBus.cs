@@ -673,8 +673,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
             0x60 or 0x64 => KeyboardController.In(port),
             0x70 or 0x71 => Cmos.In(port),
             0x80 => _manufacturingStatus,
-            // EGA/VGA pracuje w trybie kolorowym (3Dx): porty monochromatyczne 3Bx nie odpowiadają.
-            0x3B4 or 0x3B5 or 0x3BA when Ega is not null => 0xFF,
+            0x3B4 or 0x3B5 or 0x3BA when Ega is not null => Ega.In(port),
             0x3B4 => MdaCrtc.SelectedRegister,
             0x3B5 => MdaCrtc.In(1),
             0x3BA when _herculesAdapterPresent => (byte)(ReadMdaStatus() | (MdaCrtc.VSync ? 0 : 0x80)),
@@ -735,7 +734,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
                 break;
             case 0x62: Ppi.Out(2, value); break;
             case 0x63: Ppi.Out(3, value); break;
-            case >= 0x3C0 and <= 0x3CF or 0x3D4 or 0x3D5 or 0x3DA when Ega is not null: Ega.Out(port, value); break;
+            case >= 0x3C0 and <= 0x3CF or 0x3B4 or 0x3B5 or 0x3BA or 0x3D4 or 0x3D5 or 0x3DA when Ega is not null: Ega.Out(port, value); break;
             case 0x3D4 or 0x3D5: CgaCrtc.Out((ushort)(port - 0x3D4), value); break;
             case 0x3D8 when _mdaAdapterPresent || _herculesAdapterPresent: break;
             case 0x3D9 when _mdaAdapterPresent || _herculesAdapterPresent: break;

@@ -16,6 +16,8 @@
 
 Obecność elementu nie oznacza pełnej zgodności z oryginalnym sprzętem. Szczegóły znanych różnic podano niżej.
 
+Tryby graficzne EGA, panning, podział obrazu i porównanie z 86Box opisuje [karta EGA](../chips/machines/pc/ega/README.md).
+
 ## Uruchomienie
 
 Start zależy od BIOS-u i profilu. GLaBIOS dochodzi do komunikatu braku dysku; test MS-DOS z BIOS-em Bochs jest warunkowy. Boot gościa na 386/486 wymaga weryfikacji.

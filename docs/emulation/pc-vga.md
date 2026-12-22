@@ -4,7 +4,7 @@ Profile: `pc5150-vga`, `pc5160-vga`, `pc5170-vga`. Karta jest w `PcVideoCard.Vga
 
 ## Co jest
 
-- `VgaAdapter` (`src/Emulation/WpfApp4.Emu.Machines.Pc/VgaAdapter.cs`) dziedziczy po `EgaAdapter`: sekwenser, CRTC, kontroler grafiki i atrybutów, pamięć planarna i status 3DAh są wspólne z EGA. `EgaAdapter` bez zmian.
+- `VgaAdapter` (`src/Emulation/WpfApp4.Emu.Machines.Pc/VgaAdapter.cs`) dziedziczy po `EgaAdapter`: sekwenser, CRTC, kontroler grafiki i atrybutów, pamięć planarna i status 3DAh są wspólne z EGA. Zakres zmian EGA opisuje [karta EGA](chips/machines/pc/ega/README.md).
 - Porty DAC 3C6h–3C9h (maska PEL, indeks zapisu i odczytu, składowe R-G-B z auto-inkrementacją). Paleta po resecie: kolory 0–15 jak RGBI (kolor 6 brązowy), 16–231 sześcian, 232–255 szarości.
 - Tryb 13h (320×200, 256 kolorów): chain-4, indeks piksela to wpis DAC. Tryb 12h (640×480, 16 kolorów): planarnie, kolor przez paletę atrybutów. Tryb 03h: tekst jak EGA.
 - Wideo w sesji PC (`PcFrameRenderer`): grafika z palety DAC (`IPcDacDisplay`), tekst z `VGA9.F16` (lokalny plik, 8×16); bez pliku wbudowany font.
@@ -41,7 +41,7 @@ Znak `ÿ` pojawia się na końcu niektórych linii także z kartą EGA, więc to
 - Przerwanie pionowe (3C2h bit 7), overscan.
 - Tekst 9×16 rysowany jest 8 punktami na znak (9. kolumna pominięta).
 - Mode X, split screen, pixel panning, tryby 04h–06h i 480 linii są w kopii `VgaAdapter` z wpf-app, ale ich testów nie przeniesiono i nie są sprawdzone w wpfApp4.
-- Mono porty 3B4h/3BAh na AT są niedostępne (płyta AT zwraca 0xFF); karta działa w trybie kolorowym.
+- Porty monochromatyczne 3B4h/3BAh są dostępne po wybraniu ich bitem 0 rejestru Miscellaneous Output.
 - Nie sprawdzone w działającej aplikacji przez MCP.
 
 ## Font tekstu (wszystkie profile PC)
