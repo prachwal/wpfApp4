@@ -61,6 +61,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
     private readonly bool _atCompatibleFdc;
     private readonly SoundBlasterConfig? _soundBlasterConfiguration;
     private readonly PcSerialDevices _serialDevices;
+    private readonly PcmMixer _audioMixer;
     private readonly byte[]? _egaBiosRom;
     private readonly ushort _lpt1DataPort;
     private readonly int _lpt1Irq;
@@ -188,6 +189,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
             MapPorts(Lpt1);
         }
         if (covoxPresent) Covox = new Covox(PcMachine.ClockHz); // Covox leży na LPT1 i podsłuchuje zatrzask danych
+        _audioMixer = new PcmMixer(0, SpeakerSound, AdLib, Covox);
         if (lptPrinterPresent) LptPrinter = new PcLptPrinter(Lpt1!);
         if (com1Present)
         {
@@ -298,15 +300,9 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
     public int JoystickPorts => GamePort is null ? 0 : 1;
 
     /// <summary>Miks wyjścia audio: AdLib (z DSP Sound Blastera) tyczy tempo, do niego dochodzi głośniczek i Covox.</summary>
-    public int ReadSamples(Span<short> destination)
-    {
-        var count = destination.Length;
-        if (AdLib is not null) count = AdLib.ReadSamples(destination);
-        else destination.Clear();
-        SpeakerSound.MixInto(destination);
-        Covox?.MixInto(destination);
-        return count;
-    }
+    public int ReadSamples(Span<short> destination) => _audioMixer.ReadSamples(destination);
+
+    public long AudioUnderruns => _audioMixer.Underruns;
 
     public void SetJoystick(int port, JoystickButtons buttons)
     {
@@ -650,6 +646,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         if (state.Cassette is not null) Cassette!.RestoreState(state.Cassette);
         if (state.SpeakerSound is not null) SpeakerSound.RestoreState(state.SpeakerSound);
         else SpeakerSound.Reset();
+        _audioMixer.Reset();
         _pic.RestoreState(state.Pic);
         _nmiEnabled = state.NmiEnabled;
     }
@@ -676,6 +673,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         _nmiEnabled = false;
         _fpu?.Reset();
         SpeakerSound.Reset();
+        _audioMixer.Reset();
         AdLib?.Reset(); // SB: także DSP (SoundBlaster.Reset)
         Covox?.Reset();
         Lpt1?.Reset();

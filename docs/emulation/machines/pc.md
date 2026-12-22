@@ -207,6 +207,29 @@ DSP zgłasza wersję 2.01 przez E1h. Polecenia 40h i 48h ustawiają tempo i dłu
 
 Testy obejmują DMA kanału 1, IRQ 5 i 7, potwierdzanie IRQ, zatrzymanie auto-init i odtworzenie migawki. Porównano zachowanie z [86Box](https://github.com/86Box/86Box/blob/b3c6cbd257d996c703d42771e6b968595536e399/src/sound/snd_sb_dsp.c). Czas resetu i tempo DSP są przybliżone, a wyjście korzysta z programowego filtra i resamplingu. Próba MCP `sb.dsp-dma` zaliczyła 20 kontroli.
 
+## Wspólny miks PCM
+
+PC i AT mieszają głośniczek, FM oraz dostępny Covox lub DSP na wspólnej osi
+czasu 44,1 kHz. Miks sumuje próbki przed ograniczeniem amplitudy. AT z FM
+czeka na około 100 ms danych; bez FM i na PC bufor nie ma początkowej zwłoki.
+Różnica jednej próbki wynikająca z zaokrąglania zegarów może zostać wyrównana
+przez przytrzymanie ostatniej próbki i pominięcie spóźnionej próbki przy kolejnym
+odczycie. Większy niedobór opróżnia dostępne wspólne próbki i wymaga ponownego
+zapełnienia. Reset i odtworzenie migawki zerują stan miksera.
+
+Wyjście WinMM domyślnie używa czterech buforów po 20 ms. Długość bufora można
+ustawić w zakresie 10–100 ms. To pojemność kolejki wyjściowej, bez gwarancji
+opóźnienia urządzenia lub systemu operacyjnego.
+
+`PcmMixerTests` sprawdza sumowanie, granicę próbki i niedobór.
+`PcAudioContinuityTests` obejmuje 500 kolejnych porcji po 10 ms z trzema
+źródłami, odtworzenie migawki oraz pracę urządzeń podczas HLT na AT.
+Próba MCP na 5170 w trybie exact nagrała 353 682 ramki WAV w 8,020 s, RMS 5923,4
+i 1000,2 Hz dla sygnału PIT 1 kHz. Pomiar Release 100 × 60 000 taktów i odczyt
+441 próbek na porcję dał 44,81 ms (najlepszy z pięciu przebiegów), 0 B alokacji
+i 0 niedoborów. Wynik zależy od hosta. Nagranie MCP sprawdza tor danych i nie
+mierzy opóźnienia fizycznego wyjścia audio ani zachowania pod obciążeniem hosta.
+
 ## Powiązane materiały
 
 - [Odbiór PC/AT 5170](../pc-at-5170-acceptance.md)

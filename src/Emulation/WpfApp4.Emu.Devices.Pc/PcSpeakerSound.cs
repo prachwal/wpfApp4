@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Devices.Audio;
 
 namespace WpfApp4.Emu.Devices.Pc;
@@ -13,7 +14,7 @@ public sealed record PcSpeakerSoundState(long ClockHz, long SampleNumerator, dou
 // perf-reviewed 2026-12-22: cisza bez historii pomija filtr i zapisuje próbki zbiorczo. Release PcBus.Advance(6) × 10 M:
 // 334,8 → 284,4 ms (4,77 MHz), 451,2 → 411,5 ms (8 MHz), 0 B. AtBus × 5 M: 417,2 → 454,9 ms,
 // 339,1 → 369,7 ms i 402,3 → 453,0 ms (6/10/10 MHz COM1), 0 B; dodatkowy tor audio działa na AT.
-public sealed class PcSpeakerSound(PcSpeaker speaker, long clockHz)
+public sealed class PcSpeakerSound(PcSpeaker speaker, long clockHz) : IBufferedAudioStreamSource
 {
     public const int OutputSampleRate = 44_100;
     /// <summary>Amplituda pojedynczego stanu głośniczka (połowa skali 16 bit).</summary>
@@ -32,6 +33,16 @@ public sealed class PcSpeakerSound(PcSpeaker speaker, long clockHz)
     private bool _signalActive;
     private short[] _sampleScratch = new short[InitialScratchSamples];
     private short[] _mixScratch = [];
+
+    public int SampleRate => OutputSampleRate;
+    public int AvailableSamples => _pcm.Stats.Buffered;
+
+    public int ReadSamples(Span<short> destination)
+    {
+        int count = _pcm.Read(destination);
+        destination[count..].Clear();
+        return count;
+    }
 
     /// <summary>Przesuwa dźwięk przy stałym poziomie PIT. Dla zmian OUT2 użyj <see cref="Pit8253.Advance(long, PcSpeakerSound)"/>.</summary>
     public void Advance(long cycles)

@@ -17,7 +17,7 @@ public sealed record AdLibOpl2State(
 /// (attack/decay/sustain/release, KSR, KSL, TL, tremolo), 4 kształty fali, sprzężenie zwrotne modulatora i szum perkusji.
 /// Układ liczy własne 49 716 Hz (zegar 14,318 MHz / 288); wyjście jest próbkowane liniowo do <see cref="OutputSampleRate"/>.
 /// </summary>
-public partial class AdLibOpl2(long clockHz = 4_772_727) : IPortMapped, IAudioStreamSource
+public partial class AdLibOpl2(long clockHz = 4_772_727) : IPortMapped, IBufferedAudioStreamSource
 {
     public const int OutputSampleRate = 44_100;
     public const double ChipSampleRate = 3_579_545d / 72;
@@ -67,6 +67,7 @@ public partial class AdLibOpl2(long clockHz = 4_772_727) : IPortMapped, IAudioSt
     /// <summary>Para portów 388h/389h; Sound Blaster rozszerza to o własny zakres.</summary>
     public virtual IReadOnlyList<PortRange> Ports => [new(0x388, 0x389)];
     public int SampleRate => OutputSampleRate;
+    public virtual int AvailableSamples => _pcm.Stats.Buffered;
     public bool Enabled { get; set; } = true;
 
     public AdLibOpl2State CaptureState() => new(_clockHz, (byte[])_registers.Clone(), (uint[])_phase.Clone(),

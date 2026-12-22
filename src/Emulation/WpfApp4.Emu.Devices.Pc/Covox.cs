@@ -10,7 +10,7 @@ public sealed record CovoxState(long ClockHz, byte LastValue, long Writes, long 
 /// napięciem wyjściowym; brak przerwań, DMA i zegara, więc czas próbkowania odmierza program. Zapis jest stemplowany taktami
 /// urządzenia (bieżący koniec <see cref="Advance"/>), a wyjście jest uśredniane po oknach próbki 44 100 Hz (box filter).
 /// </summary>
-public sealed class Covox(long clockHz) : IDevice, IAudioStreamSource
+public sealed class Covox(long clockHz) : IDevice, IBufferedAudioStreamSource
 {
     public const int OutputSampleRate = 44_100;
     public const double Gain = 0.5;
@@ -32,6 +32,7 @@ public sealed class Covox(long clockHz) : IDevice, IAudioStreamSource
 
     public string Name => "Covox Speech Thing";
     public int SampleRate => OutputSampleRate;
+    public int AvailableSamples => _pcm.Stats.Buffered;
 
     /// <summary>Ostatni bajt wystawiony na DAC (po resecie 0x80 = 0 V).</summary>
     public byte LastValue { get; private set; } = MidScale;

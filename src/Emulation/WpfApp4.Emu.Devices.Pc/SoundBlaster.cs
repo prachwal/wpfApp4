@@ -259,6 +259,8 @@ public sealed partial class SoundBlaster : AdLibOpl2
     /// <summary>Diagnostyka bufora DSP/DAC (nadpisane / brakujące próbki, zapełnienie); bufor FM: <see cref="FmAudioStats"/>.</summary>
     public override (long Dropped, long Missing, int Buffered) AudioStats => _pcm.Stats;
 
+    public override int AvailableSamples => Math.Min(base.AvailableSamples, _pcm.Stats.Buffered);
+
     /// <summary>Diagnostyka bufora układu FM (OPL2) karty.</summary>
     public (long Dropped, long Missing, int Buffered) FmAudioStats => base.AudioStats;
 
@@ -587,7 +589,7 @@ public sealed partial class SoundBlaster : AdLibOpl2
     /// <summary>Próbki karty: FM (OPL2) zmiksowany z DSP/DAC (sumowanie z ograniczeniem).</summary>
     public override int ReadSamples(Span<short> destination)
     {
-        base.ReadSamples(destination);
+        int fmCount = base.ReadSamples(destination);
         int count = MixInto(destination); // liczba próbek z DSP (jak przed wprowadzeniem FM)
         if (!destination.IsEmpty)
         {
@@ -601,7 +603,7 @@ public sealed partial class SoundBlaster : AdLibOpl2
             }
         }
 
-        return count;
+        return Math.Min(fmCount, count);
     }
 
     /// <summary>Dodaje próbki DSP/DAC do <paramref name="destination"/> (sumowanie z ograniczeniem).</summary>

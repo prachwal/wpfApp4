@@ -10,6 +10,12 @@ public interface IAudioStreamSource
     int ReadSamples(Span<short> destination);
 }
 
+/// <summary>Strumień z buforem próbek, odczytywany przez jednego konsumenta.</summary>
+public interface IBufferedAudioStreamSource : IAudioStreamSource
+{
+    int AvailableSamples { get; }
+}
+
 /// <summary>Strumień PCM 16-bit z próbkami przeplatanymi lewy, prawy.</summary>
 public interface IStereoAudioStreamSource : IAudioStreamSource
 {

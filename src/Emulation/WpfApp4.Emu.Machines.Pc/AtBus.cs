@@ -69,7 +69,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
     private long _mdaClockRemainder;
     private long _refreshStallCycles;
     private long _dmaStallCycles;
-    private bool _audioPrimed;
+    private readonly PcmMixer _audioMixer;
 
     public AtBus(int ramBytes = 2 * 1024 * 1024, string? profile = null, string? cmosStorageDirectory = null, long cpuClockHz = 6_000_000,
         ReadOnlyMemory<byte>? bios = null, bool egaAdapter = true, ReadOnlyMemory<byte>? egaBios = null, bool adLib = false,
@@ -164,6 +164,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
             Com2, com2Jumpers?.Irq ?? PcBus.Com2Irq, SerialMouse, serialMouseOnCom2);
 
         if (virtMouse) VirtMouse = new VirtualAbsoluteMouse(() => InterruptController.RequestIrq(VirtualAbsoluteMouse.DefaultIrq));
+        _audioMixer = new PcmMixer(AdLib is null ? 0 : PrefillSamples, SpeakerSound, AdLib);
         if (cdRom) CdController = new AtapiCdController(() => InterruptController.RequestIrq(15));
         if (ne2000 is not null)
         {
@@ -358,6 +359,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         if (state.Lpt1 is not null) Lpt1!.RestoreState(state.Lpt1);
         if (state.SpeakerSound is not null) SpeakerSound.RestoreState(state.SpeakerSound);
         else SpeakerSound.Reset();
+        _audioMixer.Reset();
         _serialDevices.RestoreState(state.Serial);
         Dma.RestoreState(state.Dma);
         InterruptController.RestoreState(state.Pic);
@@ -496,26 +498,14 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
     public PcSpeakerSound SpeakerSound { get; }
     public SoundBlaster? SoundBlaster { get; }
     public int SampleRate => AdLib?.SampleRate ?? AdLibOpl2.OutputSampleRate;
-    /// <summary>Ile razy odbiorca AdLiba musiał czekać na nowy zapas.</summary>
-    public long AudioUnderruns { get; private set; }
+    /// <summary>Ile razy zabrakło próbek po początkowym zapełnieniu buforów.</summary>
+    public long AudioUnderruns => _audioMixer.Underruns;
 
     /// <summary>Wywoływane przed każdym dostępem CPU do urządzenia; maszyna podpina tu synchronizację partii taktów.</summary>
     public Action? BeforeDeviceAccess { get; set; }
 
     /// <summary>Próbki głośniczka i kart dźwiękowych.</summary>
-    public int ReadSamples(Span<short> destination)
-    {
-        var count = destination.Length;
-        destination.Clear();
-        if (AdLib is not null)
-        {
-            var buffered = AdLib.AudioStats.Buffered;
-            if (_audioPrimed && buffered < destination.Length) { _audioPrimed = false; AudioUnderruns++; }
-            if (!_audioPrimed && buffered >= PrefillSamples) _audioPrimed = true;
-            count = _audioPrimed ? AdLib.ReadSamples(destination) : 0;
-        }
-        return Math.Max(AdLib is null ? 0 : count, SpeakerSound.MixInto(destination));
-    }
+    public int ReadSamples(Span<short> destination) => _audioMixer.ReadSamples(destination);
 
     public void AttachCpu(IPicInterruptTarget cpu) => _cpu = cpu ?? throw new ArgumentNullException(nameof(cpu));
 
@@ -866,6 +856,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         Ne2000?.Reset();
         Pit.Reset();
         SpeakerSound.Reset();
+        _audioMixer.Reset();
         Ppi.Reset();
         Ppi.PortBInput = 0;
         Pit.SetGate(2, false);

@@ -61,7 +61,7 @@ public static class PcAtMachine
         // Dokładne taktowanie zostaje na pojedynczych krokach; szybka ścieżka grupuje takty urządzeń (synchronizacja w AtBus).
         var serialMouse = bus.SerialMouse;
         // The bus advances COM1 and the mouse itself (on the base clock); listing the mouse here too would tick it a second time on CPU cycles.
-        var machine = new Machine(cpu, bus, [bus], new MachineTiming(clockHz), deviceBatchCycles: hardware.ExactTiming ? 0 : 64,
+        var machine = new Machine(cpu, bus, [bus], new MachineTiming(clockHz), continueWhenHalted: true, deviceBatchCycles: hardware.ExactTiming ? 0 : 64,
             useBusStalls: hardware.ExactTiming);
         bus.ResetRequested += cpu.Reset;
 
