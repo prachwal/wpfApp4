@@ -118,6 +118,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         _pit = pit;
         _ppi = ppi;
         _cgaCrtc = cgaCrtc;
+        _video.AttachCgaCrtc(cgaCrtc);
         _mdaCrtc = mdaCrtc;
         _mdaAdapterPresent = mdaAdapterPresent;
         _herculesAdapterPresent = herculesAdapterPresent;
@@ -447,7 +448,13 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
             case 0x83: _dmaPage[1] = (byte)(value & 0x0F); break;
             case 0x87: _dmaPage[0] = (byte)(value & 0x0F); break;
             case 0x3D8:
+                SyncedCga();
                 _cgaModeControl = (byte)(value & 0x3F);
+                if ((_cgaModeControl & 1) != 0 && _cgaClockRemainder >= 8)
+                {
+                    _cgaCrtc.Advance(1);
+                    _cgaClockRemainder -= 8;
+                }
                 _video.SetCgaMode(value);
                 _video.SetCgaBlinkEnabled((_cgaModeControl & 0x20) != 0);
                 _video.SetVideoEnabled(false, (_cgaModeControl & 0x08) != 0);
@@ -493,7 +500,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
     private byte ReadCgaStatus()
     {
         var crtc = SyncedCga();
-        return (byte)(((_cgaModeControl & 0x08) == 0 || !crtc.DisplayEnable ? 0x01 : 0) | (crtc.VerticalRetraceStatus ? 0x08 : 0));
+        return (byte)(((_cgaModeControl & 0x08) == 0 || !crtc.DisplayEnable ? 0x01 : 0) | (crtc.VSync ? 0x08 : 0) | 0x04);
     }
 
     private byte ReadMdaStatus()
@@ -696,6 +703,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
     // perf-reviewed 2026-12-04: zegar CPU inny niż 4,77 MHz (PS/2 25/30, 8 MHz) dodaje jedną gałąź na readonly bool; przy 4,77 MHz skala jest pominięta, przy 8 MHz to jedno
     // mnożenie i dzielenie long, bez alokacji. Pomiar (Release, PcBusTests.Advance_ShouldNotAllocate_WhenCalledInSmallSteps, Advance(6) x 10 M, najlepszy z 5 serii x 5 przebiegów):
     // 4,77 MHz 336,9 -> 305,9 ms (bez różnicy w granicach szumu), 8 MHz 436,8 ms (nowa ścieżka); Machine.Run 5 M taktów HLT 89,2 -> 91,3 ms (szum 89-95 ms w obu seriach).
+    // perf-reviewed 2026-12-22: CGA clock selection, Release Advance(6) × 5 M, best of 5 × 3: 195–210 -> 195–199 ms fast, 192–206 -> 190–215 ms exact; 0 B.
     public void Advance(long cycles)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(cycles);
@@ -725,11 +733,22 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         Cassette?.Advance(deviceCycles);
         // perf-reviewed 2026-12-06: single null check when off
         VirtMouse?.Advance(deviceCycles);
-        // CGA: 3 takty znaku na 8 taktów zegara bazowego; MDA: znak 98 kropek przy 18,432 MHz.
-        var cgaClocks = deviceCycles / 8 * 3;
-        var cgaRemainder = _cgaClockRemainder + deviceCycles % 8 * 3;
-        cgaClocks += cgaRemainder / 8;
-        _cgaClockRemainder = cgaRemainder % 8;
+        // Zegar znaku CGA: 8 kropek w tekście 80-kolumnowym, 16 w pozostałych trybach.
+        long cgaClocks;
+        if ((_cgaModeControl & 1) != 0)
+        {
+            cgaClocks = deviceCycles / 8 * 3;
+            var remainder = _cgaClockRemainder + deviceCycles % 8 * 3;
+            cgaClocks += remainder / 8;
+            _cgaClockRemainder = remainder % 8;
+        }
+        else
+        {
+            cgaClocks = deviceCycles / 16 * 3;
+            var remainder = _cgaClockRemainder + deviceCycles % 16 * 3;
+            cgaClocks += remainder / 16;
+            _cgaClockRemainder = remainder % 16;
+        }
         _cgaPendingClocks += cgaClocks;
 
         var mdaClocks = deviceCycles / PcMachine.ClockHz * MdaCharacterClockHz;

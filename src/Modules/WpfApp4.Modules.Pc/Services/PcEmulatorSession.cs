@@ -60,6 +60,8 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     public const string McgaRomFolder = "ibm-mcga";
     /// <summary>Font 8x16 tekstu VGA (CP437, 4096 B). Bez pliku tekst rysuje wbudowany font.</summary>
     public const string VgaFontFile = "VGA9.F16";
+    public const string CgaRomFolder = "ibm-cga";
+    public const string CgaFontFile = "CGA.F08";
     internal const int VgaFontLength = 256 * 16;
     private const int RomLength = 0x2000;
     private const int AtRomLength = 0x10000;
@@ -1194,6 +1196,8 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             built = PcMachine.Create(machineProfile, bios, hardware, videoRom, xtIdeRom);
         }
 
+        if (built.Devices.GetValueOrDefault("video") is PcVideo cga && ReadRom(CgaFontFile, 256 * 8) is { } cgaFont)
+            cga.SetCgaFont(cgaFont);
         _activeConfiguration = _configuration;
         _build = new PcBuild(built);
         if (_build.Built.Devices.GetValueOrDefault("sb") is SoundBlaster sb)
@@ -1294,7 +1298,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     {
         for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {
-            foreach (string folder in (ReadOnlySpan<string>)[RomFolder, AtRomFolder, Rom386Folder, EgaRomFolder, VgaRomFolder, McgaRomFolder, Ps2Model25Key, Ps2Model30Key, PcBoards.Ps2Model30286Key, PcBoards.Ps2Model50Key, PcBoards.Ps2Model60Key])
+            foreach (string folder in (ReadOnlySpan<string>)[RomFolder, AtRomFolder, Rom386Folder, EgaRomFolder, VgaRomFolder, McgaRomFolder, CgaRomFolder, Ps2Model25Key, Ps2Model30Key, PcBoards.Ps2Model30286Key, PcBoards.Ps2Model50Key, PcBoards.Ps2Model60Key])
             {
                 string candidate = Path.Combine(directory.FullName, "roms", folder, fileName);
                 if (File.Exists(candidate))

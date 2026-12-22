@@ -1,4 +1,5 @@
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Devices.Crtc;
 
 namespace WpfApp4.Emu.Machines.Pc;
 
@@ -30,8 +31,19 @@ public sealed class PcVideo : ICgaGraphicsDisplay, IDevice
     private bool _herculesAdapter;
     private bool _herculesGraphicsEnabled;
     private bool _herculesGraphicsMode;
+    private Crtc6545? _cgaCrtc;
+    private byte[]? _cgaFont;
 
     public PcVideo() => Reset();
+
+    internal void AttachCgaCrtc(Crtc6545 crtc) => _cgaCrtc = crtc;
+
+    /// <summary>Opcjonalny lokalny ROM znaków CGA, 256 glifów po 8 wierszy.</summary>
+    public void SetCgaFont(ReadOnlySpan<byte> font)
+    {
+        if (font.Length != 256 * 8) throw new ArgumentException("Font CGA musi mieć 2048 bajtów.", nameof(font));
+        lock (_gate) { _cgaFont = font.ToArray(); _frameVersion++; }
+    }
 
     public long FrameVersion { get { lock (_gate) return _frameVersion; } }
     public string Name => "IBM PC text video memory";
@@ -45,6 +57,7 @@ public sealed class PcVideo : ICgaGraphicsDisplay, IDevice
         lock (_gate) return offset < MemorySize ? _cgaMemory[offset] : (byte)0xFF;
     }
 
+    // perf-reviewed 2026-12-22: CGA text writes via PcBus.Write × 1 M, Release best of 5: 59–67 -> 62–75 ms, 0 B; variable across paired runs.
     public void Write(uint offset, byte value)
     {
         lock (_gate)
@@ -53,7 +66,7 @@ public sealed class PcVideo : ICgaGraphicsDisplay, IDevice
             SelectAdapter(false);
             if (_cgaMemory[offset] == value) return;
             _cgaMemory[offset] = value;
-            if (CgaGraphicsActive) _frameVersion++;      // graphics: the byte is pixels, not a text cell
+            if (CgaGraphicsActive || TweakedCgaText) _frameVersion++;
             else if (offset < MonochromeMemorySize) UpdateVisibleCell((int)offset / 2);
         }
     }
@@ -223,14 +236,14 @@ public sealed class PcVideo : ICgaGraphicsDisplay, IDevice
         {
             if (_cgaColorSelect == value) return;
             _cgaColorSelect = value;
-            if (CgaGraphicsActive) _frameVersion++;
+            if (CgaGraphicsActive || TweakedCgaText) _frameVersion++;
         }
     }
 
     /// <inheritdoc/>
     public bool IsGraphics
     {
-        get { lock (_gate) return GraphicsActive; }
+        get { lock (_gate) return GraphicsActive || TweakedCgaText; }
     }
 
     int IPcGraphicsDisplay.RasterWidth { get { lock (_gate) return _herculesGraphicsMode ? HerculesGraphicsWidth : ICgaGraphicsDisplay.GraphicsWidth; } }
@@ -244,12 +257,13 @@ public sealed class PcVideo : ICgaGraphicsDisplay, IDevice
             var width = _herculesGraphicsMode ? HerculesGraphicsWidth : ICgaGraphicsDisplay.GraphicsWidth;
             var height = _herculesGraphicsMode ? HerculesGraphicsHeight : ICgaGraphicsDisplay.GraphicsHeight;
             if (indices.Length != width * height) throw new ArgumentException($"Bufor musi zawierać {width}×{height} indeksów.", nameof(indices));
-            if (!GraphicsActive || (!_herculesGraphicsMode && !_cgaVideoEnabled) || (_herculesGraphicsMode && !_monochromeVideoEnabled))
+            if ((!GraphicsActive && !TweakedCgaText) || (!_herculesGraphicsMode && !_cgaVideoEnabled) || (_herculesGraphicsMode && !_monochromeVideoEnabled))
             {
                 indices.Clear();
                 return _frameVersion;
             }
-            if (_herculesGraphicsMode) DecodeHerculesGraphics(indices);
+            if (TweakedCgaText) DecodeTweakedCgaText(indices);
+            else if (_herculesGraphicsMode) DecodeHerculesGraphics(indices);
             else DecodeGraphics(indices);
             return _frameVersion;
         }
@@ -378,6 +392,38 @@ public sealed class PcVideo : ICgaGraphicsDisplay, IDevice
 
     private bool CgaGraphicsActive => !_monochromeSelected && (_cgaModeControl & 0x02) != 0;
     private bool GraphicsActive => _herculesGraphicsMode || CgaGraphicsActive;
+    private bool TweakedCgaText => !_monochromeSelected && !CgaGraphicsActive && _cgaCrtc is { } crtc &&
+        (crtc.RasterLinesPerRow != 8 || crtc.DisplayedRows != Rows);
+
+    // Text rows may be shorter than a glyph. CGA fetches the corresponding ROM scanline,
+    // so DDh/DEh can provide two independently coloured halves in the 160x100 mode.
+    private void DecodeTweakedCgaText(Span<byte> indices)
+    {
+        var crtc = _cgaCrtc!;
+        var cellWidth = Text40 ? 16 : 8;
+        var height = crtc.RasterLinesPerRow;
+        indices.Fill((byte)(_cgaColorSelect & 0x0F));
+        for (var y = 0; y < ICgaGraphicsDisplay.GraphicsHeight && y / height < crtc.DisplayedRows; y++)
+        {
+            var row = y / height;
+            var glyphRow = y % height;
+            for (var column = 0; column < crtc.DisplayedColumns && column * cellWidth < ICgaGraphicsDisplay.GraphicsWidth; column++)
+            {
+                var address = (crtc.StartAddress + row * crtc.DisplayedColumns + column) & 0x1FFF;
+                var character = _cgaMemory[address * 2];
+                var attribute = _cgaMemory[address * 2 + 1];
+                var bits = glyphRow >= 8 ? (byte)0 : _cgaFont is { } font ? font[character * 8 + glyphRow] : character switch
+                {
+                    0xDD => 0xF0, 0xDE => 0x0F, 0xDB => 0xFF, _ => 0
+                };
+                var foreground = (byte)(attribute & 0x0F);
+                var background = (byte)((attribute >> 4) & (_cgaBlinkEnabled ? 7 : 15));
+                for (var x = 0; x < cellWidth; x++)
+                    indices[y * ICgaGraphicsDisplay.GraphicsWidth + column * cellWidth + x] =
+                        (bits & (0x80 >> (x * 8 / cellWidth))) != 0 ? foreground : background;
+            }
+        }
+    }
 
     private void DecodeHerculesGraphics(Span<byte> indices)
     {

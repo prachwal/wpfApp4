@@ -9,6 +9,9 @@ Model 8087/80287 obejmuje bramkę NMI IBM 5150, IRQ13 AT i przybliżony czas 287
 Model impulsów portu gier, zatrzask klawiatury XT i bramkę determinizmu
 opisuje [karta PC](machines/pc.md#port-gier-i-klawiatura-xt).
 
+Zegar i tryby tekstowe CGA oraz niezaliczone bramki 8088 MPH i Area 5150
+opisuje [karta CGA](machines/pc.md#cga-zegar-i-tryby-tekstowe).
+
 ## Peryferia nowych maszyn
 
 Zakres i kryteria odbioru opisuje [plan wdrożenia](plans/2026-12-20-new-machines-peripherals-implementation-plan.md). Szczegóły map portów, formatów i ograniczeń zawierają karty [SVI](machines/svi.md), [Atom](machines/atom.md), [CreatiVision](machines/creativision.md), [Sord M5](machines/sordm5.md), [Einstein](machines/einstein.md), [MTX](machines/mtx.md), [BBC Micro](machines/bbcmicro.md), [Oric](machines/oric.md) i [CoCo/Dragon](machines/coco.md). Odbiór rozruchu wymaga zgodnych lokalnych ROM-ów i obrazów nośników.

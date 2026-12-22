@@ -7,6 +7,7 @@ public sealed class Crtc6545 : IMemoryMapped, IPortMapped
 {
     private readonly byte[] _registers = new byte[18];
     private readonly int _charClockDivider;
+    private readonly bool _fixedVerticalSyncWidth;
     private uint _selectedRegister;
     private long _cpuCycles;
     private int _column, _row, _raster, _verticalAdjust;
@@ -19,10 +20,15 @@ public sealed class Crtc6545 : IMemoryMapped, IPortMapped
     private long _vsyncDuration = 16, _vsyncScanlineBase;
     private long _frame;
 
-    public Crtc6545(int charClockDivider = 1)
+    public Crtc6545(int charClockDivider = 1) : this(charClockDivider, false) { }
+
+    public Crtc6545(bool fixedVerticalSyncWidth) : this(1, fixedVerticalSyncWidth) { }
+
+    private Crtc6545(int charClockDivider, bool fixedVerticalSyncWidth)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(charClockDivider);
         _charClockDivider = charClockDivider;
+        _fixedVerticalSyncWidth = fixedVerticalSyncWidth;
         UpdateRegisterCaches();
     }
 
@@ -89,7 +95,8 @@ public sealed class Crtc6545 : IMemoryMapped, IPortMapped
         }
     }
 
-    private int VerticalSyncWidth => ((_registers[3] >> 4) & 0x0F) is 0 ? 16 : (_registers[3] >> 4) & 0x0F;
+    private int VerticalSyncWidth => _fixedVerticalSyncWidth || ((_registers[3] >> 4) & 0x0F) is 0
+        ? 16 : (_registers[3] >> 4) & 0x0F;
 
     private long GetVerticalRetraceElapsedCharacterClocks()
     {

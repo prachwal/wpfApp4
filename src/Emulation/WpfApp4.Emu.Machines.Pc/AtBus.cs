@@ -121,7 +121,8 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         Video = new PcVideo();
         Video.ConfigureHercules(herculesAdapter);
         if (mdaAdapter || herculesAdapter) Video.SelectAdapter(true);
-        CgaCrtc = new Crtc6545();
+        CgaCrtc = new Crtc6545(fixedVerticalSyncWidth: true);
+        Video.AttachCgaCrtc(CgaCrtc);
         MdaCrtc = new Crtc6545();
         if (egaAdapter) Ega = vgaAdapter ? new VgaAdapter(ReadCgaStatus) : new EgaAdapter(ReadCgaStatus);
         Fdc = new Fdc765(new AtFloppyDma(this), () => InterruptController.RequestIrq(6), cpuClockHz, atCompatible: true, timedDrives: timedStorage);
@@ -368,7 +369,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
             || !string.Equals(state.EgaBiosSha256, _egaBios is null ? null : Convert.ToHexString(SHA256.HashData(_egaBios)), StringComparison.Ordinal)
             || state.Ram is not { Length: var ramLength } || ramLength != _ram.Length
             || state.PcClockRemainder < 0 || state.PcClockRemainder >= _cpuClockHz
-            || state.CgaClockRemainder is < 0 or > 7 || state.MdaClockRemainder < 0 || state.MdaClockRemainder >= PcMachine.ClockHz
+            || state.CgaClockRemainder is < 0 or > 15 || state.MdaClockRemainder < 0 || state.MdaClockRemainder >= PcMachine.ClockHz
             || state.RefreshCycles < 0 || state.RefreshCycles >= _refreshPeriod || state.RefreshStallCycles is < 0 or > 8
             || state.DmaStallCycles < 0
             || state.Video is null || state.Pic is null || state.Dma is null
@@ -740,6 +741,11 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
             case 0x3D9 when _mdaAdapterPresent || _herculesAdapterPresent: break;
             case 0x3D8:
                 _cgaModeControl = value;
+                if ((_cgaModeControl & 1) != 0 && _cgaClockRemainder >= 8)
+                {
+                    CgaCrtc.Advance(1);
+                    _cgaClockRemainder -= 8;
+                }
                 Video.SetCgaMode(value);
                 Video.SetCgaBlinkEnabled((value & 0x20) != 0);
                 Video.SetVideoEnabled(false, (value & 0x08) != 0);
@@ -887,6 +893,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
     // perf-reviewed 2026-12-04: COM1 i mysz dostają teraz takty zegara bazowego (pcCycles, już policzone), bez dodatkowej pracy; port 92h i LPT1 to jedna gałąź na readonly bool/null
     // w In/Out, a Handles(...) nie buduje już listy zakresów przy każdym nieznanym porcie z COM1/AdLib (było 120 MB / 15 M operacji). Pomiar (Release, AtBusPerformanceTests, najlepszy z 5):
     // Advance(6) x 5 M @ 6 MHz 629-755 -> 617-665 ms, @ 10 MHz 466-484 -> 471-480 ms (szum); In/Out port x 5 M 56-64 -> 54-58 ms, z COM1 114 ms/120 MB -> 97 ms/0 B; Machine.Run 3 M taktów 28-37 -> 27-32 ms.
+    // perf-reviewed 2026-12-22: CGA clock selection, Release Advance(6) × 5 M at 6 MHz, best of 5: 564.34 -> 496.40 ms, 0 B; single paired run.
     public void Advance(long cycles)
     {
         var scaled = cycles * PcMachine.ClockHz + _pcClockRemainder;
@@ -920,11 +927,22 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         }
         if (pcCycles > 0)
         {
-            // CGA: 3 takty znaku na 8 taktów zegara bazowego (EgaAdapter używa ReadCgaStatus do synchronizacji pionowej).
-            var cgaClocks = pcCycles / 8 * 3;
-            var cgaRemainder = _cgaClockRemainder + pcCycles % 8 * 3;
-            cgaClocks += cgaRemainder / 8;
-            _cgaClockRemainder = cgaRemainder % 8;
+            // Jeden znak trwa 8 kropek w tekście 80-kolumnowym, w pozostałych trybach 16.
+            long cgaClocks;
+            if ((_cgaModeControl & 1) != 0)
+            {
+                cgaClocks = pcCycles / 8 * 3;
+                var remainder = _cgaClockRemainder + pcCycles % 8 * 3;
+                cgaClocks += remainder / 8;
+                _cgaClockRemainder = remainder % 8;
+            }
+            else
+            {
+                cgaClocks = pcCycles / 16 * 3;
+                var remainder = _cgaClockRemainder + pcCycles % 16 * 3;
+                cgaClocks += remainder / 16;
+                _cgaClockRemainder = remainder % 16;
+            }
             if (cgaClocks > 0) CgaCrtc.Advance(cgaClocks);
 
             if (_mdaAdapterPresent || _herculesAdapterPresent)
@@ -986,7 +1004,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
     private void SetTimer2Status(bool high) =>
         Ppi.PortBInput = (byte)((Ppi.PortBInput & ~0x20) | (high ? 0x20 : 0));
 
-    private byte ReadCgaStatus() => (byte)(((_cgaModeControl & 0x08) == 0 || !CgaCrtc.DisplayEnable ? 0x01 : 0) | (CgaCrtc.VerticalRetraceStatus ? 0x08 : 0));
+    private byte ReadCgaStatus() => (byte)(((_cgaModeControl & 0x08) == 0 || !CgaCrtc.DisplayEnable ? 0x01 : 0) | (CgaCrtc.VSync ? 0x08 : 0) | 0x04);
 
     private byte ReadMdaStatus() => (byte)((MdaCrtc.HSync ? 0x01 : 0) | ((_mdaModeControl & 0x08) != 0 && MdaCrtc.DisplayEnable ? 0x08 : 0));
 

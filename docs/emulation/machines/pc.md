@@ -41,6 +41,32 @@ W trybie `exacttiming` AT nalicza również postoje DMA i przybliżony czas
 obrotu oraz pozycjonowania dyskietki 1,2 MB i dysku WD1003. Zakres modelu
 i wyniki prób INT 13h opisuje [odbiór PC/AT](../pc-at-5170-acceptance.md).
 
+## CGA: zegar i tryby tekstowe
+
+Port 3D8h wybiera zegar znaku 8 lub 16 kropek. CGA ma stały impuls
+VSYNC o długości 16 linii. Dla standardowych rejestrów 912 × 262 kropek
+i zegara 14,318181 MHz daje to około 59,92 Hz. Odczyt 3DAh korzysta
+z VSYNC CRTC. Odczyt bitu pióra świetlnego wskazuje brak naciśnięcia.
+
+Tekst z krótkimi wierszami CRTC jest rysowany według adresu początkowego,
+liczby kolumn i wysokości wiersza. Obsługuje to tryb 160 × 100 z blokami
+DDh/DEh. Opcjonalny lokalny `roms/ibm-cga/CGA.F08` zawiera 2048 bajtów
+czcionki; bez niego podgląd krótkich wierszy rozpoznaje bloki DDh, DEh i DBh.
+Nie modelujemy jeszcze zmian rejestrów i palety w trakcie rysowania ramki,
+zakłóceń śniegu ani dekodowania sygnału composite.
+
+Testy `PcCgaTests` sprawdzają zegar, VSYNC i raster bloków. W aplikacji
+tester CGA wyświetlił wzorce RGBI przez MCP. Oryginalny 8088 MPH zatrzymał
+się na kalibracji z wynikiem 1250 taktów PIT, 26% poza oczekiwaniem.
+Area 5150 z kopii dyskietki i dysku XT-IDE uruchomiła kod, lecz po
+12–40 s obraz pozostał czarny. Bramka obu dem nie została zaliczona.
+Dokładność BIU/EU wymaga dalszej pracy w T20; sam wynik nie rozstrzyga
+przyczyny bramki Area 5150.
+
+Źródła [CGA](https://book.martypc.net/display-graphics/cga),
+[czasy dostępu CGA](https://www.reenigne.org/blog/the-cga-wait-states/),
+[pomiar CPU 8088 MPH](https://martypc.blogspot.com/2023/08/the-8088mph-cpu-test.html).
+
 ## Port gier i klawiatura XT
 
 Zapis do 201h uruchamia cztery niezależne impulsy 558. Odczyt zwraca ich

@@ -37,7 +37,7 @@ public static class PcMachine
         var pic = new Pic8259();
         var pit = new Pit8253();
         var ppi = new Ppi8255(ibm5150: true, xtSwitches: hardware.XtSwitches) { Sw1 = PcSwitches.Sw1(hardware, egaRom is not null) };
-        var cgaCrtc = new Crtc6545();
+        var cgaCrtc = new Crtc6545(fixedVerticalSyncWidth: true);
         var mdaCrtc = new Crtc6545();
         var bus = new PcBus(MapBiosImage(bios.Span), video, pic, pit, ppi, cgaCrtc, mdaCrtc, hardware.RamKb * 1024, hardware.MdaAdapter, hardware.HerculesAdapter,
             hardware.EgaAdapter, egaRom ?? default, hardware.XtIde, xtIdeRom.Span, hardware.XtIdeRomAddress, hardware.AdLib, hardware.SoundBlaster,
