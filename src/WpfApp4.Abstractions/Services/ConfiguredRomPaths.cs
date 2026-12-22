@@ -7,10 +7,11 @@ namespace WpfApp4.Services;
 public static class ConfiguredRomPaths
 {
     public static Func<string, string?> CreateFinder(IConfiguration configuration,
-        IReadOnlyDictionary<string, string> options, Func<string, string?> fallback)
+        IReadOnlyDictionary<string, string> options, Func<string, string?> fallback, params string[] folders)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        string directory = configuration["Emulation:RomDirectory"] ?? "roms";
+        string? configuredDirectory = configuration["Emulation:RomDirectory"];
+        string directory = configuredDirectory ?? "roms";
         return file =>
         {
             if (options.TryGetValue(file, out string? option) && configuration["Emulation:" + option] is { Length: > 0 } path)
@@ -22,6 +23,16 @@ public static class ConfiguredRomPaths
                 }
 
                 if (File.Exists(path)) return path;
+            }
+
+            if (!string.IsNullOrWhiteSpace(configuredDirectory))
+            {
+                string root = FindDirectory(directory);
+                foreach (string folder in folders)
+                {
+                    string candidate = Path.Combine(root, folder, file);
+                    if (File.Exists(candidate)) return candidate;
+                }
             }
 
             return fallback(file);

@@ -40,7 +40,7 @@ public sealed class CpmModule : MachineModuleBase
         services.TryAddScoped<MachineCopy>();
         services.AddSingleton(CpmConfigurations.Catalog);
         services.AddScoped<CpmEmulatorSession>(sp => new CpmEmulatorSession(
-            CpmEmulatorSession.DriveDirectoryFor(sp.GetRequiredService<MachineCopy>().Number)));
+            CpmEmulatorSession.DriveDirectoryFor(sp.GetRequiredService<MachineCopy>().Number, configuration["Emulation:CpmDiskDirectory"])));
         services.AddScoped<CpmViewModel>();
         services.AddScoped<IEmulatorRuntimeController>(sp => sp.GetRequiredService<CpmViewModel>());
     }

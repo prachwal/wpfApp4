@@ -49,9 +49,14 @@ public sealed partial class CpmEmulatorSession : IRasterMachineSession, IDisposa
     /// The application's drive folder of a copy of the machine, so that copies do not change each other's files: the
     /// first one keeps "CpmDrive", where the files already are, the others get "CpmDrive-2" and so on.
     /// </summary>
-    public static string DriveDirectoryFor(int copy)
+    public static string DriveDirectoryFor(int copy, string? configuredDirectory = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(copy, 1);
+        if (!string.IsNullOrWhiteSpace(configuredDirectory))
+        {
+            string directory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(configuredDirectory));
+            return copy == 1 ? directory : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{directory}-{copy}");
+        }
         return Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WpfApp4",
             copy == 1 ? "CpmDrive" : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"CpmDrive-{copy}"));

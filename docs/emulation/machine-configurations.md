@@ -48,3 +48,10 @@ Apple I, Kaypro, TRS-80 i SuperPET przyjmują opcjonalne ścieżki
 `SuperPetWaterlooRomPath`. Ścieżki względne są liczone od `Emulation:RomDirectory`
 (`roms` domyślnie). Gdy wskazany plik nie istnieje, moduł szuka go w swoim
 standardowym katalogu. Rozmiar ROM-u jest sprawdzany podczas ładowania.
+
+`Emulation:RomDirectory` wskazuje także katalog bazowy plików w podkatalogach
+maszyn VIC-20, Plus/4, PET i powyższych rodzin. `Emulation:Apple1Firmware`
+wybiera początkowy firmware Apple I, a `Emulation:Kaypro4Model` wybiera
+model Kaypro 4. Wybrany później profil maszyny ma pierwszeństwo.
+`Emulation:CpmDiskDirectory` zastępuje domyślny katalog dysku CP/M.
+Console 6502 generuje firmware i nie wymaga pliku ROM.

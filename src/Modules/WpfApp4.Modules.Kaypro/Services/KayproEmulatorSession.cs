@@ -50,7 +50,9 @@ public sealed partial class KayproEmulatorSession : IMediaHolder, IDisposable, I
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
                 ["kaypro-81-149c.bin"] = "KayproRomPath", ["kaypro-81-146.bin"] = "KayproRomPath"
-            }, FindLocal);
+            }, FindLocal, "kaypro", "kaypro-ii");
+        if (bool.TryParse(configuration?["Emulation:Kaypro4Model"], out bool kaypro4) && kaypro4)
+            SelectedProfile = KayproProfile.Kaypro4Rom;
         MediaLocks.Register(this); // asked about media only, which is empty until one is inserted
         _printerHost = new PrinterHost(PrinterTransport.Centronics, AttachPrinterFromHost);
         _printerHost.Changed += OnPrinterHostChanged;

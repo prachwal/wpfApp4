@@ -1,6 +1,7 @@
 using WpfApp4.Emu.Cbm.Hosting;
 using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using System.IO;
+using Microsoft.Extensions.Configuration;
 using WpfApp4.Emu.Machines.Plus4;
 using WpfApp4.Emu.Runtime.Profiles;
 using WpfApp4.Services;
@@ -22,6 +23,11 @@ public sealed class Plus4EmulatorSession : CbmEmulatorSession
 
     public Plus4EmulatorSession()
         : this(file => FindLocalRom("plus4", file))
+    {
+    }
+
+    public Plus4EmulatorSession(IConfiguration configuration)
+        : this(ConfiguredRomPaths.CreateFinder(configuration, new Dictionary<string, string>(), file => FindLocalRom("plus4", file), "plus4"))
     {
     }
 

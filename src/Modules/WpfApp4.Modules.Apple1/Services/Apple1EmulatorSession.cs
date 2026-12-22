@@ -58,8 +58,11 @@ public sealed class Apple1EmulatorSession : IRasterMachineSession, IDisposable, 
         {
             [WozRomFile] = "Apple1MonitorRomPath", [BasicRomFile] = "Apple1BasicRomPath",
             [PromRomFile] = "Apple1AciRomPath", [KrusaderRomFile] = "Apple1KrusaderRomPath"
-        }, FindLocalRom))
+        }, FindLocalRom, "apple1"))
     {
+        if (Enum.TryParse(configuration["Emulation:Apple1Firmware"], true, out Apple1FirmwareKind firmware)
+            && Apple1Profile.All.FirstOrDefault(profile => profile.Firmware == firmware) is { } profile)
+            _ = SelectProfile(profile.Id);
     }
 
     /// <param name="findRom">Maps a ROM file name to its path, or null when the user does not have it.</param>

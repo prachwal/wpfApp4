@@ -58,7 +58,7 @@ public sealed partial class Trs80EmulatorSession : IRasterMachineSession, IDispo
 
     public Trs80EmulatorSession(IConfiguration configuration)
         : this(ConfiguredRomPaths.CreateFinder(configuration,
-            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { [Level2RomFile] = "Trs80RomPath" }, FindLocalRom))
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { [Level2RomFile] = "Trs80RomPath" }, FindLocalRom, "trs80-model-1"))
     {
     }
 

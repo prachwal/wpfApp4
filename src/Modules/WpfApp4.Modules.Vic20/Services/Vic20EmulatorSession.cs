@@ -1,6 +1,7 @@
 using WpfApp4.Emu.Cbm.Hosting;
 using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using System.IO;
+using Microsoft.Extensions.Configuration;
 using WpfApp4.Emu.Devices.Vic6560;
 using WpfApp4.Emu.Machines.Vic20;
 using WpfApp4.Emu.Runtime.Profiles;
@@ -26,6 +27,11 @@ public sealed class Vic20EmulatorSession : CbmEmulatorSession
 
     public Vic20EmulatorSession()
         : this(file => FindLocalRom("vic20", file))
+    {
+    }
+
+    public Vic20EmulatorSession(IConfiguration configuration)
+        : this(ConfiguredRomPaths.CreateFinder(configuration, new Dictionary<string, string>(), file => FindLocalRom("vic20", file), "vic20"))
     {
     }
 

@@ -36,7 +36,7 @@ public sealed class PetEmulatorSession : CbmEmulatorSession
     public PetEmulatorSession(IConfiguration configuration)
         : this(ConfiguredRomPaths.CreateFinder(configuration,
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { [WaterlooRomFile] = "SuperPetWaterlooRomPath" },
-            file => FindLocalRom("pet", file) ?? FindLocalRom("superpet", file)))
+            file => FindLocalRom("pet", file) ?? FindLocalRom("superpet", file), "pet", "superpet"))
     {
     }
 
