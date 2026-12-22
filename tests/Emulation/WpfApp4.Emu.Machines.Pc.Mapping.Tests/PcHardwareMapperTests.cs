@@ -332,6 +332,7 @@ public sealed class PcHardwareMapperTests
         var hardware = mapping.Xt!;
 
         Assert.Equal("8086", mapping.Cpu);
+        Assert.False(hardware.Is8088);
         Assert.Equal(8_000_000, mapping.ClockHz);
         Assert.True(hardware.AtCompatibleFdc);
         Assert.True(hardware.Floppy35720);

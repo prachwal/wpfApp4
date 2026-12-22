@@ -152,7 +152,8 @@ public static class PcHardwareMapper
             Com2Jumpers: serial.Com2Jumpers,
             SerialMouseOnCom2: serial.SerialMouseOnCom2,
             VirtMouse: configuration.Has(PcTileIds.VirtMouse),
-            Timing: board.TimingOrDefault);
+            Timing: board.TimingOrDefault,
+            Is8088: Processor(configuration, board) == "8088");
     }
 
     /// <summary>AT family (5170, PS/2 30 286 / 50 / 60 as far as the record goes). <paramref name="hardDiskImage"/>: the caller found the hd0 image.</summary>

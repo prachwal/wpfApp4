@@ -49,8 +49,8 @@ public static class PcMachine
         // (wzór: wpf-app PcMachine.cs:63). Taśma liczy od zegara 4,77 MHz, tak jak magistrala.
         if (hardware.Cassette)
             bus.Cassette = new CassetteDeck(() => (ppi.PortB & 0x08) == 0, level => ppi.SetPortCInput(4, level), () => pit.Channel2Output, PcMachine.ClockHz, "CAS");
-        // IBM PC 5150 ma 8088 (8-bitowa magistrala); model prefetch włączany flagą ExactTiming.
-        var cpu = new Cpu8086(bus, bus, is8088: true, exactTimingEnabled: hardware.ExactTiming);
+        // 8088 ma 8-bitową magistralę, 8086 ma 16-bitową. Prefetch włącza ExactTiming.
+        var cpu = new Cpu8086(bus, bus, is8088: hardware.Is8088, exactTimingEnabled: hardware.ExactTiming);
         bus.AttachCpu(cpu);
         if (hardware.Coprocessor)
         {

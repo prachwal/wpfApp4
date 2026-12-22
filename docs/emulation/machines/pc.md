@@ -23,6 +23,12 @@ Start zależy od BIOS-u i profilu. GLaBIOS dochodzi do komunikatu braku dysku; t
 Profil 5170 pozwala też wybrać lokalnie zbudowany BIOS Atlas286 PB686.
 Budowę, licencję i zakres testów opisuje [Atlas286](../pc-at-atlas286.md).
 
+PS/2 Model 25/30 używa 8086 z 16-bitową magistralą procesora. Gniazda
+rozszerzeń mają 8 bitów. Rozróżnienie wynika z dokumentacji
+[IBM PS/2 Model 30](https://www.infania.net/misc1/techspecs/pdf/30.pdf)
+oraz [IBM PS/2 Model 25 Technical Reference](https://www.dosdays.co.uk/computers/IBM%20PS2%20Model%2025/media/PS2_Model_25_Technical_Reference_Jun87.pdf).
+Mapowanie XT zachowuje 8088 z magistralą 8-bitową.
+
 ## Czas magistrali PC/XT
 
 Przy włączonej opcji `exacttiming` płyty 5150/5160 przekazują postoje CGA oraz odświeżania DRAM do czasu maszyny. Zbocza kanału 1 PIT wyzwalają transfer DMA kanału 0, jeśli kanał jest odmaskowany. Koszt transferu jest nominalnie równy czterem taktom CPU. Program PIT określa okres odświeżania. Model nie obejmuje arbitrażu HOLD/HLDA.

@@ -30,12 +30,13 @@ namespace WpfApp4.Emu.Machines.Pc;
 /// <param name="Com2Jumpers">Port i IRQ drugiego portu szeregowego (zworki); null = 2F8h, IRQ 3.</param>
 /// <param name="SerialMouseOnCom2">Gdy true, mysz Microsoft podpięta jest do COM2 zamiast COM1.</param>
 /// <param name="VirtMouse">Wirtualna mysz absolutna pod portami 310h–317h (bez IRQ na XT; sterownik DOS odpytuje przez INT 1Ch).</param>
+/// <param name="Is8088">Procesor ma 8-bitową magistralę danych 8088. PS/2 Model 25/30 używa 16-bitowego 8086.</param>
 public sealed record PcHardware(bool DriveB = true, int RamKb = 640, bool ExactTiming = false, bool MdaAdapter = false, bool HerculesAdapter = false, bool EgaAdapter = false,
     bool XtIde = false, int XtIdeRomAddress = 0xC8000, bool AdLib = false, bool SoundBlaster = false, bool Covox = false, bool Lpt1 = false, bool GameJoystick = false,
     bool Com1 = false, bool SerialMouse = false, bool LptPrinter = false, bool Cassette = false, bool VgaAdapter = false,
     bool AtCompatibleFdc = false, bool Floppy35720 = false, bool Coprocessor = false, bool McgaAdapter = false,
     SoundBlasterConfig? SoundBlasterJumpers = null, PcPortConfig? Com1Jumpers = null, PcPortConfig? Lpt1Jumpers = null,
-    bool Com2 = false, PcPortConfig? Com2Jumpers = null, bool SerialMouseOnCom2 = false, bool VirtMouse = false, BoardTiming? Timing = null)
+    bool Com2 = false, PcPortConfig? Com2Jumpers = null, bool SerialMouseOnCom2 = false, bool VirtMouse = false, BoardTiming? Timing = null, bool Is8088 = true)
 {
     public static PcHardware Full { get; } = new();
 }
