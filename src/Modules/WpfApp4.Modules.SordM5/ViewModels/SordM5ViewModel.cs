@@ -12,7 +12,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.SordM5.ViewModels;
 
-public sealed partial class SordM5ViewModel : RasterMachineViewModel,
+public sealed partial class SordM5ViewModel : ProfileConfiguredRasterMachineViewModel,
     IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler, IEmulatorPrinterController, IEmulatorPrinterNotifications, IEmulatorDiskDrives,
     IEmulatorCopyExpansions, IEmulatorSerialHost, IEmulatorTapeWriter
 {

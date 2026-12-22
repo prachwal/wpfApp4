@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Abstractions.Keyboard;
 using WpfApp4.Emu.Cpu.Z80;
@@ -91,6 +92,8 @@ public sealed partial class MtxEmulatorSession : IRasterMachineSession, IMachine
     public long TotalCycles { get { lock (_sync) return _machine.Machine.TotalCpuCycles; } }
     public bool BreakpointHit { get; private set; }
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
+    public IReadOnlyList<RomFileSpec> SystemRomFiles(string profileId) =>
+        [new("os", ["mtx/os.rom"]), new("paged", ["mtx/paged.rom"])];
     public IReadOnlyList<string> AvailableProfileIds { get; } = [MtxMachine.ProfileMtx512, MtxMachine.ProfileMtx500];
     public string SelectedProfileId => _currentProfile;
     public bool IsCartridgeInserted { get { lock (_sync) return _cartridgeImage is not null; } }

@@ -56,6 +56,16 @@ public sealed partial class X68000EmulatorSession : IRasterMachineSession, IEmul
     public string? CgRomPath { get { lock (_sync) return _cgRomPath; } }
     public bool InvalidIplRom => _invalidIplRom;
     public bool InvalidCgRom => _invalidCgRom;
+    public IReadOnlyList<WpfApp4.Emu.Abstractions.Configuration.Machines.RomFileSpec> SystemRomFiles(string profileId) =>
+        [new("ipl", ["x68000/iplrom.dat"]), new("character", ["x68000/cgrom.dat"])];
+    public bool SystemRomExists(string path)
+    {
+        lock (_sync)
+        {
+            string? selected = Path.GetFileName(path) == "iplrom.dat" ? _iplRomPath : _cgRomPath;
+            return selected is not null ? File.Exists(selected) : _findRom(Path.GetFileName(path)) is { } file && File.Exists(file);
+        }
+    }
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
     public string SelectedProfileId => _profile.Id;
     public SerialSocket SerialSocket { get; } = new();

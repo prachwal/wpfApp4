@@ -26,7 +26,7 @@ namespace WpfApp4.ViewModels;
 /// and <see cref="IEmulatorRuntimeController"/> automation hooks.
 /// </summary>
 public sealed partial class ZxSpectrumViewModel :
-    MachineViewModelBase,
+    ProfileConfiguredMachineViewModel,
     IZxKeyboardSink,
     IEmulatorRuntimeController,
     IEmulatorCaptureController,
@@ -61,7 +61,7 @@ public sealed partial class ZxSpectrumViewModel :
         IGamepadInputService? gamepadInputService = null,
         ILogger<ZxSpectrumViewModel>? logger = null,
         IPrintoutFullScreenService? printoutFullScreenService = null)
-        : base(Application.Current?.Dispatcher ?? Dispatcher.FromThread(Thread.CurrentThread))
+        : base(Application.Current?.Dispatcher ?? Dispatcher.FromThread(Thread.CurrentThread), localizationService)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(userSettingsService);
@@ -139,6 +139,10 @@ public sealed partial class ZxSpectrumViewModel :
         _userSettingsService.SettingsChanged += OnUserSettingsChanged;
         _localizationService.LanguageChanged += OnLanguageChanged;
     }
+
+    protected override string ConfigurationMachineId => MachineId;
+    protected override IReadOnlyList<FixedMachineProfile> ConfigurationProfiles => [.. AvailableModels.Select(p => new FixedMachineProfile(
+        p.Id, p.DisplayName, p.RamBankCount * 16, p.ClockHz, [new("system", [$"zxspectrum/{p.RomFileName}"])]))];
 
     public ILocalizationService Loc => _localizationService;
 
@@ -419,6 +423,7 @@ public sealed partial class ZxSpectrumViewModel :
     protected override void AfterStateRestored()
     {
         SyncSelectedModelFromSession();
+        SyncConfigurationProfile();
         UpdateRomBadge();
         SyncAudioFromSettings(_userSettingsService.Current);
         RefreshPeripheralState();
@@ -1084,6 +1089,7 @@ public sealed partial class ZxSpectrumViewModel :
             return false;
         }
 
+        if (!PrepareConfiguration()) return false;
         DispatchUi(ResetMachine);
         return true;
     }

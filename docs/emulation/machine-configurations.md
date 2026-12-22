@@ -61,3 +61,20 @@ wybiera początkowy firmware Apple I, a `Emulation:Kaypro4Model` wybiera
 model Kaypro 4. Wybrany później profil maszyny ma pierwszeństwo.
 `Emulation:CpmDiskDirectory` zastępuje domyślny katalog dysku CP/M.
 Console 6502 generuje firmware i nie wymaga pliku ROM.
+
+## Stałe profile maszyn
+
+Moduły bez niezależnej konfiguracji sprzętu udostępniają istniejące profile
+jako wybór płyty. Adapter stosuje profil przez dotychczasową ścieżkę wyboru
+przy resecie lub włączeniu. Nieobsługiwane zmiany RAM, zegara, kart i obrazów
+powodują odmowę zastosowania. Gdy model udostępnia stałą wielkość RAM lub
+zegar, katalog pokazuje tę wartość jako jedyną opcję. Dostępność firmware
+pozostaje zależna od modułu i jego procedury ładowania.
+Adaptery pokazują obecność plików systemowych używanych przez moduł, gdy
+istnieje ścieżka ich ładowania. Dotyczy to także zestawów wieloplikowych
+i alternatywnych nazw plików. Moduły generujące firmware lub korzystające
+wyłącznie z nośników nie zgłaszają fikcyjnego zestawu ROM. Status nie jest
+podawany, gdy adapter nie ma opisu plików.
+Sprawdzenie obecności nie potwierdza zawartości ROM-u. Adapter zachowuje
+dotychczasowe zachowanie modułu przy braku pliku, w tym tryb zastępczy, jeśli
+moduł go udostępnia. ROM włożony jako nośnik nie zmienia statusu plików domyślnych.

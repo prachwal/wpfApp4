@@ -77,6 +77,11 @@ public abstract class MachineModuleBase : IAppModule
         {
             services.AddScoped(contract, provider => provider.GetRequiredService(_viewModelType));
         }
+        if (typeof(IEmulatorConfigurationController).IsAssignableFrom(_viewModelType)
+            && !_controllerInterfaces.Contains(typeof(IEmulatorConfigurationController)))
+        {
+            services.AddScoped(typeof(IEmulatorConfigurationController), provider => provider.GetRequiredService(_viewModelType));
+        }
     }
 
     public virtual IReadOnlyList<ModuleNavigationDescriptor> GetNavigationItems() =>

@@ -82,6 +82,9 @@ public sealed partial class MacintoshEmulatorSession : IRasterMachineSession, IM
     }
     public long TotalCycles { get; private set; }
     public bool BreakpointHit { get; private set; }
+    public IReadOnlyList<WpfApp4.Emu.Abstractions.Configuration.Machines.RomFileSpec> SystemRomFiles(string profileId) =>
+        [new("system", [$"macintosh/{MacintoshProfile.All.First(p => p.Id == profileId).RomFileName}"])];
+    public bool SystemRomExists(string path) => LocalRomFiles.ExistsInParents(path);
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
     public string SelectedProfileId => _profile.Id;
     public string? FormatRegisters(IReadOnlyList<CpuRegisterSnapshot> registers) =>

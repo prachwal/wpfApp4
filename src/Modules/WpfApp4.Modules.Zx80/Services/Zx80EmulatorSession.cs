@@ -103,6 +103,9 @@ public sealed class Zx80EmulatorSession : IRasterMachineSession, IMediaHolder, I
 
     public bool BreakpointHit { get; private set; }
 
+    public IReadOnlyList<WpfApp4.Emu.Abstractions.Configuration.Machines.RomFileSpec> SystemRomFiles(string profileId) =>
+        [new("system", ["zx80/zx80.rom"])];
+    public bool SystemRomExists(string path) => LocalRomFiles.ExistsInParents(path, 8);
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
 
     public string SelectedProfileId

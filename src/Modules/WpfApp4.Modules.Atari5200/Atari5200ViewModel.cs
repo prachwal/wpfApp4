@@ -11,7 +11,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.Atari5200;
 
-public sealed partial class Atari5200ViewModel : RasterMachineViewModel, IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler
+public sealed partial class Atari5200ViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler
 {
     private readonly HashSet<Key> _heldKeys = [];
     private readonly Atari5200EmulatorSession _session;

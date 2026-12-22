@@ -12,7 +12,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.Svi.ViewModels;
 
-public sealed partial class SviViewModel : RasterMachineViewModel,
+public sealed partial class SviViewModel : ProfileConfiguredRasterMachineViewModel,
     IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler,
     IEmulatorCopyExpansions, IEmulatorPrinterController, IEmulatorMultiSerialHost, IEmulatorDiskDrives, IEmulatorTapeWriter, IEmulatorVideoConnection
 {

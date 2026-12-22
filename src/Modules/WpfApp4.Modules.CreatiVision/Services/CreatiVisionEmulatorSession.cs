@@ -57,6 +57,8 @@ public sealed partial class CreatiVisionEmulatorSession : IRasterMachineSession,
     internal Func<JoystickButtons>? HostGamepad { get; set; }
     public long TotalCycles { get { lock (_sync) return _machine.Machine.TotalCpuCycles; } }
     public bool BreakpointHit { get; private set; }
+    public IReadOnlyList<WpfApp4.Emu.Abstractions.Configuration.Machines.RomFileSpec> SystemRomFiles(string profileId) =>
+        [new("bios", ["creativision/bios.rom"])];
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
     public string SelectedProfileId => _currentProfile;
     public bool IsCartridgeInserted { get { lock (_sync) return _cartridgeImage is not null; } }

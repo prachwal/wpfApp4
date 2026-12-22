@@ -9,7 +9,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.SinclairQl;
 
-public sealed partial class SinclairQlViewModel : RasterMachineViewModel, IEmulatorMicrodriveController, IEmulatorJoystickController, IEmulatorSerialHost, IConsoleKeyHandler
+public sealed partial class SinclairQlViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorMicrodriveController, IEmulatorJoystickController, IEmulatorSerialHost, IConsoleKeyHandler
 {
     private readonly SinclairQlEmulatorSession _session;
     private readonly WinMmPcmPlayer _audioPlayer;

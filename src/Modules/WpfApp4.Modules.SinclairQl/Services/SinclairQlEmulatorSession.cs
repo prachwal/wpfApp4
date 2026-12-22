@@ -72,6 +72,9 @@ public sealed class SinclairQlEmulatorSession : IRasterMachineSession, IEmulator
     public long TotalCycles { get; private set; }
     public bool BreakpointHit { get; private set; }
     public string SelectedProfileId => SelectedProfile.Id;
+    public IReadOnlyList<WpfApp4.Emu.Abstractions.Configuration.Machines.RomFileSpec> SystemRomFiles(string profileId) =>
+        [new("system", [$"sinclairql/{SinclairQlProfile.All.First(p => p.Id == profileId).RomFileName}"])];
+    public bool SystemRomExists(string path) => LocalRomFiles.ExistsInParents(path);
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; } = [.. SinclairQlProfile.All.Select(p => new EmulatorProfileInfo(p.Id, p.DisplayName))];
     public IReadOnlyList<EmulatorMicrodrive> Microdrives
     {

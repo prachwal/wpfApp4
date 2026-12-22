@@ -97,6 +97,9 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     }
     public void StartWavRecording(string filePath) => _wavRecorder.Start(filePath, SampleRate, 2);
     public string? StopWavRecording() => _wavRecorder.Stop();
+    public IReadOnlyList<WpfApp4.Emu.Abstractions.Configuration.Machines.RomFileSpec> SystemRomFiles(string profileId) =>
+        [new("kickstart", ["amiga/kick13.rom", "amiga/kick204.rom"])];
+    public bool SystemRomExists(string path) => LocalRomFiles.ExistsInParents(path);
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
     public string SelectedProfileId => _profile.Id;
     public string? LastError { get; private set; }

@@ -25,7 +25,7 @@ namespace WpfApp4.ViewModels;
 /// and <see cref="IEmulatorRuntimeController"/> automation hooks.
 /// </summary>
 public sealed partial class AmstradViewModel :
-    MachineViewModelBase,
+    ProfileConfiguredMachineViewModel,
     ICpcKeyboardSink,
     IEmulatorRuntimeController,
     IEmulatorCaptureController,
@@ -68,7 +68,7 @@ public sealed partial class AmstradViewModel :
         ILocalizationService localizationService,
         IGamepadInputService? gamepadInputService = null,
         IPrintoutFullScreenService? printoutFullScreenService = null)
-        : base(Application.Current?.Dispatcher ?? Dispatcher.FromThread(Thread.CurrentThread))
+        : base(Application.Current?.Dispatcher ?? Dispatcher.FromThread(Thread.CurrentThread), localizationService)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(userSettingsService);
@@ -128,6 +128,12 @@ public sealed partial class AmstradViewModel :
         _userSettingsService.SettingsChanged += OnUserSettingsChanged;
         _localizationService.LanguageChanged += OnLanguageChanged;
     }
+
+    protected override string ConfigurationMachineId => MachineId;
+    protected override IReadOnlyList<FixedMachineProfile> ConfigurationProfiles => [.. AvailableModels.Select(p => new FixedMachineProfile(
+        p.Key, p.DisplayName, p.RamKb, CpcMachine.ClockHz,
+        [new("system", p.Key == "cpc664" ? ["amstrad-cpc/cpc664.rom", "amstrad-cpc/cpc6128.rom"]
+            : [$"amstrad-cpc/{p.Key}.rom"])]))];
 
     public ILocalizationService Loc => _localizationService;
 
@@ -451,6 +457,7 @@ public sealed partial class AmstradViewModel :
     protected override void AfterStateRestored()
     {
         SyncModelAfterStateRestore();
+        SyncConfigurationProfile();
         InvalidateFrame();
         DispatchUi(PresentFrame);
         if (ShowDebugger)
@@ -679,6 +686,7 @@ public sealed partial class AmstradViewModel :
             return false;
         }
 
+        if (!PrepareConfiguration()) return false;
         DispatchUi(ResetMachine);
         return true;
     }

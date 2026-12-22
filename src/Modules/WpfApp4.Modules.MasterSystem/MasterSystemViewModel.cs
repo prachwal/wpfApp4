@@ -11,7 +11,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.MasterSystem;
 
-public sealed partial class MasterSystemViewModel : RasterMachineViewModel, IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler
+public sealed partial class MasterSystemViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler
 {
     private readonly HashSet<Key> _heldKeys = [];
     private readonly SmsEmulatorSession _session;

@@ -25,7 +25,7 @@ namespace WpfApp4.ViewModels;
 /// and <see cref="IEmulatorRuntimeController"/> automation hooks.
 /// </summary>
 public sealed partial class MsxViewModel :
-    MachineViewModelBase,
+    ProfileConfiguredMachineViewModel,
     IMsxKeyboardSink,
     IEmulatorRuntimeController,
     IEmulatorCaptureController,
@@ -71,7 +71,7 @@ public sealed partial class MsxViewModel :
         ILocalizationService localizationService,
         IGamepadInputService? gamepadInputService = null,
         IPrintoutFullScreenService? printoutFullScreenService = null)
-        : base(Application.Current?.Dispatcher ?? Dispatcher.FromThread(Thread.CurrentThread))
+        : base(Application.Current?.Dispatcher ?? Dispatcher.FromThread(Thread.CurrentThread), localizationService)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(userSettingsService);
@@ -127,6 +127,23 @@ public sealed partial class MsxViewModel :
 
         _userSettingsService.SettingsChanged += OnUserSettingsChanged;
         _localizationService.LanguageChanged += OnLanguageChanged;
+    }
+
+    protected override string ConfigurationMachineId => MachineId;
+    protected override IReadOnlyList<FixedMachineProfile> ConfigurationProfiles => [.. AvailableBiosProfiles.Select(p => new FixedMachineProfile(
+        p.Id, p.DisplayName, RomFiles: MsxRomFiles(p)))];
+
+    private static List<WpfApp4.Emu.Abstractions.Configuration.Machines.RomFileSpec> MsxRomFiles(MsxBiosProfile profile)
+    {
+        List<WpfApp4.Emu.Abstractions.Configuration.Machines.RomFileSpec> files =
+            [new("bios", profile.Id == "cbios" ? ["msx/cbios_msx1_br.rom", "msx/cbios_main_msx1_br.rom"] : [$"msx/{profile.BiosFileName}"])];
+        if (profile.DiskRomFileName is { } disk) files.Add(new("disk", [$"msx/{disk}"]));
+        if (profile.Id == "cbios-msx2")
+        {
+            files.Add(new("logo", ["msx/cbios_logo_msx2.rom"]));
+            files.Add(new("sub", ["msx/cbios_sub.rom"]));
+        }
+        return files;
     }
 
     public ILocalizationService Loc => _localizationService;
@@ -376,6 +393,7 @@ public sealed partial class MsxViewModel :
         _isSyncingBiosProfile = true;
         SelectedBiosProfile = _session.SelectedBiosProfile;
         _isSyncingBiosProfile = false;
+        SyncConfigurationProfile();
         HasFloppyController = _session.HasFloppyController;
         UpdateRomBadge();
         RefreshPeripheralState();
@@ -627,6 +645,7 @@ public sealed partial class MsxViewModel :
             return false;
         }
 
+        if (!PrepareConfiguration()) return false;
         DispatchUi(ResetMachine);
         return true;
     }

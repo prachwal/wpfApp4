@@ -12,7 +12,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.Mtx.ViewModels;
 
-public sealed partial class MtxViewModel : RasterMachineViewModel,
+public sealed partial class MtxViewModel : ProfileConfiguredRasterMachineViewModel,
     IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler, IEmulatorPrinterController, IEmulatorMultiSerialHost, IEmulatorDiskDrives, IEmulatorDiskDriveConfiguration, IEmulatorTapeWriter, IEmulatorCopyExpansions, IEmulatorHardDiskController
 {
     private readonly MtxEmulatorSession _session;

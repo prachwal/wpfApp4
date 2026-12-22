@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.Json;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Cpu.Mos6502;
 using WpfApp4.Emu.Devices.Fdc;
@@ -103,6 +104,10 @@ public sealed partial class OricEmulatorSession : IRasterMachineSession, IMachin
     public long TotalCycles { get { lock (_sync) return _machine.Machine.TotalCpuCycles; } }
     public bool BreakpointHit { get; private set; }
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
+    public IReadOnlyList<RomFileSpec> SystemRomFiles(string profileId) =>
+        [new("system", profileId == OricMachine.ProfileOric1
+            ? ["oric/oric1.rom", "oric/basic10.rom", "oric/oric-1.rom", "oric/system.rom"]
+            : ["oric/atmos.rom", "oric/basic11b.rom", "oric/basic11.rom", "oric/oric-atmos.rom", "oric/system.rom"])];
     public IReadOnlyList<string> AvailableProfileIds { get; } = [OricMachine.ProfileAtmos, OricMachine.ProfileOric1];
     public string SelectedProfileId { get { lock (_sync) return _currentProfile; } }
     public bool IsCartridgeInserted { get { lock (_sync) return _cartridgeImage is not null; } }

@@ -11,7 +11,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.X68000;
 
-public sealed partial class X68000ViewModel : RasterMachineViewModel, IEmulatorSerialHost, IEmulatorJoystickController, IEmulatorDiskDrives
+public sealed partial class X68000ViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorSerialHost, IEmulatorJoystickController, IEmulatorDiskDrives
 {
     private readonly X68000EmulatorSession _session;
     private readonly IUserSettingsService _settings;

@@ -11,7 +11,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.Oric.ViewModels;
 
-public sealed partial class OricViewModel : RasterMachineViewModel,
+public sealed partial class OricViewModel : ProfileConfiguredRasterMachineViewModel,
     IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler, IEmulatorPrinterController,
     IEmulatorSerialHost, IEmulatorCopyExpansions, IEmulatorTapeWriter, IEmulatorDiskDrives
 {

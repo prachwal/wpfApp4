@@ -77,6 +77,10 @@ public sealed partial class BbcMicroEmulatorSession : IRasterMachineSession, IMa
     internal Func<JoystickButtons>? HostGamepad { get; set; }
     public long TotalCycles { get { lock (_sync) return _machine.Machine.TotalCpuCycles; } }
     public bool BreakpointHit { get; private set; }
+    public IReadOnlyList<WpfApp4.Emu.Abstractions.Configuration.Machines.RomFileSpec> SystemRomFiles(string profileId) =>
+        profileId == BbcMicroMachine.ProfileBbcBTube
+        ? [new("os", ["bbcmicro/os12.rom", "bbcmicro/os.rom"]), new("basic", ["bbcmicro/basic2.rom", "bbcmicro/basic.rom"]), new("tube", ["bbcmicro/tube6502.rom"])]
+        : [new("os", ["bbcmicro/os12.rom", "bbcmicro/os.rom"]), new("basic", ["bbcmicro/basic2.rom", "bbcmicro/basic.rom"])];
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
     public IReadOnlyList<string> AvailableProfileIds { get; } = [BbcMicroMachine.ProfileBbcB, BbcMicroMachine.ProfileBbcA, BbcMicroMachine.ProfileBbcB8271, BbcMicroMachine.ProfileBbcBTube];
     public string SelectedProfileId { get { lock (_sync) return _currentProfile; } }

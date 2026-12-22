@@ -272,6 +272,10 @@ public sealed partial class CoCoEmulatorSession : IRasterMachineSession, IMediaH
     internal Func<JoystickButtons>? HostGamepad { get; set; }
     public long TotalCycles { get { lock (_sync) return _machine.Machine.TotalCpuCycles; } }
     public bool BreakpointHit { get; private set; }
+    public IReadOnlyList<WpfApp4.Emu.Abstractions.Configuration.Machines.RomFileSpec> SystemRomFiles(string profileId) =>
+        profileId == CoCoMachine.Dragon32Profile
+        ? [new("system", ["coco/d32.rom", "coco/dragon32.rom", "coco/d64rom1.rom", "coco/system.rom"])]
+        : [new("system", ["coco/coco2.rom", "coco/coco.rom", "coco/bas13.rom", "coco/bas12.rom", "coco/extbas11.rom", "coco/system.rom"])];
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
     public string SelectedProfileId { get { lock (_sync) return _selectedProfileId; } }
     public bool IsCartridgeInserted { get { lock (_sync) return _cartridgeImage is not null; } }

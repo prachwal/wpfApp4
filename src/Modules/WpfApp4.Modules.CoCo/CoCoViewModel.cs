@@ -12,7 +12,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.CoCo;
 
-public sealed partial class CoCoViewModel : RasterMachineViewModel, IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler, IEmulatorCopyExpansions, IEmulatorPrinterController, IEmulatorSerialHost, IEmulatorDiskDrives, IEmulatorTapeWriter
+public sealed partial class CoCoViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler, IEmulatorCopyExpansions, IEmulatorPrinterController, IEmulatorSerialHost, IEmulatorDiskDrives, IEmulatorTapeWriter
 {
     private readonly CoCoEmulatorSession _session;
     private readonly ILocalizationService _localization;

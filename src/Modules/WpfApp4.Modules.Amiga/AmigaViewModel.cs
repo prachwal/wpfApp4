@@ -8,7 +8,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.Amiga;
 
-public sealed partial class AmigaViewModel : RasterMachineViewModel, IEmulatorDiskDrives, IEmulatorSerialHost, IEmulatorJoystickController
+public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorDiskDrives, IEmulatorSerialHost, IEmulatorJoystickController
 {
     private readonly AmigaEmulatorSession _session;
     private readonly ILocalizationService _localization;

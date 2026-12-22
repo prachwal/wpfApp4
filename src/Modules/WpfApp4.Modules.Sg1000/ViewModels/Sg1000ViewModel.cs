@@ -11,7 +11,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.Sg1000.ViewModels;
 
-public sealed partial class Sg1000ViewModel : RasterMachineViewModel, IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler
+public sealed partial class Sg1000ViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler
 {
     private readonly HashSet<Key> _heldKeys = [];
     private readonly Sg1000EmulatorSession _session;

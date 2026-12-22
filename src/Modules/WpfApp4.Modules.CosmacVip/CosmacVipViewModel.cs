@@ -10,7 +10,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.CosmacVip;
 
-public sealed partial class CosmacVipViewModel : RasterMachineViewModel, IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler
+public sealed partial class CosmacVipViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler
 {
     private readonly HashSet<Key> _heldKeys = [];
     private readonly CosmacVipEmulatorSession _session;

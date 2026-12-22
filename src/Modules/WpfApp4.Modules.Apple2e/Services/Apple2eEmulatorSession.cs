@@ -142,6 +142,9 @@ public sealed class Apple2eEmulatorSession : IRasterMachineSession, IMediaHolder
     public long TotalCycles { get; private set; }
     public bool BreakpointHit { get; private set; }
     public string SelectedProfileId { get { lock (_sync) return _selectedProfileId; } }
+    public IReadOnlyList<WpfApp4.Emu.Abstractions.Configuration.Machines.RomFileSpec> SystemRomFiles(string profileId) =>
+        [new("system", ["apple2e/apple2e_enhanced.rom"])];
+    public bool SystemRomExists(string path) => FindRomPath(RomFolder, Path.GetFileName(path)) is not null;
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; } =
     [
         new("apple2e-enhanced", "Apple IIe Enhanced · 128 KiB (1985)"),

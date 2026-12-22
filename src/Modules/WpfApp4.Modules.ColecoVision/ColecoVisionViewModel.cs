@@ -11,7 +11,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.ColecoVision;
 
-public sealed partial class ColecoVisionViewModel : RasterMachineViewModel, IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler
+public sealed partial class ColecoVisionViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler
 {
     private readonly HashSet<Key> _heldKeys = [];
     private readonly ColecoVisionEmulatorSession _session;

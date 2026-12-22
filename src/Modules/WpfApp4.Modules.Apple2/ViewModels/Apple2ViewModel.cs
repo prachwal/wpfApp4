@@ -15,7 +15,7 @@ using WpfApp4.Emu.Devices.Printers;
 
 namespace WpfApp4.ViewModels;
 
-public sealed partial class Apple2ViewModel : RasterMachineViewModel, IEmulatorCopyExpansions, IEmulatorJoystickController,
+public sealed partial class Apple2ViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorCopyExpansions, IEmulatorJoystickController,
     IEmulatorFirmwareController, IEmulatorDiskFirmwareController, IEmulatorDiskDrives,
     IEmulatorPrinterController, IEmulatorPrinterNotifications, IPrinterExpansionHost, IEmulatorSerialHost,
     IEmulatorCardFirmwareController, IEmulatorHardDiskController

@@ -6,6 +6,19 @@ namespace WpfApp4.Modules.C128.Tests;
 public sealed class C128SessionTests
 {
     [Fact]
+    public void SystemRomSetDescribesAllFilesRequiredByTheLoader()
+    {
+        using var session = new C128EmulatorSession(() => null);
+        var files = session.SystemRomFiles("c128");
+        Assert.Equal(5, files.Count);
+        Assert.Contains(files, file => file.Role == "basic" && file.Paths.Contains("c128/basic.rom"));
+        Assert.Contains(files, file => file.Role == "system" && file.Paths.Contains("c128/system.rom"));
+        Assert.Contains(files, file => file.Role == "character" && file.Paths.Contains("c128/chargen.rom"));
+        Assert.Contains(files, file => file.Role == "c64Basic" && file.Paths.Contains("c64/c64-basic.bin"));
+        Assert.Contains(files, file => file.Role == "c64Kernal" && file.Paths.Contains("c64/c64-kernal.bin"));
+    }
+
+    [Fact]
     public void MissingRomsDoNotStartMachine()
     {
         using var session = new C128EmulatorSession(() => null);

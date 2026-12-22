@@ -65,6 +65,10 @@ public sealed class C128EmulatorSession : IRasterMachineSession, IMediaHolder, I
     public string CpuArchitecture { get { lock (_sync) return _machine?.Z80Active != false ? "Zilog Z80" : "MOS 8502"; } }
     public long TotalCycles { get { lock (_sync) return _cycles; } }
     public bool BreakpointHit { get; private set; }
+    public IReadOnlyList<WpfApp4.Emu.Abstractions.Configuration.Machines.RomFileSpec> SystemRomFiles(string profileId) =>
+        [new("basic", ["c128/basic.rom"]), new("system", ["c128/system.rom"]), new("character", ["c128/chargen.rom"]),
+        new("c64Basic", ["c64/c64-basic.bin"]), new("c64Kernal", ["c64/c64-kernal.bin"])];
+    public bool SystemRomExists(string path) => LocalRomFiles.ExistsInParents(path, 8);
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; } = [new("c128", "Commodore 128")];
     public string SelectedProfileId => "c128";
     public bool Display80 { get { lock (_sync) return _machine?.Display80 ?? _display80; } }

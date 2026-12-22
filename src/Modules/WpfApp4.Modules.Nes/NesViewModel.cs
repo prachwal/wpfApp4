@@ -10,7 +10,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.Nes;
 
-public sealed partial class NesViewModel : RasterMachineViewModel, IEmulatorCartridgeController,
+public sealed partial class NesViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorCartridgeController,
     IEmulatorJoystickController, IEmulatorNesController, IConsoleKeyHandler
 {
     private readonly NesEmulatorSession _session;

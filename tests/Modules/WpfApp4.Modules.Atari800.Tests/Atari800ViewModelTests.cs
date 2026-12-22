@@ -20,6 +20,38 @@ namespace WpfApp4.Modules.Atari800.Tests;
 
 public sealed class Atari800ViewModelTests
 {
+    [Fact]
+    public void ConfigurationReportsOsAndBasicOnlyForXlProfiles()
+    {
+        using Atari800EmulatorSession session = new();
+        using Atari800ViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService());
+        var xl = Assert.Single(vm.RomSets.Status(Atari800Profile.Atari800XlPal.Id));
+        var original = Assert.Single(vm.RomSets.Status(Atari800Profile.Atari800OsB.Id));
+        Assert.Equal(2, xl.Spec.Files.Count);
+        Assert.Contains(xl.Spec.Files, file => file.Role == "basic" && file.Paths.Contains("atari800/ATARIBAS.ROM"));
+        Assert.Equal("os", Assert.Single(original.Spec.Files).Role);
+        Assert.Equal(xl.Missing.Count == 0, xl.IsAvailable);
+        Assert.Equal(original.Missing.Count == 0, original.IsAvailable);
+    }
+
+    [Fact]
+    public void ConfigurationAppliesProfileMetadataOnResetAndRefusesUnsupportedRam()
+    {
+        using Atari800EmulatorSession session = new();
+        using Atari800ViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService());
+        var target = vm.Catalog.Presets.Single(p => p.Id == Atari800Profile.Atari130XePal.Id);
+        Assert.True(vm.SetConfiguration(target));
+        Assert.True(vm.Reset());
+        Assert.Equal(target.Id, session.SelectedProfile.Id);
+        Assert.Equal(128, vm.ActiveConfiguration?.RamKb);
+        Assert.Equal<long?>(Atari800Profile.Atari130XePal.ClockHz, vm.ActiveConfiguration?.ClockHz);
+
+        Assert.True(vm.SetConfiguration(target with { RamKb = 256 }));
+        Assert.False(vm.Reset());
+        Assert.NotNull(vm.ConfigurationRefusal);
+        Assert.Equal(target.Id, session.SelectedProfile.Id);
+    }
+
     private sealed class StubLocalizationService : ILocalizationService
     {
         public CultureInfo CurrentCulture { get; private set; } = CultureInfo.GetCultureInfo("en-US");

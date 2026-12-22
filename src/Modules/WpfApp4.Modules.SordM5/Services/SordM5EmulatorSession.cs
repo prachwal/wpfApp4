@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.Json;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Abstractions.Keyboard;
 using WpfApp4.Emu.Cpu.Z80;
@@ -73,6 +74,7 @@ public sealed partial class SordM5EmulatorSession : IRasterMachineSession, IMach
     public long TotalCycles { get { lock (_sync) return _machine.Machine.TotalCpuCycles; } }
     public bool BreakpointHit { get; private set; }
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
+    public IReadOnlyList<RomFileSpec> SystemRomFiles(string profileId) => [new("bios", ["sordm5/bios.rom"])];
     public IReadOnlyList<string> AvailableProfileIds { get; } = [SordM5Machine.ProfileSordM5, SordM5Machine.ProfileSordM532k];
     public string SelectedProfileId => _currentProfile;
     public bool IsCartridgeInserted { get { lock (_sync) return _cartridgeImage is not null; } }

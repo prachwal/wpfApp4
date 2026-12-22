@@ -12,7 +12,7 @@ using WpfApp4.Emu.Abstractions;
 
 namespace WpfApp4.Modules.Atom.ViewModels;
 
-public sealed partial class AtomViewModel : RasterMachineViewModel, IEmulatorCartridgeController, IConsoleKeyHandler, IEmulatorPrinterController, IEmulatorPrinterNotifications, IEmulatorDiskDrives, IEmulatorTapeWriter
+public sealed partial class AtomViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorCartridgeController, IConsoleKeyHandler, IEmulatorPrinterController, IEmulatorPrinterNotifications, IEmulatorDiskDrives, IEmulatorTapeWriter
 {
     private readonly AtomEmulatorSession _session;
     private readonly ILocalizationService _localization;

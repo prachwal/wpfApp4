@@ -13,6 +13,26 @@ namespace WpfApp4.Tests;
 public sealed class ConfiguratorModuleTests
 {
     [Fact]
+    public void EveryMachineModule_RegistersAConfigurationController()
+    {
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["App:Modules:Directory"] = "Modules",
+                ["App:Modules:EnableAutoDiscovery"] = "true",
+            }).Build();
+        ModuleCatalog catalog = ModuleLoader.LoadModules(configuration, NullLogger.Instance, AppContext.BaseDirectory);
+        var machines = catalog.LoadedModules.OfType<MachineModuleBase>().ToArray();
+        Assert.NotEmpty(machines);
+        foreach (var machine in machines)
+        {
+            ServiceCollection services = new();
+            machine.RegisterServices(services, configuration);
+            Assert.True(services.Any(service => service.ServiceType == typeof(IEmulatorConfigurationController)), machine.Id);
+        }
+    }
+
+    [Fact]
     public void Configurator_UsesTheCatalogAndLibraryRegisteredByTheMachineModule()
     {
         IConfiguration configuration = new ConfigurationBuilder()

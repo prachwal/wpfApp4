@@ -10,7 +10,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.Macintosh;
 
-public sealed partial class MacintoshViewModel : RasterMachineViewModel, IConsoleKeyHandler, IEmulatorSerialHost, IEmulatorDiskDrives
+public sealed partial class MacintoshViewModel : ProfileConfiguredRasterMachineViewModel, IConsoleKeyHandler, IEmulatorSerialHost, IEmulatorDiskDrives
 {
     private readonly MacintoshEmulatorSession _session;
     private readonly ILocalizationService _localization;

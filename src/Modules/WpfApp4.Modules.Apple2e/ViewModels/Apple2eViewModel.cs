@@ -15,7 +15,7 @@ using WpfApp4.Services;
 
 namespace WpfApp4.ViewModels;
 
-public sealed partial class Apple2eViewModel : RasterMachineViewModel, IEmulatorCopyExpansions, IEmulatorJoystickController,
+public sealed partial class Apple2eViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorCopyExpansions, IEmulatorJoystickController,
     IEmulatorFirmwareController, IEmulatorDiskFirmwareController, IEmulatorDiskDrives,
     IEmulatorPrinterController, IEmulatorPrinterNotifications, IPrinterExpansionHost, IEmulatorSerialHost,
     IEmulatorCardFirmwareController, IEmulatorHardDiskController

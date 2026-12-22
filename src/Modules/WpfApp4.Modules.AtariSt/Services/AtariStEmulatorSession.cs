@@ -61,6 +61,9 @@ public sealed class AtariStEmulatorSession : IRasterMachineSession, IMediaHolder
     public uint MaximumDebugAddress => AtariStBus.AddressMask;
     public long TotalCycles { get; private set; }
     public bool BreakpointHit { get; private set; }
+    public IReadOnlyList<WpfApp4.Emu.Abstractions.Configuration.Machines.RomFileSpec> SystemRomFiles(string profileId) =>
+        [new("tos", ["atarist/etos192k.img", "atarist/etos192.img", "atarist/tos104.img"])];
+    public bool SystemRomExists(string path) => LocalRomFiles.ExistsInParents(path);
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
     public string SelectedProfileId => _profile.Id;
     public string? LastError { get; private set; }

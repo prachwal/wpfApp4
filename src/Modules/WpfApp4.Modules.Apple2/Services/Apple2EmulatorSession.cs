@@ -154,6 +154,8 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
     public long TotalCycles { get; private set; }
     public bool BreakpointHit { get; private set; }
     public string SelectedProfileId { get { lock (_sync) return _selectedProfileId; } }
+    public IReadOnlyList<WpfApp4.Emu.Abstractions.Configuration.Machines.RomFileSpec> SystemRomFiles(string profileId) =>
+        [new("system", [profileId == "apple2-48k" ? "apple2/apple2.rom" : "apple2/apple2plus.rom"])];
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; } =
     [
         new("apple2-48k", "Apple II · 48 KiB (1977)"),

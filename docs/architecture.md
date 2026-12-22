@@ -53,6 +53,11 @@ Rozszerzenia maszyn są opisywane przez wspólne kontrakty. Projekt i zakres mig
 
 ## 5. Konfiguracja PC
 
+Konfigurator korzysta z `IEmulatorConfigurationController`. Moduły o stałych
+profilach udostępniają je przez wspólne klasy `ProfileConfiguredMachineViewModel`
+i `ProfileConfiguredRasterMachineViewModel`; moduły z edytowalnym sprzętem
+zachowują własne kontrolery.
+
 Konfiguracja PC korzysta z modeli płyt, kart, zasobów i wspólnego kontrolera. Zakres implementacji opisują [zadanie T17](import/t17-configurator.md) oraz [specyfikacja warstwy kart](emulation/specs/2026-12-02-card-resource-layer-design.md).
 
 ## 6. Zasady utrzymania

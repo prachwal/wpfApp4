@@ -10,7 +10,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.AppleLisa;
 
-public sealed partial class AppleLisaViewModel : RasterMachineViewModel, IConsoleKeyHandler, IEmulatorSerialHost,
+public sealed partial class AppleLisaViewModel : ProfileConfiguredRasterMachineViewModel, IConsoleKeyHandler, IEmulatorSerialHost,
     IEmulatorPointerInput, IEmulatorPointerPosition, IHostMouseSink, IEmulatorDiskDrives, IEmulatorHardDiskController
 {
     private readonly AppleLisaEmulatorSession _session;

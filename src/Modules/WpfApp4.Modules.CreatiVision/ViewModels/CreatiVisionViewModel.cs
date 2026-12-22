@@ -11,7 +11,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.CreatiVision.ViewModels;
 
-public sealed partial class CreatiVisionViewModel : RasterMachineViewModel,
+public sealed partial class CreatiVisionViewModel : ProfileConfiguredRasterMachineViewModel,
     IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler, IEmulatorTapeWriter,
     IEmulatorCopyExpansions, IEmulatorUserPortController
 {

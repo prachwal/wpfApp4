@@ -10,7 +10,7 @@ using WpfApp4.Services;
 namespace WpfApp4.ViewModels;
 
 /// <summary>CDP1802 Console screen: the shared raster machine screen plus raw program loading.</summary>
-public sealed partial class Console1802ViewModel : RasterMachineViewModel, IEmulatorProgramController
+public sealed partial class Console1802ViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorProgramController
 {
     private readonly Console1802EmulatorSession _session;
 

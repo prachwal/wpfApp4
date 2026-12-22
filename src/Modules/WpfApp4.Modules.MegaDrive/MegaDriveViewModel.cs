@@ -9,7 +9,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.MegaDrive;
 
-public sealed partial class MegaDriveViewModel : RasterMachineViewModel, IEmulatorJoystickController, IEmulatorCartridgeController
+public sealed partial class MegaDriveViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorJoystickController, IEmulatorCartridgeController
 {
     private readonly MegaDriveEmulatorSession _session;
     private readonly ILocalizationService _localization;

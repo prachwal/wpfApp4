@@ -16,6 +16,42 @@ namespace WpfApp4.Modules.Mtx.Tests;
 
 public class MtxModuleTests
 {
+    private static readonly string[] SystemRomFiles = ["os.rom", "paged.rom"];
+
+    [Fact]
+    public void ConfigurationReportsTheLocalSystemRomFiles()
+    {
+        StubLocalization loc = new();
+        using MtxEmulatorSession session = new(loc);
+        using MtxViewModel vm = new(session, new StubSettings(), loc);
+        var status = Assert.Single(vm.RomSets.Status(MtxMachine.ProfileMtx512));
+        string[] missing = [.. SystemRomFiles
+            .Where(file => !File.Exists(Path.Combine(AppContext.BaseDirectory, "roms", "mtx", file)))];
+        Assert.Equal(missing.Length == 0, status.IsAvailable);
+        Assert.Equal(missing.Length, status.Missing.Count);
+        Assert.Equal(2, status.Spec.Files.Count);
+    }
+
+    [Fact]
+    public void ConfigurationAppliesExistingProfileOnResetAndKeepsActiveOnRefusal()
+    {
+        StubLocalization loc = new();
+        using MtxEmulatorSession session = new(loc);
+        using MtxViewModel vm = new(session, new StubSettings(), loc);
+        Assert.True(vm.PowerOn());
+        var target = vm.Catalog.Presets.Single(p => p.Id == MtxMachine.ProfileMtx500);
+        Assert.True(vm.SetConfiguration(target));
+        Assert.NotEqual(target.BoardKey, vm.ActiveConfiguration!.BoardKey);
+        Assert.True(vm.Reset());
+        Assert.Equal(MtxMachine.ProfileMtx500, session.SelectedProfileId);
+        Assert.Equal(target.BoardKey, vm.ActiveConfiguration!.BoardKey);
+        Assert.True(vm.SetConfiguration(target with { RamKb = 123 }));
+        Assert.True(vm.Reset());
+        Assert.NotNull(vm.ConfigurationRefusal);
+        Assert.Equal(MtxMachine.ProfileMtx500, session.SelectedProfileId);
+        _ = vm.PowerOff();
+    }
+
     [Fact]
     public void SaveControlsFollowDiskWritePermissions()
     {

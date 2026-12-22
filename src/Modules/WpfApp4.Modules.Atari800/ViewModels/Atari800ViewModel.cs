@@ -25,7 +25,7 @@ namespace WpfApp4.ViewModels;
 /// console keys (START/SELECT/OPTION/RESET), joystick ports, and full Phase 1–3 emulator contracts.
 /// </summary>
 public sealed partial class Atari800ViewModel :
-    MachineViewModelBase,
+    ProfileConfiguredMachineViewModel,
     IAtariKeyboardSink,
     IEmulatorRuntimeController,
     IEmulatorCaptureController,
@@ -75,7 +75,7 @@ public sealed partial class Atari800ViewModel :
         ILocalizationService localizationService,
         IGamepadInputService? gamepadInputService = null,
         IPrintoutFullScreenService? printoutFullScreenService = null)
-        : base(Application.Current?.Dispatcher ?? Dispatcher.FromThread(Thread.CurrentThread))
+        : base(Application.Current?.Dispatcher ?? Dispatcher.FromThread(Thread.CurrentThread), localizationService)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(userSettingsService);
@@ -141,6 +141,12 @@ public sealed partial class Atari800ViewModel :
         _userSettingsService.SettingsChanged += OnUserSettingsChanged;
         _localizationService.LanguageChanged += OnLanguageChanged;
     }
+
+    protected override string ConfigurationMachineId => MachineId;
+    protected override IReadOnlyList<FixedMachineProfile> ConfigurationProfiles => [.. AvailableProfiles.Select(p => new FixedMachineProfile(
+        p.Id, p.DisplayName, p.RamKb, p.ClockHz, p.IsXl
+            ? [new("os", [.. p.OsRomFileNames.Select(f => $"atari800/{f}")]), new("basic", [.. p.BasicRomFileNames.Select(f => $"atari800/{f}")])]
+            : [new("os", [.. p.OsRomFileNames.Select(f => $"atari800/{f}")])]))];
 
     public ILocalizationService Loc => _localizationService;
 
@@ -505,6 +511,7 @@ public sealed partial class Atari800ViewModel :
     protected override void AfterStateRestored()
     {
         SyncSelectedProfileFromSession();
+        SyncConfigurationProfile();
         UpdateRomBadge();
         SyncAudioFromSettings(_userSettingsService.Current);
         RefreshPeripheralState();
@@ -746,6 +753,7 @@ public sealed partial class Atari800ViewModel :
         }
 
         ResetFrameHistory();
+        if (!PrepareConfiguration()) return false;
         DispatchUi(ResetMachine);
         return true;
     }

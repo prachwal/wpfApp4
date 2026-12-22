@@ -15,7 +15,7 @@ namespace WpfApp4.Modules.Zx80.ViewModels;
 /// <see cref="WpfApp4.Views.RasterMachineView"/> renders the frame, the side panel shows machine
 /// info and the cassette deck.
 /// </summary>
-public sealed partial class Zx80ViewModel : RasterMachineViewModel, IEmulatorOnScreenKeyboard, IZxOnScreenKeySink
+public sealed partial class Zx80ViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorOnScreenKeyboard, IZxOnScreenKeySink
 {
     private readonly Zx80EmulatorSession _session;
 

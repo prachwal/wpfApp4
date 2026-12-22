@@ -10,7 +10,7 @@ using WpfApp4.Services;
 namespace WpfApp4.ViewModels;
 
 /// <summary>Console 68000 screen: the shared raster machine screen plus raw program loading.</summary>
-public sealed partial class Console68000ViewModel : RasterMachineViewModel, IEmulatorProgramController
+public sealed partial class Console68000ViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorProgramController
 {
     private readonly Console68000EmulatorSession _session;
 

@@ -11,7 +11,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.AtariSt;
 
-public sealed partial class AtariStViewModel : RasterMachineViewModel, IEmulatorJoystickController, IEmulatorPointerInput,
+public sealed partial class AtariStViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorJoystickController, IEmulatorPointerInput,
     IConsoleKeyHandler, IEmulatorPrinterController, IEmulatorPrinterNotifications, IPrinterExpansionHost, IEmulatorSerialHost
 {
     private readonly AtariStEmulatorSession _session;

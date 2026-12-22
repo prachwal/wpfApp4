@@ -12,7 +12,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.BbcMicro.ViewModels;
 
-public sealed partial class BbcMicroViewModel : RasterMachineViewModel,
+public sealed partial class BbcMicroViewModel : ProfileConfiguredRasterMachineViewModel,
     IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler, IEmulatorSerialHost, IEmulatorPrinterController, IEmulatorDiskDrives, IEmulatorTapeWriter, IEmulatorCopyExpansions
 {
     private readonly BbcMicroEmulatorSession _session;

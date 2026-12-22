@@ -63,6 +63,8 @@ public sealed partial class AtomEmulatorSession : IRasterMachineSession, IMediaH
     public CpuMonitorDefinition? MonitorDefinition => Mos6502Monitor.Instance;
     public long TotalCycles { get { lock (_sync) return _machine.Machine.TotalCpuCycles; } }
     public bool BreakpointHit { get; private set; }
+    public IReadOnlyList<WpfApp4.Emu.Abstractions.Configuration.Machines.RomFileSpec> SystemRomFiles(string profileId) =>
+        [new("utility", ["atom/utility.rom"]), new("basic", ["atom/basic.rom"])];
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
     public string SelectedProfileId { get { lock (_sync) return _selectedProfileId; } }
     public bool IsCartridgeInserted { get { lock (_sync) return _cartridgeImage is not null; } }

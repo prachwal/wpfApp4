@@ -12,7 +12,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.Einstein.ViewModels;
 
-public sealed partial class EinsteinViewModel : RasterMachineViewModel,
+public sealed partial class EinsteinViewModel : ProfileConfiguredRasterMachineViewModel,
     IEmulatorJoystickController, IEmulatorProfileSelector, IConsoleKeyHandler, IEmulatorSerialHost, IEmulatorPrinterController
 {
     private readonly EinsteinEmulatorSession _session;

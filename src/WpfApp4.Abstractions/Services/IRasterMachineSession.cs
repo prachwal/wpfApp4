@@ -1,3 +1,5 @@
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
+
 namespace WpfApp4.Services;
 
 /// <summary>A selectable model or firmware of a machine.</summary>
@@ -31,6 +33,12 @@ public interface IRasterMachineSession : IMachineDebugSession
     bool BreakpointHit { get; }
 
     IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
+
+    /// <summary>Local system ROM files used by a profile, when the session can describe them.</summary>
+    IReadOnlyList<RomFileSpec> SystemRomFiles(string profileId) => [];
+
+    /// <summary>Checks the session's default ROM location without loading firmware.</summary>
+    bool SystemRomExists(string path) => LocalRomFiles.Exists(path);
 
     string SelectedProfileId { get; }
 

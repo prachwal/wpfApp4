@@ -75,6 +75,8 @@ public sealed partial class EinsteinEmulatorSession : IRasterMachineSession, IMa
     internal Func<JoystickButtons>? HostGamepad { get; set; }
     public long TotalCycles { get { lock (_sync) return _machine.Machine.TotalCpuCycles; } }
     public bool BreakpointHit { get; private set; }
+    public IReadOnlyList<WpfApp4.Emu.Abstractions.Configuration.Machines.RomFileSpec> SystemRomFiles(string profileId) =>
+        [new("bios", ["einstein/bios.rom"])];
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
     public IReadOnlyList<string> AvailableProfileIds { get; } = [EinsteinMachine.ProfileEinstein, EinsteinMachine.ProfileEinstein256];
     public string SelectedProfileId => _currentProfile;

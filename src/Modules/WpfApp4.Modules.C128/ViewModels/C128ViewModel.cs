@@ -11,7 +11,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.C128.ViewModels;
 
-public sealed partial class C128ViewModel : RasterMachineViewModel, IEmulatorVideoConnection, IEmulatorJoystickController,
+public sealed partial class C128ViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorVideoConnection, IEmulatorJoystickController,
     IEmulatorOnScreenKeyboard, IEmulatorCartridgeController
 {
     private readonly C128EmulatorSession _session;
