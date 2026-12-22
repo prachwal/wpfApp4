@@ -52,4 +52,35 @@ public sealed class AtBusSoundBlasterJumpersTests
 
         Assert.NotEqual(0, bus.InterruptController.Master.RequestRegister & 0x80);
     }
+
+    [Theory]
+    [InlineData(5, 0x20)]
+    [InlineData(7, 0x80)]
+    public void AutoInitDma_RaisesSelectedIrqAndRestoresTransfer(int irq, int line)
+    {
+        var config = new SoundBlasterConfig(0x220, irq, 1);
+        var bus = Bus(config);
+        for (uint i = 0; i < 4; i++) bus.Write(0x2000 + i, (byte)(0x40 + i * 32));
+        bus.Out(0x0A, 0x05); bus.Out(0x0B, 0x59); bus.Out(0x0C, 0);
+        bus.Out(0x02, 0); bus.Out(0x02, 0x20); bus.Out(0x83, 0);
+        bus.Out(0x0C, 0); bus.Out(0x03, 3); bus.Out(0x03, 0); bus.Out(0x0A, 1);
+        void Write(byte value) { bus.Out(0x22C, value); bus.Advance(500); }
+        Write(0x40); Write(0x83); Write(0x48); Write(3); Write(0); Write(0x1C);
+        var state = bus.CaptureState();
+        var copy = Bus(config);
+        copy.RestoreState(state);
+        bus.Advance(20_000); copy.Advance(20_000);
+        Assert.True(bus.SoundBlaster!.Blocks > 1);
+        Assert.Equal(bus.SoundBlaster.Blocks, copy.SoundBlaster!.Blocks);
+        Assert.NotEqual(0, bus.InterruptController.Master.RequestRegister & line);
+        Assert.NotEqual(0, copy.InterruptController.Master.RequestRegister & line);
+        Assert.True(copy.SoundBlaster.IrqPending);
+        copy.In(0x22E);
+        Assert.False(copy.SoundBlaster.IrqPending);
+        bus.Out(0x22C, 0xDA); copy.Out(0x22C, 0xDA);
+        bus.Advance(20_000); copy.Advance(20_000);
+        Assert.False(bus.SoundBlaster.DmaActive);
+        Assert.False(copy.SoundBlaster.DmaActive);
+        Assert.Equal(bus.SoundBlaster.Blocks, copy.SoundBlaster.Blocks);
+    }
 }

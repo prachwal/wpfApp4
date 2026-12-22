@@ -201,6 +201,12 @@ Karta SB16 jest dostępna na płytach z ISA 16-bit. Zworki wybierają port 220h 
 
 Synteza FM pozostaje w modelu OPL2. OPL3, pełny mikser analogowy i interfejs MPU-401 nie są emulowane. Opis poleceń DSP pochodzi z [podręcznika programowania Sound Blaster](https://ardent-tool.com/sound/Dev_Kit_SB_Series_Hardware_Programming_Ref_DSA0085515.pdf), a algorytm ADPCM z [opisu Creative 8 bits ADPCM](https://wiki.multimedia.cx/index.php/Creative_8_bits_ADPCM).
 
+## Sound Blaster 2.0
+
+DSP zgłasza wersję 2.01 przez E1h. Polecenia 40h i 48h ustawiają tempo i długość bloku, 1Ch uruchamia odtwarzanie auto-init, a DAh kończy je po bieżącym bloku. D3h wycisza wyjście przy działającym DMA i przerwaniach, D1h przywraca dźwięk. Reset portem bazowym + 6 zatrzymuje transfer i czyści kolejkę; po zwolnieniu DSP zwraca AAh. Domyślna długość auto-init wynosi 32 768 bajtów.
+
+Testy obejmują DMA kanału 1, IRQ 5 i 7, potwierdzanie IRQ, zatrzymanie auto-init i odtworzenie migawki. Porównano zachowanie z [86Box](https://github.com/86Box/86Box/blob/b3c6cbd257d996c703d42771e6b968595536e399/src/sound/snd_sb_dsp.c). Czas resetu i tempo DSP są przybliżone, a wyjście korzysta z programowego filtra i resamplingu. Próba MCP `sb.dsp-dma` zaliczyła 20 kontroli.
+
 ## Powiązane materiały
 
 - [Odbiór PC/AT 5170](../pc-at-5170-acceptance.md)

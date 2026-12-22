@@ -59,6 +59,7 @@ public sealed partial class SoundBlaster : AdLibOpl2
     public new const int OutputSampleRate = 44_100;
     private const int BufferedSamples = 16_384;
     private const int DefaultRate = 11_025;
+    private const int DefaultAutoBlockLength = 32_768; // DSP reset: 7FFFh + 1 bajt
     // Zapis do DSP jest ignorowany przez krótką chwilę po poprzednim (flaga zajętości 22Ch bit 7); sterowniki muszą czekać.
     private const int BusyMicroseconds = 10;
 
@@ -111,8 +112,8 @@ public sealed partial class SoundBlaster : AdLibOpl2
     private long _busyCycles;
     private bool _dmaActive, _paused, _autoInit, _speakerOn, _irqPending;
     private volatile bool _dmaRecording;
-    private bool _outputMuted;           // D3h wycisza wyjście audio (DAC i DMA); D1h zdejmuje wyciszenie
-    private int _blockLength = 1, _autoBlockLength = 1, _blockRemaining;
+    private bool _outputMuted;           // D3h wycisza wyjście DAC; DMA działa dalej
+    private int _blockLength = 1, _autoBlockLength = DefaultAutoBlockLength, _blockRemaining;
     private int _silenceRemaining;
     private double _prevValue, _lowPass; // interpolacja i filtr wyjścia
     private short _hold;                 // ostatnia wartość DAC (utrzymywana między próbkami)
@@ -174,7 +175,8 @@ public sealed partial class SoundBlaster : AdLibOpl2
             || !double.IsFinite(state.InputPhase) || state.InputPhase is < 0 or >= 1 || !double.IsFinite(state.LoopbackPhase) || state.LoopbackPhase is < 0 or >= 1
             || state.InputSource is < SoundBlasterInputSource.HostInput or > SoundBlasterInputSource.Combined
             || state.LastLoopbackSample is < short.MinValue or > short.MaxValue || state.DspRemainder < 0 || state.DspRemainder >= clockHz
-            || state.DspIndex < 0 || !double.IsFinite(state.OutputPosition) || state.OutputPosition < 0 || state.OutputPosition > state.DspIndex
+            // Następna pozycja resamplingu może wyprzedzać indeks DSP o mniej niż jedną próbkę.
+            || state.DspIndex < 0 || !double.IsFinite(state.OutputPosition) || state.OutputPosition < 0 || state.OutputPosition > state.DspIndex + 1.0
             || state.Blocks < 0 || state.Underruns < 0 || state.DroppedWrites < 0)
             throw new InvalidDataException("Stan Sound Blaster ma inną konfigurację lub nieprawidłowy stan.");
         AdLibOpl2.ValidateState(state.Opl2, clockHz);
@@ -269,12 +271,16 @@ public sealed partial class SoundBlaster : AdLibOpl2
             case 0x4 when _model == SoundBlasterModel.Sb16: _mixerIndex = value; break;
             case 0x5 when _model == SoundBlasterModel.Sb16: break;
             case 0x6:
-                // Reset: zapis 1, potem 0.
-                if ((value & 1) != 0) _resetLatched = true;
-                else if (_resetLatched) { _resetLatched = false; ResetDsp(); }
+                // Reset zatrzymuje DSP przy asercji, a odpowiedź AA pojawia się po zwolnieniu.
+                if ((value & 1) != 0)
+                {
+                    if (!_resetLatched) ResetDsp();
+                    _resetLatched = true;
+                }
+                else if (_resetLatched) { _resetLatched = false; _output.Enqueue(0xAA); }
                 break;
             case 0xC:
-                WriteDsp(value);
+                if (!_resetLatched) WriteDsp(value);
                 break;
         }
     }
@@ -285,7 +291,7 @@ public sealed partial class SoundBlaster : AdLibOpl2
         return (port - _basePort) switch
         {
             0xA => _output.Count > 0 ? _output.Dequeue() : (byte)0xFF,
-            0xC => _busyCycles > 0 ? (byte)0x80 : (byte)0x00,
+            0xC => _resetLatched || _busyCycles > 0 ? (byte)0x80 : (byte)0x00,
             0x5 when _model == SoundBlasterModel.Sb16 => ReadMixer(),
             0xE => AcknowledgeIrq(),
             0xF when _model == SoundBlasterModel.Sb16 => AcknowledgeWordIrq(),
@@ -620,6 +626,7 @@ public sealed partial class SoundBlaster : AdLibOpl2
         ResetTransfer();
         _silenceRemaining = 0;
         _blockLength = _blockRemaining = 1;
+        _autoBlockLength = DefaultAutoBlockLength;
         _rate = DefaultRate;
         UpdateRateFilter();
         _hold = 0;
@@ -634,16 +641,13 @@ public sealed partial class SoundBlaster : AdLibOpl2
             _loopbackPcm.Clear();
         }
         _busyCycles = 0;
-        _output.Enqueue(0xAA);
     }
 
     public override void Reset()
     {
         base.Reset();
         ResetDsp();
-        _output.Clear();
         _resetLatched = _irqPending = false;
-        _autoBlockLength = 1;
         Blocks = Underruns = DroppedWrites = 0;
         _dspRemainder = _dspIndex = 0;
         _outputPos = 0;
