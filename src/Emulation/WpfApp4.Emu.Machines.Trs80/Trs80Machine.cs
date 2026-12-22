@@ -1,4 +1,5 @@
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Emu.Cpu.Z80;
 using WpfApp4.Emu.Runtime;
 using WpfApp4.Emu.Runtime.Memory;
@@ -67,6 +68,14 @@ public sealed class Trs80Machine
     public bool HasExpansionInterface { get; }
 
     public int RamKb { get; }
+
+    public static Trs80Machine Create(MachineConfiguration configuration, byte[] rom,
+        Trs80CassettePort? cassette = null, Trs80ExpansionInterface? disk = null)
+    {
+        if (!new ConfigurationValidator(Trs80Configurations.Catalog).Validate(configuration).IsValid)
+            throw new ArgumentException("Invalid TRS-80 configuration.", nameof(configuration));
+        return Create(rom, configuration.RamKb!.Value, cassette, disk, configuration.Parameter("expansion") == "on");
+    }
 
     /// <summary>Cold start. Pass the previous cassette port and disk interface to keep tape and disk.</summary>
     public static Trs80Machine Create(

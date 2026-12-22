@@ -692,8 +692,12 @@ public sealed partial class Trs80EmulatorSession : IRasterMachineSession, IDispo
         }
     }
 
-    private byte[]? LoadFirmware(Trs80Profile profile) =>
-        profile.NeedsLevel2Rom ? ReadRom(Level2RomFile, Trs80Machine.RomLength) : Trs80DemoRom.Create();
+    private byte[]? LoadFirmware(Trs80Profile profile)
+    {
+        var romSet = Trs80Configurations.RomSetFor(Trs80Configurations.For(profile, RamKb, HasExpansionInterface));
+        return romSet.Files.Count == 0 ? Trs80DemoRom.Create() :
+            ReadRom(System.IO.Path.GetFileName(romSet.Files[0].Paths[0]), Trs80Machine.RomLength);
+    }
 
     private void ReplaceUnsafe(Trs80Profile profile, byte[] rom, int ramKb)
     {
@@ -707,7 +711,8 @@ public sealed partial class Trs80EmulatorSession : IRasterMachineSession, IDispo
             // The file cannot be written right now. The recorder keeps the recording, so Stop can be retried.
         }
 
-        _machine = Trs80Machine.Create(rom, ramKb, _cassette, _disk, HasExpansionInterface);
+        var configuration = Trs80Configurations.For(profile, ramKb, HasExpansionInterface);
+        _machine = Trs80Machine.Create(configuration, rom, _cassette, _disk);
         SelectedProfile = profile;
         RamKb = ramKb;
         TotalCycles = 0;

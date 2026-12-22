@@ -67,6 +67,12 @@ To kryteria interfejsu i integracji; nie są miarą zgodności sprzętowej.
 - [x] Save states F5/F9 — gotowe
 - [x] Debugger CPU/RAM — gotowe
 
+## Konfiguracja płyty
+
+Presety wybierają płytę Kaypro II lub 4, 64 KiB RAM i zegar 2,5 MHz.
+`romSet` wybiera wbudowany rozruch albo lokalny ROM 81-149C lub 81-146.
+Przy braku lokalnego ROM-u sesja używa wbudowanego rozruchu i pokazuje źródło zastępcze.
+
 ## Powiązane materiały
 
 - [Indeks maszyn](README.md)

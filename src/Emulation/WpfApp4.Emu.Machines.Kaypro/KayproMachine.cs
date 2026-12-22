@@ -1,4 +1,5 @@
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Emu.Cpu.Z80;
 using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Devices.Z80Pio;
@@ -20,6 +21,16 @@ public static class KayproMachine
     public static readonly DiskGeometry Kaypro4DiskGeometry = new(80, 2, 10, 512, FirstSector: 0);
 
     private const int FloppyDataRateBitsPerSecond = 250_000;
+
+    public static BuiltMachine Create(MachineConfiguration configuration, IDiskImage? diskImage = null, ReadOnlyMemory<byte>? bootRom = null)
+    {
+        if (!new ConfigurationValidator(KayproConfigurations.Catalog).Validate(configuration).IsValid)
+            throw new ArgumentException("Invalid Kaypro configuration.", nameof(configuration));
+
+        var profile = new MachineProfile(configuration.Id, "z80", configuration.ClockHz!.Value,
+            Memory: [], Devices: [], Ports: [], DisplayName: configuration.Name);
+        return Create(profile, diskImage, bootRom, configuration.BoardKey == "kaypro-4");
+    }
 
     public static BuiltMachine Create(
         KayproProfile profile,

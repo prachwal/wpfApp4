@@ -667,7 +667,7 @@ public sealed partial class KayproEmulatorSession : IMediaHolder, IDisposable, I
         }
 
         byte[] romBytes = ResolveProfileRom(SelectedProfile, out string romDesc);
-        _built = KayproMachine.Create(SelectedProfile, bootRom: romBytes);
+        _built = KayproMachine.Create(KayproConfigurations.For(SelectedProfile), bootRom: romBytes);
         AttachPrinterUnsafe();
         HasValidRoms = true;
         RomSourceDescription = romDesc;
@@ -685,10 +685,11 @@ public sealed partial class KayproEmulatorSession : IMediaHolder, IDisposable, I
 
     private static byte[] ResolveProfileRom(KayproProfile profile, out string description)
     {
-        if (!string.IsNullOrWhiteSpace(profile.RomFileName))
+        var romSet = KayproConfigurations.RomSetFor(KayproConfigurations.For(profile));
+        if (romSet.Files.Count != 0)
         {
-            string? path = FindRomFile("kaypro", profile.RomFileName)
-                ?? FindRomFile("kaypro-ii", profile.RomFileName);
+            string fileName = System.IO.Path.GetFileName(romSet.Files[0].Paths[0]);
+            string? path = FindRomFile("kaypro", fileName) ?? FindRomFile("kaypro-ii", fileName);
             if (IsValidRomFile(path, KayproMachine.RomSize))
             {
                 try
@@ -696,7 +697,7 @@ public sealed partial class KayproEmulatorSession : IMediaHolder, IDisposable, I
                     byte[] data = File.ReadAllBytes(path!);
                     if (data.Length == KayproMachine.RomSize)
                     {
-                        description = profile.RomFileName;
+                        description = fileName;
                         return data;
                     }
                 }
@@ -708,7 +709,7 @@ public sealed partial class KayproEmulatorSession : IMediaHolder, IDisposable, I
                 }
             }
 
-            description = $"Built-in Fallback ({profile.RomFileName})";
+            description = $"Built-in Fallback ({fileName})";
             return KayproMachine.CreateBootRom();
         }
 

@@ -70,6 +70,11 @@ To kryteria interfejsu i integracji; nie są miarą zgodności sprzętowej.
 - [x] Save states F5/F9 — gotowe
 - [x] Debugger CPU/RAM — gotowe
 
+## Konfiguracja płyty
+
+Płyta `trs80-model-1` udostępnia 4, 16, 32 lub 48 KiB RAM i zegar 1 773 400 Hz.
+`romSet` wybiera lokalny Level II albo wbudowane demo. Bez Expansion Interface dostępne jest najwyżej 16 KiB RAM.
+
 ## Powiązane materiały
 
 - [Indeks maszyn](README.md)
