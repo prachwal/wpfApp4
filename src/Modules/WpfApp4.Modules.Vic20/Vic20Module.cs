@@ -24,7 +24,7 @@ public sealed class Vic20Module : MachineModuleBase
                     new BadgeAccent("#2563A8", X: 18, Width: 7, Top: 21, Height: 5),
                 ]),
             typeof(Vic20EmulatorSession), typeof(Vic20ViewModel),
-            typeof(IEmulatorRuntimeController))
+            typeof(IEmulatorRuntimeController), typeof(IEmulatorConfigurationController))
     {
     }
 

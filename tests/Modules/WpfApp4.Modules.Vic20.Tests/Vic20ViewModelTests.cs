@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows.Input;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using WpfApp4.Emu.Machines.Vic20;
 using WpfApp4.Modules.Vic20.Services;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
@@ -62,6 +63,39 @@ public sealed class Vic20ViewModelTests : IDisposable
     }
 
     private string PathOf(string name) => Path.Combine(_folder, name);
+
+    [Fact]
+    public void MissingRomConfigurationIsRefused()
+    {
+        Vic20ViewModel vm = Create(new Vic20EmulatorSession(_ => null));
+        var active = vm.ActiveConfiguration;
+        Assert.False(vm.RomSets.Check("vic20", "pal")!.IsAvailable);
+        Assert.Contains("basic", vm.RomSets.Check("vic20", "pal")!.Missing);
+        using MachineConfigurationEditorViewModel editor = new(new StubLocalizationService());
+        editor.Attach(vm, vm);
+        var choice = Assert.Single(editor.BoardParameters, parameter => parameter.Key == "romSet")
+            .Options.Single(option => option.Value == "pal");
+        Assert.StartsWith("✗", choice.Label, StringComparison.Ordinal);
+        Assert.Contains(Vic20EmulatorSession.BasicRomFile, choice.Detail!, StringComparison.Ordinal);
+        Assert.Equal("Configurator_RamBlocks", Assert.Single(editor.BoardParameters, parameter => parameter.Key == "ramBlocks").Label);
+        Assert.Contains("Configurator_RamBlocks", vm.ConfigurationSummaryText, StringComparison.Ordinal);
+        Assert.True(vm.SetConfiguration(Vic20Configurations.For("pal", 2)));
+        Assert.True(vm.Reset());
+        Assert.NotNull(vm.ConfigurationRefusal);
+        Assert.Same(active, vm.ActiveConfiguration);
+    }
+
+    [Vic20RomFact]
+    public void ConfigurationAppliesRamBlocksOnReset()
+    {
+        Vic20EmulatorSession session = new();
+        Vic20ViewModel vm = Create(session);
+        Assert.True(vm.SetConfiguration(Vic20Configurations.For(session.SelectedProfileId, 2)));
+        Assert.True(vm.Reset());
+        Assert.Equal((Vic20RamBlocks)2, session.RamBlocks);
+        Assert.True(vm.HasRam2000);
+        Assert.Equal(vm.Configuration, vm.ActiveConfiguration);
+    }
 
     [Fact]
     public void WithoutRoms_ShouldSayWhatIsMissingAndStayHarmless()

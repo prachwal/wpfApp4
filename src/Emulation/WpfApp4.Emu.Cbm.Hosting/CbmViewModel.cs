@@ -9,6 +9,7 @@ using Microsoft.Win32;
 using WpfApp4.Behaviors;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
@@ -22,12 +23,97 @@ namespace WpfApp4.Emu.Cbm.Hosting;
 /// </summary>
 public abstract partial class CbmViewModel :
     RasterMachineViewModel,
+    IEmulatorConfigurationController,
     IConsoleKeyHandler,
     IEmulatorCopyExpansions,
     IEmulatorPrinterController,
     IEmulatorPrinterNotifications,
     IEmulatorSerialHost
 {
+    private MachineConfiguration? _configuration;
+    private MachineConfiguration? _activeConfiguration;
+    private IRomSetCatalog? _romSets;
+
+    public abstract ConfigurationCatalog Catalog { get; }
+    public IRomSetCatalog RomSets => _romSets ??= new ProfileRomCatalog(Catalog, _session);
+    public MachineConfiguration Configuration => _configuration ??= CurrentConfiguration();
+    public MachineConfiguration? ActiveConfiguration => IsPoweredOn ? _activeConfiguration ??= CurrentConfiguration() : null;
+    public string? ConfigurationRefusal { get; private set; }
+
+    protected abstract MachineConfiguration CurrentConfiguration();
+    protected abstract bool ApplyConfiguration(MachineConfiguration configuration);
+
+    public bool SetConfiguration(MachineConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        if (Catalog.Board(configuration.BoardKey) is null) return false;
+        _ = ActiveConfiguration;
+        _configuration = configuration;
+        OnPropertyChanged(nameof(Configuration));
+        return true;
+    }
+
+    protected override bool PrepareConfiguration()
+    {
+        string previousProfile = _session.SelectedProfileId;
+        if (!new ConfigurationValidator(Catalog).ValidateForStart(Configuration, RomSets).IsValid || !ApplyConfiguration(Configuration))
+        {
+            ConfigurationRefusal = Loc.Format("Configurator_Invalid", 1);
+            OnPropertyChanged(nameof(ConfigurationRefusal));
+            return false;
+        }
+
+        _activeConfiguration = Configuration;
+        ConfigurationRefusal = null;
+        OnPropertyChanged(nameof(ActiveConfiguration));
+        OnPropertyChanged(nameof(ConfigurationRefusal));
+        if (previousProfile != _session.SelectedProfileId)
+        {
+            _ = Settings.UpdateAsync(settings => settings with
+            {
+                MachineProfiles = new Dictionary<string, string>(settings.MachineProfiles, StringComparer.OrdinalIgnoreCase)
+                {
+                    [MachineId] = _session.SelectedProfileId,
+                },
+            });
+        }
+        return true;
+    }
+
+    protected void SynchronizeConfiguration()
+    {
+        _configuration = _activeConfiguration = CurrentConfiguration();
+        ConfigurationRefusal = null;
+        OnPropertyChanged(nameof(Configuration));
+        OnPropertyChanged(nameof(ActiveConfiguration));
+        OnPropertyChanged(nameof(ConfigurationRefusal));
+    }
+
+    protected override void OnProfileSelected() => SynchronizeConfiguration();
+
+    protected override void AfterStateRestored()
+    {
+        SynchronizeConfiguration();
+        base.AfterStateRestored();
+    }
+
+    private sealed class ProfileRomCatalog(ConfigurationCatalog catalog, CbmEmulatorSession session) : IRomSetCatalog
+    {
+        public IReadOnlyList<RomSetStatus> Status(string boardKey) => catalog.Board(boardKey)?.RomSetList
+            .Select(set => Check(boardKey, set.Id)).OfType<RomSetStatus>().ToArray() ?? [];
+
+        public RomSetStatus? Check(string boardKey, string romSetId)
+        {
+            var set = catalog.Board(boardKey)?.RomSetList.FirstOrDefault(item => item.Id == romSetId);
+            var profile = catalog.Presets.FirstOrDefault(item => item.BoardKey == boardKey && item.Parameter("romSet") == romSetId);
+            if (set is null || profile is null) return null;
+            var missing = session.MissingRoms(profile.Id);
+            var roles = set.Files.Where(file => file.Paths.Any(path =>
+                missing.Contains(Path.GetFileName(path), StringComparer.OrdinalIgnoreCase))).Select(file => file.Role).ToArray();
+            return new(set, missing.Count == 0, roles);
+        }
+    }
+
     private const string DiskWriteExpansionId = "disk-write";
 
     private readonly CbmEmulatorSession _session;

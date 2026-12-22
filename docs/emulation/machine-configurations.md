@@ -31,7 +31,11 @@ zawartości. Brak pliku nie uniemożliwia zapisania konfiguracji.
 `parameter-value` i `romset-unknown` dla nieprawidłowego wyboru.
 `ValidateForStart` sprawdza również dostępność wybranego lub domyślnego
 zestawu przez `IRomSetCatalog` i zgłasza `romset-missing`.
-Wywołanie tej metody przez moduły maszyn pozostaje osobnym etapem integracji.
+Moduły maszyn sprawdzają wybór przed zastosowaniem konfiguracji. VIC-20,
+Plus/4 i PET używają także kontroli rozmiaru ROM przez sesję. Brak lub
+nieprawidłowy ROM blokuje zastosowanie ustawień i zachowuje działającą maszynę.
+VIC-20 stosuje wybrane bloki RAM, Plus/4 wybiera płytę i region, a PET
+ogranicza wybór do obsługiwanych kombinacji modelu, RAM i firmware.
 
 ## Ograniczenia
 

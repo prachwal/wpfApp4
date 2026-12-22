@@ -1,5 +1,7 @@
 using System.Windows.Input;
 using WpfApp4.Emu.Cbm.Hosting;
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
+using WpfApp4.Emu.Machines.Pet;
 using WpfApp4.Modules.Pet.Services;
 using WpfApp4.Services;
 
@@ -37,6 +39,20 @@ public sealed class PetViewModel : CbmViewModel
     }
 
     public override string StateFileExtension => ".petstate";
+
+    public override ConfigurationCatalog Catalog => PetConfigurations.Catalog;
+
+    protected override MachineConfiguration CurrentConfiguration() => PetConfigurations.ForProfile(_session.SelectedProfileId);
+
+    protected override bool ApplyConfiguration(MachineConfiguration configuration)
+    {
+        var preset = Catalog.Presets.FirstOrDefault(item => item.BoardKey == configuration.BoardKey
+            && item.RamKb == configuration.RamKb
+            && item.Parameter("romSet") == configuration.Parameter("romSet", Catalog.Board(configuration.BoardKey)!.ParameterList[0].Default)
+            && item.Parameter("startupCpu") == configuration.Parameter("startupCpu", configuration.BoardKey == "superpet-sp9000" ? "6809" : null));
+        return preset is not null && (configuration.ClockHz is null || configuration.ClockHz == 1_000_000)
+            && _session.Configure(preset.Id, 0);
+    }
 
     protected override string DiskFilterKey => "Pet_DiskFilter";
 

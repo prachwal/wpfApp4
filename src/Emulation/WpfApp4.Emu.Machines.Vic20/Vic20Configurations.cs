@@ -10,7 +10,7 @@ public static class Vic20Configurations
         [Vic20Machine.PalClockHz, Vic20Machine.NtscClockHz], Vic20Machine.PalClockHz,
         [
             new("romSet", "ROM", ParameterKind.RomSet, [], "pal"),
-            new("ramBlocks", "RAM blocks", ParameterKind.Choice,
+            new("ramBlocks", "Configurator_RamBlocks", ParameterKind.Choice,
                 [.. Enumerable.Range(0, 16).Select(value => new ParameterOption(value.ToString(CultureInfo.InvariantCulture), value.ToString(CultureInfo.InvariantCulture)))], "0")
         ],
         [RomSet("pal", "vic20-kernal.901486-07.bin"), RomSet("ntsc", "vic20-kernal.901486-06.bin")]);

@@ -25,7 +25,7 @@ public sealed class Plus4Module : MachineModuleBase
                     new BadgeAccent("#B9BBC0", X: 22, Width: 4.5, Top: 23, Height: 4),
                 ]),
             typeof(Plus4EmulatorSession), typeof(Plus4ViewModel),
-            typeof(IEmulatorRuntimeController))
+            typeof(IEmulatorRuntimeController), typeof(IEmulatorConfigurationController))
     {
     }
 

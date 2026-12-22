@@ -3,6 +3,7 @@ using System.Windows.Input;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Emu.Machines.Commodore;
+using WpfApp4.Emu.Machines.Pet;
 using WpfApp4.Modules.Pet.Services;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
@@ -69,6 +70,30 @@ public sealed class PetViewModelTests : IDisposable
         _owned.Add(session);
         _ = vm.Start();
         return vm;
+    }
+
+    [Fact]
+    public void MissingRomConfigurationIsRefused()
+    {
+        PetViewModel vm = Create(new PetEmulatorSession(_ => null));
+        var active = vm.ActiveConfiguration;
+        Assert.False(vm.RomSets.Check("superpet-sp9000", "waterloo")!.IsAvailable);
+        Assert.Contains("waterloo", vm.RomSets.Check("superpet-sp9000", "waterloo")!.Missing);
+        Assert.True(vm.SetConfiguration(PetConfigurations.ForProfile("superpet-6502")));
+        Assert.True(vm.Reset());
+        Assert.NotNull(vm.ConfigurationRefusal);
+        Assert.Same(active, vm.ActiveConfiguration);
+    }
+
+    [PetRomFact]
+    public void ConfigurationAppliesBoardAndRamOnReset()
+    {
+        PetEmulatorSession session = new();
+        PetViewModel vm = Create(session);
+        Assert.True(vm.SetConfiguration(PetConfigurations.ForProfile(PetModel.Pet4016.Key)));
+        Assert.True(vm.Reset());
+        Assert.Equal(PetModel.Pet4016.Key, session.SelectedProfileId);
+        Assert.Equal(16, vm.ActiveConfiguration!.RamKb);
     }
 
     private static void Run(PetViewModel vm, int frames)

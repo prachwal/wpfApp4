@@ -20,7 +20,7 @@ public sealed class PetModule : MachineModuleBase
                 BadgeCaptionSize: 9.5,
                 BadgeOverride: "pack://application:,,,/WpfApp4.Modules.Pet;component/Resources/PetBadge.xaml"),
             typeof(PetEmulatorSession), typeof(PetViewModel),
-            typeof(IEmulatorRuntimeController))
+            typeof(IEmulatorRuntimeController), typeof(IEmulatorConfigurationController))
     {
     }
 

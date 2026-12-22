@@ -209,6 +209,16 @@ public abstract partial class CbmEmulatorSession : IRasterMachineSession, IDispo
 
     public bool SelectProfile(string profileId) => IsKnownProfile(profileId) && Replace(profileId, Hardware);
 
+    /// <summary>Builds the selected profile and fitted hardware together, leaving the current machine intact on failure.</summary>
+    public bool Configure(string profileId, int hardware)
+    {
+        lock (Sync)
+        {
+            return IsKnownProfile(profileId) && IsValidHardware(hardware)
+                && ((_built is not null && SelectedProfileId == profileId && Hardware == hardware) || Replace(profileId, hardware));
+        }
+    }
+
     /// <summary>Fits other hardware and power cycles. False when it is invalid or the ROMs are missing.</summary>
     protected bool Fit(int hardware)
     {

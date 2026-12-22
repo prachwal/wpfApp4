@@ -1,6 +1,7 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.Input;
 using WpfApp4.Emu.Cbm.Hosting;
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Emu.Machines.Vic20;
 using WpfApp4.Modules.Vic20.Services;
 using WpfApp4.Services;
@@ -43,6 +44,23 @@ public sealed partial class Vic20ViewModel : CbmHomeViewModel
     }
 
     public override string StateFileExtension => ".v20state";
+
+    public override ConfigurationCatalog Catalog => Vic20Configurations.Catalog;
+
+    protected override MachineConfiguration CurrentConfiguration() =>
+        Vic20Configurations.For(_session.SelectedProfileId, (int)_session.RamBlocks);
+
+    protected override bool ApplyConfiguration(MachineConfiguration configuration)
+    {
+        string region = configuration.Parameter("romSet", "pal")!;
+        var preset = Catalog.Presets.FirstOrDefault(item => item.Id == region);
+        if (preset is null || configuration.RamKb != 5
+            || (configuration.ClockHz is { } clock && clock != preset.ClockHz)) return false;
+        var blocks = Vic20Configurations.RamBlocksFor(configuration);
+        if (!_session.Configure(region, (int)blocks)) return false;
+        SaveRamBlocks(blocks);
+        return true;
+    }
 
     public bool HasRam0400
     {
@@ -110,6 +128,15 @@ public sealed partial class Vic20ViewModel : CbmHomeViewModel
             return false;
         }
 
+        SaveRamBlocks(blocks);
+        SynchronizeConfiguration();
+        StatusMessage = string.Empty;
+        AfterMachineReplaced();
+        return true;
+    }
+
+    private void SaveRamBlocks(Vic20RamBlocks blocks)
+    {
         _ = Settings.UpdateAsync(settings => settings with
         {
             MachineProfiles = new Dictionary<string, string>(settings.MachineProfiles, StringComparer.OrdinalIgnoreCase)
@@ -117,9 +144,6 @@ public sealed partial class Vic20ViewModel : CbmHomeViewModel
                 [RamSettingKey] = ((int)blocks).ToString(CultureInfo.InvariantCulture),
             },
         });
-        StatusMessage = string.Empty;
-        AfterMachineReplaced();
-        return true;
     }
 
     protected override bool PressRestoreKey()

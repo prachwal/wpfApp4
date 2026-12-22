@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows.Input;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using WpfApp4.Emu.Machines.Plus4;
 using WpfApp4.Modules.Plus4.Services;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
@@ -65,6 +66,30 @@ public sealed class Plus4ViewModelTests : IDisposable
     }
 
     private string PathOf(string name) => Path.Combine(_folder, name);
+
+    [Fact]
+    public void MissingRomConfigurationIsRefused()
+    {
+        Plus4ViewModel vm = Create(new Plus4EmulatorSession(_ => null));
+        var active = vm.ActiveConfiguration;
+        Assert.False(vm.RomSets.Check("plus4", "pal")!.IsAvailable);
+        Assert.Contains("kernal", vm.RomSets.Check("plus4", "pal")!.Missing);
+        Assert.True(vm.SetConfiguration(Plus4Configurations.For("c16-pal")));
+        Assert.True(vm.Reset());
+        Assert.NotNull(vm.ConfigurationRefusal);
+        Assert.Same(active, vm.ActiveConfiguration);
+    }
+
+    [Plus4RomFact]
+    public void ConfigurationAppliesBoardOnReset()
+    {
+        Plus4EmulatorSession session = new();
+        Plus4ViewModel vm = Create(session);
+        Assert.True(vm.SetConfiguration(Plus4Configurations.For("c16-pal")));
+        Assert.True(vm.Reset());
+        Assert.Equal("c16-pal", session.SelectedProfileId);
+        Assert.Equal("c16", vm.ActiveConfiguration!.BoardKey);
+    }
 
     [Fact]
     public void WithoutRoms_ShouldSayWhatIsMissingAndStayHarmless()

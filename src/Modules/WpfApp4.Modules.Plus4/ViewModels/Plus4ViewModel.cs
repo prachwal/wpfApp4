@@ -1,4 +1,6 @@
 using WpfApp4.Emu.Cbm.Hosting;
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
+using WpfApp4.Emu.Machines.Plus4;
 using WpfApp4.Modules.Plus4.Services;
 using WpfApp4.Services;
 
@@ -24,6 +26,19 @@ public sealed class Plus4ViewModel : CbmHomeViewModel
     }
 
     public override string StateFileExtension => ".p4state";
+
+    public override ConfigurationCatalog Catalog => Plus4Configurations.Catalog;
+
+    protected override MachineConfiguration CurrentConfiguration() => Plus4Configurations.For(_session.SelectedProfileId);
+
+    protected override bool ApplyConfiguration(MachineConfiguration configuration)
+    {
+        var preset = Catalog.Presets.FirstOrDefault(item => item.BoardKey == configuration.BoardKey
+            && item.Parameter("romSet") == configuration.Parameter("romSet", "pal"));
+        return preset is not null && configuration.RamKb == preset.RamKb
+            && (configuration.ClockHz is null || configuration.ClockHz == preset.ClockHz)
+            && _session.Configure(preset.Id, 0);
+    }
 
     protected override bool AllowsMultipleCartridgeFiles => true;
 
