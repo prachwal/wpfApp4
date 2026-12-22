@@ -41,3 +41,46 @@ Warianty POP2 i POP4D są instalowane tylko wtedy, gdy ich katalogi znajdują si
 - [Wolfenstein 3D, instrukcja](https://www.retrogames.cz/manualy/DOS/Wolfenstein_3D_-_Manual_-_PC.pdf)
 
 Pozostałe nazwy plików wykonywalnych pochodzą z odczytu katalogów lokalnych obrazów. Instalator nie pobiera ani nie rozpowszechnia gier.
+
+## Dodatkowe gry użytkownika
+
+Opcjonalny parametr `--extra` przyjmuje katalog z plikiem `games.json` i
+podkatalogiem dla każdego identyfikatora. Umieść tam własne pliki DOS, na przykład
+`INDY/INDY.EXE` i pozostałe pliki gry. Przykładowy manifest ma postać
+
+```json
+[
+  {"id": "INDY", "executable": "INDY.EXE", "arguments": []}
+]
+```
+
+Identyfikatory są unikalne, zapisane wielkimi literami i mają do 8 znaków.
+Nazwy plików i katalogów muszą mieścić się w formacie DOS 8.3. Wskazany program
+EXE, COM lub BAT musi znajdować się w katalogu gry. Argumenty są opcjonalne.
+Instalator tworzy `C:\GAMES\INDY.BAT` na nowej kopii obrazu i odrzuca kolizje
+nazw. Nie dobiera automatycznie parametrów grafiki ani dźwięku.
+
+```powershell
+python tools/dos/games/install.py source.img artifacts/extra-games.img --extra C:\local\extra
+```
+
+Do prób L4 przygotuj lokalny plik `assets.json` z polami `profile`, `bios`,
+`hardDisk` i w razie potrzeby `videoRom`, `xtIdeRom`, `timing`,
+`bootPrompt`, `bootCycles`. Ścieżki są względne wobec tego pliku. Wskaż
+nowo utworzony obraz jako `hardDisk`.
+
+```powershell
+python tools/dos/games/extra_scenarios.py --extra C:\local\extra --assets C:\local\assets.json --output artifacts/extra-scenarios
+dotnet tools/profile-verify/bin/Release/net10.0/profile-verify.dll game --scenario artifacts/extra-scenarios/INDY.json --output artifacts/indy-run
+```
+
+Opcjonalne `expectedText` w manifeście sprawdza tekst końcowego ekranu
+tekstowego. Bez niego scenariusz zapisuje obserwację i zrzut po określonej
+liczbie cykli (`--cycles`), bez potwierdzania rozgrywki. Dla gier graficznych
+dobierz kroki klawiatury i oczekiwania w scenariuszu według
+[dokumentacji L4](../../profile-verify/game-runner.md).
+
+W przeglądzie lokalnych obrazów nie potwierdzono kopii Indiana Jones,
+Test Drive III, Wing Commander ani Wings of Fury. Próbę instalacji i L4
+zweryfikowano na syntetycznym programie DOS, także przez porównanie baseline.
+Brak materiału nie jest wynikiem testu emulacji tych gier.
