@@ -91,6 +91,8 @@ Synteza FM pozostaje w modelu OPL2. OPL3, pełny mikser analogowy i interfejs MP
 
 ## Powiązane materiały
 
+- [Odbiór PC/AT 5170](../pc-at-5170-acceptance.md)
+
 - [Indeks maszyn](README.md)
 - [Roadmapa](../machines-roadmap.md)
 - [Checklista możliwości](../machine-capabilities-checklist.json)
