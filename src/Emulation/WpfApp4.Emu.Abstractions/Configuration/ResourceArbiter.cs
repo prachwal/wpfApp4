@@ -1,5 +1,24 @@
 namespace WpfApp4.Emu.Abstractions.Configuration;
 
+/// <summary>Rodzaj zasobu komputera.</summary>
+public enum ResourceKind { PortRange, Irq, Dma, Memory }
+
+public sealed record ResourceClaim(string Owner, ResourceKind Kind, int Start, int Length = 1)
+{
+    public int End => Kind is ResourceKind.PortRange or ResourceKind.Memory ? Start + Length - 1 : Start;
+
+    public bool CollidesWith(ResourceClaim other) => Kind == other.Kind && (Kind is not (ResourceKind.PortRange or ResourceKind.Memory)
+        ? Start == other.Start
+        : Start <= other.End && other.Start <= End);
+}
+
+public sealed record ResourceConflict(ResourceClaim A, ResourceClaim B);
+
+public interface IResourceArbiter
+{
+    IReadOnlyList<ResourceConflict> Check(IEnumerable<ResourceClaim> claims);
+}
+
 /// <summary>Domyślny arbiter: konflikt to dwa różne kafelki, które chcą tego samego IRQ/kanału DMA albo nachodzących portów.</summary>
 public sealed class ResourceArbiter : IResourceArbiter
 {

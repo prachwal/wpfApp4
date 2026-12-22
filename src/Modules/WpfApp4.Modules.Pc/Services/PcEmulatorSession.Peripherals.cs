@@ -74,7 +74,7 @@ public sealed partial class PcEmulatorSession
     public bool SetLptPrinter(bool fitted) => SetDevice(PcExpansionConfiguration.LptPrinter, fitted);
 
     /// <summary>Fits or removes the cassette deck; a tape in it is ejected when the deck goes.</summary>
-    public bool SetCassette(bool fitted) => SetDevice(PcTileIds.Cassette, fitted);
+    public bool SetCassette(bool fitted) => SetDevice(CardIds.Cassette, fitted);
 
     /// <summary>Host mouse motion and button for the PS/2 or Microsoft serial mouse; false when none is active.</summary>
     public bool MoveMouse(int deltaX, int deltaY, bool leftButton, bool rightButton = false, bool middleButton = false)

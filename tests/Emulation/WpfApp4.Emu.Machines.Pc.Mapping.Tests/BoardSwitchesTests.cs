@@ -69,10 +69,10 @@ public sealed class BoardSwitchesTests
     [Fact]
     public void AtPreset_DescribesConfiguredRam()
     {
-        var config = Preset("ibm-pc-5170") with { RamKb = 4096 };
+        var config = Preset("ibm-pc-5170").WithNumberParameter(MachineConfiguration.RamParameter, 4096);
 
         Assert.Equal("4 MB (640 KB + 3 MB rozszerzonej)", Value(AtSwitches.Describe(config), "Pamięć RAM"));
-        Assert.Equal("512 KB", Value(AtSwitches.Describe(config with { RamKb = 512 }), "Pamięć RAM"));
+        Assert.Equal("512 KB", Value(AtSwitches.Describe(config.WithNumberParameter(MachineConfiguration.RamParameter, 512)), "Pamięć RAM"));
     }
 
     [Fact]
@@ -91,7 +91,7 @@ public sealed class BoardSwitchesTests
 
         Assert.Equal("tak", Value(Switches.Describe(xt8086), "Koprocesor 8087"));
         Assert.Equal("tak", Value(AtSwitches.Describe(at), "Koprocesor 80287"));
-        Assert.Equal("nie", Value(AtSwitches.Describe(at with { Components = [.. at.Components.Where(c => c.ComponentId != PcTileIds.Coprocessor)] }), "Koprocesor 80287"));
+        Assert.Equal("nie", Value(AtSwitches.Describe(at with { Components = [.. at.Components.Where(c => c.ComponentId != CardIds.Coprocessor)] }), "Koprocesor 80287"));
     }
 
     [Fact]
@@ -129,7 +129,8 @@ public sealed class BoardSwitchesTests
 
         Assert.Empty(Codes(With("cpu", "8086")));
         Assert.Equal(["parameter-value"], Codes(With("cpu", "80186")));
-        Assert.Equal(["parameter-unknown"], Codes(With("ram", "8")));
+        Assert.Equal(["parameter-value"], Codes(With("ram", "8")));
+        Assert.Equal(["parameter-unknown"], Codes(With("unknown", "8")));
     }
 
     [Theory]

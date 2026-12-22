@@ -37,8 +37,10 @@ public abstract class ProfileConfiguredMachineViewModel : MachineViewModelBase, 
             p.RomFiles is { Count: > 0 } ? [new("romSet", "Configurator_SystemRom", ParameterKind.RomSet, [], "system")] : null,
             p.RomFiles is { Count: > 0 } files ? [new("system", "Configurator_SystemRom", null, files)] : null))], [], [],
         [.. ConfigurationProfiles.Select(p => new MachineConfiguration(p.Id, p.DisplayName, p.Id, [],
-            p.RamKb, p.ClockHz, BuiltIn: true,
-            Parameters: p.RomFiles is { Count: > 0 } ? new Dictionary<string, string> { ["romSet"] = "system" } : null))]);
+            BuiltIn: true,
+            Parameters: p.RomFiles is { Count: > 0 } ? new Dictionary<string, string> { ["romSet"] = "system" } : null)
+            .WithNumberParameter(MachineConfiguration.RamParameter, p.RamKb)
+            .WithNumberParameter(MachineConfiguration.ClockParameter, p.ClockHz))]);
 
     public IRomSetCatalog RomSets => new ProfileRomSetCatalog(Catalog, MissingRoms);
 
@@ -70,10 +72,10 @@ public abstract class ProfileConfiguredMachineViewModel : MachineViewModelBase, 
     {
         var configuration = Configuration;
         var preset = Catalog.Presets.FirstOrDefault(p => p.BoardKey == configuration.BoardKey);
-        bool valid = preset is not null && configuration.RamKb == preset.RamKb && configuration.ClockHz == preset.ClockHz
+        bool valid = preset is not null
             && configuration.Components.Count == 0
-            && (configuration.Parameters?.All(p => p.Key == "romSet" && p.Value == preset.Parameter("romSet", "")) ?? true)
-            && configuration.HardDiskImage is null && configuration.FloppyAImage is null
+            && (configuration.Parameters?.All(p => p.Key is MachineConfiguration.RamParameter or MachineConfiguration.ClockParameter or "romSet"
+                && p.Value == preset.Parameter(p.Key, "")) ?? true)
             && new ConfigurationValidator(Catalog).Validate(configuration).IsValid;
         _applying = true;
         try

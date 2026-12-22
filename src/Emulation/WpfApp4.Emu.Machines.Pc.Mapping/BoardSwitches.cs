@@ -19,7 +19,7 @@ public sealed class BoardSwitches(IBoardCatalog boards) : IBoardSwitches
         var board = boards.Find(configuration.BoardKey);
         if (board is null || !SupportedBoards.Contains(board.Key, StringComparer.OrdinalIgnoreCase)) return [];
         var cpu = PcHardwareMapper.Processor(configuration, board);
-        var coprocessor = new SwitchSummaryItem($"Koprocesor {CoprocessorNaming.For(cpu)}", configuration.Has(PcTileIds.Coprocessor) ? "tak" : "nie");
+        var coprocessor = new SwitchSummaryItem($"Koprocesor {CoprocessorNaming.For(cpu)}", configuration.Has(CardIds.Coprocessor) ? "tak" : "nie");
 
         if (cpu == "80286")
         {

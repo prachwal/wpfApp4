@@ -32,6 +32,6 @@ public static class CoprocessorNaming
 
     /// <summary>Kafelek koprocesora z nazwą właściwą dla procesora płyty; inne elementy bez zmian.</summary>
     public static ComponentDescriptor Name(ComponentDescriptor descriptor, string cpu) =>
-        descriptor.Id != PcTileIds.Coprocessor ? descriptor
+        descriptor.Category != ComponentCategory.Coprocessor ? descriptor
         : descriptor with { Code = For(cpu), Caption = Caption, Description = $"{Caption} Intel {For(cpu)}" };
 }

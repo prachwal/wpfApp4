@@ -2,10 +2,10 @@ using WpfApp4.Emu.Abstractions.Configuration.Machines;
 
 namespace WpfApp4.Emu.Abstractions.Tests;
 
-/// <summary>Format pliku konfiguracji: odczyt i zapis schematu 2, odrzucanie schematów 1 i 3, limity i zapis atomowy.</summary>
+/// <summary>Format pliku konfiguracji: odczyt, zapis, limity i zapis atomowy.</summary>
 public sealed class ConfigurationFileTests
 {
-    private const string MinimalV2 = """{"schema":2,"id":"t","name":"T","boardKey":"xt","components":[]}""";
+    private const string Minimal = """{"id":"t","name":"T","boardKey":"xt","components":[]}""";
 
     [Fact]
     public void RoundTrip()
@@ -18,13 +18,12 @@ public sealed class ConfigurationFileTests
                     ["driveA"] = new("floppy-525-360"),
                 }),
                 new PlacedComponent("sb", "slot3", Settings: new Dictionary<string, string> { ["port"] = "0x220" }),
-            ],
-            RamKb: 640);
+            ]).WithNumberParameter(MachineConfiguration.RamParameter, 640);
 
         var text = ConfigurationFile.Serialize(original);
         var parsed = ConfigurationFile.Parse(text);
 
-        Assert.Equal(ConfigurationFile.Schema, parsed.Schema);
+        Assert.Equal(640, parsed.NumberParameter(MachineConfiguration.RamParameter));
         Assert.Equal("rt", parsed.Id);
         Assert.Equal(3, parsed.Components.Count);
         Assert.Equal("floppy-525-360", parsed.Find("fdc")!.Attachments!["driveA"].AttachmentId);
@@ -32,25 +31,16 @@ public sealed class ConfigurationFileTests
         Assert.Equal(text, ConfigurationFile.Serialize(parsed));
     }
 
-    [Fact]
-    public void Schema1_RejectedWithHint()
+    [Theory]
+    [InlineData("schema", "2")]
+    [InlineData("ramKb", "640")]
+    [InlineData("clockHz", "1000")]
+    [InlineData("hardDiskImage", "\"disk.img\"")]
+    [InlineData("floppyAImage", "\"disk.img\"")]
+    public void LegacyFields_Rejected(string field, string value)
     {
-        var json = MinimalV2.Replace("\"schema\":2", "\"schema\":1", StringComparison.Ordinal);
-
-        var exception = Assert.Throws<ConfigurationFileException>(() => ConfigurationFile.Parse(json));
-
-        Assert.Contains("schemat 1", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("wpf-app", exception.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Schema3_RejectedAsNewer()
-    {
-        var json = MinimalV2.Replace("\"schema\":2", "\"schema\":3", StringComparison.Ordinal);
-
-        var exception = Assert.Throws<ConfigurationFileException>(() => ConfigurationFile.Parse(json));
-
-        Assert.Contains("nowszej wersji", exception.Message, StringComparison.Ordinal);
+        string json = Minimal.Insert(1, $"\"{field}\":{value},");
+        Assert.Throws<ConfigurationFileException>(() => ConfigurationFile.Parse(json));
     }
 
     [Fact]
@@ -66,7 +56,7 @@ public sealed class ConfigurationFileTests
     [Fact]
     public void MissingField_NamesIt()
     {
-        var json = """{"schema":2,"id":"t","boardKey":"xt","components":[]}""";
+        var json = """{"id":"t","boardKey":"xt","components":[]}""";
 
         var exception = Assert.Throws<ConfigurationFileException>(() => ConfigurationFile.Parse(json));
 
@@ -80,8 +70,8 @@ public sealed class ConfigurationFileTests
         var path = Path.Combine(directory, "machine.json");
         try
         {
-            ConfigurationFile.Write(path, ConfigurationFile.Parse(MinimalV2));
-            ConfigurationFile.Write(path, ConfigurationFile.Parse(MinimalV2.Replace("\"name\":\"T\"", "\"name\":\"Second\"", StringComparison.Ordinal)));
+            ConfigurationFile.Write(path, ConfigurationFile.Parse(Minimal));
+            ConfigurationFile.Write(path, ConfigurationFile.Parse(Minimal.Replace("\"name\":\"T\"", "\"name\":\"Second\"", StringComparison.Ordinal)));
 
             Assert.False(File.Exists(path + ".tmp"));
             Assert.Equal("Second", ConfigurationFile.Parse(File.ReadAllText(path)).Name);
@@ -93,7 +83,7 @@ public sealed class ConfigurationFileTests
     }
 
     private static string Config(string components = "[]", string extra = "") =>
-        "{\"schema\":2,\"id\":\"t\",\"name\":\"T\",\"boardKey\":\"xt\",\"components\":" + components + extra + "}";
+        "{\"id\":\"t\",\"name\":\"T\",\"boardKey\":\"xt\",\"components\":" + components + extra + "}";
 
     private static string Nested(int depth) => Config(extra: ",\"parameters\":" + string.Concat(Enumerable.Repeat("[", depth)) + string.Concat(Enumerable.Repeat("]", depth)));
 
@@ -131,11 +121,11 @@ public sealed class ConfigurationFileTests
     [Fact]
     public void Read_ValidFileWithBom_Loads()
     {
-        var path = TempFile("\uFEFF" + MinimalV2);
+        var path = TempFile("\uFEFF" + Minimal);
         try
         {
             Assert.Equal("t", ConfigurationFile.Read(path).Id);
-            Assert.Equal("t", ConfigurationFile.Parse("\uFEFF" + MinimalV2).Id);
+            Assert.Equal("t", ConfigurationFile.Parse("\uFEFF" + Minimal).Id);
         }
         finally
         {
@@ -162,7 +152,7 @@ public sealed class ConfigurationFileTests
     [Fact]
     public void Read_LockedFile_IsConfigurationFileException()
     {
-        var path = TempFile(MinimalV2);
+        var path = TempFile(Minimal);
         try
         {
             using var locked = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
@@ -178,13 +168,13 @@ public sealed class ConfigurationFileTests
     [Fact]
     public void Write_ReadOnlyTarget_IsConfigurationFileException_AndLeavesNoTemporaryFile()
     {
-        var path = TempFile(MinimalV2);
+        var path = TempFile(Minimal);
         File.SetAttributes(path, FileAttributes.ReadOnly);
         try
         {
             Assert.Throws<ConfigurationFileException>(() => ConfigurationFile.Write(path, new MachineConfiguration("t", "T", "xt", [])));
             Assert.False(File.Exists(path + ".tmp"));
-            Assert.Equal(MinimalV2, File.ReadAllText(path));
+            Assert.Equal(Minimal, File.ReadAllText(path));
         }
         finally
         {
@@ -224,7 +214,7 @@ public sealed class ConfigurationFileTests
     [Fact]
     public void IdentifierLength_64Allowed_65Refused()
     {
-        Assert.Equal(64, ConfigurationFile.Parse(MinimalV2.Replace("\"t\"", "\"" + new string('a', 64) + "\"", StringComparison.Ordinal).Replace("\"name\":\"" + new string('a', 64) + "\"", "\"name\":\"T\"", StringComparison.Ordinal)).Id.Length);
+        Assert.Equal(64, ConfigurationFile.Parse(Minimal.Replace("\"t\"", "\"" + new string('a', 64) + "\"", StringComparison.Ordinal).Replace("\"name\":\"" + new string('a', 64) + "\"", "\"name\":\"T\"", StringComparison.Ordinal)).Id.Length);
         Assert.Throws<ConfigurationFileException>(() => ConfigurationFile.Parse(Config().Replace("\"id\":\"t\"", "\"id\":\"" + new string('a', 65) + "\"", StringComparison.Ordinal)));
     }
 
@@ -289,12 +279,12 @@ public sealed class ConfigurationFileTests
     public void Identifiers_UppercaseSpaceOrOtherChars_Refused(string id)
     {
         Assert.False(ConfigurationFile.IsValidIdentifier(id));
-        Assert.Throws<ConfigurationFileException>(() => ConfigurationFile.Parse(MinimalV2.Replace("\"id\":\"t\"", $"\"id\":\"{id}\"", StringComparison.Ordinal)));
-        Assert.Throws<ConfigurationFileException>(() => ConfigurationFile.Parse(MinimalV2.Replace("\"boardKey\":\"xt\"", $"\"boardKey\":\"{id}\"", StringComparison.Ordinal)));
+        Assert.Throws<ConfigurationFileException>(() => ConfigurationFile.Parse(Minimal.Replace("\"id\":\"t\"", $"\"id\":\"{id}\"", StringComparison.Ordinal)));
+        Assert.Throws<ConfigurationFileException>(() => ConfigurationFile.Parse(Minimal.Replace("\"boardKey\":\"xt\"", $"\"boardKey\":\"{id}\"", StringComparison.Ordinal)));
         Assert.Throws<ConfigurationFileException>(() => ConfigurationFile.Parse(Config("[{\"componentId\":\"" + id + "\"}]")));
     }
 
     [Fact]
     public void DuplicateIdKeys_Refused() =>
-        Assert.Throws<ConfigurationFileException>(() => ConfigurationFile.Parse("""{"schema":2,"id":"a","id":"b","name":"T","boardKey":"xt","components":[]}"""));
+        Assert.Throws<ConfigurationFileException>(() => ConfigurationFile.Parse("""{"id":"a","id":"b","name":"T","boardKey":"xt","components":[]}"""));
 }

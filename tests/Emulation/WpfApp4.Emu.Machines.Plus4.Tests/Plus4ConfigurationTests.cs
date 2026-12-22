@@ -15,8 +15,8 @@ public sealed class Plus4ConfigurationTests
         var config = Plus4Configurations.For(id);
         Assert.True(new ConfigurationValidator(Plus4Configurations.Catalog).Validate(config).IsValid);
         Assert.Equal(board, config.BoardKey);
-        Assert.Equal(ram, config.RamKb);
+        Assert.Equal(ram, config.NumberParameter(MachineConfiguration.RamParameter));
         Assert.Equal(region, Plus4Configurations.RomSetFor(config).Id);
-        Assert.Equal(region == "pal" ? Plus4Machine.PalClockHz : Plus4Machine.NtscClockHz, config.ClockHz);
+        Assert.Equal(region == "pal" ? Plus4Machine.PalClockHz : Plus4Machine.NtscClockHz, config.NumberParameter(MachineConfiguration.ClockParameter));
     }
 }

@@ -235,38 +235,6 @@ public sealed partial class MachineConfigurationEditorViewModel : ObservableObje
     public partial ConfigChoice? SelectedPreset { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(RamOptions))]
-    public partial IReadOnlyList<int> BoardRamOptions { get; set; } = [];
-
-    public IReadOnlyList<int> RamOptions => BoardRamOptions;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SelectedRamKb))]
-    public partial int SelectedRam { get; set; }
-
-    public int SelectedRamKb
-    {
-        get => SelectedRam;
-        set => SelectedRam = value;
-    }
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ClockOptions))]
-    public partial IReadOnlyList<long> BoardClockOptions { get; set; } = [];
-
-    public IReadOnlyList<long> ClockOptions => BoardClockOptions;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SelectedClockHz))]
-    public partial long SelectedClock { get; set; }
-
-    public long SelectedClockHz
-    {
-        get => SelectedClock;
-        set => SelectedClock = value;
-    }
-
-    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Parameters))]
     public partial IReadOnlyList<ConfigParameterViewModel> BoardParameters { get; set; } = [];
 
@@ -347,22 +315,6 @@ public sealed partial class MachineConfigurationEditorViewModel : ObservableObje
         SelectedSlot = null;
         Rebuild();
         ApplyPresetCommand.NotifyCanExecuteChanged();
-    }
-
-    partial void OnSelectedRamChanged(int value)
-    {
-        if (!_building && value != 0 && _controller is { } controller)
-        {
-            Edit("board", () => ConfigurationEdits.SetBoard(controller.Catalog, controller.Configuration, value, null));
-        }
-    }
-
-    partial void OnSelectedClockChanged(long value)
-    {
-        if (!_building && value != 0 && _controller is { } controller)
-        {
-            Edit("board", () => ConfigurationEdits.SetBoard(controller.Catalog, controller.Configuration, null, value));
-        }
     }
 
     [RelayCommand]
@@ -527,10 +479,6 @@ public sealed partial class MachineConfigurationEditorViewModel : ObservableObje
             Rows = [];
             Palette = [];
             Issues = [];
-            BoardRamOptions = [];
-            SelectedRam = 0;
-            BoardClockOptions = [];
-            SelectedClock = 0;
             BoardParameters = [];
             Presets = [];
             SelectedPreset = null;
@@ -564,11 +512,6 @@ public sealed partial class MachineConfigurationEditorViewModel : ObservableObje
         ];
         SelectedPreset = Presets.FirstOrDefault(item => string.Equals(item.Value, keepPreset, StringComparison.OrdinalIgnoreCase))
             ?? Presets.FirstOrDefault(item => string.Equals(item.Value, configuration.Id, StringComparison.OrdinalIgnoreCase));
-
-        BoardRamOptions = board?.RamKb ?? [];
-        SelectedRam = configuration.RamKb ?? board?.DefaultRamKb ?? 0;
-        BoardClockOptions = board?.ClocksHz ?? [];
-        SelectedClock = configuration.ClockHz ?? board?.DefaultClockHz ?? 0;
         BoardParameters =
         [
             .. (board?.ParameterList ?? []).Select(parameter =>
@@ -780,10 +723,6 @@ public sealed partial class MachineConfigurationEditorViewModel : ObservableObje
         if (!string.Equals(a.Id, b.Id, StringComparison.Ordinal)
             || !string.Equals(a.Name, b.Name, StringComparison.Ordinal)
             || !string.Equals(a.BoardKey, b.BoardKey, StringComparison.Ordinal)
-            || a.RamKb != b.RamKb
-            || a.ClockHz != b.ClockHz
-            || !string.Equals(a.HardDiskImage, b.HardDiskImage, StringComparison.Ordinal)
-            || !string.Equals(a.FloppyAImage, b.FloppyAImage, StringComparison.Ordinal)
             || !DictionariesEqual(a.Parameters, b.Parameters)
             || a.Components.Count != b.Components.Count)
         {

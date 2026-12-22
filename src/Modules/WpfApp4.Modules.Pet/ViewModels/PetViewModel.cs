@@ -47,10 +47,10 @@ public sealed class PetViewModel : CbmViewModel
     protected override bool ApplyConfiguration(MachineConfiguration configuration)
     {
         var preset = Catalog.Presets.FirstOrDefault(item => item.BoardKey == configuration.BoardKey
-            && item.RamKb == configuration.RamKb
-            && item.Parameter("romSet") == configuration.Parameter("romSet", Catalog.Board(configuration.BoardKey)!.ParameterList[0].Default)
+            && item.NumberParameter(MachineConfiguration.RamParameter) == configuration.NumberParameter(MachineConfiguration.RamParameter)
+            && item.Parameter("romSet") == configuration.Parameter("romSet", Catalog.Board(configuration.BoardKey)!.ParameterList.Single(parameter => parameter.Key == "romSet").Default)
             && item.Parameter("startupCpu") == configuration.Parameter("startupCpu", configuration.BoardKey == "superpet-sp9000" ? "6809" : null));
-        return preset is not null && (configuration.ClockHz is null || configuration.ClockHz == 1_000_000)
+        return preset is not null && (configuration.NumberParameter(MachineConfiguration.ClockParameter) is null || configuration.NumberParameter(MachineConfiguration.ClockParameter) == 1_000_000)
             && _session.Configure(preset.Id, 0);
     }
 

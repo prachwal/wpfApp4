@@ -1,9 +1,7 @@
 {
-  "schema": 2,
   "id": "generic-pc-8088-mda",
   "name": "Generic PC 8088 (MDA, AdLib, 2 x 5,25\" 360 KB)",
   "boardKey": "ibm-pc-5160",
-  "ramKb": 640,
   "parameters": { "cpu": "8088" },
   "components": [
     { "componentId": "mda", "slotId": "slot1" },

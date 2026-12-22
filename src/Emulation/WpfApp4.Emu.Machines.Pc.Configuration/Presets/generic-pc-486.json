@@ -1,9 +1,7 @@
 {
-  "schema": 2,
   "id": "generic-pc-486",
   "name": "Generic PC 486 (VGA, Sound Blaster, 16 MB RAM)",
   "boardKey": "generic-pc-486",
-  "ramKb": 16384,
   "components": [
     {
       "componentId": "fdc-hdc-at",
@@ -74,5 +72,8 @@
     {
       "componentId": "virtmouse"
     }
-  ]
+  ],
+  "parameters": {
+    "ram": "16384"
+  }
 }

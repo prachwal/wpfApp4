@@ -14,7 +14,7 @@ public static class PcModuleConfigurations
 {
     public const string DefaultId = "pc5150-cga";
 
-    private static readonly string[] ExtraCards = [CardIds.MultiIo, PcTileIds.Cassette, PcTileIds.ExactTiming, PcTileIds.Coprocessor, PcTileIds.VirtMouse, CardIds.Hdc];
+    private static readonly string[] ExtraCards = [CardIds.MultiIo, CardIds.Cassette, CardIds.ExactTiming, CardIds.Coprocessor, CardIds.VirtMouse, CardIds.Hdc];
 
     private static readonly (string Video, string Name)[] XtVideos =
         [(CardIds.Cga, "CGA"), (CardIds.Mda, "MDA"), (CardIds.Hercules, "Hercules"), (CardIds.Ega, "EGA"), (CardIds.Vga, "VGA")];
@@ -100,18 +100,17 @@ public static class PcModuleConfigurations
             ("pc486dx2-vga", "Generic PC 486DX2 · VGA", "80486dx2", 66_000_000L),
         })
         {
-            list.Add(generic486 with
+            list.Add((generic486 with
             {
                 Id = id,
                 Name = name,
                 BuiltIn = true,
-                ClockHz = clockHz,
                 Parameters = new Dictionary<string, string>(generic486.Parameters ?? new Dictionary<string, string>())
                 {
                     [PcHardwareMapper.CpuParameter] = cpu,
                 },
                 Components = [.. generic486Components],
-            });
+            }).WithNumberParameter(MachineConfiguration.ClockParameter, clockHz));
         }
         return list;
     }
@@ -122,14 +121,14 @@ public static class PcModuleConfigurations
     private static MachineConfiguration Strip(MachineConfiguration source, string id, string name, string video)
     {
         var board = PcCatalogs.All.SelectMany(catalog => catalog.Boards).Single(board => board.Key == source.BoardKey);
-        var exact = board.OnboardList.Contains(PcTileIds.ExactTiming) && board.TimingOrDefault.ExactPrefetch;
+        var exact = board.OnboardList.Contains(CardIds.ExactTiming) && board.TimingOrDefault.ExactPrefetch;
         return source with
         {
             Id = id,
             Name = name,
             BuiltIn = true,
             Components = [.. source.Components
-                .Where(item => !ExtraCards.Contains(item.ComponentId) || exact && item.ComponentId == PcTileIds.ExactTiming)
+                .Where(item => !ExtraCards.Contains(item.ComponentId) || exact && item.ComponentId == CardIds.ExactTiming)
                 .Select(item => item.ComponentId is CardIds.Cga or CardIds.Ega ? item with { ComponentId = video } : item)],
         };
     }

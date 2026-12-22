@@ -13,10 +13,10 @@ public sealed class Apple1ConfigurationTests
     {
         var config = Apple1Configurations.For(Apple1Profile.FindById(id)!, 32);
         Assert.True(new ConfigurationValidator(Apple1Configurations.Catalog).Validate(config).IsValid);
-        Assert.Equal(32, config.RamKb);
+        Assert.Equal(32, config.NumberParameter(MachineConfiguration.RamParameter));
         Assert.Equal(romSet, Apple1Configurations.RomSetFor(config).Id);
         Assert.Equal(files, Apple1Configurations.RomSetFor(config).Files.Count);
-        var machine = Apple1Machine.Create(new Apple1Roms(new byte[Apple1Machine.MonitorLength]), ramKb: config.RamKb!.Value);
+        var machine = Apple1Machine.Create(new Apple1Roms(new byte[Apple1Machine.MonitorLength]), ramKb: (int)config.NumberParameter(MachineConfiguration.RamParameter)!.Value);
         machine.Machine.Bus.Write(0x7000, 0x42);
         Assert.Equal(0x42, machine.Machine.Bus.Read(0x7000));
     }

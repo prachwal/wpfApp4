@@ -44,8 +44,8 @@ public sealed partial class Console6502ViewModel : RasterMachineViewModel, IEmul
 
     protected override bool PrepareConfiguration()
     {
-        var profile = Console6502Profile.All.FirstOrDefault(item => item.ClockHz == _configuration.ClockHz);
-        if (profile is null || _configuration.RamKb != 32 || !new ConfigurationValidator(Catalog).Validate(_configuration).IsValid)
+        var profile = Console6502Profile.All.FirstOrDefault(item => item.ClockHz == _configuration.NumberParameter(MachineConfiguration.ClockParameter));
+        if (profile is null || _configuration.NumberParameter(MachineConfiguration.RamParameter) != 32 || !new ConfigurationValidator(Catalog).Validate(_configuration).IsValid)
         {
             ConfigurationRefusal = Loc.Format("Configurator_Invalid", 1);
             OnPropertyChanged(nameof(ConfigurationRefusal));

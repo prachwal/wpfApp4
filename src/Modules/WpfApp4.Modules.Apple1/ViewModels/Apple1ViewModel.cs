@@ -49,9 +49,9 @@ public sealed partial class Apple1ViewModel : RasterMachineViewModel, IEmulatorE
         var previousProfile = _session.SelectedProfile;
         int previousRam = _session.RamKb;
         var profile = Catalog.Presets.FirstOrDefault(item => item.Parameter("romSet") == configuration.Parameter("romSet", "woz"));
-        if (profile is null || configuration.RamKb is not { } ram || (configuration.ClockHz is { } clock && clock != Apple1Machine.ClockHz)
+        if (profile is null || configuration.NumberParameter(MachineConfiguration.RamParameter) is not { } ram || (configuration.NumberParameter(MachineConfiguration.ClockParameter) is { } clock && clock != Apple1Machine.ClockHz)
             || !new ConfigurationValidator(Catalog).ValidateForStart(configuration, RomSets).IsValid
-            || !_session.Configure(profile.Id, ram))
+            || !_session.Configure(profile.Id, (int)ram))
         {
             ConfigurationRefusal = Loc.Format("Configurator_Invalid", 1);
             OnPropertyChanged(nameof(ConfigurationRefusal));

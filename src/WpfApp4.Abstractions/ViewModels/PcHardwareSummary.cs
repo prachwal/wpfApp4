@@ -56,8 +56,8 @@ public sealed record PcHardwareSummary(
 
         BoardSpec? board = catalog.Board(configuration.BoardKey);
         string boardName = board?.DisplayName ?? configuration.BoardKey;
-        int ramKb = configuration.RamKb ?? board?.DefaultRamKb ?? 0;
-        long clockHz = configuration.ClockHz ?? board?.DefaultClockHz ?? 0;
+        int ramKb = (int)(configuration.NumberParameter(MachineConfiguration.RamParameter) ?? board?.DefaultRamKb ?? 0);
+        long clockHz = configuration.NumberParameter(MachineConfiguration.ClockParameter) ?? board?.DefaultClockHz ?? 0;
         string memText = FormatMemory(ramKb);
         string clockText = string.Create(CultureInfo.InvariantCulture, $"{clockHz / 1_000_000.0:0.##} MHz");
         string memoryAndClock = string.IsNullOrEmpty(memText) ? clockText : $"{memText} · {clockText}";

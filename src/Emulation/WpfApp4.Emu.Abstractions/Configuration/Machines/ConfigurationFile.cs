@@ -9,14 +9,11 @@ namespace WpfApp4.Emu.Abstractions.Configuration.Machines;
 public sealed class ConfigurationFileException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>
-/// Format pliku konfiguracji: <see cref="MachineConfiguration"/> w camelCase, <c>schema</c> zawsze <see cref="Schema"/> przy zapisie.
+/// Format pliku konfiguracji: <see cref="MachineConfiguration"/> w camelCase.
 /// Dane niezaufane: plik większy niż 1 MiB, zagnieżdżenie głębsze niż 16 i identyfikatory spoza <c>[a-z0-9-]</c> są odrzucane.
-/// Schemat 1 z wpf-app nie jest migrowany (D3): plik trzeba otworzyć i zapisać w wpf-app.
 /// </summary>
 public static class ConfigurationFile
 {
-    public const int Schema = 2;
-
     public const int MaxBytes = 1024 * 1024;
 
     public const int MaxDepth = 16;
@@ -44,6 +41,7 @@ public static class ConfigurationFile
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         MaxDepth = MaxDepth,
         AllowDuplicateProperties = false,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
     };
 
     private static readonly JsonSerializerOptions JsonIndented = new(Json) { WriteIndented = true };
@@ -66,11 +64,6 @@ public static class ConfigurationFile
             throw new ConfigurationFileException($"Plik konfiguracji jest uszkodzony (niepoprawny JSON): {exception.Message}", exception);
         }
         if (configuration is null) throw new ConfigurationFileException("Plik konfiguracji jest pusty.");
-
-        if (configuration.Schema is null or 1)
-            throw new ConfigurationFileException("Plik ma schemat 1 (albo brak pola schema): schemat 1 nieobsługiwany; otwórz i zapisz go w wpf-app.");
-        if (configuration.Schema > Schema)
-            throw new ConfigurationFileException($"Plik z nowszej wersji (schema {configuration.Schema}); ta wersja obsługuje schemat {Schema}.");
 
         var missing = new List<string>();
         if (configuration.Id is null) missing.Add("id");
@@ -171,8 +164,6 @@ public static class ConfigurationFile
         if (configuration.Components.Count > MaxCards)
             throw new ConfigurationFileException($"Za dużo kart w konfiguracji (limit {MaxCards}).");
         if (configuration.Id!.Length > MaxIdLength) throw new ConfigurationFileException($"Identyfikator jest za długi (limit {MaxIdLength} znaków).");
-        if (configuration.HardDiskImage is { } disk) CheckRelativePath("hardDiskImage", disk);
-        if (configuration.FloppyAImage is { } floppy) CheckRelativePath("floppyAImage", floppy);
         CheckEntries("parameters", configuration.Parameters);
         foreach (var placed in configuration.Components)
         {
@@ -187,7 +178,7 @@ public static class ConfigurationFile
     public static string Serialize(MachineConfiguration configuration, bool indented = false)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        return JsonSerializer.Serialize(configuration with { BuiltIn = false, Schema = Schema }, indented ? JsonIndented : Json);
+        return JsonSerializer.Serialize(configuration with { BuiltIn = false }, indented ? JsonIndented : Json);
     }
 
     /// <summary>Zapis atomowy: najpierw plik .tmp obok celu, potem przeniesienie. Tworzy katalog, gdy go brak.</summary>

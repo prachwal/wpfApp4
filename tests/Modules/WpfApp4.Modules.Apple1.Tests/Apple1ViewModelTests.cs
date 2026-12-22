@@ -1,3 +1,4 @@
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using System.IO;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -51,7 +52,7 @@ public sealed class Apple1ViewModelTests : IDisposable
     {
         Assert.True(_vm.RomSets.Check("apple1", "minimonitor")!.IsAvailable);
         Assert.Contains("monitor", _vm.RomSets.Check("apple1", "woz")!.Missing);
-        Assert.True(_vm.SetConfiguration(_vm.Configuration with { RamKb = 16 }));
+        Assert.True(_vm.SetConfiguration(_vm.Configuration.WithNumberParameter(MachineConfiguration.RamParameter, 16)));
         Assert.True(_vm.Reset());
         Assert.Equal(16, _session.RamKb);
         var active = _vm.ActiveConfiguration;

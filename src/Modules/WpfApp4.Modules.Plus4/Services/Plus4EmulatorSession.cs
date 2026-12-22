@@ -109,7 +109,7 @@ public sealed class Plus4EmulatorSession : CbmEmulatorSession
         try
         {
             return Plus4Machine.Create(new Plus4RomSet(basic, kernal, functions?.Low, functions?.High),
-                pal: configuration.Parameter("romSet") == "pal", ramKb: configuration.RamKb!.Value);
+                pal: configuration.Parameter("romSet") == "pal", ramKb: (int)configuration.NumberParameter(MachineConfiguration.RamParameter)!.Value);
         }
         catch (ArgumentException)
         {

@@ -1,3 +1,4 @@
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using System.IO;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -61,14 +62,13 @@ public sealed class Trs80ViewModelTests : IDisposable
         Assert.Contains("system", _vm.RomSets.Check("trs80-model-1", "level2")!.Missing);
         var config = _vm.Configuration with
         {
-            RamKb = 16,
-            Parameters = new Dictionary<string, string> { ["romSet"] = "demo", ["expansion"] = "off" },
+            Parameters = new Dictionary<string, string> { ["ram"] = "16", ["romSet"] = "demo", ["expansion"] = "off" },
         };
         Assert.True(_vm.SetConfiguration(config));
         Assert.True(_vm.Reset());
         Assert.Equal(16, _session.RamKb);
         Assert.False(_session.HasExpansionInterface);
-        Assert.True(_vm.SetConfiguration(config with { RamKb = 48 }));
+        Assert.True(_vm.SetConfiguration(config.WithNumberParameter(MachineConfiguration.RamParameter, 48)));
         Assert.True(_vm.Reset());
         Assert.NotNull(_vm.ConfigurationRefusal);
         Assert.Equal(16, _session.RamKb);

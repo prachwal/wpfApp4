@@ -93,7 +93,7 @@ public sealed partial class EmulatorViewModel :
     {
         string region = _session.Region == TvStandard.Ntsc ? "ntsc" : "pal";
         var preset = Catalog.Presets.Single(p => p.Id == $"c64-{region}-{_session.SelectedRomSet.Id}");
-        return preset with { Parameters = new Dictionary<string, string>(StringComparer.Ordinal)
+        return preset with { Parameters = new Dictionary<string, string>(preset.Parameters ?? new Dictionary<string, string>(), StringComparer.Ordinal)
         {
             ["romSet"] = _session.SelectedRomSet.Id, ["region"] = region,
             ["sid"] = _session.SidModel == SidModel.Mos8580 ? "8580" : "6581"
@@ -127,7 +127,7 @@ public sealed partial class EmulatorViewModel :
         string regionId = configuration.Parameter("region", "pal")!;
         long clock = regionId == "ntsc" ? 1022727 : 985248;
         if (!new ConfigurationValidator(Catalog).ValidateForStart(configuration, RomSets).IsValid
-            || (configuration.ClockHz is { } selectedClock && selectedClock != clock))
+            || (configuration.NumberParameter(MachineConfiguration.ClockParameter) is { } selectedClock && selectedClock != clock))
         {
             ConfigurationRefusal = Loc.Format("Configurator_Invalid", 1);
             OnPropertyChanged(nameof(ConfigurationRefusal));

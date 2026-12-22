@@ -3,7 +3,7 @@ using WpfApp4.Emu.Abstractions.Configuration.Machines;
 namespace WpfApp4.Emu.Machines.Pc.Configuration;
 
 /// <summary>
-/// Wbudowane presety PC: 18 plików <c>Presets/*.json</c> (schema 2, skopiowane z wpf-app bez zmian) jako zasoby osadzone.
+/// Wbudowane presety PC z plików <c>Presets/*.json</c> jako zasoby osadzone.
 /// Nazwa w UI to klucz resx <c>PcPreset_&lt;id&gt;</c>; pole <c>name</c> zostaje dla zgodności.
 /// </summary>
 public static class PcPresets

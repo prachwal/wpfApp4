@@ -28,7 +28,7 @@ public static class KayproMachine
         if (!new ConfigurationValidator(KayproConfigurations.Catalog).Validate(configuration).IsValid)
             throw new ArgumentException("Invalid Kaypro configuration.", nameof(configuration));
 
-        var profile = new MachineProfile(configuration.Id, "z80", configuration.ClockHz!.Value,
+        var profile = new MachineProfile(configuration.Id, "z80", (int)configuration.NumberParameter(MachineConfiguration.ClockParameter)!.Value,
             Memory: [], Devices: [], Ports: [], DisplayName: configuration.Name);
         return Create(profile, diskImage, bootRom, configuration.BoardKey == "kaypro-4");
     }

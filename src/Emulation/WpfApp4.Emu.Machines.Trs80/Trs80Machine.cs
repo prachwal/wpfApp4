@@ -74,7 +74,7 @@ public sealed class Trs80Machine
     {
         if (!new ConfigurationValidator(Trs80Configurations.Catalog).Validate(configuration).IsValid)
             throw new ArgumentException("Invalid TRS-80 configuration.", nameof(configuration));
-        return Create(rom, configuration.RamKb!.Value, cassette, disk, configuration.Parameter("expansion") == "on");
+        return Create(rom, (int)configuration.NumberParameter(MachineConfiguration.RamParameter)!.Value, cassette, disk, configuration.Parameter("expansion") == "on");
     }
 
     /// <summary>Cold start. Pass the previous cassette port and disk interface to keep tape and disk.</summary>

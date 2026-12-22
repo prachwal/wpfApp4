@@ -67,7 +67,7 @@ public static class PcCards
         Resources: new(Irq: 12), OriginalName: "PS/2 Mouse (8042 auxiliary port)");
 
     public static readonly ComponentDescriptor VirtMouse = new(
-        Id: PcTileIds.VirtMouse, Category: ComponentCategory.Misc, Code: "VMOUSE",
+        Id: CardIds.VirtMouse, Category: ComponentCategory.Misc, Code: "VMOUSE",
         Caption: "Pc_Card_VirtMouse", Description: "Pc_Card_VirtMouse_Desc",
         RequiredBus: null, ExclusiveGroup: null, Boards: Everywhere, Requires: [],
         Resources: new(Io: [new(0x310, 0x317)], Irq: 12), OriginalName: "Virtual Absolute Mouse (310h, IRQ 12)");

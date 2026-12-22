@@ -25,7 +25,8 @@ public static class Trs80Configurations
         RomSets.Single(set => set.Id == config.Parameter("romSet"));
 
     private static MachineConfiguration Create(Trs80Profile profile, int ramKb, bool expansion) =>
-        new(profile.Id, profile.DisplayName, Board.Key, [], RamKb: ramKb, ClockHz: Trs80Machine.ClockHz, BuiltIn: true,
+        new MachineConfiguration(profile.Id, profile.DisplayName, Board.Key, [], BuiltIn: true,
             Parameters: new Dictionary<string, string> { ["romSet"] = profile.NeedsLevel2Rom ? "level2" : "demo",
-                ["expansion"] = expansion ? "on" : "off" });
+                ["expansion"] = expansion ? "on" : "off" })
+            .WithNumberParameter(MachineConfiguration.RamParameter, ramKb).WithNumberParameter(MachineConfiguration.ClockParameter, Trs80Machine.ClockHz);
 }

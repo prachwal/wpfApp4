@@ -14,8 +14,7 @@ public sealed class PcMapperJumpersAnd286NetworkTests
             Id: "test-xt-jumpers",
             Name: "Test XT Jumpers",
             BoardKey: PcBoards.Ibm5150Key,
-            RamKb: 640,
-            ClockHz: 4_772_727,
+            Parameters: new Dictionary<string, string> { ["ram"] = "640", ["clock"] = "4772727" },
             Components:
             [
                 new(CardIds.Cga, "slot1"),
@@ -34,8 +33,7 @@ public sealed class PcMapperJumpersAnd286NetworkTests
             Id: "test-at-ne2000",
             Name: "Test AT NE2000",
             BoardKey: PcBoards.Ibm5170Key,
-            RamKb: 2048,
-            ClockHz: 6_000_000,
+            Parameters: new Dictionary<string, string> { ["ram"] = "2048", ["clock"] = "6000000" },
             Components:
             [
                 new(CardIds.Ega, "slot1"),

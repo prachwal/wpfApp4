@@ -1,3 +1,4 @@
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Emu.Abstractions.Terminal;
 using System.IO;
 using System.Text.Json;
@@ -404,7 +405,7 @@ public sealed class Console6502EmulatorSession : IRasterMachineSession, IMachine
     private static Console6502Machine CreateMachine(Console6502Profile profile, TextScreen screen)
     {
         var configuration = Console6502Configurations.For(profile);
-        Console6502Machine machine = Console6502Machine.Create((int)configuration.ClockHz!.Value);
+        Console6502Machine machine = Console6502Machine.Create((int)configuration.NumberParameter(MachineConfiguration.ClockParameter)!.Value);
         machine.Console.OutputByte += screen.Write;
         return machine;
     }

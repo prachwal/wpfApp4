@@ -19,6 +19,20 @@ Parametr ma klucz, rodzaj, wartość domyślną i opcje. Parametr rodzaju
 `RomSet` wybiera identyfikator z `romSets`. Parametr plikowy dopuszcza
 ścieżki względne pasujące do katalogu i wzorca. Konfiguracja użytkownika
 przechowuje wybór w `parameters`; zapis i odczyt obsługuje `ConfigurationFile`.
+RAM i zegar są również parametrami płyty, odpowiednio `ram` (KB) i
+`clock` (Hz). Ich dozwolone wartości pochodzą z list płyty. Brak wyboru
+oznacza wartość domyślną płyty. Edytor i `machine_configure` używają dla
+nich tej samej operacji `parameter` co dla pozostałych parametrów.
+
+Plik konfiguracji nie zawiera pola `schema` ani osobnych pól `ramKb`
+i `clockHz`. Odczyt odrzuca te pola. Obrazy nośników pozostają w
+konfiguracji, w ustawieniach urządzeń podłączonych do złączy.
+Przykład wyboru to `"parameters": {"ram": "64", "clock": "3000000"}`.
+Starsze pliki nie są automatycznie migrowane.
+
+Weryfikacja wbudowanego MCP w buildzie Debug potwierdziła zmianę parametru
+`clock` CP/M z 4000000 na 3000000 Hz oraz odrzucenie wartości 123.
+Zrzut Konfiguratora potwierdził wyświetlenie pamięci w sekcji parametrów.
 
 ## Zestawy ROM
 

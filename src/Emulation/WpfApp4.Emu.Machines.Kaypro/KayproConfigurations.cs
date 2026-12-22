@@ -31,6 +31,7 @@ public static class KayproConfigurations
         key == "kaypro-ii" ? [RomSets[0], rom] : [rom]);
 
     private static MachineConfiguration Preset(KayproProfile profile, string board, string rom) =>
-        new(profile.Id, profile.DisplayName, board, [], RamKb: 64, ClockHz: profile.ClockHz, BuiltIn: true,
-            Parameters: new Dictionary<string, string> { ["romSet"] = rom });
+        new MachineConfiguration(profile.Id, profile.DisplayName, board, [], BuiltIn: true,
+            Parameters: new Dictionary<string, string> { ["romSet"] = rom })
+            .WithNumberParameter(MachineConfiguration.RamParameter, 64).WithNumberParameter(MachineConfiguration.ClockParameter, profile.ClockHz);
 }

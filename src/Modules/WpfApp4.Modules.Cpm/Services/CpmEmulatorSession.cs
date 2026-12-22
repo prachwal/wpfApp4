@@ -457,7 +457,7 @@ public sealed partial class CpmEmulatorSession : IRasterMachineSession, IDisposa
 
             lock (_sync)
             {
-                MachineConfiguration configuration = CpmConfigurations.For(profile) with { ClockHz = state.ClockHz ?? profile.ClockHz };
+                MachineConfiguration configuration = CpmConfigurations.For(profile).WithNumberParameter(MachineConfiguration.ClockParameter, state.ClockHz ?? profile.ClockHz);
                 profile = CpmConfigurations.Resolve(configuration) ?? throw new InvalidDataException("Invalid CP/M clock.");
                 TextScreen screen = new();
                 CpmMachine machine = CreateMachine(profile, screen);

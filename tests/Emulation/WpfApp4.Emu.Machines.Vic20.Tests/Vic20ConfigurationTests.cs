@@ -14,7 +14,7 @@ public sealed class Vic20ConfigurationTests
         Assert.True(new ConfigurationValidator(Vic20Configurations.Catalog).Validate(config).IsValid);
         Assert.Equal(region, Vic20Configurations.RomSetFor(config).Id);
         Assert.Equal(expected, Vic20Configurations.RamBlocksFor(config));
-        Assert.Equal(clock, config.ClockHz);
+        Assert.Equal(clock, config.NumberParameter(MachineConfiguration.ClockParameter));
     }
 
     [Fact]

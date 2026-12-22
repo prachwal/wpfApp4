@@ -1,3 +1,4 @@
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using System.IO;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
@@ -619,7 +620,7 @@ public sealed class Apple1EmulatorSession : IRasterMachineSession, IDisposable, 
         }
 
         var configuration = Apple1Configurations.For(profile, RamKb);
-        _machine = Apple1Machine.Create(roms, _cassette, ramKb: configuration.RamKb!.Value);
+        _machine = Apple1Machine.Create(roms, _cassette, ramKb: (int)configuration.NumberParameter(MachineConfiguration.RamParameter)!.Value);
         SelectedProfile = profile;
         HasCassetteProm = roms.CassetteProm is not null;
         _pendingInput.Clear();

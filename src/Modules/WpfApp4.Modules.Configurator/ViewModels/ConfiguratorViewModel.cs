@@ -87,22 +87,6 @@ public sealed partial class ConfiguratorViewModel : ViewModelBase, IDisposable
 
     public string BoardName => Editor.BoardName;
 
-    public IReadOnlyList<int> RamOptions => Editor.RamOptions;
-
-    public int SelectedRamKb
-    {
-        get => Editor.SelectedRamKb;
-        set => Editor.SelectedRamKb = value;
-    }
-
-    public IReadOnlyList<long> ClockOptions => Editor.ClockOptions;
-
-    public long SelectedClockHz
-    {
-        get => Editor.SelectedClockHz;
-        set => Editor.SelectedClockHz = value;
-    }
-
     public IReadOnlyList<ConfigParameterViewModel> Parameters => Editor.Parameters;
 
     public IReadOnlyList<ConfigSlotRowViewModel> Rows => Editor.Rows;
@@ -335,10 +319,6 @@ public sealed partial class ConfiguratorViewModel : ViewModelBase, IDisposable
     private void OnEditorPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is
-            nameof(MachineConfigurationEditorViewModel.BoardRamOptions) or
-            nameof(MachineConfigurationEditorViewModel.SelectedRam) or
-            nameof(MachineConfigurationEditorViewModel.BoardClockOptions) or
-            nameof(MachineConfigurationEditorViewModel.SelectedClock) or
             nameof(MachineConfigurationEditorViewModel.BoardParameters) or
             nameof(MachineConfigurationEditorViewModel.SelectedSlot))
         {

@@ -111,14 +111,6 @@
           <TextBlock Text="{Binding Loc[Configurator_Board]}" FontWeight="SemiBold" Margin="0,12,0,4" />
           <TextBlock AutomationProperties.AutomationId="ConfigBoardName" Text="{Binding BoardName}" />
           <TextBlock Text="{Binding ConfigurationName}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,6" />
-          <TextBlock Text="{Binding Loc[Configurator_Ram]}" Margin="0,4,0,2" />
-          <ComboBox AutomationProperties.AutomationId="ConfigRamCombo"
-                    ItemsSource="{Binding RamOptions}"
-                    SelectedItem="{Binding SelectedRamKb, Mode=TwoWay}" />
-          <TextBlock Text="{Binding Loc[Configurator_Clock]}" Margin="0,6,0,2" />
-          <ComboBox AutomationProperties.AutomationId="ConfigClockCombo"
-                    ItemsSource="{Binding ClockOptions}"
-                    SelectedItem="{Binding SelectedClockHz, Mode=TwoWay}" />
           <TextBlock Text="{Binding Loc[Configurator_Parameters]}" FontWeight="SemiBold" Margin="0,12,0,0" />
           <ItemsControl ItemsSource="{Binding Parameters}">
             <ItemsControl.ItemTemplate>

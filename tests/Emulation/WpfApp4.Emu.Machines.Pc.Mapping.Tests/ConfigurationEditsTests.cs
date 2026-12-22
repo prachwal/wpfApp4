@@ -105,10 +105,10 @@ public sealed class ConfigurationEditsTests
         BoardSpec board = Catalog.Board(config.BoardKey)!;
         int ram = board.RamKb[^1];
 
-        Assert.Equal(ram, ConfigurationEdits.SetBoard(Catalog, config, ram, null).Configuration!.RamKb);
-        Assert.Equal("ram-value", ConfigurationEdits.SetBoard(Catalog, config, 3, null).Error);
-        Assert.Equal("clock-value", ConfigurationEdits.SetBoard(Catalog, config, null, 1).Error);
-        Assert.Equal(board.ClocksHz[0], ConfigurationEdits.SetBoard(Catalog, config, null, board.ClocksHz[0]).Configuration!.ClockHz);
+        Assert.Equal(ram, ConfigurationEdits.SetParameter(Catalog, config, "ram", ram.ToString(System.Globalization.CultureInfo.InvariantCulture)).Configuration!.NumberParameter("ram"));
+        Assert.Equal("parameter-value", ConfigurationEdits.SetParameter(Catalog, config, "ram", "3").Error);
+        Assert.Equal("parameter-value", ConfigurationEdits.SetParameter(Catalog, config, "clock", "1").Error);
+        Assert.Equal(board.ClocksHz[0], ConfigurationEdits.SetParameter(Catalog, config, "clock", board.ClocksHz[0].ToString(System.Globalization.CultureInfo.InvariantCulture)).Configuration!.NumberParameter("clock"));
 
         ParameterSpec cpu = board.ParameterList.First(item => item.Key == "cpu");
         Assert.Equal(cpu.Options[0].Value, ConfigurationEdits.SetParameter(Catalog, config, "cpu", cpu.Options[0].Value).Configuration!.Parameter("cpu"));

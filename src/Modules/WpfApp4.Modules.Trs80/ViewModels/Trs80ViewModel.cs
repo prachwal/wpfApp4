@@ -59,10 +59,10 @@ public sealed partial class Trs80ViewModel : RasterMachineViewModel, IEmulatorEx
         bool previousExpansion = _session.HasExpansionInterface;
         var profile = Trs80Profile.All.FirstOrDefault(item => (item.NeedsLevel2Rom ? "level2" : "demo") == configuration.Parameter("romSet", "level2"));
         bool expansion = configuration.Parameter("expansion", "on") == "on";
-        if (profile is null || configuration.RamKb is not { } ram
-            || (configuration.ClockHz is { } clock && clock != Trs80Machine.ClockHz)
+        if (profile is null || configuration.NumberParameter(MachineConfiguration.RamParameter) is not { } ram
+            || (configuration.NumberParameter(MachineConfiguration.ClockParameter) is { } clock && clock != Trs80Machine.ClockHz)
             || !new ConfigurationValidator(Catalog).ValidateForStart(configuration, RomSets).IsValid
-            || !_session.Configure(profile.Id, ram, expansion))
+            || !_session.Configure(profile.Id, (int)ram, expansion))
         {
             ConfigurationRefusal = Loc.Format("Configurator_Invalid", 1);
             OnPropertyChanged(nameof(ConfigurationRefusal));

@@ -1928,7 +1928,7 @@ public sealed class McpServerTests
     }
 
     private static string TwoSerialsOnOnePort() =>
-        """{"id":"clash","name":"Clash","boardKey":"xt","schema":2,"components":[{"componentId":"cga","slotId":"slot1"},{"componentId":"serial","slotId":"slot2"},{"componentId":"serial","slotId":"slot3"}]}""";
+        """{"id":"clash","name":"Clash","boardKey":"xt","components":[{"componentId":"cga","slotId":"slot1"},{"componentId":"serial","slotId":"slot2"},{"componentId":"serial","slotId":"slot3"}]}""";
 
     [Fact]
     public async Task MachineConfigure_ToolSchema_ListsActionsAndTheCatalogOfTheMachine()
@@ -1940,7 +1940,7 @@ public sealed class McpServerTests
         JsonObject tool = tools.Single(t => t!["name"]!.GetValue<string>() == "machine_configure")!.AsObject();
 
         string[] actions = [.. tool["inputSchema"]!["properties"]!["action"]!["enum"]!.AsArray().Select(a => a!.GetValue<string>())];
-        Assert.Equal(["get", "set", "apply", "revert", "load", "save", "list", "delete", "place", "remove", "jumper", "attach", "detach", "board", "parameter"], actions);
+        Assert.Equal(["get", "set", "apply", "revert", "load", "save", "list", "delete", "place", "remove", "jumper", "attach", "detach", "parameter"], actions);
         string description = tool["description"]!.GetValue<string>();
         Assert.Contains("fake: boards xt; cards cga, serial", description);
         Assert.Contains("never from here", description);
@@ -2022,7 +2022,7 @@ public sealed class McpServerTests
         using McpServerHostedService server = CreateServer(emulator: new FakeEmulator(), configurationStore: library.Store());
 
         (bool boardError, JsonObject board) = await CallToolAsync(server, "machine_configure",
-            """{"action":"set","configuration":{"id":"x","name":"X","boardKey":"nope","schema":2,"components":[]}}""");
+            """{"action":"set","configuration":{"id":"x","name":"X","boardKey":"nope","components":[]}}""");
         (bool presetError, JsonObject preset) = await CallToolAsync(server, "machine_configure", """{"action":"load","presetId":"missing"}""");
 
         Assert.True(boardError);
@@ -2059,14 +2059,14 @@ public sealed class McpServerTests
         using LibraryDirectory library = new();
         using McpServerHostedService server = CreateServer(emulator: emulator, configurationStore: library.Store());
 
-        (bool ramError, _) = await CallToolAsync(server, "machine_configure", """{"action":"board","ramKb":256}""");
+        (bool ramError, _) = await CallToolAsync(server, "machine_configure", """{"action":"parameter","key":"ram","value":"256"}""");
         Assert.False(ramError);
-        Assert.Equal(256, emulator.Configuration.RamKb);
+        Assert.Equal(256, emulator.Configuration.NumberParameter("ram"));
 
-        (bool badRam, JsonObject refused) = await CallToolAsync(server, "machine_configure", """{"action":"board","ramKb":100}""");
+        (bool badRam, JsonObject refused) = await CallToolAsync(server, "machine_configure", """{"action":"parameter","key":"ram","value":"100"}""");
         Assert.True(badRam);
-        Assert.Contains("ram-value", refused["error"]!.GetValue<string>());
-        Assert.Equal(256, emulator.Configuration.RamKb);
+        Assert.Contains("parameter-value", refused["error"]!.GetValue<string>());
+        Assert.Equal(256, emulator.Configuration.NumberParameter("ram"));
 
         (bool badParameter, JsonObject unknown) = await CallToolAsync(server, "machine_configure", """{"action":"parameter","key":"cpu","value":"8088"}""");
         Assert.True(badParameter);
@@ -2083,7 +2083,7 @@ public sealed class McpServerTests
         string bad = Path.Combine(library.Path, "outside", "bad.json");
         _ = Directory.CreateDirectory(Path.GetDirectoryName(good)!);
         File.WriteAllText(good, TwoSerialsOnOnePort());
-        File.WriteAllText(bad, """{"id":"bad","name":"Bad","boardKey":"xt","schema":2,"components":[{"componentId":"serial","slotId":"slot2","attachments":{"port":{"attachmentId":"serial-mouse","settings":{"image":"..\\..\\Windows\\x"}}}}]}""");
+        File.WriteAllText(bad, """{"id":"bad","name":"Bad","boardKey":"xt","components":[{"componentId":"serial","slotId":"slot2","attachments":{"port":{"attachmentId":"serial-mouse","settings":{"image":"..\\..\\Windows\\x"}}}}]}""");
 
         (bool goodError, _) = await CallToolAsync(server, "machine_configure", $$"""{"action":"load","filePath":{{JsonValue.Create(good)!.ToJsonString()}}}""");
         (bool badError, JsonObject rejected) = await CallToolAsync(server, "machine_configure", $$"""{"action":"load","filePath":{{JsonValue.Create(bad)!.ToJsonString()}}}""");

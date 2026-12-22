@@ -50,7 +50,7 @@ public sealed record BoardSpec(string Key, string DisplayName, IReadOnlyList<Slo
     public IReadOnlyList<string> PlanarList => Planar ?? [];
 
     /// <summary>Parametry płyty bez gniazd (maszyny 8-bitowe): RAM, zestaw ROM, region, model SID… Płyta PC zwykle ma tylko gniazda.</summary>
-    public IReadOnlyList<ParameterSpec> ParameterList => Parameters ?? [];
+    public IReadOnlyList<ParameterSpec> ParameterList => BoardParameters.List(this);
 
     public IReadOnlyList<RomSetSpec> RomSetList => RomSets ?? [];
 }
@@ -167,12 +167,26 @@ public sealed record PlacedComponent(string ComponentId, string? SlotId = null, 
 /// <c>machines/configurations/**/*.json</c> (<see cref="BuiltIn"/>), własne w katalogu użytkownika.
 /// </summary>
 public sealed record MachineConfiguration(string Id, string Name, string BoardKey, IReadOnlyList<PlacedComponent> Components,
-    int? RamKb = null, long? ClockHz = null, string? HardDiskImage = null, string? FloppyAImage = null, bool BuiltIn = false, int? Schema = null,
+    bool BuiltIn = false,
     IReadOnlyDictionary<string, string>? Parameters = null)
 {
+    public const string RamParameter = "ram";
+    public const string ClockParameter = "clock";
+
     /// <summary>Wartość parametru płyty (np. "romSet") albo <paramref name="fallback"/>, gdy konfiguracja jej nie ustawia.</summary>
     public string? Parameter(string key, string? fallback = null) =>
         Parameters is not null && Parameters.TryGetValue(key, out var value) ? value : fallback;
+
+    public long? NumberParameter(string key) =>
+        long.TryParse(Parameter(key), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : null;
+
+    public MachineConfiguration WithNumberParameter(string key, long? value)
+    {
+        if (value is null) return this;
+        Dictionary<string, string> parameters = Parameters is null ? [] : new(Parameters, StringComparer.Ordinal);
+        parameters[key] = value.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return this with { Parameters = parameters };
+    }
 
     /// <summary>Parametr profilu: podgląd klawiatury (wskaźnik klawiszy i bajtów do maszyny). Domyślnie wyłączony; włącza go wartość "on".</summary>
     public const string KeyboardMonitorParameter = "keyboardMonitor";

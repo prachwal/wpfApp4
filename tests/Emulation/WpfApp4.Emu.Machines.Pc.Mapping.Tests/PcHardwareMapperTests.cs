@@ -14,7 +14,7 @@ public sealed class PcHardwareMapperTests
 
     private static PcMapping Map(MachineConfiguration config, bool image = false) => PcHardwareMapper.Map(CatalogOf(config), config, image);
 
-    private static readonly string[] ExtraTiles = [CardIds.MultiIo, PcTileIds.Cassette, PcTileIds.ExactTiming, PcTileIds.Coprocessor, PcTileIds.VirtMouse];
+    private static readonly string[] ExtraTiles = [CardIds.MultiIo, CardIds.Cassette, CardIds.ExactTiming, CardIds.Coprocessor, CardIds.VirtMouse];
 
     /// <summary>What PcProfiles models: the preset without COM/LPT/cassette/exact timing tiles, and the video card swapped.</summary>
     private static MachineConfiguration ProfileLike(string preset, string video, bool addDriveB1440 = false)
@@ -67,7 +67,7 @@ public sealed class PcHardwareMapperTests
     public void BasicXt_ExactTimingCanBeDisabled()
     {
         var config = PcModuleConfigurations.FindBasic("pc5150-cga")!;
-        var fast = config with { Components = [.. config.Components.Where(c => c.ComponentId != PcTileIds.ExactTiming)] };
+        var fast = config with { Components = [.. config.Components.Where(c => c.ComponentId != CardIds.ExactTiming)] };
         Assert.True(Map(config).Xt!.ExactTiming);
         Assert.False(Map(fast).Xt!.ExactTiming);
     }
@@ -220,13 +220,13 @@ public sealed class PcHardwareMapperTests
     [Fact]
     public void Xt_ParametersChangeRamAndBoardChoices()
     {
-        var config = Preset("ibm-pc-5160") with { RamKb = 256, Parameters = new Dictionary<string, string> { ["cpu"] = "8086" } };
+        var config = Preset("ibm-pc-5160") with { Parameters = new Dictionary<string, string> { ["cpu"] = "8086", ["ram"] = "256" } };
 
         var mapped = Map(config);
 
         Assert.Equal(256, mapped.Xt!.RamKb);
         Assert.Equal("8086", mapped.Cpu);
-        Assert.Equal(640, PcHardwareMapper.ToXt(config with { RamKb = 999 }, PcBoards.Ibm5160).RamKb); // not on the board's list: board default
+        Assert.Equal(640, PcHardwareMapper.ToXt(config.WithNumberParameter(MachineConfiguration.RamParameter, 999), PcBoards.Ibm5160).RamKb); // not on the board's list: board default
     }
 
     [Fact]
@@ -367,10 +367,12 @@ public sealed class PcHardwareMapperTests
     [Fact]
     public void Ps2Xt_ClockAndRamFollowTheConfiguration()
     {
-        var config = Preset("ibm-ps2-30") with { RamKb = 512 };
+        var config = Preset("ibm-ps2-30").WithNumberParameter(MachineConfiguration.RamParameter, 512);
 
         Assert.Equal(512, Map(config).Xt!.RamKb);
-        Assert.Equal(8_000_000, Map(config with { ClockHz = 12_345 }).ClockHz); // not on the board's list: board default
+        var invalidClock = config.WithNumberParameter(MachineConfiguration.ClockParameter, 12_345);
+        Assert.Throws<PcMappingException>(() => Map(invalidClock));
+        Assert.Equal(8_000_000, PcHardwareMapper.ClockHz(invalidClock, PcBoards.Ps2Model30));
     }
 
     [Fact]
@@ -516,7 +518,7 @@ public sealed class PcHardwareMapperTests
     public void Generic386_Coprocessor_IsOnlyFittedByTheTile()
     {
         var basic = PcModuleConfigurations.FindBasic("pc386-vga")!;
-        var withTile = basic with { Components = [.. basic.Components, new PlacedComponent(PcTileIds.Coprocessor)] };
+        var withTile = basic with { Components = [.. basic.Components, new PlacedComponent(CardIds.Coprocessor)] };
 
         Assert.True(PcHardwareMapper.Map(PcModuleConfigurations.Catalog, withTile).Pc386!.Coprocessor);
     }
@@ -619,10 +621,8 @@ public sealed class PcHardwareMapperTests
             Id: "test-at-virtmouse",
             Name: "Test AT",
             BoardKey: PcBoards.Ibm5170Key,
-            Components: [new PlacedComponent(CardIds.Ega, "slot1"), new PlacedComponent(PcTileIds.VirtMouse)],
-            RamKb: 2048,
-            ClockHz: 6_000_000,
-            Parameters: new Dictionary<string, string> { ["cpu"] = "80286" });
+            Components: [new PlacedComponent(CardIds.Ega, "slot1"), new PlacedComponent(CardIds.VirtMouse)],
+            Parameters: new Dictionary<string, string> { ["ram"] = "2048", ["clock"] = "6000000", ["cpu"] = "80286" });
 
         var atMapping = Map(atConfig);
         Assert.NotNull(atMapping.At);
@@ -632,10 +632,8 @@ public sealed class PcHardwareMapperTests
             Id: "test-386-virtmouse",
             Name: "Test 386",
             BoardKey: PcBoards.Generic386Key,
-            Components: [new PlacedComponent(CardIds.Vga, "slot1"), new PlacedComponent(PcTileIds.VirtMouse)],
-            RamKb: 16384,
-            ClockHz: 20_000_000,
-            Parameters: new Dictionary<string, string> { ["cpu"] = "80386" });
+            Components: [new PlacedComponent(CardIds.Vga, "slot1"), new PlacedComponent(CardIds.VirtMouse)],
+            Parameters: new Dictionary<string, string> { ["ram"] = "16384", ["clock"] = "20000000", ["cpu"] = "80386" });
 
         var mapping386 = Map(config386);
         Assert.NotNull(mapping386.Pc386);
@@ -649,10 +647,8 @@ public sealed class PcHardwareMapperTests
             Id: "test-xt-virtmouse",
             Name: "Test XT",
             BoardKey: PcBoards.Ibm5150Key,
-            Components: [new PlacedComponent(CardIds.Cga, "slot1"), new PlacedComponent(PcTileIds.VirtMouse)],
-            RamKb: 640,
-            ClockHz: 4_772_727,
-            Parameters: new Dictionary<string, string> { ["cpu"] = "8088" });
+            Components: [new PlacedComponent(CardIds.Cga, "slot1"), new PlacedComponent(CardIds.VirtMouse)],
+            Parameters: new Dictionary<string, string> { ["ram"] = "640", ["clock"] = "4772727", ["cpu"] = "8088" });
 
         var check = PcStartCheck.Run(xtConfig);
         Assert.True(check.CanStart, string.Join(", ", check.InvalidCodes.Concat(check.Gaps)));

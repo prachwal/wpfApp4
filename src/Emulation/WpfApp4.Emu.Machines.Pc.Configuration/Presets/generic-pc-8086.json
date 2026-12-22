@@ -1,9 +1,7 @@
 {
-  "schema": 2,
   "id": "generic-pc-8086",
   "name": "Generic PC 8086 (EGA, AdLib, 5,25\" 1,2 MB + 3,5\" 1,44 MB)",
   "boardKey": "ibm-pc-5160",
-  "ramKb": 640,
   "parameters": { "cpu": "8086" },
   "components": [
     { "componentId": "ega", "slotId": "slot1" },

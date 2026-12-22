@@ -79,7 +79,7 @@ public sealed partial class KayproViewModel :
         var configuration = Configuration;
         var profile = Catalog.Presets.FirstOrDefault(item => item.BoardKey == configuration.BoardKey
             && item.Parameter("romSet") == configuration.Parameter("romSet", "builtin")
-            && item.RamKb == configuration.RamKb && (configuration.ClockHz is null || item.ClockHz == configuration.ClockHz));
+            && item.NumberParameter(MachineConfiguration.RamParameter) == configuration.NumberParameter(MachineConfiguration.RamParameter) && (configuration.NumberParameter(MachineConfiguration.ClockParameter) is null || item.NumberParameter(MachineConfiguration.ClockParameter) == configuration.NumberParameter(MachineConfiguration.ClockParameter)));
         if (profile is null || !new ConfigurationValidator(Catalog).ValidateForStart(configuration, RomSets).IsValid)
         {
             ConfigurationRefusal = Loc.Format("Configurator_Invalid", 1);

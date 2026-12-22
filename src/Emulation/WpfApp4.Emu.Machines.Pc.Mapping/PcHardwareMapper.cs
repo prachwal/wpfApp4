@@ -98,9 +98,9 @@ public static class PcHardwareMapper
     public static string BoardProcessor(BoardSpec board) =>
         board.ParameterList.FirstOrDefault(parameter => parameter.Key == CpuParameter)?.Default ?? CoprocessorNaming.DefaultCpu;
 
-    public static int RamKb(MachineConfiguration configuration, BoardSpec board) => Within(configuration.RamKb, board.RamKb, board.DefaultRamKb);
+    public static int RamKb(MachineConfiguration configuration, BoardSpec board) => Within(configuration.NumberParameter(MachineConfiguration.RamParameter) is { } ram && ram <= int.MaxValue ? (int)ram : null, board.RamKb, board.DefaultRamKb);
 
-    public static long ClockHz(MachineConfiguration configuration, BoardSpec board) => Within(configuration.ClockHz, board.ClocksHz, board.DefaultClockHz);
+    public static long ClockHz(MachineConfiguration configuration, BoardSpec board) => Within(configuration.NumberParameter(MachineConfiguration.ClockParameter), board.ClocksHz, board.DefaultClockHz);
 
     /// <summary>
     /// Full path of the BIOS chosen by the <c>bios</c> parameter, or null when none is chosen. The path stays inside
@@ -139,11 +139,11 @@ public static class PcHardwareMapper
             Com1: serial.Com1,
             SerialMouse: serial.SerialMouse,
             LptPrinter: Attached(configuration, ParallelCards, AttachmentIds.ParallelPrinter) is not null,
-            Cassette: configuration.Has(PcTileIds.Cassette),
+            Cassette: configuration.Has(CardIds.Cassette),
             VgaAdapter: HasVga(configuration),
             AtCompatibleFdc: configuration.Has(CardIds.PlanarFdc),
             Floppy35720: configuration.Has(CardIds.PlanarFdc),
-            Coprocessor: configuration.Has(PcTileIds.Coprocessor),
+            Coprocessor: configuration.Has(CardIds.Coprocessor),
             McgaAdapter: configuration.Has(CardIds.Mcga),
             SoundBlasterJumpers: SoundBlasterJumpers(configuration),
             Com1Jumpers: serial.Com1Jumpers,
@@ -151,7 +151,7 @@ public static class PcHardwareMapper
             Com2: serial.Com2,
             Com2Jumpers: serial.Com2Jumpers,
             SerialMouseOnCom2: serial.SerialMouseOnCom2,
-            VirtMouse: configuration.Has(PcTileIds.VirtMouse),
+            VirtMouse: configuration.Has(CardIds.VirtMouse),
             Timing: board.TimingOrDefault,
             Is8088: Processor(configuration, board) == "8088",
             XtSwitches: board.Key == PcBoards.Ibm5160Key,
@@ -168,7 +168,7 @@ public static class PcHardwareMapper
             EgaAdapter: HasEga(configuration),
             DriveB: HasDriveB(configuration),
             HardDiskInstalled: hardDiskImage && Attached(configuration, DiskCards, "hd0", AttachmentIds.HardDiskImage) is not null,
-            Coprocessor: configuration.Has(PcTileIds.Coprocessor),
+            Coprocessor: configuration.Has(CardIds.Coprocessor),
             DriveAType: CmosFloppyType(Attachment(configuration, AtControllers, "driveA")),
             DriveBType: Attachment(configuration, AtControllers, "driveB") is { } b ? CmosFloppyType(b) : null,
             SecondHardDisk: secondHardDiskImage && Attached(configuration, DiskCards, "hd1", AttachmentIds.HardDiskImage) is not null,
@@ -176,8 +176,8 @@ public static class PcHardwareMapper
             SoundBlaster: HasSoundBlaster(configuration),
             Com1: serial.Com1,
             SerialMouse: serial.SerialMouse,
-            Ps2Mouse: configuration.Has(PcTileIds.Ps2Mouse),
-            VirtMouse: configuration.Has(PcTileIds.VirtMouse),
+            Ps2Mouse: configuration.Has(CardIds.Ps2Mouse),
+            VirtMouse: configuration.Has(CardIds.VirtMouse),
             MdaAdapter: configuration.Has(CardIds.Mda),
             HerculesAdapter: configuration.Has(CardIds.Hercules),
             VgaAdapter: HasVga(configuration),
@@ -203,13 +203,13 @@ public static class PcHardwareMapper
             DriveB: HasDriveB(configuration),
             HardDiskInstalled: hardDiskImage && Attached(configuration, DiskCards, "hd0", AttachmentIds.HardDiskImage) is not null,
             SecondHardDisk: secondHardDiskImage && Attached(configuration, DiskCards, "hd1", AttachmentIds.HardDiskImage) is not null,
-            Coprocessor: configuration.Has(PcTileIds.Coprocessor),
+            Coprocessor: configuration.Has(CardIds.Coprocessor),
             AdLib: configuration.Has(CardIds.AdLib),
             SoundBlaster: HasSoundBlaster(configuration),
             Com1: serial.Com1,
             SerialMouse: serial.SerialMouse,
-            Ps2Mouse: configuration.Has(PcTileIds.Ps2Mouse),
-            VirtMouse: configuration.Has(PcTileIds.VirtMouse),
+            Ps2Mouse: configuration.Has(CardIds.Ps2Mouse),
+            VirtMouse: configuration.Has(CardIds.VirtMouse),
             Lpt1: HasAny(configuration, ParallelCards),
             CdRom: Attached(configuration, DiskCards, "cd0", AttachmentIds.CdRomImage) is not null,
             Network: Network(configuration),
@@ -340,7 +340,7 @@ public static class PcHardwareMapper
 
     /// <summary>Image of the hd0 hard disk (<c>image</c> setting of a hdd-image), or null.</summary>
     public static string? HardDiskImage(MachineConfiguration configuration) =>
-        Attachment(configuration, DiskCards, "hd0") is { AttachmentId: AttachmentIds.HardDiskImage } a ? Setting(a, "image") ?? configuration.HardDiskImage : null;
+        Attachment(configuration, DiskCards, "hd0") is { AttachmentId: AttachmentIds.HardDiskImage } a ? Setting(a, "image") : null;
 
     /// <summary>A hdd-folder attachment: the drive (<c>hd0</c> = C:, <c>hd1</c> = D:) and its <c>path</c> setting (relative to the image directory; null when missing).</summary>
     public readonly record struct HostFolderRequest(string Point, string? Path);
@@ -361,7 +361,7 @@ public static class PcHardwareMapper
 
     /// <summary>Image in drive A: (<c>image</c> setting), or null.</summary>
     public static string? FloppyAImage(MachineConfiguration configuration) =>
-        Attachment(configuration, FloppyControllers, "driveA") is { } a ? Setting(a, "image") ?? configuration.FloppyAImage : null;
+        Attachment(configuration, FloppyControllers, "driveA") is { } a ? Setting(a, "image") : null;
 
     /// <summary>An image the configuration names for a drive: <c>Point</c> is hd0, driveA, driveB or cd0; <c>Path</c> as stored (relative to the image directory, not checked here); <c>Writable</c> from the <c>writable</c> setting (a CD never is).</summary>
     public readonly record struct ConfiguredImage(string Point, string Path, bool Writable);
@@ -399,7 +399,7 @@ public static class PcHardwareMapper
         var bios = configuration.Parameter(BiosParameter);
         Add(!string.IsNullOrWhiteSpace(bios) && !(board.Key == PcBoards.Ibm5170Key && bios == PcBoards.Atlas286Bios), PcMappingGaps.Bios);
         if (at)
-            Add(configuration.Has(PcTileIds.Cassette) || Attached(configuration, ParallelCards, AttachmentIds.ParallelCovox) is not null
+            Add(configuration.Has(CardIds.Cassette) || Attached(configuration, ParallelCards, AttachmentIds.ParallelCovox) is not null
                 || Attached(configuration, ParallelCards, AttachmentIds.ParallelPrinter) is not null || Attached(configuration, [CardIds.MultiIo], AttachmentIds.GameJoystick) is not null,
                 PcMappingGaps.AtPeripherals);
         else
@@ -410,7 +410,7 @@ public static class PcHardwareMapper
     }
 
     private static bool ExactTiming(MachineConfiguration configuration, BoardSpec board) =>
-        board.OnboardList.Contains(PcTileIds.ExactTiming) ? configuration.Has(PcTileIds.ExactTiming) : board.TimingOrDefault.ExactPrefetch;
+        board.OnboardList.Contains(CardIds.ExactTiming) ? configuration.Has(CardIds.ExactTiming) : board.TimingOrDefault.ExactPrefetch;
 
     private static bool HasVga(MachineConfiguration configuration) => configuration.Has(CardIds.Vga) || configuration.Has(CardIds.PlanarVga);
 

@@ -1,3 +1,4 @@
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using System.Buffers.Binary;
 using System.ComponentModel;
 using System.Globalization;
@@ -43,10 +44,10 @@ public sealed class Atari800ViewModelTests
         Assert.True(vm.SetConfiguration(target));
         Assert.True(vm.Reset());
         Assert.Equal(target.Id, session.SelectedProfile.Id);
-        Assert.Equal(128, vm.ActiveConfiguration?.RamKb);
-        Assert.Equal<long?>(Atari800Profile.Atari130XePal.ClockHz, vm.ActiveConfiguration?.ClockHz);
+        Assert.Equal(128, vm.ActiveConfiguration?.NumberParameter(MachineConfiguration.RamParameter));
+        Assert.Equal<long?>(Atari800Profile.Atari130XePal.ClockHz, vm.ActiveConfiguration?.NumberParameter(MachineConfiguration.ClockParameter));
 
-        Assert.True(vm.SetConfiguration(target with { RamKb = 256 }));
+        Assert.True(vm.SetConfiguration(target.WithNumberParameter(MachineConfiguration.RamParameter, 256)));
         Assert.False(vm.Reset());
         Assert.NotNull(vm.ConfigurationRefusal);
         Assert.Equal(target.Id, session.SelectedProfile.Id);

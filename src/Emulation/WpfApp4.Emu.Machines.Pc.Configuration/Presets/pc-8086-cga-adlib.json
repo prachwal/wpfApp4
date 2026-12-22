@@ -1,9 +1,7 @@
 {
-  "schema": 2,
   "id": "pc-8086-cga-adlib",
   "name": "8086 (CGA, AdLib, HDD)",
   "boardKey": "ibm-pc-5160",
-  "ramKb": 640,
   "parameters": { "cpu": "8086" },
   "components": [
     { "componentId": "cga", "slotId": "slot1" },

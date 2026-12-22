@@ -34,10 +34,6 @@ public sealed class ConfigurationValidator(ConfigurationCatalog catalog) : IConf
                     : Error("parameter-value", [key, value], parameterKey: key));
         }
 
-        // RAM tylko gdy płyta deklaruje listę i konfiguracja ją ustawia.
-        if (configuration.RamKb is { } ram && board.RamKb.Count > 0 && !board.RamKb.Contains(ram))
-            issues.Add(Error("ram-value", [ram.ToString(System.Globalization.CultureInfo.InvariantCulture), board.Key]));
-
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var occupiedSlots = new Dictionary<string, string>(StringComparer.Ordinal);
         var groups = new Dictionary<string, List<PlacedComponent>>(StringComparer.Ordinal);

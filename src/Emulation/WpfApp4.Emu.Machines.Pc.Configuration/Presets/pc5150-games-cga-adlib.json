@@ -1,9 +1,7 @@
 {
-  "schema": 2,
   "id": "pc5150-games-cga-adlib",
   "name": "PC 5150 games (CGA, AdLib)",
   "boardKey": "ibm-pc-5150",
-  "ramKb": 640,
   "components": [
     {"componentId": "cga", "slotId": "slot1"},
     {"componentId": "fdc", "slotId": "slot2", "attachments": {"driveA": {"attachmentId": "floppy-525-360"}, "driveB": {"attachmentId": "floppy-525-360"}}},
@@ -12,5 +10,8 @@
     {"componentId": "exacttiming"},
     {"componentId": "adlib", "slotId": "slot5"},
     {"componentId": "virtmouse"}
-  ]
+  ],
+  "parameters": {
+    "ram": "640"
+  }
 }

@@ -38,8 +38,8 @@ public sealed class ConfiguratorViewModelTests : IDisposable
         page.HasMachine.Should().BeTrue();
         page.BoardName.Should().Be("Test board");
         page.Rows.Select(row => row.CardName).Should().Equal("VID", "Configurator_EmptySlot");
-        page.SelectedRamKb.Should().Be(128);
-        page.SelectedClockHz.Should().Be(1000);
+        page.Parameters.Single(p => p.Key == "ram").Selected!.Value.Should().Be("128");
+        page.Parameters.Single(p => p.Key == "clock").Selected!.Value.Should().Be("1000");
         page.Palette.Select(item => item.CardId).Should().Equal("video", "serial", "serial2");
         page.Palette[0].AvailabilityText.Should().Be("already-present");
         page.FreeSlotsText.Should().StartWith("Configurator_FreeSlots");
@@ -134,12 +134,12 @@ public sealed class ConfiguratorViewModelTests : IDisposable
     {
         (ConfiguratorViewModel page, FakeConfigurableMachine machine, _) = Create();
 
-        page.SelectedRamKb = 64;
-        page.SelectedClockHz = 2000;
-        page.Parameters.Single().Selected = page.Parameters.Single().Options[1];
+        page.Parameters.Single(p => p.Key == "ram").Selected = page.Parameters.Single(p => p.Key == "ram").Options.Single(o => o.Value == "64");
+        page.Parameters.Single(p => p.Key == "clock").Selected = page.Parameters.Single(p => p.Key == "clock").Options.Single(o => o.Value == "2000");
+        page.Parameters.Single(p => p.Key == "cpu").Selected = page.Parameters.Single(p => p.Key == "cpu").Options[1];
 
-        machine.Configuration.RamKb.Should().Be(64);
-        machine.Configuration.ClockHz.Should().Be(2000);
+        machine.Configuration.NumberParameter("ram").Should().Be(64);
+        machine.Configuration.NumberParameter("clock").Should().Be(2000);
         machine.Configuration.Parameter("cpu").Should().Be("b");
     }
 
@@ -164,7 +164,7 @@ public sealed class ConfiguratorViewModelTests : IDisposable
     {
         (ConfiguratorViewModel page, FakeConfigurableMachine machine, _) = Create(new PlacedComponent("video", "slot1"));
         machine.ActiveConfiguration = machine.Configuration;
-        page.SelectedRamKb = 64;
+        page.Parameters.Single(p => p.Key == "ram").Selected = page.Parameters.Single(p => p.Key == "ram").Options.Single(o => o.Value == "64");
         page.ResetPending.Should().BeTrue();
 
         page.ApplyCommand.Execute(null);
@@ -205,11 +205,11 @@ public sealed class ConfiguratorViewModelTests : IDisposable
     {
         (ConfiguratorViewModel page, FakeConfigurableMachine machine, _) = Create(new PlacedComponent("video", "slot1"));
         machine.ActiveConfiguration = machine.Configuration;
-        page.SelectedRamKb = 64;
+        page.Parameters.Single(p => p.Key == "ram").Selected = page.Parameters.Single(p => p.Key == "ram").Options.Single(o => o.Value == "64");
 
         page.RevertCommand.Execute(null);
 
-        machine.Configuration.RamKb.Should().BeNull();
+        machine.Configuration.NumberParameter("ram").Should().BeNull();
         page.ResetPending.Should().BeFalse();
     }
 
@@ -231,7 +231,7 @@ public sealed class ConfiguratorViewModelTests : IDisposable
         machine.SetConfiguration(TestCatalog.Start(new PlacedComponent("video", "slot2")).With(64));
 
         page.Rows[1].CardId.Should().Be("video");
-        page.SelectedRamKb.Should().Be(64);
+        page.Parameters.Single(p => p.Key == "ram").Selected!.Value.Should().Be("64");
     }
 
     [Fact]
@@ -287,7 +287,7 @@ public sealed class ConfiguratorViewModelTests : IDisposable
         (ConfiguratorViewModel page, FakeConfigurableMachine machine, _) = Create();
         _ = Directory.CreateDirectory(_directory);
         string path = Path.Combine(_directory, "bad.json");
-        File.WriteAllText(path, """{"schema":2,"id":"bad","name":"Bad","boardKey":"b1","components":[],"hardDiskImage":"..\\..\\x"}""");
+        File.WriteAllText(path, """{"id":"bad","name":"Bad","boardKey":"b1","components":[],"hardDiskImage":"..\\..\\x"}""");
         _dialogs.ImportPath = path;
 
         page.ImportCommand.Execute(null);
@@ -334,5 +334,5 @@ public sealed class ConfiguratorViewModelTests : IDisposable
 
 internal static class ConfigurationTestExtensions
 {
-    public static MachineConfiguration With(this MachineConfiguration configuration, int ramKb) => configuration with { RamKb = ramKb };
+    public static MachineConfiguration With(this MachineConfiguration configuration, int ramKb) => configuration.WithNumberParameter(MachineConfiguration.RamParameter, ramKb);
 }

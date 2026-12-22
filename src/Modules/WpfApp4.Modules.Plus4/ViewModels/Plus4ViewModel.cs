@@ -35,8 +35,8 @@ public sealed class Plus4ViewModel : CbmHomeViewModel
     {
         var preset = Catalog.Presets.FirstOrDefault(item => item.BoardKey == configuration.BoardKey
             && item.Parameter("romSet") == configuration.Parameter("romSet", "pal"));
-        return preset is not null && configuration.RamKb == preset.RamKb
-            && (configuration.ClockHz is null || configuration.ClockHz == preset.ClockHz)
+        return preset is not null && configuration.NumberParameter(MachineConfiguration.RamParameter) == preset.NumberParameter(MachineConfiguration.RamParameter)
+            && (configuration.NumberParameter(MachineConfiguration.ClockParameter) is null || configuration.NumberParameter(MachineConfiguration.ClockParameter) == preset.NumberParameter(MachineConfiguration.ClockParameter))
             && _session.Configure(preset.Id, 0);
     }
 

@@ -52,7 +52,7 @@ public sealed class CpmViewModelTests : IDisposable
     [Fact]
     public void ConfigurationAppliesOnResetAndSurvivesStateRestore()
     {
-        MachineConfiguration config = CpmConfigurations.For(CpmProfile.All[1]) with { ClockHz = 3_000_000 };
+        MachineConfiguration config = CpmConfigurations.For(CpmProfile.All[1]).WithNumberParameter(MachineConfiguration.ClockParameter, 3_000_000);
         Assert.True(_vm.SetConfiguration(config));
         Assert.Equal("Zilog Z80", _vm.CpuArchitecture);
         Assert.True(_vm.Reset());

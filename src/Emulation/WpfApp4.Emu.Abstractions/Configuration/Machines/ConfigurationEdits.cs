@@ -103,15 +103,6 @@ public static class ConfigurationEdits
         return Replace(configuration, placed, placed with { Attachments = attachments.Count == 0 ? null : attachments });
     }
 
-    /// <summary>Sets the board's RAM (KB) and/or clock (Hz) to one of the values the board offers; null leaves it as it is.</summary>
-    public static EditResult SetBoard(ConfigurationCatalog catalog, MachineConfiguration configuration, int? ramKb, long? clockHz)
-    {
-        if (catalog.Board(configuration.BoardKey) is not { } board) return Fail("unknown-board", configuration.BoardKey);
-        if (ramKb is { } ram && !board.RamKb.Contains(ram)) return Fail("ram-value", ram.ToString(System.Globalization.CultureInfo.InvariantCulture), string.Join(", ", board.RamKb));
-        if (clockHz is { } clock && !board.ClocksHz.Contains(clock)) return Fail("clock-value", clock.ToString(System.Globalization.CultureInfo.InvariantCulture), string.Join(", ", board.ClocksHz));
-        return new(configuration with { RamKb = ramKb ?? configuration.RamKb, ClockHz = clockHz ?? configuration.ClockHz });
-    }
-
     /// <summary>Sets a board parameter (cpu, bios, region...) to one of its listed options.</summary>
     public static EditResult SetParameter(ConfigurationCatalog catalog, MachineConfiguration configuration, string key, string value)
     {

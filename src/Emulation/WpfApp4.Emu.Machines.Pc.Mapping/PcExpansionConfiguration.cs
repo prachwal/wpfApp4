@@ -24,7 +24,7 @@ public static class PcExpansionConfiguration
     /// <summary>The ids this bridge handles.</summary>
     public static readonly IReadOnlyList<string> Ids =
     [
-        CardIds.Hdc, CardIds.AdLib, CardIds.SoundBlaster, AttachmentIds.ParallelCovox, AttachmentIds.GameJoystick, Com1, SerialMouse, LptPrinter, PcTileIds.Cassette,
+        CardIds.Hdc, CardIds.AdLib, CardIds.SoundBlaster, AttachmentIds.ParallelCovox, AttachmentIds.GameJoystick, Com1, SerialMouse, LptPrinter, CardIds.Cassette,
     ];
 
     /// <summary>The configuration with the expansion fitted (<paramref name="on"/>) or removed; an unchanged one when it already is so.</summary>
@@ -35,7 +35,7 @@ public static class PcExpansionConfiguration
         EditResult result = id switch
         {
             CardIds.Hdc => on && configuration.Has(CardIds.PlanarHdc) ? new(configuration) : Card(catalog, configuration, CardIds.Hdc, on),
-            CardIds.AdLib or CardIds.SoundBlaster or PcTileIds.Cassette => Card(catalog, configuration, id, on),
+            CardIds.AdLib or CardIds.SoundBlaster or CardIds.Cassette => Card(catalog, configuration, id, on),
             Com1 => SerialPort(catalog, configuration, on),
             SerialMouse => Device(catalog, configuration, SerialCards, AttachmentIds.SerialMouse, AttachmentKinds.Serial, on, host: null),
             LptPrinter => Device(catalog, configuration, ParallelCards, AttachmentIds.ParallelPrinter, AttachmentKinds.Parallel, on, host: CardIds.Parallel),

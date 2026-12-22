@@ -18,10 +18,11 @@ public static class PetConfigurations
             boards.Add(BoardCatalog.ParseBoard(reader.ReadToEnd()));
         }
         List<MachineConfiguration> presets = [.. PetModel.All.Select(model => new MachineConfiguration(model.Key, model.DisplayName, model.BoardKey, [],
-            RamKb: model.RamKb, BuiltIn: true, Parameters: new Dictionary<string, string> { ["romSet"] = model.RomSetId }))];
+            BuiltIn: true, Parameters: new Dictionary<string, string> { ["romSet"] = model.RomSetId })
+            .WithNumberParameter(MachineConfiguration.RamParameter, model.RamKb))];
         foreach (string cpu in new[] { "6809", "6502" })
-            presets.Add(new("superpet-" + cpu, "SuperPET SP9000 · " + cpu, "superpet-sp9000", [], RamKb: 32, BuiltIn: true,
-                Parameters: new Dictionary<string, string> { ["romSet"] = "waterloo", ["startupCpu"] = cpu }));
+            presets.Add(new MachineConfiguration("superpet-" + cpu, "SuperPET SP9000 · " + cpu, "superpet-sp9000", [], BuiltIn: true,
+                Parameters: new Dictionary<string, string> { ["romSet"] = "waterloo", ["startupCpu"] = cpu }).WithNumberParameter(MachineConfiguration.RamParameter, 32));
         return new("pet", boards, [], [], presets);
     }
 

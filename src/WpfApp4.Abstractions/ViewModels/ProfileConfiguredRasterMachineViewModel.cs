@@ -53,9 +53,7 @@ public abstract class ProfileConfiguredRasterMachineViewModel : RasterMachineVie
     protected override bool PrepareConfiguration()
     {
         var configuration = Configuration;
-        if (configuration.RamKb is not null || configuration.ClockHz is not null
-            || configuration.Components.Count != 0
-            || configuration.HardDiskImage is not null || configuration.FloppyAImage is not null
+        if (configuration.Components.Count != 0
             || !new ConfigurationValidator(Catalog).Validate(configuration).IsValid
             || !SelectProfile(configuration.BoardKey))
         {

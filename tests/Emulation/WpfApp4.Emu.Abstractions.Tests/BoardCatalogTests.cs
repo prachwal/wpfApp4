@@ -20,7 +20,7 @@ public sealed class BoardCatalogTests
         var board = BoardCatalog.ParseBoard(json);
         Assert.Equal(json, BoardCatalog.SerializeBoard(board));
         Assert.Equal("original", Assert.Single(board.RomSetList).Id);
-        Assert.Equal(3, board.ParameterList.Count);
+        Assert.Equal(5, board.ParameterList.Count);
         Assert.Same(board, new BoardCatalog([board]).Find("RETRO"));
         Assert.Contains("\"romSets\"", json, StringComparison.Ordinal);
     }

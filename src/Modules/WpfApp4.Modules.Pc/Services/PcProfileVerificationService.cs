@@ -56,7 +56,7 @@ public sealed class PcProfileVerificationService(string directory) : IProfileVer
     {
         MachineConfiguration normalized = configuration with
         {
-            Id = preset.Id, Name = preset.Name, BuiltIn = preset.BuiltIn, Schema = preset.Schema
+            Id = preset.Id, Name = preset.Name, BuiltIn = preset.BuiltIn
         };
         return JsonNode.DeepEquals(JsonNode.Parse(ConfigurationFile.Serialize(preset)),
             JsonNode.Parse(ConfigurationFile.Serialize(normalized)));

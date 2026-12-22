@@ -1,3 +1,4 @@
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using System.ComponentModel;
 using System.Globalization;
 using System.IO;
@@ -45,7 +46,7 @@ public class MtxModuleTests
         Assert.True(vm.Reset());
         Assert.Equal(MtxMachine.ProfileMtx500, session.SelectedProfileId);
         Assert.Equal(target.BoardKey, vm.ActiveConfiguration!.BoardKey);
-        Assert.True(vm.SetConfiguration(target with { RamKb = 123 }));
+        Assert.True(vm.SetConfiguration(target.WithNumberParameter(MachineConfiguration.RamParameter, 123)));
         Assert.True(vm.Reset());
         Assert.NotNull(vm.ConfigurationRefusal);
         Assert.Equal(MtxMachine.ProfileMtx500, session.SelectedProfileId);

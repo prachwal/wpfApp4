@@ -11,19 +11,20 @@ public static class CpmConfigurations
 
     public static ConfigurationCatalog Catalog { get; } = new("cpm", [Board], [], [],
         [.. CpmProfile.All.Select(profile => new MachineConfiguration(profile.Id, profile.DisplayName, Board.Key, [],
-            RamKb: 64, ClockHz: profile.ClockHz, BuiltIn: true,
-            Parameters: new Dictionary<string, string> { ["cpu"] = CpuKey(profile.Cpu) }))]);
+            BuiltIn: true,
+            Parameters: new Dictionary<string, string> { ["cpu"] = CpuKey(profile.Cpu) })
+            .WithNumberParameter(MachineConfiguration.RamParameter, 64).WithNumberParameter(MachineConfiguration.ClockParameter, profile.ClockHz))]);
 
     public static MachineConfiguration For(CpmProfile profile) => Catalog.Presets.Single(item => item.Id == profile.Id);
 
     public static CpmProfile? Resolve(MachineConfiguration configuration)
     {
         if (configuration.BoardKey != Board.Key || !new ConfigurationValidator(Catalog).Validate(configuration).IsValid
-            || configuration.ClockHz is { } clock && !Board.ClocksHz.Contains(clock))
+            || configuration.NumberParameter(MachineConfiguration.ClockParameter) is { } clock && !Board.ClocksHz.Contains(clock))
             return null;
         string cpu = configuration.Parameter("cpu", "z80")!;
         CpmProfile? profile = CpmProfile.All.FirstOrDefault(item => CpuKey(item.Cpu) == cpu);
-        return profile is null ? null : profile with { ClockHz = (int)(configuration.ClockHz ?? profile.ClockHz) };
+        return profile is null ? null : profile with { ClockHz = (int)(configuration.NumberParameter(MachineConfiguration.ClockParameter) ?? profile.ClockHz) };
     }
 
     private static string CpuKey(CpmCpu cpu) => cpu switch

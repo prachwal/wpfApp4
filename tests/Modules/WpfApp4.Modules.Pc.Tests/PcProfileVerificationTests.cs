@@ -27,7 +27,7 @@ public sealed class PcProfileVerificationTests : IDisposable
         Assert.Equal("no-report", _service.Inspect(_catalog, preset).State);
         WriteReport(preset);
         Assert.True(_service.Inspect(_catalog, preset with { Id = "my-profile", Name = "My profile" }).IsVerified);
-        Assert.Equal("unmatched", _service.Inspect(_catalog, preset with { ClockHz = 123 }).State);
+        Assert.Equal("unmatched", _service.Inspect(_catalog, preset.WithNumberParameter(MachineConfiguration.ClockParameter, 123)).State);
     }
 
     [Theory]

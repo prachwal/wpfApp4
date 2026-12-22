@@ -15,7 +15,7 @@ public static class MachineConfigureTool
     public const string Name = "machine_configure";
 
     public static readonly string[] Actions =
-        ["get", "set", "apply", "revert", "load", "save", "list", "delete", "place", "remove", "jumper", "attach", "detach", "board", "parameter"];
+        ["get", "set", "apply", "revert", "load", "save", "list", "delete", "place", "remove", "jumper", "attach", "detach", "parameter"];
 
     /// <summary>Actions that only look: they never add a machine to the start page.</summary>
     public static bool IsReadOnly(string action) => action is "get" or "save" or "list" or "delete";
@@ -38,7 +38,7 @@ public static class MachineConfigureTool
             ["name"] = Name,
             ["description"] = "The board, cards in slots, jumpers and devices on the card connectors of a machine built from a configuration (IBM PC: XT, AT and PS/2 boards); 8-bit machines: use set_expansion. "
                 + "'get' returns the saved configuration, cards (slot, jumpers, resources as hex ranges, connectors), freeSlots, valid, issues (code and message in the UI language), resetPending (a running machine was built from another configuration) and, with includeCatalog, what can be put on the board. "
-                + "'set' replaces the whole configuration (configuration: the JSON of 'get', schema 2); one with errors is stored too, so it can be corrected. 'place', 'remove', 'jumper', 'attach' and 'detach' change one thing (componentId, optional slotId, key/value, pointId, attachmentId, settings); 'board' sets ramKb and/or clockHz (one of the board's options) and 'parameter' sets a board parameter (key such as cpu, value one of its options). "
+                + "'set' replaces the whole configuration (configuration: the JSON of 'get'); one with errors is stored too, so it can be corrected. 'place', 'remove', 'jumper', 'attach' and 'detach' change one thing (componentId, optional slotId, key/value, pointId, attachmentId, settings); 'parameter' sets a board parameter (key such as cpu, value one of its options). "
                 + "Nothing resets the machine except 'apply' (and set_expansion): the machine is built from the saved configuration at its next power-on or reset; 'apply' resets it now and is refused, with the reason, when the configuration has errors or asks for something the machine cannot do yet. 'revert' returns to what the running machine was built from. "
                 + "'load' takes presetId (a built-in preset or a library profile) or filePath (an absolute .json file; size, ids and paths are checked, no path may be absolute or contain '..'). 'save' stores the configuration in the profile library (name, optional filePath inside the library directory): the same name as the current configuration overwrites its profile, another name creates a NEW profile (new id from the name) and the old one stays; 'list' and 'delete' (configId) work on the library. "
                 + "Serial-host and network devices are stored only: connections open when the user consents in the machine's panel, never from here. " + overview + ".",
@@ -49,7 +49,7 @@ public static class MachineConfigureTool
                 {
                     ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "A machine with a configuration, 'pc' or an instance such as 'pc-2' (see 'machines' in app_get_state). A type that is not on the start page is added by an action that changes something; get, save, list and delete are refused for it." },
                     ["action"] = new JsonObject { ["type"] = "string", ["enum"] = ToJsonArray(Actions), ["default"] = "get" },
-                    ["configuration"] = new JsonObject { ["type"] = "object", ["description"] = "set: the whole configuration (id, name, boardKey, components, optional ramKb, clockHz, parameters, schema 2)." },
+                    ["configuration"] = new JsonObject { ["type"] = "object", ["description"] = "set: the whole configuration (id, name, boardKey, components, parameters and optional image paths)." },
                     ["presetId"] = new JsonObject { ["type"] = "string", ["description"] = "load: id of a built-in preset or a library profile." },
                     ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "load: absolute path of a .json configuration file. save: optional path inside the library directory; the file name without .json is the profile id." },
                     ["name"] = new JsonObject { ["type"] = "string", ["description"] = "save: the profile's name (default: the configuration's name). A name different from the current configuration's creates a new profile; the old one is kept." },
@@ -58,8 +58,6 @@ public static class MachineConfigureTool
                     ["componentId"] = new JsonObject { ["type"] = "string", ["description"] = "place, remove, jumper, attach, detach: a card id." },
                     ["slotId"] = new JsonObject { ["type"] = "string", ["description"] = "place: the slot (default: the first free one that fits). remove, jumper, attach, detach: which card when two are fitted." },
                     ["key"] = new JsonObject { ["type"] = "string", ["description"] = "jumper: the jumper's key. parameter: the board parameter's key." },
-                    ["ramKb"] = new JsonObject { ["type"] = "integer", ["description"] = "board: RAM in KB, one of the board's options." },
-                    ["clockHz"] = new JsonObject { ["type"] = "integer", ["description"] = "board: CPU clock in Hz, one of the board's options." },
                     ["value"] = new JsonObject { ["type"] = "string", ["description"] = "jumper: one of the jumper's options, such as '0x3F8'. parameter: one of the parameter's options." },
                     ["pointId"] = new JsonObject { ["type"] = "string", ["description"] = "attach, detach: the connector's id." },
                     ["attachmentId"] = new JsonObject { ["type"] = "string", ["description"] = "attach: the device's id (replaces what is on the connector)." },
@@ -136,9 +134,6 @@ public static class MachineConfigureTool
             case "detach":
                 ConfigurationWorkflow.Edit(controller, ConfigurationEdits.Detach(controller.Configuration, Required(args, "componentId"), Text(args, "slotId"), Required(args, "pointId")), action);
                 break;
-            case "board":
-                ConfigurationWorkflow.Edit(controller, ConfigurationEdits.SetBoard(catalog, controller.Configuration, Number<int>(args, "ramKb"), Number<long>(args, "clockHz")), action);
-                break;
             case "parameter":
                 ConfigurationWorkflow.Edit(controller, ConfigurationEdits.SetParameter(catalog, controller.Configuration, Required(args, "key"), Required(args, "value")), action);
                 break;
@@ -169,9 +164,6 @@ public static class MachineConfigureTool
     private static object Describe(MachineConfiguration item) => new { id = item.Id, name = item.Name, board = item.BoardKey, builtIn = item.BuiltIn };
 
     private static string? Text(JsonObject args, string name) => args[name] is JsonValue value && value.TryGetValue(out string? text) && !string.IsNullOrWhiteSpace(text) ? text : null;
-
-    private static T? Number<T>(JsonObject args, string name) where T : struct =>
-        args[name] is JsonValue value && value.TryGetValue(out T number) ? number : null;
 
     private static string Required(JsonObject args, string name) => Text(args, name) ?? throw new ArgumentException($"Parameter '{name}' is required.");
 

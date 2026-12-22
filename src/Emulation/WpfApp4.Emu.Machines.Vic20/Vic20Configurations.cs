@@ -21,7 +21,7 @@ public static class Vic20Configurations
     public static MachineConfiguration For(string region, int blocks)
     {
         var preset = Catalog.Presets.Single(item => item.Id == region);
-        return preset with { Parameters = new Dictionary<string, string>
+        return preset with { Parameters = new Dictionary<string, string>(preset.Parameters ?? new Dictionary<string, string>())
         {
             ["romSet"] = region, ["ramBlocks"] = blocks.ToString(CultureInfo.InvariantCulture)
         }};
@@ -34,9 +34,10 @@ public static class Vic20Configurations
         (Vic20RamBlocks)int.Parse(configuration.Parameter("ramBlocks", "0")!, CultureInfo.InvariantCulture);
 
     private static MachineConfiguration Create(string region, int blocks) =>
-        new(region, "VIC-20 " + region.ToUpperInvariant(), Board.Key, [], RamKb: 5,
-            ClockHz: region == "pal" ? Vic20Machine.PalClockHz : Vic20Machine.NtscClockHz, BuiltIn: true,
-            Parameters: new Dictionary<string, string> { ["romSet"] = region, ["ramBlocks"] = blocks.ToString(CultureInfo.InvariantCulture) });
+        new MachineConfiguration(region, "VIC-20 " + region.ToUpperInvariant(), Board.Key, [], BuiltIn: true,
+            Parameters: new Dictionary<string, string> { ["romSet"] = region, ["ramBlocks"] = blocks.ToString(CultureInfo.InvariantCulture) })
+            .WithNumberParameter(MachineConfiguration.RamParameter, 5)
+            .WithNumberParameter(MachineConfiguration.ClockParameter, region == "pal" ? Vic20Machine.PalClockHz : Vic20Machine.NtscClockHz);
 
     private static RomSetSpec RomSet(string region, string kernal) => new(region, region.ToUpperInvariant(), null,
         [new("basic", ["vic20/vic20-basic.901486-01.bin"]), new("kernal", ["vic20/" + kernal]),

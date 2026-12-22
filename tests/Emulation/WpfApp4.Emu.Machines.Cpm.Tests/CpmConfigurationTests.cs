@@ -1,3 +1,4 @@
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
 namespace WpfApp4.Emu.Machines.Cpm.Tests;
 
 public sealed class CpmConfigurationTests
@@ -13,7 +14,7 @@ public sealed class CpmConfigurationTests
         Assert.NotNull(profile);
         Assert.Equal(cpu, profile.Cpu);
         Assert.Equal(clock, profile.ClockHz);
-        Assert.Equal(64, config.RamKb);
+        Assert.Equal(64, config.NumberParameter(MachineConfiguration.RamParameter));
     }
 
     [Fact]
@@ -21,8 +22,8 @@ public sealed class CpmConfigurationTests
     {
         var config = CpmConfigurations.For(CpmProfile.All[0]);
         Assert.Null(CpmConfigurations.Resolve(config with { BoardKey = "other" }));
-        Assert.Null(CpmConfigurations.Resolve(config with { RamKb = 32 }));
-        Assert.Null(CpmConfigurations.Resolve(config with { ClockHz = 1 }));
+        Assert.Null(CpmConfigurations.Resolve(config.WithNumberParameter(MachineConfiguration.RamParameter, 32)));
+        Assert.Null(CpmConfigurations.Resolve(config.WithNumberParameter(MachineConfiguration.ClockParameter, 1)));
         Assert.Null(CpmConfigurations.Resolve(config with { Parameters = new Dictionary<string, string> { ["cpu"] = "6809" } }));
     }
 }

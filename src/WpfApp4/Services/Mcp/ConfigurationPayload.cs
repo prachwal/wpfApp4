@@ -72,10 +72,6 @@ public static class ConfigurationPayload
     {
         ["key"] = board.Key,
         ["name"] = board.DisplayName,
-        ["ramKb"] = configuration.RamKb ?? board.DefaultRamKb,
-        ["ramOptionsKb"] = new JsonArray([.. board.RamKb.Select(value => (JsonNode?)JsonValue.Create(value))]),
-        ["clockHz"] = configuration.ClockHz ?? board.DefaultClockHz,
-        ["clockOptionsHz"] = new JsonArray([.. board.ClocksHz.Select(value => (JsonNode?)JsonValue.Create(value))]),
         ["slots"] = new JsonArray([.. board.Slots.Select(slot => (JsonNode?)new JsonObject { ["id"] = slot.Id, ["bus"] = slot.Bus.ToString(), ["label"] = slot.Label })]),
         ["builtIn"] = new JsonArray([.. board.PlanarList.Select(id => (JsonNode?)JsonValue.Create(id))]),
         ["parameters"] = new JsonArray([.. board.ParameterList.Select(parameter => (JsonNode?)new JsonObject

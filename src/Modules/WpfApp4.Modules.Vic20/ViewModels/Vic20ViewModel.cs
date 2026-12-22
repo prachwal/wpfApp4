@@ -54,8 +54,8 @@ public sealed partial class Vic20ViewModel : CbmHomeViewModel
     {
         string region = configuration.Parameter("romSet", "pal")!;
         var preset = Catalog.Presets.FirstOrDefault(item => item.Id == region);
-        if (preset is null || configuration.RamKb != 5
-            || (configuration.ClockHz is { } clock && clock != preset.ClockHz)) return false;
+        if (preset is null || configuration.NumberParameter(MachineConfiguration.RamParameter) != 5
+            || (configuration.NumberParameter(MachineConfiguration.ClockParameter) is { } clock && clock != preset.NumberParameter(MachineConfiguration.ClockParameter))) return false;
         var blocks = Vic20Configurations.RamBlocksFor(configuration);
         if (!_session.Configure(region, (int)blocks)) return false;
         SaveRamBlocks(blocks);

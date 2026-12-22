@@ -18,9 +18,9 @@ public sealed class PetConfigurationTests
         var configuration = PetConfigurations.Configuration(model);
         var validator = new ConfigurationValidator(PetConfigurations.Catalog);
         Assert.Equal(board, configuration.BoardKey);
-        Assert.Equal(ramKb, configuration.RamKb);
+        Assert.Equal(ramKb, configuration.NumberParameter(MachineConfiguration.RamParameter));
         Assert.True(validator.Validate(configuration).IsValid);
-        Assert.False(validator.Validate(configuration with { RamKb = 7 }).IsValid);
+        Assert.False(validator.Validate(configuration.WithNumberParameter(MachineConfiguration.RamParameter, 7)).IsValid);
         var roms = new PetRomSet(new byte[model.BasicSize], new byte[PetRomSet.EditorSize],
             new byte[PetRomSet.KernalSize], new byte[PetRomSet.CharactersSize]);
         var bus = new PetBus(model, roms, new PetKeyboard(roms.Editor.Span, model.BusinessKeyboard));

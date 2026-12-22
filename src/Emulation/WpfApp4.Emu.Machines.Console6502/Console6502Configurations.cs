@@ -9,7 +9,8 @@ public static class Console6502Configurations
 
     public static ConfigurationCatalog Catalog { get; } = new("console6502", [Board], [], [],
         [.. Console6502Profile.All.Select(profile => new MachineConfiguration(profile.Id, profile.DisplayName,
-            Board.Key, [], RamKb: 32, ClockHz: profile.ClockHz, BuiltIn: true))]);
+            Board.Key, [], BuiltIn: true)
+            .WithNumberParameter(MachineConfiguration.RamParameter, 32).WithNumberParameter(MachineConfiguration.ClockParameter, profile.ClockHz))]);
 
     public static MachineConfiguration For(Console6502Profile profile) =>
         Catalog.Presets.Single(preset => preset.Id == profile.Id);

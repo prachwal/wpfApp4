@@ -12,7 +12,7 @@ public sealed class Console6502ConfigurationTests
     {
         var config = Console6502Configurations.For(Console6502Profile.All[index]);
         Assert.True(new ConfigurationValidator(Console6502Configurations.Catalog).Validate(config).IsValid);
-        var machine = Console6502Machine.Create((int)config.ClockHz!.Value);
+        var machine = Console6502Machine.Create((int)config.NumberParameter(MachineConfiguration.ClockParameter)!.Value);
         Assert.Equal(clock, machine.Machine.Timing.CpuClockHz);
     }
 }

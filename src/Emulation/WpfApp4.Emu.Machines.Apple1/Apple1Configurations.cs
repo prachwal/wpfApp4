@@ -25,11 +25,12 @@ public static class Apple1Configurations
         RomSets.Single(set => set.Id == configuration.Parameter("romSet"));
 
     private static MachineConfiguration Create(Apple1Profile profile, int ramKb) =>
-        new(profile.Id, profile.DisplayName, Board.Key, [], RamKb: ramKb, ClockHz: Apple1Machine.ClockHz, BuiltIn: true,
+        new MachineConfiguration(profile.Id, profile.DisplayName, Board.Key, [], BuiltIn: true,
             Parameters: new Dictionary<string, string> { ["romSet"] = profile.Firmware switch
             {
                 Apple1FirmwareKind.Woz => "woz", Apple1FirmwareKind.WozBasic => "basic",
                 Apple1FirmwareKind.MiniMonitor => "minimonitor", Apple1FirmwareKind.Krusader => "krusader",
                 _ => throw new ArgumentOutOfRangeException(nameof(profile))
-            }});
+            }}).WithNumberParameter(MachineConfiguration.RamParameter, ramKb)
+                .WithNumberParameter(MachineConfiguration.ClockParameter, Apple1Machine.ClockHz);
 }

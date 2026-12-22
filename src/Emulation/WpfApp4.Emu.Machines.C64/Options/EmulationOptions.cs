@@ -26,14 +26,8 @@ public sealed class EmulationOptions
     public string Apple1Firmware { get; set; } = "Woz";
     public string? Apple1MonitorRomPath { get; set; }
     public string? Apple1KrusaderRomPath { get; set; }
-    /// <summary>Obraz dysku Kaypro; ścieżka względna jest liczona od katalogu obrazów (Emulation:ImageDirectory).</summary>
-    public string? KayproDiskImagePath { get; set; }
-    public bool KayproDiskImageWritable { get; set; }
     public bool Kaypro4Model { get; set; }
     public string? KayproParallelPrinterPath { get; set; }
-    /// <summary>Obraz dyskietki wkładany do napędu A: IBM PC przy starcie (rozmiar wskazuje format: 160K…1.44M); ścieżka względna jest liczona od katalogu obrazów.</summary>
-    public string? PcFloppyAImagePath { get; set; }
-    public bool PcFloppyAImageWritable { get; set; }
     /// <summary>Użyj kontrolera FDC zgodnego z AT, z gęstymi formatami i rejestrem szybkości 3F7h.</summary>
     public bool PcAtCompatibleFloppyController { get; set; }
     /// <summary>BIOS IBM PC 5150 użytkownika; może to być obraz GLaBIOS 8 KiB, komplet ROM-ów IBM 40 KiB albo zrzut 64 KiB.</summary>
@@ -54,12 +48,6 @@ public sealed class EmulationOptions
     public string? PcXtIdeRomPath { get; set; }
     /// <summary>Połączony obraz Waterloo SuperPET 6809, adresy A000–BFFF, C000–DFFF i E000–FFFF (24 KiB).</summary>
     public string? SuperPetWaterlooRomPath { get; set; }
-    /// <summary>Obraz dysku twardego C: wkładany przy starcie IBM PC (geometria CHS wynika z rozmiaru pliku); ścieżka względna jest liczona od katalogu obrazów.</summary>
-    public string? PcHardDiskImagePath { get; set; }
-    public bool PcHardDiskImageWritable { get; set; }
-    /// <summary>Drugi dysk twardy (D:) AT 5170; musi istnieć. Zapis włączany osobno.</summary>
-    public string? PcHardDisk2ImagePath { get; set; }
-    public bool PcHardDisk2ImageWritable { get; set; }
     /// <summary>Opcjonalny, własny obraz 32 KiB ROM IBM Cassette BASIC, mapowany pod F6000h.</summary>
     public string? PcBasicRomPath { get; set; }
     /// <summary>Plik, do którego trafia wydruk z LPT1 IBM PC (dopisywany bajt po bajcie); puste = wydruk jest odrzucany.</summary>

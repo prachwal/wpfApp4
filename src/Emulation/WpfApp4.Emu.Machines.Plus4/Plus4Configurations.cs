@@ -28,10 +28,10 @@ public static class Plus4Configurations
             [new("romSet", "ROM", ParameterKind.RomSet, [], "pal")], RomSets);
 
     private static MachineConfiguration Preset(string board, string region) =>
-        new(board + "-" + region, board + " · " + region.ToUpperInvariant(), board, [],
-            RamKb: board == "plus4" ? 64 : 16,
-            ClockHz: region == "pal" ? Plus4Machine.PalClockHz : Plus4Machine.NtscClockHz,
-            BuiltIn: true, Parameters: new Dictionary<string, string> { ["romSet"] = region });
+        new MachineConfiguration(board + "-" + region, board + " · " + region.ToUpperInvariant(), board, [],
+            BuiltIn: true, Parameters: new Dictionary<string, string> { ["romSet"] = region })
+            .WithNumberParameter(MachineConfiguration.RamParameter, board == "plus4" ? 64 : 16)
+            .WithNumberParameter(MachineConfiguration.ClockParameter, region == "pal" ? Plus4Machine.PalClockHz : Plus4Machine.NtscClockHz);
 
     private static RomSetSpec RomSet(string region, string kernal) => new(region, region.ToUpperInvariant(), null,
         [new("basic", ["plus4/plus4-basic.318006-01.bin"]), new("kernal", ["plus4/" + kernal])]);

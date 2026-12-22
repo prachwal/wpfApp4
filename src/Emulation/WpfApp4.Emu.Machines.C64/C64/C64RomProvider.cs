@@ -18,11 +18,11 @@ public static class C64Configurations
         List<MachineConfiguration> presets = [];
         foreach (string region in new[] { "pal", "ntsc" })
         foreach (string rom in new[] { "original", "open", "builtin" })
-            presets.Add(new($"c64-{region}-{rom}", $"C64 {region.ToUpperInvariant()} {rom}", board.Key, [],
-                ClockHz: region == "pal" ? 985248 : 1022727, BuiltIn: true, Parameters: new Dictionary<string, string>
+            presets.Add(new MachineConfiguration($"c64-{region}-{rom}", $"C64 {region.ToUpperInvariant()} {rom}", board.Key, [],
+                BuiltIn: true, Parameters: new Dictionary<string, string>
                 {
                     ["romSet"] = rom, ["region"] = region, ["sid"] = region == "pal" ? "6581" : "8580"
-                }));
+                }).WithNumberParameter(MachineConfiguration.ClockParameter, region == "pal" ? 985248 : 1022727));
         return new("c64", [board], [], [], presets);
     }
 }

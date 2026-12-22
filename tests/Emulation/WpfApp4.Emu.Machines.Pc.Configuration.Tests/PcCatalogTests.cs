@@ -76,7 +76,8 @@ public sealed class PcCatalogTests
                 {
                     keys.Add(parameter.Label);
                     if (parameter.Help is { } help) keys.Add(help);
-                    foreach (var option in parameter.Options) keys.Add(option.Label);
+                    if (parameter.Kind is not (ParameterKind.Ram or ParameterKind.Clock))
+                        foreach (var option in parameter.Options) keys.Add(option.Label);
                 }
             }
         }

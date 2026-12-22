@@ -3,6 +3,11 @@ namespace WpfApp4.Emu.Machines.Pc.Configuration;
 /// <summary>Identyfikatory kart (elementów z gniazdem) z docs/emulation/machine-configurations.md, rewizja 2.</summary>
 public static class CardIds
 {
+    public const string Coprocessor = "coprocessor";
+    public const string Cassette = "cassette";
+    public const string ExactTiming = "exacttiming";
+    public const string Ps2Mouse = "ps2mouse";
+    public const string VirtMouse = "virtmouse";
     public const string Cga = "cga";
     public const string Mda = "mda";
     public const string Hercules = "hercules";

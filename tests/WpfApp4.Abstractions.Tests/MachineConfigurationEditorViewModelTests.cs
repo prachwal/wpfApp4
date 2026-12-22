@@ -49,7 +49,7 @@ public sealed class MachineConfigurationEditorViewModelTests
         controller.RomSets = new TestRomSets(available, missing);
         using MachineConfigurationEditorViewModel editor = new(new StubLoc());
         editor.Attach(controller, controller);
-        var parameter = Assert.Single(editor.BoardParameters);
+        var parameter = editor.BoardParameters.Single(item => item.Key == "romSet");
         Assert.Equal("✓ Available", parameter.Options[0].Label);
         Assert.Equal("✗ Missing", parameter.Options[1].Label);
         Assert.Contains("test/system.rom", parameter.Options[1].Detail, StringComparison.Ordinal);
@@ -73,10 +73,9 @@ public sealed class MachineConfigurationEditorViewModelTests
         Assert.True(editor.HasMachine);
         Assert.Equal("Test Board", editor.BoardName);
         Assert.Equal("Start", editor.ConfigurationName);
-        Assert.Equal([64, 128], editor.BoardRamOptions);
-        Assert.Equal([1000L, 2000L], editor.BoardClockOptions);
-        Assert.Single(editor.BoardParameters);
-        Assert.Equal("a", editor.BoardParameters[0].Selected?.Value);
+        Assert.Equal(["64", "128"], editor.BoardParameters.Single(item => item.Key == "ram").Options.Select(item => item.Value));
+        Assert.Equal(["1000", "2000"], editor.BoardParameters.Single(item => item.Key == "clock").Options.Select(item => item.Value));
+        Assert.Equal("a", editor.BoardParameters.Single(item => item.Key == "cpu").Selected?.Value);
         Assert.Equal(2, editor.Rows.Count);
         Assert.Equal("video", editor.Rows[0].CardId);
         Assert.Null(editor.Rows[1].CardId);
@@ -95,7 +94,7 @@ public sealed class MachineConfigurationEditorViewModelTests
         using MachineConfigurationEditorViewModel editor = new(new StubLoc());
         editor.Attach(controller, controller);
 
-        ConfigParameterViewModel cpuParam = editor.BoardParameters[0];
+        ConfigParameterViewModel cpuParam = editor.BoardParameters.Single(item => item.Key == "cpu");
         cpuParam.Selected = cpuParam.Options.Single(o => o.Value == "b");
 
         Assert.True(editor.ResetPending);
