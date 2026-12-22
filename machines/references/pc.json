@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "sources": {
+    "dhry": "https://github.com/Keith-S-Thompson/dhrystone/blob/master/v2.1/dhrystone.c",
+    "dhry21": "tools/dos/bench/README.md",
+    "t10": "docs/emulation/profile-verification.md",
+    "topbench": "https://gist.github.com/kubilus1/b8d58bb3f86e174238191197fdad99f0",
+    "landmark": "https://dosbenchmark.wordpress.com/research/landmark/",
+    "sst": "https://martypc.blogspot.com/2023/09/a-test-suite-for-intel-8088.html",
+    "sst286": "https://github.com/SingleStepTests/80286",
+    "martypc": "https://martypc.blogspot.com/2023/06/hardware-validating-emulator.html",
+    "86box": "https://86box.readthedocs.io/en/latest/dev/automation.html"
+  },
+  "profiles": {
+    "ibm-pc-5160": [
+      { "metric": "Dhrystone 1.1", "range": [259, 275], "unit": "Dhrystones/s", "confidence": "historical", "source": "dhry", "note": "PC/XT, Coherent, Mark Williams C, no-reg and reg" },
+      { "metric": "Dhrystone 2.1 DHRY8", "value": 517.8, "unit": "Dhrystones/s", "confidence": "calculated", "source": "t10", "calculation": "round(10352 * 18.2065 / 364, 1)", "note": "Emulator observation, not a hardware reference" },
+      { "metric": "TOPBENCH", "value": 4, "unit": "score", "confidence": "community", "source": "topbench", "note": "IBM PC/XT, UIDF075F0E6E" },
+      { "metric": "Landmark 2.00", "confidence": "unavailable", "source": "landmark", "note": "No matched hardware measurement identified" },
+      { "metric": "SST", "confidence": "hardware-vectors", "source": "sst", "note": "8088 instruction vectors, no system score" }
+    ],
+    "ibm-ps2-30": [
+      { "metric": "Dhrystone 1.x", "confidence": "unavailable", "source": "dhry", "note": "No matched Model 30 measurement identified" },
+      { "metric": "Dhrystone 2.1 DHRY8", "value": 996.0, "unit": "Dhrystones/s", "confidence": "calculated", "source": "t10", "calculation": "round(19912 * 18.2065 / 364, 1)", "note": "Emulator observation, not a hardware reference" },
+      { "metric": "TOPBENCH", "confidence": "unavailable", "source": "topbench", "note": "No matched 8086 Model 30 record identified" },
+      { "metric": "Landmark 2.00", "confidence": "unavailable", "source": "landmark", "note": "No matched hardware measurement identified" },
+      { "metric": "SST", "confidence": "unavailable", "source": "sst", "note": "8088 vectors do not validate the 8086 system" }
+    ],
+    "ibm-pc-5170": [
+      { "metric": "Dhrystone 1.0", "range": [1063, 1086], "unit": "Dhrystones/s", "confidence": "historical", "source": "dhry", "note": "PC/AT 6 MHz, PC-DOS 3.0, Microsoft 3.0 small, no-reg and reg" },
+      { "metric": "Dhrystone 2.1 DHRY2", "value": 1821.1, "unit": "Dhrystones/s", "confidence": "calculated", "source": "t10", "calculation": "round(36408 * 18.2065 / 364, 1)", "note": "Emulator observation, not a hardware reference" },
+      { "metric": "TOPBENCH", "value": 11, "unit": "score", "confidence": "community", "source": "topbench", "note": "IBM PC/AT 6 MHz, UID6DBA12B5A1" },
+      { "metric": "Landmark 2.00", "value": 6, "unit": "AT-equivalent MHz", "confidence": "definition", "source": "landmark", "note": "Nominal IBM AT scale definition, not an observed score" },
+      { "metric": "SST", "confidence": "hardware-vectors", "source": "sst286", "note": "Harris N80C286-12 real-mode vectors, no system score" }
+    ]
+  }
+}

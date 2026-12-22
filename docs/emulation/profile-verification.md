@@ -63,6 +63,8 @@ czasu i zegara profilu. `ObservationCycles` obejmuje wpisanie polecenia i
 wykrycie wyniku. Dla Landmark czas samego benchmarku pozostaje nieznany.
 Raport nie zawiera zewnętrznych wartości odniesienia ani oceny zgodności
 z rzeczywistym sprzętem.
+Katalog źródeł i porównanie z zewnętrznym emulatorem opisują
+[odniesienia wydajności PC](profile-references.md).
 
 ## Weryfikacja
 
@@ -83,7 +85,7 @@ sprawdzają L0, raporty i błędne argumenty.
 
 L0 przeszedł dla wszystkich trzech profili. Dhrystone uruchomiono w DOS na
 lokalnych kopiach dyskietek. Wyniki gościa wyniosły 517,8 D/s dla 5160 w `fast`,
-866,3 D/s dla PS/2 30 w `exact` i 1821,1 D/s dla 5170 w `fast`. Każdy pomiar
+996,0 D/s dla PS/2 30 w `fast` (866,3 w `exact`) i 1821,1 D/s dla 5170 w `fast`. Każdy pomiar
 obejmował 364 takty BIOS-u. Próba 5160 użyła lokalnie przygotowanej dyskietki
 360 KiB z plikami FreeDOS, PS/2 użył obrazu 720 KiB, a 5170 obrazu 1,2 MiB.
 W trybie `fast` Landmark 2.00 wyświetlił CPU Clock 6,792 MHz dla 5160,
