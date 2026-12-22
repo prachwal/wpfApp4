@@ -121,3 +121,6 @@ maszyny. Zwraca stan `verified`, `no-report`, `incomplete`,
 `unmatched`, `invalid` lub `unsupported` oraz identyfikator profilu
 i tryb, gdy są dostępne. Narzędzie odczytuje raport i nie uruchamia
 benchmarku ani nie zmienia maszyny.
+
+Bezgłowy test L4 gier DOS, scenariusze i porównanie raportów opisuje
+[runner gier](../../tools/profile-verify/game-runner.md).

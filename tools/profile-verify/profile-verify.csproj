@@ -6,5 +6,10 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Emulation/WpfApp4.Emu.Machines.Pc.Mapping/WpfApp4.Emu.Machines.Pc.Mapping.csproj" />
     <None Update="suite.json" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../../src/WpfApp4.Abstractions/RasterDisplay/Glyphs/RasterGlyphFont.cs" Link="RasterGlyphFont.cs" />
+    <Compile Include="../../src/WpfApp4.Abstractions/RasterDisplay/Glyphs/Cp437RetroFont.cs" Link="Cp437RetroFont.cs" />
+    <EmbeddedResource Include="../../src/WpfApp4.Abstractions/Assets/Fonts/Spleen/spleen-8x16.psfu" LogicalName="WpfApp4.Fonts.spleen-8x16.psfu" />
+    <None Include="../../src/WpfApp4.Abstractions/Assets/Fonts/Spleen/LICENSE" Link="licenses/Spleen-LICENSE.txt"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -11,8 +11,10 @@ using WpfApp4.Emu.Machines.Pc.Configuration;
 using WpfApp4.Emu.Machines.Pc.Mapping;
 using WpfApp4.Emu.Runtime.Profiles;
 
+if (args is ["game", ..]) return GameRunner.Run(args[1..]);
+
 var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true, WriteIndented = true };
-const string Usage = "Usage: verify --all|--profile ID [--timing fast|exact] [--assets FILE] [--output DIRECTORY]";
+const string Usage = "Usage: verify --all|--profile ID [--timing fast|exact] [--assets FILE] [--output DIRECTORY]\n       game --help";
 if (args is ["--help"] or ["verify", "--help"])
 {
     Console.WriteLine(Usage);

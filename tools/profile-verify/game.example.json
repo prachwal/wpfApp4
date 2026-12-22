@@ -1,0 +1,21 @@
+{
+  "id": "keen1-ega",
+  "profile": "pc5150-games-ega",
+  "timing": "fast",
+  "bios": "ibm-pc-5150-glabios.rom",
+  "videoRom": "ibm-ega-option.rom",
+  "xtIdeRom": "XTIDE_UNIVERSAL_BIOS_r625_XT_300H.ROM",
+  "hardDisk": "games-test.img",
+  "bootPrompt": "C:\\>",
+  "bootCycles": 900000000,
+  "steps": [
+    { "text": "CD \\GAMES\r" },
+    { "waitFor": "C:\\GAMES>", "timeoutCycles": 100000000 },
+    { "text": "KEEN1 EGA SPK\r" },
+    { "cycles": 900000000 },
+    { "capture": "title" },
+    { "cycles": 300000000 }
+  ],
+  "requireNonBlank": true,
+  "minimumRms": 0
+}
