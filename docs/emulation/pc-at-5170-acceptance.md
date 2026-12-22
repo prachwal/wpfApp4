@@ -65,6 +65,23 @@ Kanał 1 PIT wyzwala odświeżanie AT, które zmienia bit 4 portu 61h. W dokład
 
 Próba MCP z dokładnym taktowaniem uruchomiła FreeDOS i wykonała `A20TEST` oraz `XMSTEST` (`XMS OK`). Lokalny Dhrystone 2.1 Open Watcom `-2 -ms -os -fpc` dał 478,6 przebiegów/s przy 6 MHz i 653,8 przy 8 MHz, po 364 tikach BIOS-u. Próba 8 MHz użyła odizolowanej konfiguracji weryfikatora. Kontrola 8 MHz bez oczekiwania RAM i postojów odświeżania dała 930,3/s, a tryb szybki przy 6 MHz dał 1821,1/s. [Opublikowane wyniki 2.1](https://fossies.org/linux/privat/old/dhrystone-2.1.tar.gz/byperf) dla AT 8 MHz i Microsoft C 5.0 są znacznie wyższe, 1706–1784 zależnie od modelu pamięci i wariantu. Kompilatory i modele pamięci różnią się, a model dokładny wymaga kalibracji, więc wynik nie potwierdza zgodności wydajności. [TOPBENCH](https://gist.github.com/kubilus1/b8d58bb3f86e174238191197fdad99f0) publikuje wyniki 6 i 8 MHz, ale lokalnego programu do tego pomiaru brak.
 
+## T30 — DMA i czasy dysków
+
+Opcja `exacttiming` włącza postoje DMA oraz przybliżony model obrotu i pozycjonowania napędów AT. Tryb szybki zachowuje dotychczasowe czasy. Transfer DMA bajtu lub słowa obciąża CPU o 10 taktów. Żądania odświeżania pozostają niezależne. Stan oczekującego transferu WD1003 i postojów DMA jest zapisywany w migawce.
+
+Nominalny koszt wynika z pięciu taktów DMA przy zegarze równym połowie zegara CPU. [Opis magistrali PC/AT](https://vtda.org/books/Computing/SystemGuides/The%2080x86%20IBM%20PC%20and%20Compatible%20Computers%20-%204th%20Edition.pdf#page=508) omawia częstotliwości i cykl DMA. Model pomija koszt arbitrażu i dodatkowe stany READY.
+
+[IBM AT High Capacity Diskette Drive](https://bitsavers.trailing-edge.com/pdf/ibm/pc/at/1502494_PC_AT_Technical_Reference_Mar84.pdf#page=488) podaje 360 obr./min, 500 kbit/s, 3 ms między sąsiednimi ścieżkami i 18 ms ustalania głowicy. Średnie oczekiwanie na obrót wynosi 83,3 ms, a transfer 512 B trwa 8,192 ms. W teście 15 równomiernych faz bez przestawiania głowicy suma wynosi 91,53 ms. Podane przez IBM 91 ms czasu dostępu jest osobną wielkością i nie służy jako wzorzec tego testu.
+
+[IBM AT 20MB Fixed Disk Drive](https://minuszerodegrees.net/oa/OA%20-%20IBM%20PC%20AT%2020MB%20Fixed%20Disk%20Drive.pdf#page=11) podaje 3573 obr./min, 5 Mbit/s, 8,4 ms średniej latencji oraz 2/40/85 ms dostępu między ścieżkami, średnio i maksymalnie. Model interpoluje czas pozycjonowania i zakłada równomierne rozmieszczenie sektorów. W teście 17 faz bez przestawiania głowicy średnia rotacja i transfer wynoszą 9,22 ms, w tym 0,819 ms transferu. Testy faz potwierdzają zgodność z wartościami nominalnymi w granicy 15%, bez pomiaru fizycznego napędu.
+
+Model obejmuje geometrię dyskietki 1,2 MB. Nie odtwarza rozruchu silnika, ładowania głowicy, szczelin sektorów ani dokładnej kolejności arbitrażu DMA. Przenosi dane sektora zbiorczo po upływie czasu. Inne geometrie dyskietek zachowują poprzedni model. Weryfikacja rzeczywistego czasu całego dostępu z losowym pozycjonowaniem wymaga pomiaru sprzętowego.
+
+Próba MCP na bieżącym buildzie z `exacttiming` uruchomiła FreeDOS z kopii HDD.
+[ATDISK](../../tools/dos/pctest/README.md) potwierdził odczyt sektora rozruchowego HDD i włożonej dyskietki 1,2 MB przez INT 13h. Program wykonał reset i ponowienie odczytu po błędzie BIOS-u. Testy PC obejmują również maskowanie DMA, granice czasu i migawkę oczekującego odczytu WD1003.
+
+Pomiar Release na pustej magistrali, najlepszy z pięciu przebiegów, dał dla `AtBus.Advance(6)` × 5 mln 389,5 → 409,3 ms przy 6 MHz, 323,6 → 337,4 ms przy 10 MHz i 392,5 → 416,5 ms przy 10 MHz z COM1. `Machine.Run` dla 3 mln taktów dał odpowiednio 25,2 → 25,0 ms, 23,7 → 24,3 ms i 28,1 → 24,4 ms. Wszystkie pomiary alokacji wyniosły 0 B. Powtórzenia wykazały wyższy czas `Advance`; wyniki zależą od obciążenia hosta.
+
 ## Ograniczenia
 
 - Nieudokumentowane zachowania i pełna zgodność trybu chronionego wymagają

@@ -10,4 +10,4 @@ public sealed record Wd1003ControllerState(ushort[] Buffer, byte Error, byte Fea
     int[] DriveHeads, int[] DriveSectorsPerTrack, int WordIndex, int SectorsRemaining, ushort ReadWord,
     byte? WriteLow, bool ByteReadPending, int Phase,
     long Clock, long[] LastActivityAt, bool[] LastWasWrite, long NextSectorReadyAt, bool SectorDelayArmPending,
-    Wd1003DiskIdentity?[] Disks);
+    Wd1003DiskIdentity?[] Disks, int[]? HeadCylinders = null, bool TimedTransferPending = false, long PendingDelay = 0);

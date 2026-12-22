@@ -31,6 +31,15 @@ od `$B8000`. Co drugi bajt powinien zaczynać się od `PM OK` lub `PM2 OK`.
 Programy zatrzymują CPU, więc drugi program wymaga ponownego rozruchu.
 Ta próba obejmuje loader DOS, podczas gdy obraz z `build_pm_boot.py` go pomija.
 
+## Próba INT 13h napędów AT
+
+Zbuduj program poleceniem `python tools/asm/assemble.py 8086 tools/dos/pctest/atdisk.asm -o ATDISK.COM`.
+Dodaj go do kopii obrazu HDD z DOS-em. Uruchom DOS na 5170, włóż obraz
+dyskietki z sektorem rozruchowym i wpisz `ATDISK`. Program odczytuje
+sektor 0/0/1 obu napędów i sprawdza sygnaturę 55AAh. Oczekiwane komunikaty
+to `INT13 HDD OK` oraz `INT13 FLOPPY OK`. Przy błędzie wyświetla kod BIOS-u
+lub FF dla niezgodnej sygnatury.
+
 `A20TEST.EXE` sprawdza alias A20 i obecność XMS, `CMOSDUMP.EXE` odczytuje
 CMOS z pominięciem rejestru C, a `KBCTEST.EXE` pokazuje stan 8042 i dostępność
 klawisza bez jego pobierania. `XMSTEST.EXE` sprawdza alokację i transfer

@@ -23,6 +23,8 @@ namespace WpfApp4.Emu.Machines.Pc;
 // opcjonalne karty sprawdzane przez null; pamięć dense do 16 MiB, reszta w stronach 4 KiB alokowanych leniwie.
 // perf-reviewed 2026-12-22: AtBusPerformanceTests Release, Advance best of 5: 6 MHz 415.6 -> 397.5 ms,
 // 10 MHz 339.2 -> 327.7 ms, 10 MHz COM 416.6 -> 421.3 ms; all 0 B.
+// perf-reviewed 2026-12-22: T30 Release Advance 6/10 MHz/10 MHz COM 389.5/323.6/392.5 -> 409.3/337.4/416.5 ms
+// (best of five, 5M calls); Run 25.2/23.7/28.1 -> 25.0/24.3/24.4 ms, all 0 B. Idle timing varies by host load.
 public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAudioStreamSource, IPendingInterruptSource, ICpuStallSource
 {
     private const long MdaCharacterClockHz = 18_432 * 98;
@@ -40,6 +42,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
     private readonly long _cpuClockHz;
     private readonly long _refreshPeriod;
     private readonly bool _refreshStalls;
+    private readonly bool _dmaStalls;
     private readonly bool _mdaAdapterPresent;
     private readonly bool _herculesAdapterPresent;
     private IPicInterruptTarget? _cpu;
@@ -65,6 +68,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
     private long _cgaClockRemainder;
     private long _mdaClockRemainder;
     private long _refreshStallCycles;
+    private long _dmaStallCycles;
     private bool _audioPrimed;
 
     public AtBus(int ramBytes = 2 * 1024 * 1024, string? profile = null, string? cmosStorageDirectory = null, long cpuClockHz = 6_000_000,
@@ -73,7 +77,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         bool vgaAdapter = false, bool systemControlPortA = false, bool lpt1 = false, bool cdRom = false, Ne2000Config? ne2000 = null, SoundBlasterConfig? soundBlasterJumpers = null,
         PcPortConfig? com1Jumpers = null, PcPortConfig? lpt1Jumpers = null,
         bool com2 = false, PcPortConfig? com2Jumpers = null, bool serialMouseOnCom2 = false, bool virtMouse = false,
-        Cpu80386Model? snapshotCpuModel = null, bool refreshStalls = false)
+        Cpu80386Model? snapshotCpuModel = null, bool refreshStalls = false, bool timedStorage = false)
     {
         if (vgaAdapter && !egaAdapter) throw new ArgumentException("Karta VGA zastępuje EGA; wymaga egaAdapter.", nameof(vgaAdapter));
         ArgumentOutOfRangeException.ThrowIfLessThan(ramBytes, MinRamBytes);
@@ -93,6 +97,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         _cpuClockHz = cpuClockHz;
         _refreshPeriod = cpuClockHz * 15_085L;
         _refreshStalls = refreshStalls;
+        _dmaStalls = timedStorage;
         _mdaAdapterPresent = mdaAdapter;
         _herculesAdapterPresent = herculesAdapter;
 
@@ -103,7 +108,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         KeyboardInput = new AtKeyboardConsoleEndpoint(KeyboardController);
         Cmos = new Cmos146818(() => InterruptController.RequestIrq(8), cpuClockHz, profile, cmosStorageDirectory, installedRamBytes: ramBytes);
         Cmos.SetPointingDeviceInstalled(ps2Mouse);
-        HardDiskController = new Wd1003Controller(() => InterruptController.RequestIrq(14));
+        HardDiskController = new Wd1003Controller(() => InterruptController.RequestIrq(14), timedStorage, cpuClockHz);
         HardDriveC = new HardDrive(HardDiskController, "C");
         HardDriveD = new HardDrive(HardDiskController, "D", 1);
 
@@ -118,7 +123,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         CgaCrtc = new Crtc6545();
         MdaCrtc = new Crtc6545();
         if (egaAdapter) Ega = vgaAdapter ? new VgaAdapter(ReadCgaStatus) : new EgaAdapter(ReadCgaStatus);
-        Fdc = new Fdc765(new AtFloppyDma(this), () => InterruptController.RequestIrq(6), cpuClockHz, atCompatible: true);
+        Fdc = new Fdc765(new AtFloppyDma(this), () => InterruptController.RequestIrq(6), cpuClockHz, atCompatible: true, timedDrives: timedStorage);
         // Sound Blaster 2.0 zawiera OPL2, więc przy obu kartach działa jedna instancja (jak w PcBus).
         if (soundBlaster)
         {
@@ -276,7 +281,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
             _snapshotCpuModel, (_fpu as Fpu80387)?.Capture80387Snapshot(), CdController?.CaptureState(), CaptureExtendedRam(),
             SoundBlaster is null ? AdLib?.CaptureState() : null, SoundBlaster?.CaptureState(), _soundBlasterConfiguration, _serialDevices.CaptureState(),
             Ne2000?.CaptureState(), VirtMouse?.CaptureState(), Lpt1?.CaptureState(), Lpt1 is null ? null : _lpt1Irq,
-            _systemControlPortAPresent, _mdaAdapterPresent, _refreshStallCycles);
+            _systemControlPortAPresent, _mdaAdapterPresent, _refreshStallCycles, _dmaStallCycles);
     }
 
     private AtBusRamPage[]? CaptureExtendedRam()
@@ -319,6 +324,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         _cgaClockRemainder = state.CgaClockRemainder;
         _mdaClockRemainder = state.MdaClockRemainder;
         _refreshStallCycles = state.RefreshStallCycles;
+        _dmaStallCycles = state.DmaStallCycles;
         _systemControlPortA = state.SystemControlPortA;
         _systemControlPortB = state.SystemControlPortB;
         _manufacturingStatus = state.ManufacturingStatus;
@@ -363,6 +369,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
             || state.PcClockRemainder < 0 || state.PcClockRemainder >= _cpuClockHz
             || state.CgaClockRemainder is < 0 or > 7 || state.MdaClockRemainder < 0 || state.MdaClockRemainder >= PcMachine.ClockHz
             || state.RefreshCycles < 0 || state.RefreshCycles >= _refreshPeriod || state.RefreshStallCycles is < 0 or > 8
+            || state.DmaStallCycles < 0
             || state.Video is null || state.Pic is null || state.Dma is null
             || state.KeyboardController is null || state.KeyboardInput is null || state.Cmos is null || state.HardDiskController is null
             || state.Pit is null || state.Ppi is null || state.CgaCrtc is null || state.MdaCrtc is null || state.Fdc is null || state.Post is null)
@@ -859,6 +866,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         _cgaModeControl = 0x29;
         _pcClockRemainder = _cgaClockRemainder = _mdaClockRemainder = 0;
         _refreshStallCycles = 0;
+        _dmaStallCycles = 0;
         Ppi.SetPortCInput(5, Pit.Channel2Output);
         ConfigureCrtc(CgaCrtc, false);
         ConfigureCrtc(MdaCrtc, true);
@@ -962,9 +970,16 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
 
     public long TakeStallCycles(long cpuCycles)
     {
-        var cycles = _refreshStallCycles;
+        var cycles = _refreshStallCycles + _dmaStallCycles;
         _refreshStallCycles = 0;
+        _dmaStallCycles = 0;
         return cycles;
+    }
+
+    // Five DMA clocks at half the CPU clock per byte or word; excludes arbitration and extra READY waits.
+    private void RecordDmaTransfer()
+    {
+        if (_dmaStalls) _dmaStallCycles += 10;
     }
 
     private void SetTimer2Status(bool high) =>
@@ -990,6 +1005,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
             value = 0;
             if (!bus.Dma.TryNextAddress(channel, out var address, out terminalCount)) return false;
             value = bus.Read(address);
+            bus.RecordDmaTransfer();
             return true;
         }
 
@@ -997,6 +1013,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         {
             if (!bus.Dma.TryNextAddress(channel, out var address, out terminalCount)) return false;
             bus.Write(address, value);
+            bus.RecordDmaTransfer();
             return true;
         }
 
@@ -1005,6 +1022,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
             value = 0;
             if (!bus.Dma.TryNextAddress(wordChannel, out var address, out terminalCount)) return false;
             value = (ushort)(bus.Read(address) | bus.Read(address + 1) << 8);
+            bus.RecordDmaTransfer();
             return true;
         }
 
@@ -1013,6 +1031,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
             if (!bus.Dma.TryNextAddress(wordChannel, out var address, out terminalCount)) return false;
             bus.Write(address, (byte)value);
             bus.Write(address + 1, (byte)(value >> 8));
+            bus.RecordDmaTransfer();
             return true;
         }
     }
@@ -1024,6 +1043,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         {
             if (!bus.Dma.TryNextAddress(2, out var address, out terminalCount)) return false;
             bus.Write(address, value);
+            bus.RecordDmaTransfer();
             return true;
         }
 
@@ -1031,6 +1051,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         {
             if (!bus.Dma.TryNextAddress(2, out var address, out terminalCount)) { value = 0; return false; }
             value = bus.Read(address);
+            bus.RecordDmaTransfer();
             return true;
         }
     }

@@ -37,6 +37,10 @@ CGA używa fazy zegara kropki i reguły jednego `hchar`, następnego `lchar` ora
 
 Testy `PcBusTimingTests` sprawdzają fazy, maskowanie DMA, zmianę dzielnika PIT, inne zegary i migawki. Pomiar Release `PcBusTimingPerformanceTests` przy CGA exact wykazał 17,18 → 19,41 ms na milion odczytów, 0 B. Dla `Advance(6)` 5 mln razy było 155,47 → 157,63 ms, 0 B. Test istniejącego `Advance(6)` 10 mln razy dał 314,3 ms przy 4,77 MHz i 457,5 ms przy 8 MHz, 0 B. Wyniki zależą od obciążenia hosta.
 
+W trybie `exacttiming` AT nalicza również postoje DMA i przybliżony czas
+obrotu oraz pozycjonowania dyskietki 1,2 MB i dysku WD1003. Zakres modelu
+i wyniki prób INT 13h opisuje [odbiór PC/AT](../pc-at-5170-acceptance.md).
+
 ## Elementy sprzętowe obecne w projekcie
 
 - [x] CPU: Intel 8088 (4,77 MHz); 80386DX (20 MHz, Generic PC 386); 80486DX/SX/DX2 (Generic PC 486, default 33 MHz)

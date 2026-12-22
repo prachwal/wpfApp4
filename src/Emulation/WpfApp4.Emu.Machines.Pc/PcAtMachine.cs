@@ -36,7 +36,7 @@ public static class PcAtMachine
             herculesAdapter: hardware.HerculesAdapter, vgaAdapter: hardware.VgaAdapter, systemControlPortA: hardware.SystemControlPortA, lpt1: hardware.Lpt1,
             ne2000: hardware.Network, soundBlasterJumpers: hardware.SoundBlasterJumpers, com1Jumpers: hardware.Com1Jumpers, lpt1Jumpers: hardware.Lpt1Jumpers,
             com2: hardware.Com2, com2Jumpers: hardware.Com2Jumpers, serialMouseOnCom2: hardware.SerialMouseOnCom2, virtMouse: hardware.VirtMouse,
-            refreshStalls: hardware.ExactTiming);
+            refreshStalls: hardware.ExactTiming, timedStorage: hardware.ExactTiming);
         // Typ z napędu A (360 KB / 1,2 MB / 720 KB / 1,44 MB); płyty PS/2 z planar-fdc-144 mają zawsze 1,44 MB.
         var planar144 = profile.Board?.Planar?.Contains("planar-fdc-144", StringComparer.Ordinal) == true;
         var floppyType = planar144 ? (byte)4 : hardware.DriveAType;

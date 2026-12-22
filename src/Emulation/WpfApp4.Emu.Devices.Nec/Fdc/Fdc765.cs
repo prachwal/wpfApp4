@@ -37,6 +37,7 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
     private readonly IFdcDma? _dma;
     private readonly Action? _raiseIrq;
     private readonly long _cpuClockHz;
+    private readonly bool _timedDrives;
     private readonly long _activityHoldCycles;
     private readonly bool _hasDataRateRegister;
     private readonly IDiskImage?[] _images = new IDiskImage?[Drives];
@@ -86,8 +87,8 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
     /// <summary>Ścieżka dysku pod głowicą: przy double-step pozycja 2n odpowiada ścieżce n.</summary>
     private int DiskTrack(int drive, IDiskImage image) => DoubleStep(drive, image) ? _cylinder[drive] >> 1 : _cylinder[drive];
 
-    public Fdc765(IFdcDma dma, Action raiseIrq, long cpuClockHz, bool atCompatible = false)
-        : this(Drives, cpuClockHz, FdcTransferMode.Dma, dma, raiseIrq, atCompatible)
+    public Fdc765(IFdcDma dma, Action raiseIrq, long cpuClockHz, bool atCompatible = false, bool timedDrives = false)
+        : this(Drives, cpuClockHz, FdcTransferMode.Dma, dma, raiseIrq, atCompatible, timedDrives)
     {
     }
 
@@ -98,7 +99,8 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
         FdcTransferMode transferMode = FdcTransferMode.Pio,
         IFdcDma? dma = null,
         Action? raiseIrq = null,
-        bool atCompatible = false)
+        bool atCompatible = false,
+        bool timedDrives = false)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(driveCount, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(driveCount, Drives);
@@ -113,6 +115,7 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
         _dma = dma;
         _raiseIrq = raiseIrq;
         _cpuClockHz = cpuClockHz;
+        _timedDrives = timedDrives && atCompatible;
         _activityHoldCycles = cpuClockHz / 8;
         _hasDataRateRegister = atCompatible;
         _dataRateKbps = atCompatible ? 500 : 250;
@@ -511,7 +514,9 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
     private void MoveDma(int drive, byte target)
     {
         var distance = Math.Abs(_cylinder[drive] - target);
-        BeginDma(drive, CommandDelayCycles + TrackStepCycles * distance, write: false, () =>
+        var delay = _timedDrives && _images[drive] is { Tracks: 80, SectorsPerTrack: 15, SectorSize: 512 }
+            ? FloppySeekCycles(distance) : CommandDelayCycles + TrackStepCycles * distance;
+        BeginDma(drive, delay, write: false, () =>
         {
             var image = _images[drive];
             // W PC linia READY jest na stałe aktywna: ruch głowicy powiedzie się także bez dyskietki (jak 40/80 ścieżek w pustym napędzie).
@@ -539,10 +544,17 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
         if (_images[drive] is { } mounted && cylinder < mounted.Tracks && cylinder != DiskTrack(drive, mounted))
         {
             var target = DoubleStep(drive, mounted) ? cylinder << 1 : cylinder;
-            seekCycles = (long)TrackStepCycles * Math.Abs(_cylinder[drive] - target);
+            var distance = Math.Abs(_cylinder[drive] - target);
+            seekCycles = _timedDrives && mounted is { Tracks: 80, SectorsPerTrack: 15, SectorSize: 512 }
+                ? FloppySeekCycles(distance) : (long)TrackStepCycles * distance;
             _cylinder[drive] = (byte)target;
         }
-        BeginDma(drive, CommandDelayCycles + seekCycles + transferCycles, write, () =>
+        // IBM 1.2 MB drive: 360 rpm, 3 ms track-to-track, 18 ms settling.
+        // Sector positions are evenly spaced; index phase is based on the controller clock.
+        var timedDisk = _timedDrives && _images[drive] is { Tracks: 80, SectorsPerTrack: 15, SectorSize: 512 };
+        var rotation = timedDisk && _images[drive] is { } disk
+            ? FloppyRotationWait(sector - disk.FirstSector, disk.SectorsPerTrack, seekCycles) : 0;
+        BeginDma(drive, (timedDisk ? rotation : CommandDelayCycles) + seekCycles + transferCycles, write, () =>
         {
             byte st1 = 0, st2 = 0;
             var image = _images[drive];
@@ -573,6 +585,18 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
             // ST0 HD (bit 2) to głowica z bajtu komendy; po wrap na końcu ścieżki H w fazie wyniku może się zmienić, ST0 nie.
             FinishDma(drive, commandHead, st1, st2, cylinder, headId, sector, sizeCode);
         });
+    }
+
+    private long FloppySeekCycles(int distance) => distance == 0 ? 1 :
+        (_cpuClockHz * (3L * distance + 18) + 999) / 1000;
+
+    private long FloppyRotationWait(int sectorIndex, int sectorsPerTrack, long seekCycles)
+    {
+        if (sectorIndex < 0 || sectorIndex >= sectorsPerTrack) return 0;
+        var revolution = Math.Max(1, _cpuClockHz / 6);
+        var target = revolution * sectorIndex / sectorsPerTrack;
+        var phase = (_clock + seekCycles) % revolution;
+        return (target - phase + revolution) % revolution;
     }
 
     // Zwraca true, gdy DMA zakończył transfer (TC) — wtedy polecenie kończy się na tym sektorze.

@@ -9,7 +9,8 @@ namespace WpfApp4.Emu.Machines.Pc;
 // tylko z podpiętym subskrybentem); kolejka nośnika sprawdzana przez IsEmpty, więc pusta kolejka nie kosztuje dequeue.
 // 2026-12-03: pętla kolejki wydzielona do ApplyPendingMedia (Advance wywołuje ją tak samo; pusta kolejka = jeden IsEmpty).
 // Brak pomiaru przed/po (klasa nowa w tym module).
-public sealed class Wd1003Controller(Action? requestIrq14 = null) : IPortMapped, IHardDiskController
+// perf-reviewed 2026-12-22: T30 idle AtBus Release 389.5/323.6/392.5 -> 409.3/337.4/416.5 ms, 0 B (best of five).
+public sealed class Wd1003Controller(Action? requestIrq14 = null, bool timedDrives = false, long cpuClockHz = 6_000_000) : IPortMapped, IHardDiskController
 {
     private const ushort DataPort = 0x1F0;
     private const byte Bsy = 0x80, Drdy = 0x40, Dsc = 0x10, Drq = 0x08, Err = 0x01, Ready = Drdy | Dsc;
@@ -38,6 +39,9 @@ public sealed class Wd1003Controller(Action? requestIrq14 = null) : IPortMapped,
     private long _nextSectorReadyAt = -1;
     // Opóźnienie liczone od końca instrukcji (REP INSW), a nie od stale _clock w trakcie instrukcji.
     private bool _sectorDelayArmPending;
+    private readonly int[] _headCylinders = new int[2];
+    private bool _timedTransferPending;
+    private long _pendingDelay;
 
     private enum Phase { Idle, Reading, Writing, Identifying }
 
@@ -57,7 +61,7 @@ public sealed class Wd1003Controller(Action? requestIrq14 = null) : IPortMapped,
             _cylinderLow, _cylinderHigh, _driveHead, _status, _control, (int[])_driveHeads.Clone(),
             (int[])_driveSectorsPerTrack.Clone(), _wordIndex, _sectorsRemaining, _readWord,
             _writeLow, _byteReadPending, (int)_phase, _clock, (long[])_lastActivityAt.Clone(), (bool[])_lastWasWrite.Clone(),
-            _nextSectorReadyAt, _sectorDelayArmPending, disks);
+            _nextSectorReadyAt, _sectorDelayArmPending, disks, (int[])_headCylinders.Clone(), _timedTransferPending, _pendingDelay);
     }
 
     public void RestoreState(Wd1003ControllerState state)
@@ -74,6 +78,9 @@ public sealed class Wd1003Controller(Action? requestIrq14 = null) : IPortMapped,
         state.DriveHeads.CopyTo(_driveHeads, 0); state.DriveSectorsPerTrack.CopyTo(_driveSectorsPerTrack, 0);
         state.LastActivityAt.CopyTo(_lastActivityAt, 0); state.LastWasWrite.CopyTo(_lastWasWrite, 0);
         _nextSectorReadyAt = state.NextSectorReadyAt; _sectorDelayArmPending = state.SectorDelayArmPending;
+        Array.Clear(_headCylinders);
+        state.HeadCylinders?.CopyTo(_headCylinders, 0);
+        _timedTransferPending = state.TimedTransferPending; _pendingDelay = state.PendingDelay;
     }
 
     public static void ValidateState(Wd1003ControllerState state, IReadOnlyList<IHardDiskImage?> disks)
@@ -85,7 +92,11 @@ public sealed class Wd1003Controller(Action? requestIrq14 = null) : IPortMapped,
             || state.DriveHeads is not { Length: 2 } || state.DriveSectorsPerTrack is not { Length: 2 }
             || state.WordIndex is < 0 or > WordsPerSector || state.SectorsRemaining is < 0 or > 256
             || (uint)state.Phase > (uint)Phase.Identifying || state.Clock < 0 || state.NextSectorReadyAt < -1
-            || (state.SectorDelayArmPending && (Phase)state.Phase != Phase.Reading))
+            || (state.SectorDelayArmPending && (Phase)state.Phase != Phase.Reading && !state.TimedTransferPending)
+            || state.HeadCylinders is { Length: not 2 } || state.PendingDelay < 0
+            || state.HeadCylinders is { } cylinders && (cylinders[0] < 0 || cylinders[1] < 0)
+            || state.TimedTransferPending && !state.SectorDelayArmPending && state.NextSectorReadyAt < 0
+            || state.TimedTransferPending && (Phase)state.Phase is not (Phase.Reading or Phase.Writing))
             throw new InvalidDataException("WD1003 state is invalid.");
         if (disks.Count != 2) throw new InvalidDataException("WD1003 requires two disk slots.");
         if ((Phase)state.Phase != Phase.Idle && state.Disks[(state.DriveHead >> 4) & 1] is null)
@@ -143,7 +154,10 @@ public sealed class Wd1003Controller(Action? requestIrq14 = null) : IPortMapped,
             var (drive, image) = media;
             var previous = _disks[drive];
             _disks[drive] = image;
+            _headCylinders[drive] = 0;
             _phase = Phase.Idle;
+            _timedTransferPending = false; _pendingDelay = 0;
+            _nextSectorReadyAt = -1; _sectorDelayArmPending = false;
             _status = _disk is null ? (byte)0 : Ready;
             _driveHeads[drive] = image?.Heads ?? 4;
             _driveSectorsPerTrack[drive] = image?.SectorsPerTrack ?? 17;
@@ -155,11 +169,26 @@ public sealed class Wd1003Controller(Action? requestIrq14 = null) : IPortMapped,
     {
         ApplyPendingMedia();
         _clock += Math.Max(0, cycles);
-        if (_sectorDelayArmPending) { _sectorDelayArmPending = false; _nextSectorReadyAt = _clock + NextSectorDelayCycles; }
+        if (_sectorDelayArmPending) { _sectorDelayArmPending = false; _nextSectorReadyAt = _clock + (_timedTransferPending ? _pendingDelay : NextSectorDelayCycles); }
         if (_nextSectorReadyAt >= 0 && _clock >= _nextSectorReadyAt)
         {
             _nextSectorReadyAt = -1;
-            if (_phase == Phase.Reading) { _status = Ready | Drq; RaiseIrq(); }
+            if (_timedTransferPending)
+            {
+                _timedTransferPending = false;
+                CompleteTimedTransfer();
+            }
+            else if (_phase == Phase.Reading) { _status = Ready | Drq; RaiseIrq(); }
+        }
+    }
+
+    private void CompleteTimedTransfer()
+    {
+        if (_phase == Phase.Writing) CompleteSector(write: true, timedReady: true);
+        else if (_phase == Phase.Reading)
+        {
+            if (!LoadSector()) Fail(0x10);
+            else { _status = Ready | Drq; RaiseIrq(); }
         }
     }
 
@@ -219,6 +248,8 @@ public sealed class Wd1003Controller(Action? requestIrq14 = null) : IPortMapped,
         _phase = Phase.Idle; _status = _disk is null ? (byte)0 : (byte)(Drdy | Dsc); _error = 0x01;
         _sectorCount = _sectorNumber = 1; _cylinderLow = _cylinderHigh = 0; _driveHead = 0xA0;
         _wordIndex = _sectorsRemaining = 0; _writeLow = null; _byteReadPending = false; _nextSectorReadyAt = -1; _sectorDelayArmPending = false;
+        _timedTransferPending = false; _pendingDelay = 0;
+        Array.Clear(_headCylinders);
     }
 
     private byte ReadStatus(bool clearIrq)
@@ -230,7 +261,7 @@ public sealed class Wd1003Controller(Action? requestIrq14 = null) : IPortMapped,
 
     private ushort ReadDataWord()
     {
-        if (_phase is not (Phase.Reading or Phase.Identifying) || _wordIndex >= WordsPerSector) return 0;
+        if (_phase is not (Phase.Reading or Phase.Identifying) || (_status & Drq) == 0 || _wordIndex >= WordsPerSector) return 0;
         _readWord = _buffer[_wordIndex++];
         if (_wordIndex == WordsPerSector && _phase == Phase.Reading) CompleteSector(write: false);
         else if (_wordIndex == WordsPerSector && _phase == Phase.Identifying) { _phase = Phase.Idle; _status = Ready; }
@@ -239,6 +270,7 @@ public sealed class Wd1003Controller(Action? requestIrq14 = null) : IPortMapped,
 
     private byte ReadDataByteLow()
     {
+        if ((_status & Drq) == 0) return 0;
         var value = ReadDataWord();
         _byteReadPending = true;
         return (byte)value;
@@ -252,7 +284,7 @@ public sealed class Wd1003Controller(Action? requestIrq14 = null) : IPortMapped,
 
     private void WriteDataLow(byte value)
     {
-        if (_phase != Phase.Writing) return;
+        if (_phase != Phase.Writing || (_status & Drq) == 0) return;
         _writeLow = value;
     }
 
@@ -265,7 +297,7 @@ public sealed class Wd1003Controller(Action? requestIrq14 = null) : IPortMapped,
 
     private void WriteDataWord(ushort value)
     {
-        if (_phase != Phase.Writing || _wordIndex >= WordsPerSector) return;
+        if (_phase != Phase.Writing || (_status & Drq) == 0 || _wordIndex >= WordsPerSector) return;
         _buffer[_wordIndex++] = value;
         if (_wordIndex == WordsPerSector) CompleteSector(write: true);
     }
@@ -275,6 +307,7 @@ public sealed class Wd1003Controller(Action? requestIrq14 = null) : IPortMapped,
         _error = 0;
         _nextSectorReadyAt = -1;
         _sectorDelayArmPending = false;
+        _timedTransferPending = false; _pendingDelay = 0;
         switch (command)
         {
             case 0x20 or 0x21: BeginRead(); break;
@@ -292,6 +325,11 @@ public sealed class Wd1003Controller(Action? requestIrq14 = null) : IPortMapped,
     {
         Touch(write: false);
         _sectorsRemaining = _sectorCount == 0 ? 256 : _sectorCount;
+        if (timedDrives)
+        {
+            if (!IsValidAddress()) { Fail(0x10); return; }
+            _phase = Phase.Reading; ScheduleTimedTransfer(); return;
+        }
         if (!LoadSector()) { Fail(0x10); return; }
         _phase = Phase.Reading; _status = Ready | Drq; RaiseIrq();
     }
@@ -360,8 +398,13 @@ public sealed class Wd1003Controller(Action? requestIrq14 = null) : IPortMapped,
 
     private bool IsValidAddress() => TryGetLba(out var lba) && _disk is not null && lba < _disk.TotalSectors;
 
-    private void CompleteSector(bool write)
+    private void CompleteSector(bool write, bool timedReady = false)
     {
+        if (write && timedDrives && !timedReady)
+        {
+            ScheduleTimedTransfer();
+            return;
+        }
         if (write)
         {
             if (!IsValidAddress() || _disk is not { IsWritable: true }) { Fail(0x10); return; }
@@ -374,8 +417,31 @@ public sealed class Wd1003Controller(Action? requestIrq14 = null) : IPortMapped,
         _sectorsRemaining--;
         if (_sectorsRemaining <= 0) { _phase = Phase.Idle; _status = Ready; RaiseIrq(); return; }
         if (write) { _wordIndex = 0; _status = Ready | Drq; RaiseIrq(); return; }
+        if (timedDrives) { if (!IsValidAddress()) Fail(0x10); else ScheduleTimedTransfer(); return; }
         if (!LoadSector()) { Fail(0x10); return; }
         _status = Bsy | Dsc; _nextSectorReadyAt = long.MaxValue; _sectorDelayArmPending = true;
+    }
+
+    private void ScheduleTimedTransfer()
+    {
+        if (_disk is null || !TryGetLba(out var lba) || lba >= _disk.TotalSectors) { Fail(0x10); return; }
+        // IBM 20 MB drive: 3573 rpm, 2/40/85 ms track/average/full-stroke access.
+        // Interpolate seek time and assume equally spaced sectors on each track.
+        var cylinder = (int)(lba / (_disk.Heads * _disk.SectorsPerTrack));
+        var distance = Math.Abs(cylinder - _headCylinders[Selected]);
+        var averageDistance = Math.Max(2, (_disk.Cylinders - 1) / 3);
+        var seekMs = distance == 0 ? 0 : distance <= averageDistance
+            ? 2 + 38L * (distance - 1) / (averageDistance - 1)
+            : 40 + 45L * (distance - averageDistance) / Math.Max(1, _disk.Cylinders - 1 - averageDistance);
+        var seek = (cpuClockHz * seekMs + 999) / 1000;
+        var revolution = Math.Max(1, cpuClockHz * 60 / 3573);
+        var target = revolution * (lba % _disk.SectorsPerTrack) / _disk.SectorsPerTrack;
+        var rotation = (target - (_clock + seek) % revolution + revolution) % revolution;
+        var transfer = (cpuClockHz * RawHardDiskImage.SectorSize * 8 + 4_999_999) / 5_000_000;
+        _headCylinders[Selected] = cylinder;
+        _pendingDelay = seek + rotation + transfer;
+        _timedTransferPending = true; _status = Bsy | Dsc;
+        _nextSectorReadyAt = long.MaxValue; _sectorDelayArmPending = true;
     }
 
     private long GetLba() { TryGetLba(out var lba); return lba; }
