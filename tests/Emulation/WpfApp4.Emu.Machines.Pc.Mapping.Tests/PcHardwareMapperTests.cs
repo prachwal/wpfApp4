@@ -56,10 +56,20 @@ public sealed class PcHardwareMapperTests
         Assert.True(check.CanStart, string.Join(", ", check.InvalidCodes.Concat(check.Gaps)));
         Assert.Equal(LegacyXt(video, xtIde: false) with
         {
+            ExactTiming = true,
             XtIdeRomAddress = PcHardwareMapper.DefaultXtIdeRomAddress,
             XtSwitches = board == PcBoards.Ibm5160Key
         }, check.Mapping!.Xt);
         Assert.Equal(board, check.Mapping.Board.Key);
+    }
+
+    [Fact]
+    public void BasicXt_ExactTimingCanBeDisabled()
+    {
+        var config = PcModuleConfigurations.FindBasic("pc5150-cga")!;
+        var fast = config with { Components = [.. config.Components.Where(c => c.ComponentId != PcTileIds.ExactTiming)] };
+        Assert.True(Map(config).Xt!.ExactTiming);
+        Assert.False(Map(fast).Xt!.ExactTiming);
     }
 
     [Fact]

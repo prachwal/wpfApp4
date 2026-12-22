@@ -118,16 +118,21 @@ public static class PcModuleConfigurations
 
     private static MachineConfiguration Source(string id) => PcPresets.All.Single(item => item.Id == id);
 
-    /// <summary>The preset without the extra cards and tiles, with the video card swapped.</summary>
-    private static MachineConfiguration Strip(MachineConfiguration source, string id, string name, string video) => source with
+    /// <summary>The preset without extra cards, retaining the board's default timing, with the video card swapped.</summary>
+    private static MachineConfiguration Strip(MachineConfiguration source, string id, string name, string video)
     {
-        Id = id,
-        Name = name,
-        BuiltIn = true,
-        Components = [.. source.Components
-            .Where(item => !ExtraCards.Contains(item.ComponentId))
-            .Select(item => item.ComponentId is CardIds.Cga or CardIds.Ega ? item with { ComponentId = video } : item)],
-    };
+        var board = PcCatalogs.All.SelectMany(catalog => catalog.Boards).Single(board => board.Key == source.BoardKey);
+        var exact = board.OnboardList.Contains(PcTileIds.ExactTiming) && board.TimingOrDefault.ExactPrefetch;
+        return source with
+        {
+            Id = id,
+            Name = name,
+            BuiltIn = true,
+            Components = [.. source.Components
+                .Where(item => !ExtraCards.Contains(item.ComponentId) || exact && item.ComponentId == PcTileIds.ExactTiming)
+                .Select(item => item.ComponentId is CardIds.Cga or CardIds.Ega ? item with { ComponentId = video } : item)],
+        };
+    }
 }
 
 /// <summary>
