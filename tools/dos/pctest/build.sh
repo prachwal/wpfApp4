@@ -15,6 +15,12 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 cd "$work"
 
+for name in PMODE PMODE2; do
+  wasm -zq -2p -ms -fo="$name.obj" "$src/$name.ASM"
+  wlink system dos name "$out/$name.EXE" file "$name.obj"
+  echo "$name.EXE: $(stat -c %s "$out/$name.EXE") B"
+done
+
 for n in comtest lpttest gametest adlibtest mousetest sbtest; do
   exe="${n^^}.EXE"
   wcl -zq -bt=dos -0 -ms -os -s -I"$src/../tui" -fe="$out/$exe" \

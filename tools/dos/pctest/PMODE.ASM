@@ -4,7 +4,7 @@
 ; descriptor, verifies a word above 1 MiB, then deliberately crosses the data
 ; segment limit. The #GP handler writes "PM OK" to color text memory.
 
-        .286
+        .286p
         .model small
         .stack 256
 

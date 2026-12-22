@@ -1,5 +1,25 @@
 # pctest — testy peryferiów IBM PC, trybu chronionego 286/386 i FPU 387
 
+## Uruchamianie testów 286
+
+`build.sh` buduje `PMODE.EXE` i `PMODE2.EXE` przez Open Watcom WASM/WLINK.
+Wyniki należy uruchomić w DOS na 5170 i sprawdzić odpowiednio `PM OK` i `PM2 OK`.
+Oba programy zatrzymują CPU po wyświetleniu wyniku.
+
+Do niezależnej próby CPU bez DOS można utworzyć nowy obraz rozruchowy
+`python tools/dos/pctest/build_pm_boot.py PMODE.EXE -o pmode.img`.
+Loader relokuje mały obraz MZ w stałym segmencie i obsługuje maksymalnie
+17 sektorów programu. Ta próba nie sprawdza loadera DOS. Testy generatora
+uruchamia `python -m unittest discover -s tools/dos/pctest -p test_pm_boot.py`.
+
+Rozruch dyskietki sprawdza opcjonalnie
+`python scripts/check-pc-at-5170-floppy-mcp.py --image PATH_TO_x86BOOT.img`.
+Wymagany jest lokalny obraz `120m/x86BOOT.img` z
+[FreeDOS 1.4 Floppy Edition](https://www.freedos.org/download/).
+Skrypt sprawdza SHA256, kopiuje obraz i potwierdza start kernela i FreeCOM
+przez osadzone MCP. BIOS 5170 musi być dostępny lokalnie. Instalator FreeDOS
+może pojawić się po starcie. Obrazy i ROM-y pozostają poza repozytorium.
+
 Zbiór programów testowych DOS (C + Open Watcom `wcl`, assembler `wasm`) dla kart rozszerzeń PC oraz jąder CPU `80286` / `80386` / `80387`. Źródła znajdują się w repozytorium; binaria `.EXE` buduje się lokalnie w WSL ([`build.sh`](build.sh)).
 
 ---
@@ -22,8 +42,8 @@ Zbiór programów testowych DOS (C + Open Watcom `wcl`, assembler `wasm`) dla ka
 
 | Plik źródłowy | Wynik / cel na obrazie | Zakres weryfikacji |
 |---|---|---|
-| [`PMODE.ASM`](PMODE.ASM) | *(niebudowany domyślnie przez `build.sh`)* | **80286 Protected Mode**: włączenie A20 przez 8042, `LGDT`/`LIDT`, przejście `LMSW` w tryb chroniony, test pamięci powyżej 1 MiB oraz obsługa `#GP` po przekroczeniu limitu segmentu (`PM OK`). |
-| [`PMODE2.ASM`](PMODE2.ASM) | *(niebudowany domyślnie przez `build.sh`)* | **80286 Task Gate**: wywołanie drugiego zadania 286 przez bramkę zadania i powrót `IRET` przez `backlink` (`PM2 OK`). |
+| [`PMODE.ASM`](PMODE.ASM) | `PMODE.EXE` | **80286 Protected Mode**: włączenie A20 przez 8042, `LGDT`/`LIDT`, przejście `LMSW` w tryb chroniony, test pamięci powyżej 1 MiB oraz obsługa `#GP` po przekroczeniu limitu segmentu (`PM OK`). |
+| [`PMODE2.ASM`](PMODE2.ASM) | `PMODE2.EXE` | **80286 Task Gate**: wywołanie drugiego zadania 286 przez bramkę zadania i powrót `IRET` przez `backlink` (`PM2 OK`). |
 | [`R386.ASM`](R386.ASM) | `R386.EXE` → `DEMOS/TEST/R386.EXE` | **80386 Real Mode**: 32-bitowe rejestry i instrukcje 80386 w trybie rzeczywistym + wyjście `INT 21h` (używane też przez testy akceptacyjne `WpfApp4.Emu.Cpu.I80386.Tests`). |
 | [`PM386.ASM`](PM386.ASM) | `PM386.EXE` → `DEMOS/TEST/PM386.EXE` | **80386 32-bit Protected Mode**: pamięć wysoka, powrót z wyjątków, zagnieżdżony `IRET` zadania. |
 | [`PAGING.ASM`](PAGING.ASM) | `PAGING.EXE` → `DEMOS/TEST/PAGING.EXE` | **80386 Stronicowanie**: dwupoziomowe tablice stron, przemapowanie pamięci, wyjątek `#PF`, bity `A`/`D`. |

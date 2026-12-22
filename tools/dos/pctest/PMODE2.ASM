@@ -4,7 +4,7 @@
 ; shared-memory result and IRETs through its backlink to the first task.
 ; Success is shown as "PM2 OK" in color text memory.
 
-        .286
+        .286p
         .model small
         .stack 256
 
