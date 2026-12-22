@@ -68,6 +68,37 @@ ten sam wynik. BIOS przeszedł do BASIC C1.10 zamiast DOS, a status FDC
 w BIOS Data Area zaczynał się od `40 01` (przerwana operacja,
 brak znacznika adresowego). Adapter zakończył się komunikatem
 `86Box guest did not reach the expected screen within the emulated time budget.`
-Przyczyna błędu odczytu pozostaje nieustalona. Nie uzyskano pomiarów
-Dhrystone ani Landmark, więc porównanie wydajności pozostaje otwarte.
-Lokalny ślad znajduje się w `artifacts/at286-luna-work/86box-retry-result.log`.
+W tej próbie nie uzyskano pomiarów. Lokalny ślad znajduje się w
+`artifacts/at286-luna-work/86box-retry-result.log`.
+
+## Ponowienie dla IBM AT
+
+W 86Box 7.0 z powyższego commitu brak kontrolera dysku twardego powodował,
+że BIOS 10JAN84 pozostawał w starszej ścieżce obsługi stacji. Wybierał 250 kb/s
+dla dyskietki 1,2 MB. Bezpośredni odczyt sektora przy 500 kb/s działał.
+CMOS zawierał `10h=20h`, a geometria dysku wynosiła 80 × 2 × 15 × 512.
+Wyłączenie `check_bpb` nie zmieniło wyniku. Dodanie kontrolera WD1003
+w sekcji `[Storage controllers]` jako `hdc_1=st506_at` umożliwiło BIOS-owi
+wykrycie kontrolera i rozruch FreeDOS. Stacja pozostała `525_2hd`
+o nominalnych 360 obr./min. Kontroler nie wymagał podłączenia dysku twardego.
+Konfiguracja obejmowała 512 KB pamięci bazowej i 1536 KB rozszerzenia ISA.
+
+Pomiar porównawczy wykonano na tych samych lokalnych bajtach BIOS-u, EGA
+i dyskietki. Ich SHA-256 to odpowiednio
+`74E7B36B4EC0ADC5AC3277A887579996C1D2AA755B9892EF3AFE7485C10CE04F`,
+`BF1583DD387D6E078AB3F5039BCB3F7020A66A63D5F0E57039883C5081DBBF9C` i
+`265EB56BA3A7432D9799B60E07DA9257CCAB7FA66A20E9CC3C9718D950ABBD2D`.
+Adapter potwierdził bajty ROM i zamontowaną dyskietkę. Landmark 2.00
+rysuje pasek przy wyniku Video w 86Box, więc wzorzec zakończenia dla tej
+próby miał postać `Video\s*:[^0-9]*[0-9]+\.[0-9]+\s*chr/ms`.
+Do porównania użyto pola `CPU Clock`, a nie wartości z wykresu CPU.
+
+| Pomiar | Lokalny fast | 86Box | Werdykt przy 5% |
+| --- | ---: | ---: | --- |
+| Dhrystone 2.1, Dhrystones/s | 1821,1 | 1671,8 | fail, +8,93% |
+| Landmark 2.00, CPU Clock MHz | 6,177 | 6,083 | pass, +1,55% |
+
+Łączny werdykt porównania to `fail`. Nie jest to dowód zgodności cyklowej.
+Lokalne raporty i ślad diagnostyczny pozostają w
+`artifacts/at286-luna-work/rev57/`, w szczególności `oracle-result.json`
+i `comparison.json`. Materiały ROM nie są częścią repozytorium.
