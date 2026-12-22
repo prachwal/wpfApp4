@@ -132,6 +132,25 @@ Wynik nadal nie mieści się w oknie 1668–1688. Pomiar MOV/JMP Release,
 37,06 → 35,95 ms w trybie szybkim i 84,30 → 85,43 ms w dokładnym,
 0 B alokacji. Pomiary czasu hosta zależą od jego obciążenia.
 
+Skoki względne 8088 uwzględniają teraz zakończenie rozpoczętego pobrania,
+opróżnienie kolejki i ponowne pobranie z adresu docelowego. W `LOOPcc`
+praca EU nad licznikiem i warunkiem może nakładać się na pobieranie przemieszczenia.
+Na tych samych 70 000 wektorach SST `74`, `75`, `7C`, `E2`, `E3`, `E9`, `EB`
+zgodność taktów wzrosła z 57,0% do 100,0%, a pełnego śladu z 42,7% do 100,0%.
+Dodatkowe 20 000 wektorów `E0` i `E1` również uzyskało 100,0% dla funkcji,
+taktów i śladu. Wektory `E2` i `E3` nie obejmują odpowiednio niewykonanej
+gałęzi `LOOP` i wykonanej gałęzi `JCXZ`.
+
+W przebiegu źródłowym 8088 MPH uzyskano 6239 cykli bez DMA i 6598 z odświeżaniem
+wobec sprzętowych 6328 i 6676. Próba aplikacji przez MCP dała 1651 taktów PIT,
+`FALSE`, przy oczekiwanym oknie 1668–1688. Pomiar CMP/JZ Release, 250 000 kroków,
+mediana trzech najlepszych z pięciu przebiegów, wyniósł 39,59 → 38,23 ms
+w trybie szybkim i 65,43 → 74,32 ms w dokładnym, 0 B alokacji. Oczekiwanie na
+zakończenie transferu grupuje pozostałe takty. Ślad dokładny obejmuje teraz
+także odrzucone pobranie sekwencyjne i pobranie z celu skoku. Ich rejestrowanie
+zwiększa koszt skoku wykonanego. Czas hosta wykazuje rozrzut między przebiegami.
+Bramka 8088 MPH pozostaje otwarta.
+
 Źródła [CGA](https://book.martypc.net/display-graphics/cga),
 [czasy dostępu CGA](https://www.reenigne.org/blog/the-cga-wait-states/),
 [pomiar CPU 8088 MPH](https://martypc.blogspot.com/2023/08/the-8088mph-cpu-test.html),

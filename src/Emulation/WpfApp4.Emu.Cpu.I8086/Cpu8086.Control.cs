@@ -11,7 +11,15 @@ public sealed partial class Cpu8086
 
     private void RegisterControlTransfer()
     {
-        Opcodes.Register(0xFF, (byte)0xE9, opcode => { short rel = (short)ReadImm16(); _state.IP = (ushort)(_state.IP + rel); FlushPrefetchQueue(); }); // JMP near
+        Opcodes.Register(0xFF, (byte)0xE9, opcode =>
+        {
+            if (_exactTimingEnabled && _is8088)
+            {
+                FinishTakenRelativeBranch((short)ReadImmediate16());
+                return;
+            }
+            short rel = (short)ReadImm16(); _state.IP = (ushort)(_state.IP + rel); FlushPrefetchQueue();
+        }); // JMP near
         Opcodes.Register(0xFF, (byte)0xEB, opcode =>
         {
             if (_exactTimingEnabled && _is8088) { JumpShortExact(); return; }
@@ -24,6 +32,19 @@ public sealed partial class Cpu8086
         // (BaseCycles, registered below) is the not-taken 4; +12 if taken (16 total).
         Opcodes.Register(0xE0, (byte)0x60, opcode =>
         {
+            if (_exactTimingEnabled && _is8088)
+            {
+                sbyte displacement = (sbyte)ReadImmediate8();
+                if (EvalCond(opcode & 0xF)) FinishTakenRelativeBranch(displacement);
+                else
+                {
+                    AdvancePrefetchCycles(2);
+                    // An empty queue needs the in-flight fetch to finish before the next opcode handoff.
+                    if (_prefetchCount == 0) AdvancePrefetchCycles(2);
+                    _exactStepCyclesFollowTrace = true;
+                }
+                return;
+            }
             sbyte rel = (sbyte)ReadImm8();
             if (EvalCond(opcode & 0xF)) { _state.IP = (ushort)(_state.IP + rel); FlushPrefetchQueue(); _extraCyclesThisStep += 12; }
         });
@@ -48,10 +69,34 @@ public sealed partial class Cpu8086
         Opcodes.Register(0xFD, (byte)0xC9, opcode => { _state.IP = Pop16(); _state.CS = Pop16(); FlushPrefetchQueue(); }); // RETF
 
         // LOOP-family not-taken bases and taken-path deltas follow Intel 8086 table 2-21.
-        Opcodes.Register(0xFF, (byte)0xE0, opcode => { sbyte rel = (sbyte)ReadImm8(); _state.CX--; if (_state.CX != 0 && !_state.ZF) { _state.IP = (ushort)(_state.IP + rel); FlushPrefetchQueue(); _extraCyclesThisStep += 14; } }); // LOOPNZ/LOOPNE: 5/19
-        Opcodes.Register(0xFF, (byte)0xE1, opcode => { sbyte rel = (sbyte)ReadImm8(); _state.CX--; if (_state.CX != 0 && _state.ZF) { _state.IP = (ushort)(_state.IP + rel); FlushPrefetchQueue(); _extraCyclesThisStep += 12; } }); // LOOPZ/LOOPE: 6/18
-        Opcodes.Register(0xFF, (byte)0xE2, opcode => { sbyte rel = (sbyte)ReadImm8(); _state.CX--; if (_state.CX != 0) { _state.IP = (ushort)(_state.IP + rel); FlushPrefetchQueue(); _extraCyclesThisStep += 12; } }); // LOOP
-        Opcodes.Register(0xFF, (byte)0xE3, opcode => { sbyte rel = (sbyte)ReadImm8(); if (_state.CX == 0) { _state.IP = (ushort)(_state.IP + rel); FlushPrefetchQueue(); _extraCyclesThisStep += 12; } }); // JCXZ: 6/18
+        Opcodes.Register(0xFF, (byte)0xE0, opcode => ConditionalLoop(whileZero: false)); // LOOPNZ/LOOPNE
+        Opcodes.Register(0xFF, (byte)0xE1, opcode => ConditionalLoop(whileZero: true)); // LOOPZ/LOOPE
+        Opcodes.Register(0xFF, (byte)0xE2, opcode => // LOOP
+        {
+            if (_exactTimingEnabled && _is8088 && _state.CX != 1)
+            {
+                sbyte displacement = (sbyte)ReadImmediate8();
+                _state.CX--;
+                // LOOP decrements and tests CX before the relative branch microcode.
+                AdvancePrefetchCycles(2);
+                FinishTakenRelativeBranch(displacement);
+                return;
+            }
+            sbyte rel = (sbyte)ReadImm8(); _state.CX--;
+            if (_state.CX != 0) { _state.IP = (ushort)(_state.IP + rel); FlushPrefetchQueue(); _extraCyclesThisStep += 12; }
+        });
+        Opcodes.Register(0xFF, (byte)0xE3, opcode => // JCXZ: 6/18
+        {
+            if (_exactTimingEnabled && _is8088 && _state.CX != 0)
+            {
+                _ = ReadImmediate8();
+                AdvancePrefetchCycles(4);
+                _exactStepCyclesFollowTrace = true;
+                return;
+            }
+            sbyte rel = (sbyte)ReadImm8();
+            if (_state.CX == 0) { _state.IP = (ushort)(_state.IP + rel); FlushPrefetchQueue(); _extraCyclesThisStep += 12; }
+        });
 
         Opcodes.Register(0xFF, (byte)0xCC, opcode => ServiceInterrupt(3)); // INT 3
         Opcodes.Register(0xFF, (byte)0xCD, opcode => ServiceInterrupt(ReadImm8())); // INT Ib
@@ -68,18 +113,52 @@ public sealed partial class Cpu8086
     private void JumpShortExact()
     {
         sbyte rel = (sbyte)ReadImmediate8();
+        FinishTakenRelativeBranch(rel);
+    }
+
+    private void ConditionalLoop(bool whileZero)
+    {
+        if (_exactTimingEnabled && _is8088)
+        {
+            // Counter/condition work can overlap a displacement fetch on an empty queue.
+            bool displacementQueued = _prefetchCount != 0;
+            sbyte displacement = (sbyte)ReadImmediate8();
+            _state.CX--;
+            if (_state.CX != 0 && _state.ZF == whileZero)
+            {
+                AdvancePrefetchCycles(displacementQueued ? 4 : 2);
+                FinishTakenRelativeBranch(displacement);
+            }
+            else
+            {
+                AdvancePrefetchCycles(4);
+                _exactStepCyclesFollowTrace = true;
+            }
+            return;
+        }
+
+        sbyte rel = (sbyte)ReadImm8();
+        _state.CX--;
+        if (_state.CX != 0 && _state.ZF == whileZero)
+        {
+            _state.IP = (ushort)(_state.IP + rel);
+            FlushPrefetchQueue();
+            _extraCyclesThisStep += whileZero ? 12 : 14;
+        }
+    }
+
+    // perf-reviewed 2026-12-22: CMP/JZ Release 39.59→38.23 ms fast, 65.43→74.32 ms exact, 0 B.
+    // Exact mode records the outstanding sequential fetch and the restarted target fetch.
+    private void FinishTakenRelativeBranch(int rel)
+    {
         ushort target = (ushort)(_state.IP + rel);
 
         // The sequential fetch already in preparation completes before FLUSH.
         // The branch microcode then leaves three idle clocks before restarting the BIU.
         if (_prefetchTransferPhase != 0 || _busPreparationOwner == BusOwner.Prefetch)
         {
-            bool transferring = _prefetchTransferPhase != 0;
-            do
-            {
-                AdvancePrefetchCycles(1);
-                transferring |= _prefetchTransferPhase != 0;
-            } while (!transferring || _prefetchTransferPhase != 0);
+            while (_prefetchTransferPhase == 0) AdvancePrefetchCycles(1);
+            AdvancePrefetchCycles(4 - _prefetchTransferPhase);
             if (_busPreparationOwner == BusOwner.Prefetch) ClearBusPreparation();
         }
         for (int i = 0; i < 3; i++) RecordIdleTState();

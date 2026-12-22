@@ -16,6 +16,80 @@ public sealed class BiuEuTests(ITestOutputHelper output)
         public void Out(ushort port, byte value) { }
     }
 
+    // Timing from SingleStepTests/8088 v2 hardware traces, including an ignored segment prefix.
+    [Theory]
+    [InlineData(0x74, false, false, 0x40, 2, true, 17)]
+    [InlineData(0x74, true, false, 0x40, 2, true, 18)]
+    [InlineData(0x74, true, false, 0, 2, false, 8)]
+    [InlineData(0xE2, false, true, 0, 2, true, 21)]
+    [InlineData(0xE2, true, true, 0, 2, true, 22)]
+    [InlineData(0xE0, false, false, 0, 2, true, 21)]
+    [InlineData(0xE0, true, true, 0x40, 2, false, 12)]
+    [InlineData(0xE1, true, false, 0x40, 2, true, 18)]
+    [InlineData(0xE3, true, true, 0, 2, false, 12)]
+    public void RelativeBranches_ShouldAccountForQueueAndEuWork(
+        byte opcode, bool empty, bool prefix, int flags, int cx, bool taken, int cycles)
+    {
+        var ram = new Ram();
+        int pos = 0x500;
+        if (prefix) ram.Memory[pos++] = 0x26;
+        ram.Memory[pos++] = opcode;
+        ram.Memory[pos++] = (byte)(prefix ? 0xFD : 0xFE);
+        ram.Memory[pos] = ram.Memory[pos + 1] = ram.Memory[pos + 2] = 0x90;
+        var cpu = new Cpu8086(ram, ram, is8088: true, exactTimingEnabled: true);
+        cpu.SetRegister("CS", 0); cpu.SetRegister("CX", cx); cpu.SetRegister("FLAGS", flags);
+        cpu.Jump(0x500);
+        cpu.LoadPrefetchQueue(empty ? [] : ram.Memory.AsSpan(0x500, 4));
+        if (empty) cpu.PrimeEmptyQueueInstruction();
+
+        Assert.Equal(cycles, cpu.Step().Cycles);
+        Assert.Equal(taken ? 0x500 : pos, cpu.GetRegister("IP"));
+        Assert.Equal(flags, cpu.GetRegister("FLAGS") & 0x40);
+    }
+
+    [Theory]
+    [InlineData(0xE0, 0, 2, true)]
+    [InlineData(0xE0, 0x40, 2, false)]
+    [InlineData(0xE1, 0x40, 2, true)]
+    [InlineData(0xE1, 0x40, 1, false)]
+    public void ConditionalLoops_On8086_ShouldPreserveFlags(byte opcode, int flags, int cx, bool taken)
+    {
+        var ram = new Ram();
+        new byte[] { opcode, 0xFE, 0x90, 0x90 }.CopyTo(ram.Memory, 0x500);
+        var cpu = new Cpu8086(ram, ram, is8088: false, exactTimingEnabled: true);
+        cpu.SetRegister("CS", 0); cpu.SetRegister("CX", cx); cpu.SetRegister("FLAGS", flags);
+        cpu.Jump(0x500);
+        cpu.Step();
+        Assert.Equal(taken ? 0x500 : 0x502, cpu.GetRegister("IP"));
+        Assert.Equal(cx - 1, cpu.GetRegister("CX"));
+        Assert.Equal(flags, cpu.GetRegister("FLAGS") & 0x40);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ConditionalBranch_ShouldAllocateNothing_WhenWarmed(bool exact)
+    {
+        var ram = new Ram();
+        new byte[] { 0x39, 0xC0, 0x74, 0xFC }.CopyTo(ram.Memory, 0x500);
+        var cpu = new Cpu8086(ram, ram, is8088: true, exactTimingEnabled: exact);
+        cpu.SetRegister("CS", 0); cpu.Jump(0x500);
+        void Run(int steps) { for (int i = 0; i < steps; i++) cpu.Step(); }
+        Run(20000);
+        double best = double.MaxValue;
+        long allocated = long.MaxValue;
+        for (int run = 0; run < 5; run++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            long start = Stopwatch.GetTimestamp();
+            Run(250000);
+            best = Math.Min(best, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+            allocated = Math.Min(allocated, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+        output.WriteLine($"CMP/JZ 8088 exact={exact}: {best:F2} ms, {allocated} B");
+        Assert.Equal(0, allocated);
+    }
+
     // SST 8088 v2, MOV AX,[BX], with a full or empty instruction queue.
     [Theory]
     [InlineData(false, 18)]
