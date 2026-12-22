@@ -70,7 +70,7 @@ To kryteria interfejsu i integracji; nie są miarą zgodności sprzętowej.
 ## Konfiguracja płyty
 
 Presety wybierają płytę Kaypro II lub 4, 64 KiB RAM i zegar 2,5 MHz.
-`romSet` wybiera wbudowany rozruch albo lokalny ROM 81-149C lub 81-146.
+`romSet` wybiera wbudowany rozruch albo lokalny monitor 81-149C (2 KiB) lub 81-232 (4 KiB, Kaypro 4 ’83). 81-146 jest ROM-em generatora znaków. Role i rozmiary monitorów potwierdza [sterownik MAME](https://github.com/mamedev/mame/blob/master/src/mame/kaypro/kaypro.cpp). Rozruch z 81-232 wymaga lokalnego obrazu tego monitora.
 Przy braku lokalnego ROM-u sesja używa wbudowanego rozruchu i pokazuje źródło zastępcze.
 
 ## Powiązane materiały

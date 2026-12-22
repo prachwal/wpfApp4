@@ -141,12 +141,12 @@ public sealed class KayproViewModelTests
         string rom = Path.GetTempFileName();
         try
         {
-            File.WriteAllBytes(rom, new byte[KayproMachine.RomSize]);
+            File.WriteAllBytes(rom, new byte[KayproMachine.Kaypro4RomSize]);
             IConfiguration config = new ConfigurationBuilder().AddInMemoryCollection(
                 new Dictionary<string, string?> { ["Emulation:KayproRomPath"] = rom }).Build();
             using KayproEmulatorSession session = new(config);
             using KayproViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService());
-            Assert.True(vm.RomSets.Check("kaypro-4", "146")!.IsAvailable);
+            Assert.True(vm.RomSets.Check("kaypro-4", "232")!.IsAvailable);
             Assert.True(vm.SetConfiguration(KayproConfigurations.For(KayproProfile.Kaypro4Rom)));
             Assert.True(vm.Reset());
             Assert.Equal(KayproProfile.Kaypro4Rom, session.SelectedProfile);

@@ -49,7 +49,7 @@ public sealed partial class KayproEmulatorSession : IMediaHolder, IDisposable, I
         _findRom = configuration is null ? FindLocal : ConfiguredRomPaths.CreateFinder(configuration,
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
-                ["kaypro-81-149c.bin"] = "KayproRomPath", ["kaypro-81-146.bin"] = "KayproRomPath"
+                ["kaypro-81-149c.bin"] = "KayproRomPath", ["kaypro-81-232.bin"] = "KayproRomPath"
             }, FindLocal, "kaypro", "kaypro-ii");
         if (bool.TryParse(configuration?["Emulation:Kaypro4Model"], out bool kaypro4) && kaypro4)
             SelectedProfile = KayproProfile.Kaypro4Rom;
@@ -169,8 +169,10 @@ public sealed partial class KayproEmulatorSession : IMediaHolder, IDisposable, I
         var set = KayproConfigurations.RomSetFor(KayproConfigurations.For(profile));
         if (set.Files.Count == 0) return [];
         string file = Path.GetFileName(set.Files[0].Paths[0]);
-        return IsValidRomFile(_findRom(file), KayproMachine.RomSize) ? [] : [file];
+        return IsValidRomFile(_findRom(file), RomSizeFor(profile)) ? [] : [file];
     }
+
+    private static int RomSizeFor(KayproProfile profile) => profile.Kaypro4Model ? KayproMachine.Kaypro4RomSize : KayproMachine.RomSize;
 
     /// <summary>The computer's end of the virtual RS-232 cable.</summary>
     public SerialSocket SerialSocket { get; } = new();
@@ -714,12 +716,13 @@ public sealed partial class KayproEmulatorSession : IMediaHolder, IDisposable, I
         {
             string fileName = System.IO.Path.GetFileName(romSet.Files[0].Paths[0]);
             string? path = _findRom(fileName);
-            if (IsValidRomFile(path, KayproMachine.RomSize))
+            int romSize = RomSizeFor(profile);
+            if (IsValidRomFile(path, romSize))
             {
                 try
                 {
                     byte[] data = File.ReadAllBytes(path!);
-                    if (data.Length == KayproMachine.RomSize)
+                    if (data.Length == romSize)
                     {
                         description = fileName;
                         return data;
@@ -734,7 +737,7 @@ public sealed partial class KayproEmulatorSession : IMediaHolder, IDisposable, I
             }
 
             description = $"Built-in Fallback ({fileName})";
-            return KayproMachine.CreateBootRom();
+            return KayproMachine.CreateBootRom(romSize);
         }
 
         description = "Built-in Boot ROM";

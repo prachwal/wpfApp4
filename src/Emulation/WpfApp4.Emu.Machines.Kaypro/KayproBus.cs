@@ -41,9 +41,9 @@ public sealed class KayproBus : IBus, IPortBus, IDevice, IAudioStreamSource
         Wd1793 fdc,
         KayproBell bell)
     {
-        if (rom.Length != KayproMachine.RomSize)
+        if (rom.Length is not (KayproMachine.RomSize or KayproMachine.Kaypro4RomSize))
         {
-            throw new ArgumentException($"Kaypro boot ROM must be {KayproMachine.RomSize} bytes.", nameof(rom));
+            throw new ArgumentException("Kaypro boot ROM must be 2048 or 4096 bytes.", nameof(rom));
         }
 
         _rom = rom.ToArray();

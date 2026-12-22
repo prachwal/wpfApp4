@@ -8,7 +8,7 @@ public static class KayproConfigurations
     [
         new("builtin", "Built-in boot ROM", null, []),
         new("149c", "81-149C", null, [new("boot", ["kaypro/kaypro-81-149c.bin", "kaypro-ii/kaypro-81-149c.bin"])]),
-        new("146", "81-146", null, [new("boot", ["kaypro/kaypro-81-146.bin", "kaypro-ii/kaypro-81-146.bin"])])
+        new("232", "81-232", null, [new("boot", ["kaypro/kaypro-81-232.bin", "kaypro-ii/kaypro-81-232.bin"])])
     ];
 
     private static readonly BoardSpec[] Boards = [Board("kaypro-ii", "Kaypro II", RomSets[1]), Board("kaypro-4", "Kaypro 4", RomSets[2])];
@@ -17,7 +17,7 @@ public static class KayproConfigurations
     [
         Preset(KayproProfile.Kaypro2Builtin, "kaypro-ii", "builtin"),
         Preset(KayproProfile.Kaypro2Rom, "kaypro-ii", "149c"),
-        Preset(KayproProfile.Kaypro4Rom, "kaypro-4", "146")
+        Preset(KayproProfile.Kaypro4Rom, "kaypro-4", "232")
     ]);
 
     public static MachineConfiguration For(KayproProfile profile) => Catalog.Presets.Single(p => p.Id == profile.Id);

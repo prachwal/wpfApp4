@@ -32,8 +32,8 @@ public sealed record KayproProfile(
 
     public static KayproProfile Kaypro4Rom { get; } = new(
         "kaypro4-rom",
-        "Kaypro 4 (81-146 ROM)",
-        RomFileName: "kaypro-81-146.bin",
+        "Kaypro 4 (81-232 ROM)",
+        RomFileName: "kaypro-81-232.bin",
         Kaypro4Model: true,
         ClockHz: DefaultClockHz,
         FrameCycles: DefaultFrameCycles);

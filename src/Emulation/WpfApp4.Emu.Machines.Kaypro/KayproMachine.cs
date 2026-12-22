@@ -16,6 +16,7 @@ public static class KayproMachine
 {
     public const string ProfileName = "kaypro2";
     public const int RomSize = 0x0800;
+    public const int Kaypro4RomSize = 0x1000;
 
     public static readonly DiskGeometry DiskGeometry = new(40, 1, 10, 512, FirstSector: 0);
     public static readonly DiskGeometry Kaypro4DiskGeometry = new(80, 2, 10, 512, FirstSector: 0);
@@ -63,10 +64,11 @@ public static class KayproMachine
             throw new ProfileException($"Profile '{profile.Name}' for Kaypro requires a Z80 CPU.");
         }
 
-        byte[] rom = bootRom?.ToArray() ?? CreateBootRom();
-        if (rom.Length != RomSize)
+        int romSize = kaypro4Model ? Kaypro4RomSize : RomSize;
+        byte[] rom = bootRom?.ToArray() ?? CreateBootRom(romSize);
+        if (rom.Length != romSize)
         {
-            throw new ArgumentException($"Kaypro boot ROM must be {RomSize} bytes.", nameof(bootRom));
+            throw new ArgumentException($"Kaypro boot ROM must be {romSize} bytes.", nameof(bootRom));
         }
 
         KayproVideo video = new();
@@ -122,7 +124,7 @@ public static class KayproMachine
         return new BuiltMachine(machine, devices);
     }
 
-    public static byte[] CreateBootRom()
+    public static byte[] CreateBootRom(int size = RomSize)
     {
         List<byte> payload = [0x3E, 0x00, 0xD3, 0x1C, 0x3E, 0x80, 0xD3, 0x1C];
         ReadOnlySpan<byte> banner = "KAYPRO II"u8;
@@ -135,9 +137,9 @@ public static class KayproMachine
         payload.Add(0x76);
         byte[] payloadBytes = [.. payload];
 
-        byte[] rom = new byte[RomSize];
+        byte[] rom = new byte[size];
         Array.Fill(rom, (byte)0xFF);
-        byte[] loader = [0x21, 0x20, 0x00, 0x11, 0x00, 0x08, 0x01, (byte)payloadBytes.Length, 0x00, 0xED, 0xB0, 0xC3, 0x00, 0x08];
+        byte[] loader = [0x21, 0x20, 0x00, 0x11, 0x00, (byte)(size >> 8), 0x01, (byte)payloadBytes.Length, 0x00, 0xED, 0xB0, 0xC3, 0x00, (byte)(size >> 8)];
         loader.CopyTo(rom, 0);
         payloadBytes.CopyTo(rom, 0x20);
         return rom;
