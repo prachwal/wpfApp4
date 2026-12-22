@@ -58,10 +58,13 @@ public sealed partial class C64EmulatorSession : IDisposable, IMediaHolder, IWav
 
     public static IReadOnlyList<C64RomSetProfile> AvailableRomSets { get; } =
     [
-        new("original", "Original C64 ROMs", "c64-basic.bin", "c64-kernal.bin", "chargen-901225-01.bin"),
-        new("open", "Open-Source ROMs", "c64-basic-open.rom", "c64-kernal-open.rom", "c64-chargen-open.rom"),
+        .. C64Configurations.Catalog.Board("c64")!.RomSetList.Select(set => new C64RomSetProfile(set.Id, set.Label,
+            FileName(set.Files, "basic"), FileName(set.Files, "kernal"), FileName(set.Files, "chargen"))),
         new("builtin", "Built-in Test ROM", null, null, null)
     ];
+
+    private static string FileName(IReadOnlyList<WpfApp4.Emu.Abstractions.Configuration.Machines.RomFileSpec> files, string role) =>
+        Path.GetFileName(files.Single(file => file.Role == role).Paths[0]);
 
     private readonly object _sync = new();
     private readonly object _frameSwapLock = new();
@@ -81,6 +84,7 @@ public sealed partial class C64EmulatorSession : IDisposable, IMediaHolder, IWav
         _printerHost.Changed += OnPrinterHostChanged;
         Region = TvStandard.Pal;
         SidModel = SidModel.Mos6581;
+        if (!CanLoadRomSet(SelectedRomSet)) SelectedRomSet = AvailableRomSets[2];
         DiskMode = DiskEmulationMode.Hle;
         RomSourceDescription = "Pending...";
         MediaLocks.Register(this);
@@ -227,6 +231,8 @@ public sealed partial class C64EmulatorSession : IDisposable, IMediaHolder, IWav
     public IC64Cartridge? InstalledCartridge => WithExpansionPort(port => port?.Cartridge);
 
     public C64RomSetProfile SelectedRomSet { get; private set; } = AvailableRomSets[0];
+
+    public static bool CanLoadRomSet(C64RomSetProfile profile) => profile.Id == "builtin" || new C64RomProvider(FindRomDirectory(profile.Id)).CanLoad(profile.Id);
 
     public bool UsingRealRoms { get; private set; }
 
@@ -1056,17 +1062,12 @@ public sealed partial class C64EmulatorSession : IDisposable, IMediaHolder, IWav
 
     private static C64RomSet LoadC64Roms(C64RomSetProfile romSet, out bool usingRealRoms, out string romSource)
     {
-        if (romSet.BasicFile is not null)
+        if (romSet.Id != "builtin")
         {
-            foreach (C64RomSetProfile candidate in GetRomSetCandidates(romSet))
-            {
-                if (TryLoadRomSetFiles(candidate, out C64RomSet? loaded, out string? loadedSource))
-                {
-                    usingRealRoms = true;
-                    romSource = loadedSource!;
-                    return loaded!;
-                }
-            }
+            C64RomSet loaded = new C64RomProvider(FindRomDirectory(romSet.Id)).Load(romSet.Id);
+            usingRealRoms = true;
+            romSource = romSet.KernalFile!;
+            return loaded;
         }
 
         usingRealRoms = false;
@@ -1074,47 +1075,22 @@ public sealed partial class C64EmulatorSession : IDisposable, IMediaHolder, IWav
         return C64CycleMachine.CreateTestRoms();
     }
 
-    private static IEnumerable<C64RomSetProfile> GetRomSetCandidates(C64RomSetProfile preferred)
+    private static string FindRomDirectory(string romSetId)
     {
-        yield return preferred;
-        foreach (C64RomSetProfile fallback in AvailableRomSets)
+        string? dir = AppContext.BaseDirectory;
+        string? fallback = null;
+        for (int i = 0; i < 8 && !string.IsNullOrEmpty(dir); i++)
         {
-            if (fallback.BasicFile is not null && !string.Equals(fallback.Id, preferred.Id, StringComparison.OrdinalIgnoreCase))
+            string candidate = Path.Combine(dir, "roms");
+            if (Directory.Exists(Path.Combine(candidate, "c64")))
             {
-                yield return fallback;
+                fallback ??= candidate;
+                var provider = new C64RomProvider(candidate);
+                if (provider.CanLoad(romSetId)) return candidate;
             }
+            dir = Directory.GetParent(dir)?.FullName;
         }
-    }
-
-    private static bool TryLoadRomSetFiles(C64RomSetProfile profile, out C64RomSet? romSet, out string? romSource)
-    {
-        if (profile.BasicFile is null || profile.KernalFile is null || profile.ChargenFile is null)
-        {
-            romSet = null;
-            romSource = null;
-            return false;
-        }
-
-        string? basicPath = FindRomFile("c64", profile.BasicFile);
-        string? kernalPath = FindRomFile("c64", profile.KernalFile);
-        string? chargenPath = FindRomFile("c64", profile.ChargenFile);
-
-        if (basicPath is not null && kernalPath is not null && chargenPath is not null)
-        {
-            byte[] basic = File.ReadAllBytes(basicPath);
-            byte[] kernal = File.ReadAllBytes(kernalPath);
-            byte[] chargen = File.ReadAllBytes(chargenPath);
-            if (basic.Length == C64RomSet.BasicSize && kernal.Length == C64RomSet.KernalSize && chargen.Length == C64RomSet.ChargenSize)
-            {
-                romSet = new C64RomSet(basic, kernal, chargen);
-                romSource = Path.GetFileName(kernalPath);
-                return true;
-            }
-        }
-
-        romSet = null;
-        romSource = null;
-        return false;
+        return fallback ?? Path.Combine(AppContext.BaseDirectory, "roms");
     }
 
     private static string? FindRomFile(string subFolder, string fileName)

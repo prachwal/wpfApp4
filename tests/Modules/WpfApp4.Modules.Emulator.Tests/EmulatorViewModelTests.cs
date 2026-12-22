@@ -292,7 +292,7 @@ public sealed class EmulatorViewModelTests
     }
 
     [Fact]
-    public void EmulatorViewModel_RomSetSelection_ExposesThreeProfilesAndReconfiguresSession()
+    public void EmulatorViewModel_RomSetSelection_ExposesSetsAndRejectsUnavailableFiles()
     {
         Assert.Equal(3, C64EmulatorSession.AvailableRomSets.Count);
         Assert.Equal("original", C64EmulatorSession.AvailableRomSets[0].Id);
@@ -305,7 +305,8 @@ public sealed class EmulatorViewModelTests
         using EmulatorViewModel vm = new(session, settings, loc);
 
         Assert.Same(C64EmulatorSession.AvailableRomSets, vm.AvailableRomSets);
-        Assert.Equal(C64EmulatorSession.AvailableRomSets[0], vm.SelectedRomSet);
+        Assert.Equal(C64EmulatorSession.CanLoadRomSet(C64EmulatorSession.AvailableRomSets[0])
+            ? C64EmulatorSession.AvailableRomSets[0] : C64EmulatorSession.AvailableRomSets[2], vm.SelectedRomSet);
         Assert.Equal(session.SelectedRomSet, vm.SelectedRomSet);
 
         C64RomSetProfile builtIn = C64EmulatorSession.AvailableRomSets[2];
@@ -330,8 +331,27 @@ public sealed class EmulatorViewModelTests
         Assert.Equal("Open-Source ROMs", openSource.DisplayName);
         vm.SelectedRomSet = openSource;
 
-        Assert.Equal(openSource, session.SelectedRomSet);
+        Assert.Equal(C64EmulatorSession.CanLoadRomSet(openSource) ? openSource : builtIn, session.SelectedRomSet);
         Assert.True(session.IsInitialized);
+    }
+
+    [Fact]
+    public void SidModelChoice_IsSavedAndRestoredIndependentlyOfRegion()
+    {
+        StubUserSettingsService settings = new();
+        StubLocalizationService localization = new();
+        using (EmulatorViewModel first = new(new C64EmulatorSession(), settings, localization))
+        {
+            Assert.True(first.SelectProfile("builtin"));
+            first.SelectedSidModel = SidModel.Mos8580;
+        }
+
+        Assert.Equal("8580", settings.Current.MachineProfiles["c64.sid"]);
+        using C64EmulatorSession session = new();
+        using EmulatorViewModel restored = new(session, settings, localization);
+        Assert.Equal(TvStandard.Pal, restored.SelectedRegion);
+        Assert.Equal(SidModel.Mos8580, restored.SelectedSidModel);
+        Assert.Equal(SidModel.Mos8580, session.SidModel);
     }
 
     [Fact]
@@ -401,8 +421,8 @@ public sealed class EmulatorViewModelTests
         Assert.Equal("MOS 6502", debuggerController.CpuArchitecture);
 
         // IEmulatorProfileSelector + persistence to UserSettings.MachineProfiles["c64"]
-        Assert.Equal("original", profiles.SelectedProfileId);
-        Assert.Equal(["original", "open", "builtin"], profiles.AvailableProfileIds);
+        Assert.Equal(session.SelectedRomSet.Id == "builtin" ? "builtin" : "c64-pal-original", profiles.SelectedProfileId);
+        Assert.Equal(["c64-pal-original", "c64-pal-open", "c64-ntsc-original", "c64-ntsc-open", "builtin"], profiles.AvailableProfileIds);
         Assert.False(profiles.SelectProfile("nonexistent"));
         Assert.True(profiles.SelectProfile("builtin"));
         Assert.Equal("builtin", profiles.SelectedProfileId);

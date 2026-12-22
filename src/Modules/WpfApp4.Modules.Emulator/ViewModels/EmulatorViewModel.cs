@@ -80,6 +80,7 @@ public sealed partial class EmulatorViewModel :
 
     /// <summary>The MachineProfiles key of the serial interface the user chose; it is restored at the next start.</summary>
     private readonly string _serialInterfaceSettingKey;
+    private readonly string _sidSettingKey;
 
     /// <summary>The serial interfaces the C64 offers: MCP id, the interface, and the resource key of its name.</summary>
     private static readonly (string Id, C64SerialInterface Value, string NameKey)[] SerialInterfaceChoices =
@@ -103,6 +104,14 @@ public sealed partial class EmulatorViewModel :
         && SerialInterfaceChoices.FirstOrDefault(c => string.Equals(c.Id, id, StringComparison.OrdinalIgnoreCase)) is { Id: not null } choice
             ? choice.Value
             : null;
+
+    private SidModel? SavedSidModel() =>
+        _userSettingsService.Current.MachineProfiles.TryGetValue(_sidSettingKey, out string? id) ? id switch
+        {
+            "6581" => SidModel.Mos6581,
+            "8580" => SidModel.Mos8580,
+            _ => null
+        } : null;
 
     /// <summary>The serial port panel.</summary>
     public SerialPortViewModel Serial { get; }
@@ -337,6 +346,9 @@ public sealed partial class EmulatorViewModel :
         _serialInterfaceSettingKey = machineCopy is { Number: > 1 }
             ? string.Create(CultureInfo.InvariantCulture, $"c64-{machineCopy.Number}.serial-interface")
             : "c64.serial-interface";
+        _sidSettingKey = machineCopy is { Number: > 1 }
+            ? string.Create(CultureInfo.InvariantCulture, $"c64-{machineCopy.Number}.sid")
+            : "c64.sid";
         _session = session;
         _userSettingsService = userSettingsService;
         _localizationService = localizationService;
@@ -361,7 +373,7 @@ public sealed partial class EmulatorViewModel :
         AvailableRegions = [TvStandard.Pal, TvStandard.Ntsc];
         AvailableSidModels = [SidModel.Mos6581, SidModel.Mos8580];
         AvailableRomSets = C64EmulatorSession.AvailableRomSets;
-        AvailableProfileIds = AvailableRomSets.Select(r => r.Id).ToArray();
+        AvailableProfileIds = [.. C64Configurations.Catalog.Presets.Select(p => p.Id), "builtin"];
         AvailableSpeedModes =
         [
             new SpeedModeOption(EmulatorSpeedMode.Realtime100, "100%"),
@@ -395,18 +407,32 @@ public sealed partial class EmulatorViewModel :
         try
         {
             C64RomSetProfile? savedRomSet = null;
+            TvStandard region = _session.Region;
+            SidModel sid = _session.SidModel;
             if (_userSettingsService.Current.MachineProfiles.TryGetValue(MachineId, out string? savedProfileId))
             {
+                var preset = C64Configurations.Catalog.Presets.FirstOrDefault(p => p.Id == savedProfileId);
                 savedRomSet = AvailableRomSets.FirstOrDefault(
-                    r => string.Equals(r.Id, savedProfileId, StringComparison.OrdinalIgnoreCase));
+                    r => string.Equals(r.Id, preset?.Parameter("romSet") ?? savedProfileId, StringComparison.OrdinalIgnoreCase));
+                if (savedRomSet is not null && !C64EmulatorSession.CanLoadRomSet(savedRomSet))
+                {
+                    savedRomSet = AvailableRomSets[2];
+                    ActionStatusText = _localizationService.GetString("Emulator_C64RomUnavailable");
+                }
+                else if (preset is not null && savedRomSet is not null)
+                {
+                    region = preset.Parameter("region") == "ntsc" ? TvStandard.Ntsc : TvStandard.Pal;
+                    sid = preset.Parameter("sid") == "8580" ? SidModel.Mos8580 : SidModel.Mos6581;
+                }
             }
 
-            // The rom set and the serial interface the user chose last time take one rebuild.
-            C64RomSetProfile? romSet = savedRomSet is null || savedRomSet == _session.SelectedRomSet ? null : savedRomSet;
+            sid = SavedSidModel() ?? sid;
+            // The saved hardware choices take one rebuild.
+            C64RomSetProfile? romSet = savedRomSet is null || savedRomSet == _session.SelectedRomSet || !C64EmulatorSession.CanLoadRomSet(savedRomSet) ? null : savedRomSet;
             C64SerialInterface? serialInterface = SavedSerialInterface() is { } saved && saved != _session.SerialInterface ? saved : null;
-            if (romSet is not null || serialInterface is not null)
+            if (romSet is not null || serialInterface is not null || region != _session.Region || sid != _session.SidModel)
             {
-                _session.Reconfigure(_session.Region, _session.SidModel, _session.DiskMode, romSet, serialInterface);
+                _session.Reconfigure(region, sid, _session.DiskMode, romSet, serialInterface);
             }
 
             SelectedRegion = _session.Region;
@@ -465,7 +491,8 @@ public sealed partial class EmulatorViewModel :
 
     public IReadOnlyList<string> AvailableProfileIds { get; }
 
-    public string SelectedProfileId => SelectedRomSet.Id;
+    public string SelectedProfileId => SelectedRomSet.Id == "builtin" ? "builtin" :
+        $"c64-{(SelectedRegion == TvStandard.Ntsc ? "ntsc" : "pal")}-{SelectedRomSet.Id}";
 
     public IReadOnlyList<MonitorPhosphorMode> AvailablePhosphorModes { get; } = Enum.GetValues<MonitorPhosphorMode>();
 
@@ -493,6 +520,7 @@ public sealed partial class EmulatorViewModel :
     public partial double BootProgressPercent { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SelectedProfileId))]
     public partial TvStandard SelectedRegion { get; set; }
 
     [ObservableProperty]
@@ -543,6 +571,7 @@ public sealed partial class EmulatorViewModel :
         }
 
         ReconfigureAsync(value, SelectedSidModel, _session.DiskMode);
+        SaveProfile();
     }
 
     partial void OnSelectedSidModelChanged(SidModel value)
@@ -553,6 +582,7 @@ public sealed partial class EmulatorViewModel :
         }
 
         ReconfigureAsync(SelectedRegion, value, _session.DiskMode);
+        SaveSidModel(value);
     }
 
     partial void OnSelectedCiaRevisionChanged(Cia6526Revision value)
@@ -572,12 +602,40 @@ public sealed partial class EmulatorViewModel :
             return;
         }
 
+        if (!C64EmulatorSession.CanLoadRomSet(value))
+        {
+            _isSyncing = true;
+            try { SelectedRomSet = _session.SelectedRomSet; }
+            finally { _isSyncing = false; }
+            ActionStatusText = _localizationService.GetString("Emulator_C64RomUnavailable");
+            return;
+        }
         ReconfigureAsync(SelectedRegion, SelectedSidModel, _session.DiskMode, value);
+        SaveProfile();
+    }
+
+    private void SaveProfile()
+    {
+        string profileId = SelectedProfileId;
+        string sidId = SelectedSidModel == SidModel.Mos8580 ? "8580" : "6581";
         _ = _userSettingsService.UpdateAsync(s =>
         {
             Dictionary<string, string> copy = new(s.MachineProfiles, StringComparer.OrdinalIgnoreCase)
             {
-                [MachineId] = value.Id
+                [MachineId] = profileId,
+                [_sidSettingKey] = sidId
+            };
+            return s with { MachineProfiles = copy };
+        });
+    }
+
+    private void SaveSidModel(SidModel sid)
+    {
+        _ = _userSettingsService.UpdateAsync(s =>
+        {
+            Dictionary<string, string> copy = new(s.MachineProfiles, StringComparer.OrdinalIgnoreCase)
+            {
+                [_sidSettingKey] = sid == SidModel.Mos8580 ? "8580" : "6581"
             };
             return s with { MachineProfiles = copy };
         });
@@ -590,13 +648,19 @@ public sealed partial class EmulatorViewModel :
             return false;
         }
 
-        C64RomSetProfile? match = FindProfile(AvailableRomSets, profileId, r => r.Id);
-        if (match is null)
-        {
-            return false;
-        }
+        var preset = C64Configurations.Catalog.Presets.FirstOrDefault(p => string.Equals(p.Id, profileId, StringComparison.OrdinalIgnoreCase));
+        string romId = preset?.Parameter("romSet") ?? profileId;
+        C64RomSetProfile? match = FindProfile(AvailableRomSets, romId, r => r.Id);
+        if (match is null || !C64EmulatorSession.CanLoadRomSet(match)) return false;
+        if (preset is null) { SelectedRomSet = match; return true; }
 
-        SelectedRomSet = match;
+        TvStandard region = preset.Parameter("region") == "ntsc" ? TvStandard.Ntsc : TvStandard.Pal;
+        SidModel sid = preset.Parameter("sid") == "8580" ? SidModel.Mos8580 : SidModel.Mos6581;
+        _isSyncing = true;
+        try { SelectedRegion = region; SelectedSidModel = sid; SelectedRomSet = match; }
+        finally { _isSyncing = false; }
+        ReconfigureAsync(region, sid, _session.DiskMode, match);
+        SaveProfile();
         return true;
     }
 

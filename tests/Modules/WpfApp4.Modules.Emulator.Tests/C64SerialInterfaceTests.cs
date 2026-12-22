@@ -544,7 +544,7 @@ public sealed class C64SerialInterfaceTests
         vm.SelectedSidModel = SidModel.Mos8580;
         Assert.Equal("swiftlink-df", vm.Serial.SerialInterface);
 
-        Assert.True(vm.SelectProfile("open"));
+        Assert.True(vm.SelectProfile("builtin"));
         Assert.Equal("swiftlink-df", vm.Serial.SerialInterface);
 
         Assert.True(vm.PowerOn());

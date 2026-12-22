@@ -2489,6 +2489,9 @@
   <data name="Emulator_SerialInterfaceReplacedByCartridge" xml:space="preserve">
     <value>Kartridż zajął port rozszerzeń, więc interfejs szeregowy to teraz „Brak”. Po wyjęciu kartridża pozostanie „Brak”.</value>
   </data>
+  <data name="Emulator_C64RomUnavailable" xml:space="preserve">
+    <value>Wybrany zestaw ROM C64 jest niekompletny lub ma nieprawidłowy rozmiar.</value>
+  </data>
   <data name="Emulator_StateSerialInterfaceUnavailable" xml:space="preserve">
     <value>Stany zapisu nie są dostępne przy tym interfejsie szeregowym.</value>
   </data>

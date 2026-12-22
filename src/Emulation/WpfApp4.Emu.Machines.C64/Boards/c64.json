@@ -1,0 +1,28 @@
+{
+  "board": {
+    "key": "c64",
+    "displayName": "Commodore 64",
+    "slots": [],
+    "ramKb": [64],
+    "defaultRamKb": 64,
+    "clocksHz": [985248, 1022727],
+    "defaultClockHz": 985248,
+    "parameters": [
+      { "key": "romSet", "label": "ROM", "kind": "romSet", "options": [], "default": "original" },
+      { "key": "region", "label": "VIC-II", "kind": "choice", "options": [{ "value": "pal", "label": "PAL" }, { "value": "ntsc", "label": "NTSC" }], "default": "pal" },
+      { "key": "sid", "label": "SID", "kind": "model", "options": [{ "value": "6581", "label": "MOS 6581" }, { "value": "8580", "label": "MOS 8580" }], "default": "6581" }
+    ],
+    "romSets": [
+      { "id": "original", "label": "Original C64 ROMs", "files": [
+        { "role": "basic", "paths": ["c64/c64-basic.bin"] },
+        { "role": "kernal", "paths": ["c64/c64-kernal.bin"] },
+        { "role": "chargen", "paths": ["c64/chargen-901225-01.bin"] }
+      ] },
+      { "id": "open", "label": "Open-Source ROMs", "files": [
+        { "role": "basic", "paths": ["c64/c64-basic-open.rom"] },
+        { "role": "kernal", "paths": ["c64/c64-kernal-open.rom"] },
+        { "role": "chargen", "paths": ["c64/c64-chargen-open.rom"] }
+      ] }
+    ]
+  }
+}
