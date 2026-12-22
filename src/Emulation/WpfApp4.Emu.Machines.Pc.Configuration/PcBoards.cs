@@ -83,10 +83,10 @@ public static class PcBoards
         [512, 640], 640, [8000000], 8000000L,
         Parameters: [
             new("cpu", "Pc_Param_Cpu", ParameterKind.Model, [new("8086", "Pc_Opt_Cpu8086")], "8086", Group: "general"),
-            new("bios", "Pc_Param_Bios", ParameterKind.Choice, [new("", "Pc_Opt_BiosGlabios")], "", Group: "advanced", Files: new("ibm-pc-5150", "*.rom", 8192))
+            new("bios", "Pc_Param_Bios", ParameterKind.Choice, [new("", "Pc_Opt_BiosGlabios")], "", Group: "advanced")
         ],
         Planar: ["mcga", "planar-fdc", "planar-hdc", "planar-serial", "planar-parallel"],
-        Timing: new(ExactPrefetch: true, DramRefresh: new(Enabled: true, StealClocks: 4), CgaWaitStates: new("off", 0)),
+        Timing: new(ExactPrefetch: true, DramRefresh: new(Enabled: false, StealClocks: 0), CgaWaitStates: new("off", 0)),
         Onboard: ["coprocessor", "virtmouse"]);
 
     public static readonly BoardSpec Ps2Model30 = new("ibm-ps2-30", "IBM PS/2 Model 30 (8530)",
@@ -94,10 +94,10 @@ public static class PcBoards
         [512, 640], 640, [8000000], 8000000L,
         Parameters: [
             new("cpu", "Pc_Param_Cpu", ParameterKind.Model, [new("8086", "Pc_Opt_Cpu8086")], "8086", Group: "general"),
-            new("bios", "Pc_Param_Bios", ParameterKind.Choice, [new("", "Pc_Opt_BiosGlabios")], "", Group: "advanced", Files: new("ibm-pc-5150", "*.rom", 8192))
+            new("bios", "Pc_Param_Bios", ParameterKind.Choice, [new("", "Pc_Opt_BiosGlabios")], "", Group: "advanced")
         ],
         Planar: ["mcga", "planar-fdc", "planar-hdc", "planar-serial", "planar-parallel"],
-        Timing: new(ExactPrefetch: true, DramRefresh: new(Enabled: true, StealClocks: 4), CgaWaitStates: new("off", 0)),
+        Timing: new(ExactPrefetch: true, DramRefresh: new(Enabled: false, StealClocks: 0), CgaWaitStates: new("off", 0)),
         Onboard: ["coprocessor", "virtmouse"]);
 
     public static readonly BoardSpec Ps2Model30286 = new("ibm-ps2-30-286", "IBM PS/2 Model 30 286 (8530)",

@@ -31,6 +31,37 @@ rozszerzeń mają 8 bitów. Rozróżnienie wynika z dokumentacji
 oraz [IBM PS/2 Model 25 Technical Reference](https://www.dosdays.co.uk/computers/IBM%20PS2%20Model%2025/media/PS2_Model_25_Technical_Reference_Jun87.pdf).
 Mapowanie XT zachowuje 8088 z magistralą 8-bitową.
 
+## PS/2 Model 25 i 30
+
+Model 25 (8525) ma 8086-2 8 MHz, 512 lub 640 KiB RAM, dwa gniazda ISA 8-bit,
+MCGA i stację 3,5″ 720 KiB. Magistrala pamięci ma 16 bitów, a transfery I/O
+są dzielone na bajty. Model 30 ma trzy gniazda ISA 8-bit. Profile używają
+wspólnego rdzenia 8086, kontrolera dyskietek i [modelu MCGA](../pc-mcga.md).
+
+Klawiatura korzysta z bufora danych portu 60h i IRQ1. Model nie wymaga
+potwierdzania przez bit 7 portu 61h. Port 61h steruje głośniczkiem, a 62h
+udostępnia stan PIT, koprocesora i dysku. Kolejka kodów i jej opóźnienie są
+przybliżone. Brakuje pełnej transmisji szeregowej, poleceń klawiatury,
+urządzenia wskazującego i obsługi wyboru układów rejestrem 65h. Odświeżanie RAM
+korzysta na sprzęcie z osobnego kanału. Model pomija jego koszt i nie zużywa
+kanału DMA 0 przez PIT1.
+
+Domyślny zastępczy GLaBIOS XT używa zgodnościowego modelu portów XT, aby zachować
+rozruch. Nie jest BIOS-em PS/2. Własny lokalny ROM można
+umieścić jako `roms/ibm-ps2-25/ibm-ps2-25-bios.rom`. Zgodność rozruchu z oryginalnym
+BIOS-em wymaga osobnego sprawdzenia. Model dysku stałego pozostaje przybliżony
+przez XT-IDE, podczas gdy dokumentacja 8525 opisuje osobny kontroler na 320h.
+Modele 50/60 mają MCA i wymagają obsługi POS oraz kart MCA opisanych w
+[dokumencie MCA](../pc-ps2-mca.md).
+
+Próba MCP uruchomiła obraz testowy 720 KiB do ekranu MCGA TEST w obu profilach
+na zastępczym GLaBIOS. Osobny syntetyczny ROM 64 KiB potwierdził na ścieżce
+planarnej obsługę IRQ1 i odczyt portu 60h po wpisaniu klawisza. ROM usunięto
+po próbie. Wyniki nie potwierdzają rozruchu oryginalnego BIOS-u IBM.
+
+Źródło sprzętowe [IBM PS/2 Model 25 Technical Reference, czerwiec 1987](https://bitsavers.org/pdf/ibm/pc/ps2/PS2_Model_25_Technical_Reference_Jun87.pdf),
+rozdział 1, strony 1-5–1-13 i 1-23–1-25, rozdział 4.
+
 ## Czas magistrali PC/XT
 
 Przy włączonej opcji `exacttiming` płyty 5150/5160 przekazują postoje CGA oraz odświeżania DRAM do czasu maszyny. Zbocza kanału 1 PIT wyzwalają transfer DMA kanału 0, jeśli kanał jest odmaskowany. Koszt transferu jest nominalnie równy czterem taktom CPU. Program PIT określa okres odświeżania. Model nie obejmuje arbitrażu HOLD/HLDA.

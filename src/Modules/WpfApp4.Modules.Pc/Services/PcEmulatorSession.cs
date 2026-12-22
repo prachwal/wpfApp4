@@ -1135,7 +1135,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             return false;
         }
 
-        byte[]? bios = ReadBios();
+        byte[]? bios = ReadBios(out bool ps2Bios);
         if (bios is null)
         {
             LastError = ErrorNoMachine;
@@ -1180,6 +1180,10 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             ReadOnlyMemory<byte> xtIdeRom = HasXtIde && ReadRom(XtIdeRomFile, RomLength) is { } xtIde ? xtIde : default;
             PcHardware hardware = mapping.Xt! with
             {
+                // GLaBIOS XT expects the XT keyboard latch and switch block.
+                Ps2Planar = mapping.Xt!.Ps2Planar && ps2Bios,
+                Timing = !ps2Bios && mapping.Xt.Ps2Planar
+                    ? mapping.Xt.Timing! with { DramRefresh = new(true, 4) } : mapping.Xt.Timing,
                 XtIde = HasXtIde,
                 AdLib = _adLib,
                 SoundBlaster = _soundBlaster,
@@ -1258,14 +1262,16 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     }
 
     /// <summary>The BIOS to boot: a PS/2 board takes its own file when it is in roms/ (XT: 8, 40 or 64 KiB; AT: 64 KiB), otherwise the GLaBIOS XT / AT BIOS.</summary>
-    private byte[]? ReadBios()
+    private byte[]? ReadBios(out bool ps2Bios)
     {
+        ps2Bios = false;
         if (Ps2BiosFile(_configuration) is { } own)
         {
             foreach (int length in OwnBiosLengths(_configuration))
             {
                 if (ReadRom(own, length) is { } bytes)
                 {
+                    ps2Bios = true;
                     return bytes;
                 }
             }

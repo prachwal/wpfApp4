@@ -58,4 +58,5 @@ public sealed record PcBusState(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PcFirmwareState? Firmware = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PcSpeakerSoundState? SpeakerSound = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PcBusTimingState? Timing = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool NmiEnabled = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool NmiEnabled = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Ps2Planar = false);

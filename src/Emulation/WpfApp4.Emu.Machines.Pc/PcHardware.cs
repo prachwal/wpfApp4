@@ -36,7 +36,8 @@ public sealed record PcHardware(bool DriveB = true, int RamKb = 640, bool ExactT
     bool Com1 = false, bool SerialMouse = false, bool LptPrinter = false, bool Cassette = false, bool VgaAdapter = false,
     bool AtCompatibleFdc = false, bool Floppy35720 = false, bool Coprocessor = false, bool McgaAdapter = false,
     SoundBlasterConfig? SoundBlasterJumpers = null, PcPortConfig? Com1Jumpers = null, PcPortConfig? Lpt1Jumpers = null,
-    bool Com2 = false, PcPortConfig? Com2Jumpers = null, bool SerialMouseOnCom2 = false, bool VirtMouse = false, BoardTiming? Timing = null, bool Is8088 = true, bool XtSwitches = false)
+    bool Com2 = false, PcPortConfig? Com2Jumpers = null, bool SerialMouseOnCom2 = false, bool VirtMouse = false, BoardTiming? Timing = null, bool Is8088 = true, bool XtSwitches = false,
+    bool Ps2Planar = false)
 {
     public static PcHardware Full { get; } = new();
 }

@@ -15,6 +15,22 @@ public sealed class BoardSwitchesTests
     private static string Value(IReadOnlyList<SwitchSummaryItem> items, string label) => items.Single(item => item.Label == label).Value;
 
     [Theory]
+    [InlineData("ibm-ps2-25")]
+    [InlineData("ibm-ps2-30")]
+    public void Ps2XtBoards_MapPlanarKeyboardAndDoNotUseXtDmaRefresh(string id)
+    {
+        var config = Preset(id);
+        var board = PcBoards.All.Single(item => item.Key == id);
+        var hardware = PcHardwareMapper.ToXt(config, board);
+        Assert.True(hardware.Ps2Planar);
+        Assert.False(hardware.Is8088);
+        Assert.True(hardware.McgaAdapter);
+        Assert.True(hardware.Floppy35720);
+        Assert.False(board.TimingOrDefault.DramRefreshOrOff.Enabled);
+        Assert.False(PcHardwareMapper.ToXt(Preset("ibm-pc-5150"), PcBoards.Ibm5150).Ps2Planar);
+    }
+
+    [Theory]
     [InlineData("generic-pc-8088", "2 (A:, B:)", "CGA 80x25", "0x6F")]
     [InlineData("generic-pc-8086", "2 (A:, B:)", "EGA / VGA (karta EGA)", "0x4F")]
     [InlineData("ibm-pc-5150", "2 (A:, B:)", "CGA 80x25", "0x6F")]

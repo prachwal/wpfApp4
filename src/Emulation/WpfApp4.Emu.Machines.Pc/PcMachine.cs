@@ -36,11 +36,16 @@ public static class PcMachine
         var video = new PcVideo();
         var pic = new Pic8259();
         var pit = new Pit8253();
-        var ppi = new Ppi8255(ibm5150: true, xtSwitches: hardware.XtSwitches)
+        var ppi = new Ppi8255(ibm5150: !hardware.Ps2Planar, xtSwitches: hardware.XtSwitches)
         {
             Sw1 = PcSwitches.Sw1(hardware, egaRom is not null),
             Sw2 = PcSwitches.Sw2(hardware),
         };
+        if (hardware.Ps2Planar)
+        {
+            ppi.Out(3, 0x99); // Internal FIFO and speaker latch; the planar is not an 8255.
+            ppi.PortAInput = 0;
+        }
         var cgaCrtc = new Crtc6545(fixedVerticalSyncWidth: true);
         var mdaCrtc = new Crtc6545();
         var bus = new PcBus(MapBiosImage(bios.Span), video, pic, pit, ppi, cgaCrtc, mdaCrtc, hardware.RamKb * 1024, hardware.MdaAdapter, hardware.HerculesAdapter,
@@ -48,7 +53,7 @@ public static class PcMachine
             hardware.Covox, hardware.Lpt1, hardware.GameJoystick, hardware.Com1, hardware.SerialMouse, hardware.LptPrinter, vgaAdapterPresent: hardware.VgaAdapter, cpuClockHz: cpuClockHz, atCompatibleFdc: hardware.AtCompatibleFdc, mcgaPresent: hardware.McgaAdapter,
             soundBlasterJumpers: hardware.SoundBlasterJumpers, com1Jumpers: hardware.Com1Jumpers, lpt1Jumpers: hardware.Lpt1Jumpers,
             com2Present: hardware.Com2, com2Jumpers: hardware.Com2Jumpers, serialMouseOnCom2: hardware.SerialMouseOnCom2, virtMousePresent: hardware.VirtMouse,
-            timing: hardware.ExactTiming ? hardware.Timing : null);
+            timing: hardware.ExactTiming ? hardware.Timing : null, ps2Planar: hardware.Ps2Planar);
         // Magnetofon: silnik to PB3 portu 61h (0 = włączony), dane wejściowe to PC4, a dane wyjściowe to wyjście kanału 2 PIT
         // (wzór: wpf-app PcMachine.cs:63). Taśma liczy od zegara 4,77 MHz, tak jak magistrala.
         if (hardware.Cassette)

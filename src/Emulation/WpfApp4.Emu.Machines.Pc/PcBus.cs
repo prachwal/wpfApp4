@@ -19,6 +19,7 @@ namespace WpfApp4.Emu.Machines.Pc;
 /// </summary>
 // perf-reviewed 2026-12-02: Read/Write/In/Out/Advance bez alokacji i bez LINQ (zmierzono Release, 10 M taktów: PcBus.Advance 0,3-0,5 ms w HEAD -> 1,5-2,5 ms z próbkowaniem głośniczka, które jest domyślnie włączone, ok. 1,2 ms na 10 M taktów; karty wyłączone to tylko sprawdzenia null; karty włączone 114-192 ms, głównie synteza OPL2 z Emu.Music.AdLib; alokacje tylko przy wzroście bufora PcSpeakerSound).
 // perf-todo: T12.01-03 dodały gałęzie Hercules/EGA/XT-IDE w ReadMemory/WriteMemory/In/Out/Advance (sprawdzenia null i bool przy każdym dostępie, zero alokacji). Przed/po nie zmierzono tym samym sposobem (brak działającego benchmarku w tym kroku); do zrobienia przy T12.07 testem PcBusPerformance w Release.
+// perf-reviewed 2026-12-22: Release Advance(6) × 10 M, MCGA 8 MHz, best of 5: 432.6 ms, 0 B; previous recorded MCGA series 450.8–451.5 ms on a different run.
 public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStreamAvailability, ICpuStallSource
 {
     /// <summary>Port LPT1 (dane), na którym siedzi Covox.</summary>
@@ -50,6 +51,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
     private readonly Pic8259 _pic;
     private readonly Pit8253 _pit;
     private readonly Ppi8255 _ppi;
+    private readonly bool _ps2Planar;
     private readonly Crtc6545 _cgaCrtc;
     private readonly Crtc6545 _mdaCrtc;
     private readonly Dma8237 _dma = new();
@@ -91,7 +93,8 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         bool covoxPresent = false, bool lpt1Present = false, bool gameJoystickPresent = false, bool com1Present = false, bool serialMousePresent = false,
         bool lptPrinterPresent = false, bool vgaAdapterPresent = false, long cpuClockHz = PcMachine.ClockHz, bool atCompatibleFdc = false, bool mcgaPresent = false,
         SoundBlasterConfig? soundBlasterJumpers = null, PcPortConfig? com1Jumpers = null, PcPortConfig? lpt1Jumpers = null,
-        bool com2Present = false, PcPortConfig? com2Jumpers = null, bool serialMouseOnCom2 = false, bool virtMousePresent = false, BoardTiming? timing = null)
+        bool com2Present = false, PcPortConfig? com2Jumpers = null, bool serialMouseOnCom2 = false, bool virtMousePresent = false, BoardTiming? timing = null,
+        bool ps2Planar = false)
     {
         if (mcgaPresent && (egaAdapterPresent || mdaAdapterPresent || herculesAdapterPresent))
             throw new ArgumentException("MCGA (PS/2 25/30) is the only video adapter; it excludes EGA, VGA, MDA and Hercules.", nameof(mcgaPresent));
@@ -118,6 +121,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         _pic = pic;
         _pit = pit;
         _ppi = ppi;
+        _ps2Planar = ps2Planar;
         _cgaCrtc = cgaCrtc;
         _video.AttachCgaCrtc(cgaCrtc);
         _mdaCrtc = mdaCrtc;
@@ -395,6 +399,8 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
             <= 0x0F => _dma.In(port),
             >= 0x40 and <= 0x43 => _pit.In(port),
             0x20 or 0x21 => _pic.In(port),
+            0x62 when _ps2Planar => (byte)((_pit.Channel2Output ? 0x20 : 0) | (XtIde is null ? 0x04 : 0) | (_fpu is not null ? 0x02 : 0)),
+            0x63 when _ps2Planar => 0xFF,
             >= 0x60 and <= 0x63 => _ppi.In(port),
             0x80 => Post.In(port),
             0x81 => _dmaPage[2],
@@ -432,6 +438,8 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
                 if ((port & 3) is 2 or 3) _ppi.SetPortCInput(5, _pit.Channel2Output);
                 break;
             case 0x20 or 0x21: _pic.Out(port, value); break;
+            case 0x60 or 0x62 or 0x63 when _ps2Planar: break;
+            case 0x61 when _ps2Planar: _ppi.Out(port, (byte)(value & 0x33)); break;
             case >= 0x60 and <= 0x63: _ppi.Out(port, value); break;
             case 0x80: Post.Out(port, value); break;
             case 0xA0:
@@ -525,7 +533,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
             GamePort?.CaptureState(), Mcga?.CaptureState(), _pcClockRemainder, _cpuClockHz, Ega is VgaAdapter ? null : Ega?.CaptureState(), Covox?.CaptureState(), _lpt1DataPort, Lpt1?.CaptureState(),
             SoundBlaster is null ? AdLib?.CaptureState() : null, SoundBlaster?.CaptureState(), _soundBlasterConfiguration,
             Ega is VgaAdapter vga ? vga.CaptureState() : null, LptPrinter?.CaptureState(), (_fpu as Fpu8087)?.CaptureSnapshot(), _serialDevices.CaptureState(),
-            VirtMouse?.CaptureState(), Lpt1 is null ? null : _lpt1Irq, Cassette?.CaptureState(), _atCompatibleFdc, CaptureFirmware(), SpeakerSound.CaptureState(), _timing?.CaptureState(), _nmiEnabled);
+            VirtMouse?.CaptureState(), Lpt1 is null ? null : _lpt1Irq, Cassette?.CaptureState(), _atCompatibleFdc, CaptureFirmware(), SpeakerSound.CaptureState(), _timing?.CaptureState(), _nmiEnabled, _ps2Planar);
     }
 
     private PcFirmwareState CaptureFirmware() => new(HashRom(_bios)!, HashRom(_egaBiosRom), HashRom(_xtIdeRom),
@@ -543,7 +551,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         if (state.Firmware is not null && state.Firmware != CaptureFirmware())
             throw new InvalidDataException("Stan pochodzi z innej konfiguracji BIOS-u lub karty wideo.");
         if (state.SpeakerSound is not null) PcSpeakerSound.ValidateState(state.SpeakerSound, PcMachine.ClockHz);
-        if ((state.CpuClockHz == 0 ? PcMachine.ClockHz : state.CpuClockHz) != _cpuClockHz
+        if (state.Ps2Planar != _ps2Planar || (state.CpuClockHz == 0 ? PcMachine.ClockHz : state.CpuClockHz) != _cpuClockHz
             || (state.AtCompatibleFdc ?? false) != _atCompatibleFdc
             || state.PcClockRemainder < 0 || state.PcClockRemainder >= _cpuClockHz
             || (!_scaleClock && state.PcClockRemainder != 0))
@@ -661,6 +669,11 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         _pic.Reset();
         _pit.Reset();
         _ppi.Reset();
+        if (_ps2Planar)
+        {
+            _ppi.Out(3, 0x99);
+            _ppi.PortAInput = 0;
+        }
         _ppi.SetPortCInput(5, _pit.Channel2Output);
         _dma.Reset();
         Array.Clear(_dmaPage);
@@ -788,7 +801,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
     private void OnTimerOutputChanged(int channel, bool output)
     {
         if (channel == 0 && output) _pic.RequestIrq(0);
-        if (channel == 1 && output && _dma.TryNextAddress(0, out _, out _)) _timing?.Refresh();
+        if (channel == 1 && output && !_ps2Planar && _dma.TryNextAddress(0, out _, out _)) _timing?.Refresh();
         if (channel == 2) _ppi.SetPortCInput(5, output);
     }
 
