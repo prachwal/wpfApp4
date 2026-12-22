@@ -116,7 +116,7 @@ public sealed class PetViewModelTests : IDisposable
         Assert.False(vm.SendText("x"));
         Assert.Empty(vm.ReadRegisters());
         Assert.False(((IEmulatorStateController)vm).QuickSave());
-        Assert.False(vm.SelectProfile("pet-8032"));
+        Assert.False(vm.SelectProfile("pet-8000-32k"));
     }
 
     [Fact]
@@ -126,7 +126,7 @@ public sealed class PetViewModelTests : IDisposable
 
         Assert.IsNotAssignableFrom<IEmulatorCartridgeController>(vm);
         Assert.IsNotAssignableFrom<IEmulatorJoystickController>(vm);
-        Assert.Equal(["pet-2001-8", "pet-2001-32", "pet-4032", "pet-8032", "pet-8096", "superpet-6809", "superpet-6502"], vm.AvailableProfileIds);
+        Assert.Equal(["pet-2001-8k", "pet-2001-16k", "pet-2001-32k", "pet-4000-16k", "pet-4000-32k", "pet-8000-32k", "pet-8000-96k", "superpet-6809", "superpet-6502"], vm.AvailableProfileIds);
         Assert.Equal(["printer-mps801", "printer-mps803", "disk-write"], vm.Expansions.Select(e => e.Id));
         Assert.Equal(".petstate", vm.StateFileExtension);
     }
@@ -152,11 +152,13 @@ public sealed class PetViewModelTests : IDisposable
         PetViewModel vm = Create(session);
         foreach ((string profile, string free, int fps) in new[]
         {
-            ("pet-2001-8", "7167 BYTES FREE", 60),
-            ("pet-2001-32", "31743 BYTES FREE", 60),
-            ("pet-4032", "31743 BYTES FREE", 50),
-            ("pet-8032", "31743 BYTES FREE", 50),
-            ("pet-8096", "31743 BYTES FREE", 50),
+            ("pet-2001-8k", "7167 BYTES FREE", 60),
+            ("pet-2001-16k", "15359 BYTES FREE", 60),
+            ("pet-2001-32k", "31743 BYTES FREE", 60),
+            ("pet-4000-16k", "15359 BYTES FREE", 50),
+            ("pet-4000-32k", "31743 BYTES FREE", 50),
+            ("pet-8000-32k", "31743 BYTES FREE", 50),
+            ("pet-8000-96k", "31743 BYTES FREE", 50),
         })
         {
             Assert.True(vm.SelectProfile(profile), profile);
@@ -188,7 +190,7 @@ public sealed class PetViewModelTests : IDisposable
     [PetRomFact]
     public void DiskIsWrittenOnlyWhenAllowed_AndDirectoryListsTheFile()
     {
-        PetViewModel vm = Booted("pet-8032");
+        PetViewModel vm = Booted("pet-8000-32k");
         string disk = PathOf("blank.d64");
         D64Image.CreateBlank(35, "TEST").Save(disk);
         byte[] blank = File.ReadAllBytes(disk);
@@ -227,15 +229,15 @@ public sealed class PetViewModelTests : IDisposable
     [PetRomFact]
     public void StateRoundTripsAcrossAnotherModel()
     {
-        PetViewModel vm = Booted("pet-8032");
+        PetViewModel vm = Booted("pet-8000-32k");
         Type(vm, "A=123\r");
         Assert.True(vm.SaveStateToFile(PathOf("a.petstate")));
 
-        Assert.True(vm.SelectProfile("pet-2001-8"));
+        Assert.True(vm.SelectProfile("pet-2001-8k"));
         Assert.True(vm.LoadStateFromFile(PathOf("a.petstate")));
         Type(vm, "PRINT A+1\r");
 
-        Assert.Equal("pet-8032", vm.SelectedProfileId);
+        Assert.Equal("pet-8000-32k", vm.SelectedProfileId);
         AssertScreen(vm, "124");
     }
 
@@ -313,7 +315,7 @@ public sealed class PetViewModelTests : IDisposable
         vm.StepInstruction();
 
         Assert.True(vm.SaveStateToFile(PathOf("super.petstate")));
-        Assert.True(vm.SelectProfile("pet-4032"));
+        Assert.True(vm.SelectProfile("pet-4000-32k"));
         Assert.Equal("MOS 6502", vm.CpuArchitecture);
         Assert.True(vm.LoadStateFromFile(PathOf("super.petstate")));
         Run(vm, 20);

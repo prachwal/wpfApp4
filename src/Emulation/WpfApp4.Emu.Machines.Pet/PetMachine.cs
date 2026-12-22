@@ -134,9 +134,11 @@ public static class PetMachine
 /// <summary>Klucze profili PET-a (spójne z <see cref="PetModel.Key"/>).</summary>
 public static class PetModelKeys
 {
-    public const string Pet2001Eight = "pet-2001-8";
-    public const string Pet2001ThirtyTwo = "pet-2001-32";
-    public const string Pet4032 = "pet-4032";
-    public const string Pet8032 = "pet-8032";
-    public const string Pet8096 = "pet-8096";
+    public const string Pet2001Eight = "pet-2001-8k";
+    public const string Pet2001Sixteen = "pet-2001-16k";
+    public const string Pet2001ThirtyTwo = "pet-2001-32k";
+    public const string Pet4016 = "pet-4000-16k";
+    public const string Pet4032 = "pet-4000-32k";
+    public const string Pet8032 = "pet-8000-32k";
+    public const string Pet8096 = "pet-8000-96k";
 }

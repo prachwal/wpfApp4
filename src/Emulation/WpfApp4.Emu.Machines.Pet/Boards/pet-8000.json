@@ -1,0 +1,13 @@
+{
+  "board": {
+    "key": "pet-8000", "displayName": "CBM 8000", "slots": [], "ramKb": [32, 96], "defaultRamKb": 32,
+    "clocksHz": [1000000], "defaultClockHz": 1000000,
+    "parameters": [{ "key": "romSet", "label": "ROM", "kind": "romSet", "options": [], "default": "basic4" }],
+    "romSets": [{ "id": "basic4", "label": "BASIC 4", "files": [
+      { "role": "basic", "paths": ["pet/pet-8032-basic.bin", "pet/pet-8096-basic.bin"] },
+      { "role": "editor", "paths": ["pet/pet-8032-editor.bin", "pet/pet-8096-editor.bin"] },
+      { "role": "kernal", "paths": ["pet/pet-8032-kernal.bin", "pet/pet-8096-kernal.bin"] },
+      { "role": "characters", "paths": ["pet/pet-characters-2.bin", "pet/characters-2.901447-10.bin", "pet/pet-characters.bin", "pet/characters.901447-10.bin"] }
+    ] }]
+  }
+}

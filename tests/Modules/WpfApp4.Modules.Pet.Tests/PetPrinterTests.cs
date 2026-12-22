@@ -40,7 +40,7 @@ public sealed class PetPrinterTests
         Run(vm, 200);
         Assert.True(vm.SetExpansionAttached("printer-mps801", true));
 
-        foreach (string profile in new[] { "pet-4032", "pet-8032" })
+        foreach (string profile in new[] { "pet-4000-32k", "pet-8000-32k" })
         {
             Assert.True(vm.SelectProfile(profile));
             Run(vm, 200);

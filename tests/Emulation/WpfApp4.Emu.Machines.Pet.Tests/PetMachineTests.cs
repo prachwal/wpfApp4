@@ -66,6 +66,17 @@ public sealed class PetMachineTests
         return new PetRomSet(System.IO.File.ReadAllBytes(basic), System.IO.File.ReadAllBytes(editor), System.IO.File.ReadAllBytes(kernal), System.IO.File.ReadAllBytes(characters));
     }
 
+    internal static PetRomSet? Load(PetModel model)
+    {
+        var directory = RomDirectory();
+        if (directory is null) return null;
+        byte[]? Role(string role) => PetConfigurations.RomSet(model).Files.Single(file => file.Role == role).Paths
+            .Select(path => Path.Combine(directory, Path.GetFileName(path))).Where(System.IO.File.Exists)
+            .Select(System.IO.File.ReadAllBytes).FirstOrDefault();
+        return Role("basic") is { } basic && Role("editor") is { } editor && Role("kernal") is { } kernal && Role("characters") is { } characters
+            ? new(basic, editor, kernal, characters) : null;
+    }
+
     /// <summary>Czeka na tekst na ekranie (symulacja do zadanego limitu cykli).</summary>
     private static string RunUntilScreen(PetMachineTestRig rig, string expected, long maxCycles = 20_000_000)
     {

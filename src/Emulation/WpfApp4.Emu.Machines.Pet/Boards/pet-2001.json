@@ -1,0 +1,21 @@
+{
+  "board": {
+    "key": "pet-2001", "displayName": "PET 2001", "slots": [], "ramKb": [8, 16, 32], "defaultRamKb": 8,
+    "clocksHz": [1000000], "defaultClockHz": 1000000,
+    "parameters": [{ "key": "romSet", "label": "ROM", "kind": "romSet", "options": [], "default": "basic1" }],
+    "romSets": [
+      { "id": "basic1", "label": "BASIC 1", "files": [
+        { "role": "basic", "paths": ["pet/pet-2001-8-basic.bin"] },
+        { "role": "editor", "paths": ["pet/pet-2001-8-editor.bin"] },
+        { "role": "kernal", "paths": ["pet/pet-2001-8-kernal.bin"] },
+        { "role": "characters", "paths": ["pet/pet-characters-1.bin", "pet/characters-1.901447-08.bin", "pet/pet-characters.bin", "pet/characters.901447-08.bin"] }
+      ] },
+      { "id": "basic2", "label": "BASIC 2", "files": [
+        { "role": "basic", "paths": ["pet/pet-2001-32-basic.bin"] },
+        { "role": "editor", "paths": ["pet/pet-2001-32-editor.bin"] },
+        { "role": "kernal", "paths": ["pet/pet-2001-32-kernal.bin"] },
+        { "role": "characters", "paths": ["pet/pet-characters-1.bin", "pet/characters-1.901447-08.bin", "pet/pet-characters.bin", "pet/characters.901447-08.bin"] }
+      ] }
+    ]
+  }
+}

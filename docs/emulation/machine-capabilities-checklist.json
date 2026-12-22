@@ -709,11 +709,13 @@
       "video": "40/80x25, CRTC 6545 w 4000/8000, klatka 640x450",
       "audio": "VIA CB2, WinMM 44,1 kHz",
       "models": [
-        "pet-2001-8",
-        "pet-2001-32",
-        "pet-4032",
-        "pet-8032",
-        "pet-8096",
+        "pet-2001-8k",
+        "pet-2001-16k",
+        "pet-2001-32k",
+        "pet-4000-16k",
+        "pet-4000-32k",
+        "pet-8000-32k",
+        "pet-8000-96k",
         "superpet-6809",
         "superpet-6502"
       ],

@@ -15,7 +15,7 @@ public sealed class PetRealRomFidelityTests
 {
     private static (BuiltMachine Built, PetBus Bus, PetMachineTestRig Rig) Boot(PetModel model)
     {
-        var roms = PetMachineTests.Load(model.Key)!;
+        var roms = PetMachineTests.Load(model)!;
         var built = PetMachine.Create(model, roms);
         var rig = new PetMachineTestRig(built);
         rig.Run(4_000_000);
@@ -31,9 +31,9 @@ public sealed class PetRealRomFidelityTests
 
     /// <summary>BASIC 1/2 i 4 zapisują program bajt w bajt, a komendy kanału 15 działają przez OPEN i PRINT#.</summary>
     [PetRomTheory]
-    [InlineData("pet-2001-32")]
-    [InlineData("pet-4032")]
-    [InlineData("pet-8096")]
+    [InlineData("pet-2001-32k")]
+    [InlineData("pet-4000-32k")]
+    [InlineData("pet-8000-96k")]
     public void Kernal_SavesTheExactProgram_AndSendsDosCommands(string key)
     {
         var path = Path.Combine(Path.GetTempPath(), $"pet-kernal-{Guid.NewGuid():N}.d64");
@@ -66,9 +66,9 @@ public sealed class PetRealRomFidelityTests
 
     /// <summary>OPEN/PRINT#/CLOSE zapisuje plik SEQ, a INPUT# czyta go z powrotem.</summary>
     [PetRomTheory]
-    [InlineData("pet-2001-32")]
-    [InlineData("pet-4032")]
-    [InlineData("pet-8032")]
+    [InlineData("pet-2001-32k")]
+    [InlineData("pet-4000-32k")]
+    [InlineData("pet-8000-32k")]
     public void Basic_WritesAndReadsASequentialFile(string key)
     {
         var path = Path.Combine(Path.GetTempPath(), $"pet-seq-{Guid.NewGuid():N}.d64");
@@ -100,9 +100,9 @@ public sealed class PetRealRomFidelityTests
     /// 60 jiffy na sekundę: w 2001 przy 60 Hz po jednym na ramkę, w EDIT ROM-ach 50 Hz z dodatkowym co piątą.
     /// </summary>
     [PetRomTheory]
-    [InlineData("pet-2001-32")]
-    [InlineData("pet-4032")]
-    [InlineData("pet-8032")]
+    [InlineData("pet-2001-32k")]
+    [InlineData("pet-4000-32k")]
+    [InlineData("pet-8000-32k")]
     public void JiffyClock_RunsAtSixtyPerSecond(string key)
     {
         var (_, bus, rig) = Boot(PetModel.For(key)!);
@@ -116,8 +116,8 @@ public sealed class PetRealRomFidelityTests
 
     /// <summary>CLR to Shift+HOME: ma działać za każdym razem, niezależnie od chwili skanowania klawiatury.</summary>
     [PetRomTheory]
-    [InlineData("pet-4032")]
-    [InlineData("pet-8032")]
+    [InlineData("pet-4000-32k")]
+    [InlineData("pet-8000-32k")]
     public void Clear_WorksWhereverTheKeyboardScanIs(string key)
     {
         var (_, _, rig) = Boot(PetModel.For(key)!);
@@ -197,8 +197,8 @@ public sealed class PetRealRomFidelityTests
 
     /// <summary>KERNAL 8032 ustawia 9 linii na wiersz (R9=8), 4032 osiem: dziewiąta linia jest pusta.</summary>
     [PetRomTheory]
-    [InlineData("pet-4032", 8)]
-    [InlineData("pet-8032", 9)]
+    [InlineData("pet-4000-32k", 8)]
+    [InlineData("pet-8000-32k", 9)]
     public void RowHeight_FollowsTheCrtc(string key, int lines)
     {
         var (_, bus, _) = Boot(PetModel.For(key)!);

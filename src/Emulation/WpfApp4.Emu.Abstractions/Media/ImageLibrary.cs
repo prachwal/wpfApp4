@@ -87,7 +87,8 @@ public sealed class ImageLibrary
     /// <summary>Podkatalog maszyny; profile tej samej rodziny współdzielą nośniki.</summary>
     public static string MachineFolder(string machineKey) => machineKey switch
     {
-        "pet-2001-8" or "pet-2001-32" or "pet-4032" or "pet-8032" or "pet-8096" => "pet",
+        "pet-2001-8k" or "pet-2001-16k" or "pet-2001-32k" or "pet-4000-16k" or "pet-4000-32k"
+            or "pet-8000-32k" or "pet-8000-96k" => "pet",
         "superpet-sp9000" => "superpet",
         "ibm-pc-5160" or "ibm-ps2-25" or "ibm-ps2-30" or "ibm-ps2-30-286" or "ibm-ps2-50" or "ibm-ps2-60" => "ibm-pc-5150",
         "cpm-8080" or "cpm-z80" => "cpm",

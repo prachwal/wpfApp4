@@ -21,6 +21,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Boards\*.json" LogicalName="board.%(Filename)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="WpfApp4.Emu.Machines.Pet.Tests" />
   </ItemGroup>
 

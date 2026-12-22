@@ -11,9 +11,7 @@ public static class PetRomFiles
     public static IReadOnlyList<string> Characters(PetModel model)
     {
         ArgumentNullException.ThrowIfNull(model);
-        return model.Key.StartsWith("pet-2001", StringComparison.Ordinal)
-            ? ["pet-characters-1.bin", "characters-1.901447-08.bin", "pet-characters.bin", "characters.901447-08.bin"]
-            : ["pet-characters-2.bin", "characters-2.901447-10.bin", "pet-characters.bin", "characters.901447-10.bin"];
+        return [.. PetConfigurations.RomSet(model).Files.Single(file => file.Role == "characters").Paths.Select(path => Path.GetFileName(path)!)];
     }
 
     /// <summary>ROM znaków wymagany w obrazie klatki: 8 bajtów na znak, 256 znaków.</summary>

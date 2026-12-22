@@ -1,0 +1,13 @@
+{
+  "board": {
+    "key": "pet-4000", "displayName": "CBM 4000", "slots": [], "ramKb": [16, 32], "defaultRamKb": 32,
+    "clocksHz": [1000000], "defaultClockHz": 1000000,
+    "parameters": [{ "key": "romSet", "label": "ROM", "kind": "romSet", "options": [], "default": "basic4" }],
+    "romSets": [{ "id": "basic4", "label": "BASIC 4", "files": [
+      { "role": "basic", "paths": ["pet/pet-4032-basic.bin"] },
+      { "role": "editor", "paths": ["pet/pet-4032-editor.bin"] },
+      { "role": "kernal", "paths": ["pet/pet-4032-kernal.bin"] },
+      { "role": "characters", "paths": ["pet/pet-characters-2.bin", "pet/characters-2.901447-10.bin", "pet/pet-characters.bin", "pet/characters.901447-10.bin"] }
+    ] }]
+  }
+}
