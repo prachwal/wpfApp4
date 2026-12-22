@@ -117,6 +117,42 @@ mapowania 124/124, a testy maszyn PC 505 z 4 pominiętymi. Pomiar Release
 × 5 mln 405,9 ms przy 6 MHz, 337,6 ms przy 10 MHz i 423,8 ms przy 10 MHz
 z COM1. Alokacje wyniosły 0 B. Wyniki zależą od obciążenia hosta.
 
+## T32 — rozruch i ustawienia AT
+
+Na bieżącym buildzie MCP uruchomiło FreeDOS 1.4 z dyskietki 1,2 MB oraz
+PC DOS 3.30 z dyskietki 360 KB. `VER` potwierdził PC DOS 3.30. Zapis pliku
+na kopii dyskietki, odczyt, odmontowanie, ponowne zamontowanie i reset
+zakończyły się poprawnie. Obraz PC DOS ma SHA256
+`402EFC0F1A4895215CDFDBF851EC678A539A6A929A9C729C43B433970536B432`.
+Obraz FreeDOS 1.4 ma SHA256
+`03DF6088BE016E57A6C44275F5BB9AB0244DB71DE1360957FD76BA83243B6A77`.
+Próba nie wymagała ręcznej korekty ustawień POST. Nie rejestrowano
+elektrycznych kodów portu 80h.
+
+FreeDOS z kopii HDD uruchomił FDXMS286 0.03 i wykrył 983040 B pamięci
+rozszerzonej. `ATA20` potwierdził zrównoważone lokalne włączenie i wyłączenie
+A20 przez XMS, `XMSTEST` alokację i transfer w obie strony. `A20TEST`
+pokazał A20 OFF oraz 0363h KiB największego wolnego bloku. `ATBIOS` wykonał
+INT 15h/87h. INT 15h/88h zwrócił 0000h po przejęciu go przez sterownik XMS.
+Takie zachowanie opisuje [specyfikacja XMS](https://ps-2.kev009.com/basil.holloway/ALL%20PDF/Microsoft_XMS_3%5B1%5D.0_Specification.pdf).
+`ATCMOS` potwierdził sumę kontrolną CMOS i pamięć podstawową z INT 12h.
+Testy konfiguracji płyty sprawdzają rejestry pamięci CMOS dla 2, 4 i 8 MiB.
+Zapis i ponowny odczyt pliku na kopii HDD również przeszły po ponownym zamontowaniu.
+Instrukcja budowania diagnostyk znajduje się w [programach DOS](../../tools/dos/pctest/README.md).
+Profil `pc5170-vga` z dołączonym AdLib uruchomił FreeDOS i wykonał `VER`.
+Dawny identyfikator `at-games-vga-adlib` nie występuje w bieżącym katalogu profili.
+Pomiar Release `pc-at-idle` na obrazie 10 MB o SHA256
+`B3D7AE5A9558A209245EB441C65D89A77C128CE7FB19D3F587BAD3AA496B0B8A`
+dał 47,682–51,286 ms na 3 mln taktów i 0 B alokacji we wątku.
+Pierwszy obraz HDD miał geometrię spoza tabeli BIOS-u i nie spełniał warunku
+istniejącego testu wydajności. Pomiar powtórzono na obrazie z tabeli.
+
+Lokalny PC DOS 3.30 nie zastępuje niezależnej próby MS-DOS. Brak osobnego
+zweryfikowanego obrazu MS-DOS i oryginalnego HIMEM.SYS pozostawia te próby
+otwarte. FDXMS286 jest zamiennikiem XMS dla 286. Odczyt CMOS sprawdza
+rejestry widziane przez DOS, pełna interaktywna konfiguracja BIOS Setup
+nie była objęta próbą.
+
 ## Ograniczenia
 
 - Nieudokumentowane zachowania i pełna zgodność trybu chronionego wymagają

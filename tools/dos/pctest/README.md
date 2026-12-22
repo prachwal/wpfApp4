@@ -57,6 +57,30 @@ wyświetleniu `PM89 OK` w pamięci wideo. Programy buduje ten sam `build.sh`.
 Do próby XMS potrzebny jest lokalnie zainstalowany sterownik, np.
 [FDXMS286](https://help.fdos.org/en/hhstndrd/base/fdxms286.htm).
 
+## Próby A20 i ustawień CMOS na AT
+
+Zbuduj `ATA20.COM` i `ATCMOS.COM` przy użyciu asemblera repozytorium.
+
+```powershell
+python tools/asm/assemble.py 8086 tools/dos/pctest/ata20.asm -o ATA20.COM
+python tools/asm/assemble.py 8086 tools/dos/pctest/atcmos.asm -o ATCMOS.COM
+```
+
+`ATA20` wywołuje funkcje XMS 07h, 05h, 07h, 06h i 07h. Sprawdza włączenie
+oraz przywrócenie początkowego stanu A20. Wymaga działającego sterownika XMS.
+`ATCMOS` porównuje sumę rejestrów 10h–2Dh z 2Eh–2Fh i pamięć podstawową
+z INT 12h. Pozostawia NMI włączone. Dodaj programy do kopii obrazu DOS
+narzędziem `tools/dos/lib/hdd_add_tree.py` i uruchom je w profilu AT.
+Oczekiwane komunikaty to `A20 OK` i `ATCMOS OK`.
+
+Próba dyskietki PC DOS 3.30 przez MCP przyjmuje lokalny obraz pierwszej dyskietki
+o SHA256 podanym w skrypcie. Opcja `--verify-write` włącza zapis napędu A
+i sprawdza plik po ponownym zamontowaniu kopii.
+
+```powershell
+python scripts/check-pc-at-5170-floppy-mcp.py --system pc-dos-3.30 --image C:/path/IBM330_1.IMA --verify-write
+```
+
 ## Pomiar bezczynności PC/AT
 
 Ustaw `WPFAPP4_PC_AT_IDLE_HDD` na ścieżkę lokalnego obrazu HDD z DOS-em,

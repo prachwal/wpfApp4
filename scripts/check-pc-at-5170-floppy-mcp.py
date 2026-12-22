@@ -1,8 +1,9 @@
-"""Check FreeDOS 1.4 120m boot on the current 5170 build via embedded MCP."""
+"""Check a local DOS floppy on the current 5170 build via embedded MCP."""
 
 import argparse
 import hashlib
 import json
+import os
 import pathlib
 import shutil
 import socket
@@ -14,18 +15,24 @@ import urllib.request
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 APP = ROOT / 'src/WpfApp4/bin/Debug/net10.0-windows/WpfApp4.exe'
 SHA256 = '03df6088be016e57a6c44275f5bb9ab0244db71de1360957fd76ba83243b6a77'
+PC_DOS_330_SHA256 = '402efc0f1a4895215cdfdbf851ec678a539a6a929a9c729c43b433970536b432'
 URL = 'http://127.0.0.1:51923'
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--image', required=True, type=pathlib.Path,
-                        help='official FreeDOS 1.4 120m/x86BOOT.img')
+                        help='local boot floppy for the selected system')
+    parser.add_argument('--system', choices=('freedos-1.4', 'pc-dos-3.30'), default='freedos-1.4')
+    parser.add_argument('--verify-write', action='store_true', help='write and read a file on the temporary copy, then remount')
     parser.add_argument('--app', type=pathlib.Path, default=APP, help='current WpfApp4.exe')
     args = parser.parse_args()
+    if args.verify_write and args.system != 'pc-dos-3.30':
+        parser.error('--verify-write currently requires pc-dos-3.30')
     image = args.image.resolve()
-    if image.stat().st_size != 1228800 or hashlib.sha256(image.read_bytes()).hexdigest() != SHA256:
-        parser.error('Image does not match the official FreeDOS 1.4 120m boot image SHA256')
+    size, expected_hash = (1228800, SHA256) if args.system == 'freedos-1.4' else (368640, PC_DOS_330_SHA256)
+    if image.stat().st_size != size or hashlib.sha256(image.read_bytes()).hexdigest() != expected_hash:
+        parser.error('Image size or SHA256 does not match the selected boot floppy')
     app = args.app.resolve()
     if not app.is_file():
         parser.error('Build WpfApp4 first')
@@ -73,7 +80,8 @@ def main():
         startup = subprocess.STARTUPINFO()
         startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
         startup.wShowWindow = 0
-        process = subprocess.Popen([str(app)], cwd=app.parent, startupinfo=startup)
+        env = dict(os.environ, App__McpServer__Enabled='true')
+        process = subprocess.Popen([str(app)], cwd=app.parent, startupinfo=startup, env=env)
         instance = None
         try:
             for _ in range(60):
@@ -99,6 +107,8 @@ def main():
 
             control('select_profile', profileId='pc5170-ega')
             control('stop')
+            if args.verify_write:
+                control('set_expansion', expansionId='drive-a-write', attached=True)
             call('emulator_media', machineId=instance, action='harddisk_eject')
             if control('status')['status'].get('mountedDiskPath'):
                 call('emulator_media', machineId=instance, action='disk_eject', driveIndex=0)
@@ -110,6 +120,47 @@ def main():
             # so the kernel banner cannot disappear between two MCP requests.
             control('set_speed', speed='realtime')
             control('start')
+            if args.system == 'pc-dos-3.30':
+                def wait_screen(marker, seconds=180):
+                    deadline = time.monotonic() + seconds
+                    while time.monotonic() < deadline:
+                        screen = control('status')['status'].get('screenText') or ''
+                        if marker in screen:
+                            return screen
+                        if 'Enter new date' in screen or 'Enter new time' in screen:
+                            control('send_text', text='\r')
+                            time.sleep(1)
+                        time.sleep(0.1)
+                    raise TimeoutError(f'No {marker!r}: {screen[-500:]!r}')
+
+                def command(text, result=None):
+                    control('send_text', text=text + '\r')
+                    deadline = time.monotonic() + 180
+                    while time.monotonic() < deadline:
+                        screen = control('status')['status'].get('screenText') or ''
+                        start = screen.rfind('A>' + text)
+                        end = screen.rfind('A>')
+                        if start >= 0 and end > start and (result is None or result in screen[start:end]):
+                            return screen
+                        time.sleep(0.1)
+                    raise TimeoutError(f'Command {text!r}: {screen[-500:]!r}')
+
+                wait_screen('A>')
+                control('set_speed', speed='unlimited')
+                command('VER', '3.30')
+                print('PASS: 5170 / PC DOS 3.30 VER; SHA256', expected_hash)
+                if args.verify_write:
+                    command('ECHO AT32-PERSIST>A:AT32.TXT')
+                    command('TYPE A:AT32.TXT', '\nAT32-PERSIST')
+                    control('stop')
+                    call('emulator_media', machineId=instance, action='disk_eject', driveIndex=0)
+                    call('emulator_media', machineId=instance, action='disk_insert', driveIndex=0, filePath=str(copy))
+                    control('reset')
+                    control('start')
+                    wait_screen('A>')
+                    command('TYPE A:AT32.TXT', '\nAT32-PERSIST')
+                    print('PASS: PC DOS write and remount')
+                return
             kernel = freecom = False
             deadline = time.monotonic() + 180
             last_resume = 0

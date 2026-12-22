@@ -33,6 +33,28 @@ public sealed class AtBusCmosTests
         Assert.Equal(0, bus.In(0x71));
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    [InlineData(8)]
+    public void PcAtMachine_ShouldReportConfiguredMemoryToSetup(int megabytes)
+    {
+        var built = PcAtMachine.Create(new MachineProfile(PcAtMachine.ProfileName, "80286", PcAtMachine.ClockHz, [], [], []),
+            new byte[0x10000], hardware: new PcAtHardware(RamBytes: megabytes * 1024 * 1024));
+        var bus = Assert.IsType<AtBus>(built.Machine.Bus);
+        int ReadWord(byte lowRegister)
+        {
+            bus.Out(0x70, lowRegister);
+            int low = bus.In(0x71);
+            bus.Out(0x70, (byte)(lowRegister + 1));
+            return low | bus.In(0x71) << 8;
+        }
+
+        Assert.Equal(640, ReadWord(0x15));
+        Assert.Equal((megabytes - 1) * 1024, ReadWord(0x17));
+        Assert.Equal((megabytes - 1) * 1024, ReadWord(0x30));
+    }
+
     /// <summary>Maszyna składana bez dysku C: CMOS 12h = 0 (BIOS nie czeka na dysk), suma kontrolna 2Eh-2Fh zgodna z 10h-2Dh.</summary>
     [Fact]
     public void PcAtMachine_WithoutHardDisk_ClearsType12AndKeepsChecksum()
