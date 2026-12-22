@@ -59,8 +59,9 @@ public sealed partial class C64EmulatorSession : IDisposable, IMediaHolder, IWav
     public static IReadOnlyList<C64RomSetProfile> AvailableRomSets { get; } =
     [
         .. C64Configurations.Catalog.Board("c64")!.RomSetList.Select(set => new C64RomSetProfile(set.Id, set.Label,
-            FileName(set.Files, "basic"), FileName(set.Files, "kernal"), FileName(set.Files, "chargen"))),
-        new("builtin", "Built-in Test ROM", null, null, null)
+            set.Files.Count == 0 ? null : FileName(set.Files, "basic"),
+            set.Files.Count == 0 ? null : FileName(set.Files, "kernal"),
+            set.Files.Count == 0 ? null : FileName(set.Files, "chargen")))
     ];
 
     private static string FileName(IReadOnlyList<WpfApp4.Emu.Abstractions.Configuration.Machines.RomFileSpec> files, string role) =>
@@ -84,7 +85,7 @@ public sealed partial class C64EmulatorSession : IDisposable, IMediaHolder, IWav
         _printerHost.Changed += OnPrinterHostChanged;
         Region = TvStandard.Pal;
         SidModel = SidModel.Mos6581;
-        if (!CanLoadRomSet(SelectedRomSet)) SelectedRomSet = AvailableRomSets[2];
+        if (!CanLoadRomSet(SelectedRomSet)) SelectedRomSet = AvailableRomSets.Single(set => set.Id == "builtin");
         DiskMode = DiskEmulationMode.Hle;
         RomSourceDescription = "Pending...";
         MediaLocks.Register(this);
@@ -233,6 +234,13 @@ public sealed partial class C64EmulatorSession : IDisposable, IMediaHolder, IWav
     public C64RomSetProfile SelectedRomSet { get; private set; } = AvailableRomSets[0];
 
     public static bool CanLoadRomSet(C64RomSetProfile profile) => profile.Id == "builtin" || new C64RomProvider(FindRomDirectory(profile.Id)).CanLoad(profile.Id);
+
+    public static IReadOnlyList<string> MissingRoms(string profileId)
+    {
+        var preset = C64Configurations.Catalog.Presets.Single(item => item.Id == profileId);
+        string id = preset.Parameter("romSet")!;
+        return id == "builtin" ? [] : new C64RomProvider(FindRomDirectory(id)).MissingRoms(id);
+    }
 
     public bool UsingRealRoms { get; private set; }
 

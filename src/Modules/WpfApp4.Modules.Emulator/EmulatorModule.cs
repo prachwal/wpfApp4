@@ -26,7 +26,7 @@ public sealed class EmulatorModule : MachineModuleBase
                     new BadgeAccent("#E0605A"),
                 ]),
             typeof(C64EmulatorSession), typeof(EmulatorViewModel),
-            typeof(IEmulatorRuntimeController))
+            typeof(IEmulatorRuntimeController), typeof(IEmulatorConfigurationController))
     {
     }
 

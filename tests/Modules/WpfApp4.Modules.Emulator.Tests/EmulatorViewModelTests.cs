@@ -6,6 +6,7 @@ using System.Windows.Media.Imaging;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Devices;
 using WpfApp4.Emu.Devices.Sid;
+using WpfApp4.Emu.Machines.C64;
 using WpfApp4.Modules.Emulator.Services;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
@@ -16,6 +17,56 @@ namespace WpfApp4.Modules.Emulator.Tests;
 
 public sealed class EmulatorViewModelTests
 {
+    [Fact]
+    public void ConfigurationAppliesRegionAndSidAndRefusesUnknownRom()
+    {
+        using C64EmulatorSession session = new();
+        using EmulatorViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService());
+        var preset = C64Configurations.Catalog.Presets.Single(p => p.Id == "c64-ntsc-builtin");
+        var configuration = preset with { Parameters = new Dictionary<string, string>
+        {
+            ["romSet"] = "builtin", ["region"] = "ntsc", ["sid"] = "6581"
+        }};
+        Assert.True(vm.RomSets.Check("c64", "builtin")!.IsAvailable);
+        Assert.True(vm.SetConfiguration(configuration));
+        Assert.True(vm.PowerOn());
+        Assert.Equal(TvStandard.Ntsc, session.Region);
+        Assert.Equal(SidModel.Mos6581, session.SidModel);
+        Assert.Equal("builtin", session.SelectedRomSet.Id);
+        Assert.Equal(configuration, vm.ActiveConfiguration);
+
+        var invalid = configuration with { Parameters = new Dictionary<string, string> { ["romSet"] = "missing" } };
+        Assert.True(vm.SetConfiguration(invalid));
+        Assert.True(vm.Reset());
+        Assert.NotNull(vm.ConfigurationRefusal);
+        Assert.Equal(TvStandard.Ntsc, session.Region);
+        Assert.Equal(configuration, vm.ActiveConfiguration);
+    }
+
+    [Fact]
+    public void RomProviderReportsMissingRolesWithoutLoadingAnotherSet()
+    {
+        C64RomProvider provider = new(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
+        Assert.Equal(3, provider.MissingRoms("open").Count);
+        Assert.False(provider.CanLoad("open"));
+    }
+
+    [Fact]
+    public void ProfileSelectionPersistsRegionAndSidIncludingLegacyBuiltin()
+    {
+        using C64EmulatorSession session = new();
+        StubUserSettingsService settings = new();
+        using EmulatorViewModel vm = new(session, settings, new StubLocalizationService());
+        Assert.True(vm.SelectProfile("c64-ntsc-builtin"));
+        Assert.True(vm.SelectProfile("builtin"));
+        Assert.Equal("c64-ntsc-builtin", settings.Current.MachineProfiles["c64"]);
+        Assert.Equal("8580", settings.Current.MachineProfiles["c64.sid"]);
+        using C64EmulatorSession restored = new();
+        using EmulatorViewModel restoredVm = new(restored, settings, new StubLocalizationService());
+        Assert.Equal(TvStandard.Ntsc, restored.Region);
+        Assert.Equal(SidModel.Mos8580, restored.SidModel);
+    }
+
     private sealed class StubLocalizationService : ILocalizationService
     {
         public CultureInfo CurrentCulture { get; private set; } = CultureInfo.GetCultureInfo("en-US");
@@ -421,19 +472,19 @@ public sealed class EmulatorViewModelTests
         Assert.Equal("MOS 6502", debuggerController.CpuArchitecture);
 
         // IEmulatorProfileSelector + persistence to UserSettings.MachineProfiles["c64"]
-        Assert.Equal(session.SelectedRomSet.Id == "builtin" ? "builtin" : "c64-pal-original", profiles.SelectedProfileId);
-        Assert.Equal(["c64-pal-original", "c64-pal-open", "c64-ntsc-original", "c64-ntsc-open", "builtin"], profiles.AvailableProfileIds);
+        Assert.Equal($"c64-pal-{session.SelectedRomSet.Id}", profiles.SelectedProfileId);
+        Assert.Equal(["c64-pal-original", "c64-pal-open", "c64-pal-builtin", "c64-ntsc-original", "c64-ntsc-open", "c64-ntsc-builtin"], profiles.AvailableProfileIds);
         Assert.False(profiles.SelectProfile("nonexistent"));
         Assert.True(profiles.SelectProfile("builtin"));
-        Assert.Equal("builtin", profiles.SelectedProfileId);
+        Assert.Equal("c64-pal-builtin", profiles.SelectedProfileId);
         await Task.Delay(20);
         Assert.True(settings.Current.MachineProfiles.TryGetValue("c64", out string? savedProfileId));
-        Assert.Equal("builtin", savedProfileId);
+        Assert.Equal("c64-pal-builtin", savedProfileId);
 
         // Restoring saved profile from UserSettings on construction
         C64EmulatorSession restoredSession = new();
         using EmulatorViewModel restoredVm = new(restoredSession, settings, loc);
-        Assert.Equal("builtin", restoredVm.SelectedProfileId);
+        Assert.Equal("c64-pal-builtin", restoredVm.SelectedProfileId);
         Assert.Equal("builtin", restoredSession.SelectedRomSet.Id);
 
         // IEmulatorDisplayOptions
