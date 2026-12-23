@@ -337,11 +337,11 @@ z pięciu przebiegów, wyniósł 30,23 → 30,48 ms w trybie szybkim i
   stosu. Kolejność potwierdza [analiza mikroprogramu przerwań](https://www.righto.com/2023/02/8086-interrupt.html).
 
   Ze względu na fazę wejścia 121 przypadków z pustą kolejką wyłączono
-  z porównania czasu. Spośród 6 749 pozostałych 790 miało inną liczbę
-  taktów. W 504 przypadkach różnił się tylko czas początku transferu T1,
-  a w 850 także sekwencja rodzaju lub adresu transferu. Porównanie obejmuje
+  z porównania czasu. Spośród 6 749 pozostałych 752 miało inną liczbę
+  taktów. W 418 przypadkach różnił się tylko czas początku transferu T1,
+  a w 808 także sekwencja rodzaju lub adresu transferu. Porównanie obejmuje
   CODE/MEMR/MEMW, adresy T1 i BHE dla transferów zgodnych pozycyjnie co do
-  rodzaju i adresu. W 23 674 takich transferach BHE było zgodne. Dane magistrali
+  rodzaju i adresu. W 23 722 takich transferach BHE było zgodne. Dane magistrali
   i pozostałe fazy nie są jeszcze porównywane. W tych wektorach brak końcowego `QUEU`, więc kolejki
   końcowej nie porównano. Granica śladu SST zaczyna się od pobrania pierwszego
   bajtu z kolejki i kończy przed kolejnym. Rozbieżności mogą wynikać także
@@ -381,6 +381,19 @@ z pięciu przebiegów, wyniósł 30,23 → 30,48 ms w trybie szybkim i
   i 34,30 → 33,46 ms dokładnie, dla CL=5 12,69 → 13,03 i 44,18 → 43,71 ms.
   Każdy pomiar wykazał 0 B. Pełny raport 8088 pozostał identyczny.
 
+  Dla pamięciowych `INC`/`DEC`/`PUSH` i bliskiego `JMP` z grupy FF
+  harmonogram 8086 uwzględnia pobrania kodu przed zapisem oraz zakończenie
+  aktywnego transferu przy `SUSP`/`FLUSH`. [Analiza mikrokodu FF](https://www.righto.com/2023/07/undocumented-8086-instructions.html)
+  i ślady MOO uzasadniają te fazy. Różnice cykli spadły z 790 do 752,
+  sekwencji T1 z 850 do 808, bez nowych rozbieżności w porównywalnych śladach.
+  Próba objęcia skoku rejestrowego powodowała pięć regresji związanych z fazą
+  początkową BIU, więc pozostawiono jego dotychczasową ścieżkę. Raport 8088
+  pozostał identyczny. Release, 100 000 kroków, mediana dziewięciu serii
+  po pięć przebiegów, 8086 szybki/dokładny w ms, 0 B alokacji. `INC` 12,61 →
+  12,98 / 34,46 → 34,79, `PUSH` 16,33 → 16,39 / 31,27 → 32,22,
+  `JMP` 15,56 → 15,74 / 43,41 → 43,51. Dla 8088 tryb dokładny zmienił się
+  odpowiednio z 39,78 → 39,06, 37,05 → 36,71 i 47,17 → 47,18 ms.
+
   Poprzednia próba obejmowała 714 942 wektory 8088. W próbie
   [SST 8088](https://github.com/SingleStepTests/8088/tree/c31d3b082796236f73c30b1b724bb8d3580cd445/v2)
   z przypiętego wydania przebadano 850 000 wektorów. HEAD i zmieniony rdzeń
@@ -395,9 +408,9 @@ z pięciu przebiegów, wyniósł 30,23 → 30,48 ms w trybie szybkim i
   dla pełnej próby. Sprawdź datę i liczbę wektorów w zapisanym raporcie.
   Odczyt raportu z innego katalogu tymczasowego może zwrócić stary wynik.
 
-  Pięć rozruchów MCP z resetem po zmianie EAFINISH dało `TRUE` w każdej
-  próbie 8088 MPH. W poprzednim wariancie cztery z pięciu rozruchów zwróciły
-  `TRUE`, jeden `FALSE` (1667 PIT). Wynik pozostaje
+  Pięć rozruchów MCP z resetem po zmianie FF dało `FALSE` (1667 PIT), a potem
+  cztery `TRUE` dla 8088 MPH. Po zmianie EAFINISH pięć prób dało `TRUE`.
+  Wynik pozostaje
   blisko dolnej granicy 1668–1688. Sam test wyświetla liczbę tylko dla
   niezgodności. Przyczyna rozrzutu fazy wymaga osobnego śladu PIT i DMA.
   Pełna zgodność cykli 8086 i stabilna bramka MPH pozostają otwarte.

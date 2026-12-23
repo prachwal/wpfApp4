@@ -755,17 +755,29 @@ public sealed partial class Cpu8086
         _extraCyclesThisStep += rm.IsMemory ? 15 : 3;
     }
 
+    // perf-reviewed 2026-12-23: 100k steps, median of nine best-of-five, 0 B.
+    // 8086 INC fast 12.61→12.98 ms, exact 34.46→34.79; PUSH 16.33→16.39 / 31.27→32.22.
+    // JMP 15.56→15.74 / 43.41→43.51; 8088 exact INC 39.78→39.06, PUSH 37.05→36.71, JMP 47.17→47.18.
     private void ExecuteGrp5()
     {
         byte modrm = ReadModRm8();
         int reg = (modrm >> 3) & 7;
         if (reg == 7) reg = 6; // undocumented alias -> PUSH
-        var rm = DecodeRm(modrm);
+        bool timed = _exactTimingEnabled && !_is8088 && (modrm >> 6) != 3 && reg is 0 or 1 or 6;
+        var rm = DecodeRm(modrm, scheduleMemoryRead: timed, earlyDirectRead: true);
         bool mem = rm.IsMemory;
         switch (reg)
         {
-            case 0: WriteRm16(rm, Inc16(ReadRm16(rm))); _extraCyclesThisStep += mem ? 15 : 3; break;
-            case 1: WriteRm16(rm, Dec16(ReadRm16(rm))); _extraCyclesThisStep += mem ? 15 : 3; break;
+            case 0:
+            case 1:
+                {
+                    ushort value = ReadRm16(rm);
+                    ushort result = reg == 0 ? Inc16(value) : Dec16(value);
+                    if (timed) ScheduleGrp5Write(6);
+                    WriteRm16(rm, result, deferT4: timed);
+                    _extraCyclesThisStep += mem ? 15 : 3;
+                    break;
+                }
             case 2: { ushort target = ReadRm16(rm); Push16(_state.IP); _state.IP = target; FlushPrefetchQueue(); _extraCyclesThisStep += mem ? 21 : 16; break; } // CALL near indirect
             case 3: // CALL far indirect (Mp — memory only)
                 {
@@ -780,7 +792,14 @@ public sealed partial class Cpu8086
                     break;
                 }
 
-            case 4: _state.IP = ReadRm16(rm); FlushPrefetchQueue(); _extraCyclesThisStep += mem ? 18 : 11; break; // JMP near indirect
+            case 4:
+                {
+                    ushort target = ReadRm16(rm);
+                    if (_exactTimingEnabled && !_is8088 && mem) FinishIndirectJump(target);
+                    else { _state.IP = target; FlushPrefetchQueue(); }
+                    _extraCyclesThisStep += mem ? 18 : 11;
+                    break;
+                } // JMP near indirect
             case 5: // JMP far indirect (Mp)
                 {
                     ushort newIp = ReadRm16(rm);
@@ -793,9 +812,36 @@ public sealed partial class Cpu8086
                 }
 
             case 6: // PUSH r/m (SP pushed after decrement)
-                if (!rm.IsMemory && rm.Register == 4) PushSp(); else Push16(ReadRm16(rm));
+                if (!rm.IsMemory && rm.Register == 4) PushSp();
+                else
+                {
+                    ushort value = ReadRm16(rm);
+                    if (timed) ScheduleGrp5Write(7);
+                    Push16(value, deferT4: timed);
+                }
                 _extraCyclesThisStep += mem ? 16 : 11;
                 break;
         }
+    }
+
+    private void FinishIndirectJump(ushort target)
+    {
+        // SUSP allows an active transfer to finish; FLUSH discards unstarted prefetches.
+        if (_prefetchTransferPhase != 0) AdvancePrefetchCycles(4 - _prefetchTransferPhase);
+        if (_busPreparationOwner == BusOwner.Prefetch) ClearBusPreparation();
+        for (int i = 0; i < 2; i++) RecordIdleTState();
+        _state.IP = target;
+        FlushPrefetchQueue();
+        AdvancePrefetchCycles(8);
+        _exactStepCyclesFollowTrace = true;
+    }
+
+    private void ScheduleGrp5Write(int cycles)
+    {
+        // INC/DEC computes the result and PUSH computes SP-2 before requesting the write.
+        _euBusRequestTState = _stepTraceTState + cycles - 4;
+        AdvancePrefetchCycles(cycles);
+        ConsumeEuMemoryRequest();
+        _exactStepCyclesFollowTrace = true;
     }
 }
