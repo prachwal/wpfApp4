@@ -36,13 +36,13 @@ public static class ConfigurationPayload
             // A running machine was built from another configuration; apply (a reset) or revert brings them together.
             ["resetPending"] = active is not null && ConfigurationFile.Serialize(active) != json,
             ["refusal"] = refusal,
-            ["cards"] = board is null ? new JsonArray() : new JsonArray([.. configuration.Components.Select(placed => Card(catalog, placed, text))]),
+            ["cards"] = board is null ? new JsonArray() : new JsonArray([.. configuration.Components.Select(placed => Card(catalog, configuration, board, placed, text))]),
             ["freeSlots"] = board is null ? new JsonArray() : FreeSlots(board, configuration),
             ["issues"] = issues,
         };
         if (includeCatalog)
         {
-            payload["catalog"] = Catalog(catalog, board, text);
+            payload["catalog"] = Catalog(catalog, configuration, board, text);
         }
 
         return payload;
@@ -83,14 +83,14 @@ public static class ConfigurationPayload
         })]),
     };
 
-    private static JsonObject Card(ConfigurationCatalog catalog, PlacedComponent placed, Func<string, string> text)
+    private static JsonObject Card(ConfigurationCatalog catalog, MachineConfiguration configuration, BoardSpec board, PlacedComponent placed, Func<string, string> text)
     {
         ComponentDescriptor? card = catalog.Component(placed.ComponentId);
         JsonObject result = new()
         {
             ["slot"] = placed.SlotId,
             ["componentId"] = placed.ComponentId,
-            ["name"] = card is null ? placed.ComponentId : CardName(card, text),
+            ["name"] = card is null ? placed.ComponentId : ConfigurationWorkflow.CardName(card, text, configuration, board),
             ["bus"] = card?.RequiredBus?.ToString(),
         };
         if (card is null)
@@ -146,14 +146,14 @@ public static class ConfigurationPayload
     }
 
     /// <summary>What can be put on the board: boards and presets, then each compatible card with its jumper options and the devices its connectors take.</summary>
-    private static JsonObject Catalog(ConfigurationCatalog catalog, BoardSpec? board, Func<string, string> text) => new()
+    private static JsonObject Catalog(ConfigurationCatalog catalog, MachineConfiguration configuration, BoardSpec? board, Func<string, string> text) => new()
     {
         ["boards"] = new JsonArray([.. catalog.Boards.Select(item => (JsonNode?)new JsonObject { ["key"] = item.Key, ["name"] = item.DisplayName })]),
         ["presets"] = new JsonArray([.. catalog.Presets.Select(item => (JsonNode?)new JsonObject { ["id"] = item.Id, ["name"] = item.Name, ["board"] = item.BoardKey })]),
         ["cards"] = new JsonArray([.. (board is null ? [] : catalog.CompatibleWith(board.Key)).Select(card => (JsonNode?)new JsonObject
         {
             ["id"] = card.Id,
-            ["name"] = CardName(card, text),
+            ["name"] = ConfigurationWorkflow.CardName(card, text, configuration, board),
             ["description"] = Label(text, card.Description),
             ["category"] = card.Category.ToString(),
             ["bus"] = card.RequiredBus?.ToString(),

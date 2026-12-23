@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO;
 using System.Text.Json.Nodes;
+using WpfApp4.Emu.Abstractions.Configuration;
 using WpfApp4.Emu.Abstractions.Configuration.Machines;
 
 namespace WpfApp4.Services;
@@ -18,6 +19,21 @@ public static class ConfigurationWorkflow
         ArgumentNullException.ThrowIfNull(card);
         ArgumentNullException.ThrowIfNull(text);
         return text(card.Caption) is { } translated && translated != card.Caption ? translated : card.OriginalName ?? card.Code;
+    }
+
+    /// <summary>Names a coprocessor for the processor fitted to this board.</summary>
+    public static string CardName(ComponentDescriptor card, Func<string, string> text, MachineConfiguration configuration, BoardSpec? board)
+    {
+        string name = CardName(card, text);
+        if (card.Category != ComponentCategory.Coprocessor)
+        {
+            return name;
+        }
+
+        string? cpu = configuration.Parameter("cpu", board?.ParameterList.FirstOrDefault(parameter => parameter.Key == "cpu")?.Default);
+        return cpu is not null
+            ? $"{name} ({CoprocessorNaming.Name(card, cpu).Code})"
+            : name;
     }
 
     /// <summary>The issue as the user reads it: <c>ConfigIssue_&lt;code&gt;</c> from the resources, with card, device and board names for the ids in its args.</summary>

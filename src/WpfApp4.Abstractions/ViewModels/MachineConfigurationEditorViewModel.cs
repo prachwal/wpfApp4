@@ -555,12 +555,12 @@ public sealed partial class MachineConfigurationEditorViewModel : ObservableObje
                 _ = shown.Add(placed);
             }
 
-            rows.Add(BuildRow(catalog, board!, slot, placed, validation, Text));
+            rows.Add(BuildRow(catalog, configuration, board!, slot, placed, validation, Text));
         }
 
         foreach (PlacedComponent placed in configuration.Components.Where(item => !shown.Contains(item)))
         {
-            rows.Add(BuildRow(catalog, board, null, placed, validation, Text));
+            rows.Add(BuildRow(catalog, configuration, board, null, placed, validation, Text));
         }
 
         Rows = rows;
@@ -582,7 +582,7 @@ public sealed partial class MachineConfigurationEditorViewModel : ObservableObje
                         EditResult dry = ConfigurationEdits.Place(catalog, configuration, card.Id);
                         return new ConfigPaletteItem(
                             card.Id,
-                            ConfigurationWorkflow.CardName(card, Text),
+                            ConfigurationWorkflow.CardName(card, Text, configuration, board),
                             Text(card.Description),
                             Text("Configurator_Category_" + card.Category),
                             dry.Ok ? string.Empty : ReasonText(dry.Error));
@@ -606,6 +606,7 @@ public sealed partial class MachineConfigurationEditorViewModel : ObservableObje
 
     private ConfigSlotRowViewModel BuildRow(
         ConfigurationCatalog catalog,
+        MachineConfiguration configuration,
         BoardSpec? board,
         SlotSpec? slot,
         PlacedComponent? placed,
@@ -652,7 +653,7 @@ public sealed partial class MachineConfigurationEditorViewModel : ObservableObje
             slotText,
             busText,
             card.Id,
-            ConfigurationWorkflow.CardName(card, text),
+            ConfigurationWorkflow.CardName(card, text, configuration, board),
             text(card.Description),
             FormatResources(card, placed, text),
             !builtIn,

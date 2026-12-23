@@ -75,7 +75,7 @@ public sealed record PcHardwareSummary(
             }
 
             _ = shown.Add(placed);
-            cards.Add(BuildCard(catalog, MachineConfigurationEditorViewModel.FormatSlot(slot, text), slot.Id, placed, validation, text));
+            cards.Add(BuildCard(catalog, configuration, board, MachineConfigurationEditorViewModel.FormatSlot(slot, text), slot.Id, placed, validation, text));
         }
 
         foreach (PlacedComponent placed in configuration.Components)
@@ -89,11 +89,11 @@ public sealed record PcHardwareSummary(
             bool isPlanar = board is not null && board.PlanarList.Contains(placed.ComponentId, StringComparer.OrdinalIgnoreCase);
             if (isPlanar && card is not null)
             {
-                onboard.Add(ConfigurationWorkflow.CardName(card, text));
+                onboard.Add(ConfigurationWorkflow.CardName(card, text, configuration, board));
                 continue;
             }
 
-            cards.Add(BuildCard(catalog, text("Configurator_OnBoard"), placed.SlotId, placed, validation, text));
+            cards.Add(BuildCard(catalog, configuration, board, text("Configurator_OnBoard"), placed.SlotId, placed, validation, text));
         }
 
         int errors = validation.Issues.Count(issue => issue.Severity == ConfigurationIssueSeverity.Error);
@@ -120,6 +120,8 @@ public sealed record PcHardwareSummary(
 
     private static HardwareSummaryCard BuildCard(
         ConfigurationCatalog catalog,
+        MachineConfiguration configuration,
+        BoardSpec? board,
         string slotText,
         string? slotId,
         PlacedComponent placed,
@@ -127,7 +129,7 @@ public sealed record PcHardwareSummary(
         Func<string, string> text)
     {
         ComponentDescriptor? card = catalog.Component(placed.ComponentId);
-        string title = card is not null ? ConfigurationWorkflow.CardName(card, text) : placed.ComponentId;
+        string title = card is not null ? ConfigurationWorkflow.CardName(card, text, configuration, board) : placed.ComponentId;
         string details = card is not null ? MachineConfigurationEditorViewModel.FormatResources(card, placed, text) : string.Empty;
 
         List<HardwareSummaryAttachment> attachments = [];

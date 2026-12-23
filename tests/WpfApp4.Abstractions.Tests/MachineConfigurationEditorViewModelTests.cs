@@ -62,6 +62,30 @@ public sealed class MachineConfigurationEditorViewModelTests
     }
 
     [Fact]
+    public void CoprocessorLabel_FollowsTheBoardProcessor()
+    {
+        ConfigurationCatalog catalog = BuildCatalog();
+        catalog = catalog with
+        {
+            Boards = [catalog.Boards[0] with
+            {
+                Parameters = [new("cpu", "Param_Cpu", ParameterKind.Model,
+                    [new("80386", "386"), new("80286", "286")], "80386")],
+            }],
+            Components = [.. catalog.Components, new("coprocessor", ComponentCategory.Coprocessor, "8087",
+                "Card_Fpu", "Card_Fpu_Desc", null, null, ["b1"], [], OriginalName: "Coprocessor")],
+        };
+        FakeController controller = CreateController(catalog, new PlacedComponent("coprocessor"));
+        using MachineConfigurationEditorViewModel editor = new(new StubLoc());
+        editor.Attach(controller, controller);
+
+        Assert.Equal("Coprocessor (80387)", editor.Rows.Single(row => row.CardId == "coprocessor").CardName);
+        ConfigParameterViewModel cpu = editor.BoardParameters.Single(item => item.Key == "cpu");
+        cpu.Selected = cpu.Options.Single(option => option.Value == "80286");
+        Assert.Equal("Coprocessor (80287)", editor.Rows.Single(row => row.CardId == "coprocessor").CardName);
+    }
+
+    [Fact]
     public void Attach_LoadsSlotsParametersPaletteAndIssues()
     {
         ConfigurationCatalog catalog = BuildCatalog();

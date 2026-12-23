@@ -1,5 +1,20 @@
 # Weryfikacja profili PC
 
+## Smoke konfiguracji Generic PC 386
+
+W buildzie Debug sprawdzono przez wbudowane MCP wybór `generic-pc-386`,
+walidację kart, VGA i dysku, zmianę RAM 16384→8192→16384 KB, usunięcie
+i ponowne zamontowanie koprocesora oraz odrzucenie RAM 123 KB. Konfigurację
+zapisano do izolowanej biblioteki i odczytano ponownie z identycznymi kartami
+i RAM. Zastosowanie konfiguracji uruchomiło FreeDOS 2043 do `C:\>` z kopii
+lokalnego dysku. Konfigurator pokazuje procesor Intel 80386 i kartę
+koprocesora 80387. Inspekcja MCP i zrzut potwierdziły widoczność etykiety.
+To test funkcjonalny MCP, bez pomiaru wydajności i bez raportu L0/L2 dla 386.
+Po próbach w lokalnych ustawieniach mogą pozostać wyłączone kopie `pc` i
+`pc-2` z profilem `pc386-vga`. Nie usunięto ich z powodu braku potwierdzonej
+własności. Zrzut z inspekcji zapisano lokalnie w
+`artifacts/386-config-ui-check.png`.
+
 ## Cel i zakres
 
 Narzędzie `tools/profile-verify` sprawdza niezmienniki mapowania L0 dla

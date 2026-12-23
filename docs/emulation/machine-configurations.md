@@ -34,6 +34,14 @@ Weryfikacja wbudowanego MCP w buildzie Debug potwierdziła zmianę parametru
 `clock` CP/M z 4000000 na 3000000 Hz oraz odrzucenie wartości 123.
 Zrzut Konfiguratora potwierdził wyświetlenie pamięci w sekcji parametrów.
 
+## Generic PC 386
+
+Konfigurator i `machine_configure load` wybierają `generic-pc-386` przez
+`presetId`. Procesor 80386 jest parametrem płyty, a obecność 80387 wynika
+z karty `coprocessor`. VGA, kontroler i nośniki są częścią konfiguracji
+kart i złączy. `select_profile` wybiera osobne profile podstawowe, w tym
+`pc386-vga`, który nie zawiera domyślnie koprocesora.
+
 ## Zestawy ROM
 
 Zestaw zawiera identyfikator, etykietę i role plików. Każda rola ma listę
