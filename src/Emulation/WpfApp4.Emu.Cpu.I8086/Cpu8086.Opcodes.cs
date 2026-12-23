@@ -304,14 +304,24 @@ public sealed partial class Cpu8086
     {
         byte modrm = ReadModRm8();
         int op = (modrm >> 3) & 7;
-        var rm = DecodeRm(modrm);
+        bool timedMemory = _exactTimingEnabled && _is8088 && !useCl && (modrm >> 6) != 3;
+        var rm = DecodeRm(modrm, scheduleMemoryRead: timedMemory, earlyDirectRead: true);
         int count = useCl ? _state.CL : 1;
         // Shift/rotate: 2(reg)/15(mem) for a fixed shift-by-1; 8(reg)/20(mem) plus 4 per bit of
         // the CL-supplied count otherwise — the one genuinely count-dependent (not just
         // taken/not-taken) cost in this repo so far.
         _extraCyclesThisStep += useCl ? (rm.IsMemory ? 20 : 8) + 4 * count : (rm.IsMemory ? 15 : 2);
-        if (word) WriteRm16(rm, ExecuteShift16(op, ReadRm16(rm), count));
-        else WriteRm8(rm, ExecuteShift8(op, ReadRm8(rm), count));
+        ushort value = word ? ExecuteShift16(op, ReadRm16(rm), count) : ExecuteShift8(op, ReadRm8(rm), count);
+        if (timedMemory)
+        {
+            // The write request overlaps the next code fetch at T2 on the 8088.
+            _euBusRequestTState = _stepTraceTState + 1;
+            AdvancePrefetchCycles(6);
+            ConsumeEuMemoryRequest();
+            _exactStepCyclesFollowTrace = true;
+        }
+        if (word) WriteRm16(rm, value, deferT4: timedMemory);
+        else WriteRm8(rm, (byte)value, deferT4: timedMemory);
     }
 
     /// <summary>

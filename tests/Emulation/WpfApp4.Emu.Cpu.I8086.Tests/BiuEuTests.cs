@@ -180,6 +180,47 @@ public sealed class BiuEuTests(ITestOutputHelper output)
         Assert.True(nextFetch < read, $"Next code fetch {nextFetch}, memory read {read}");
     }
 
+    // SST 8088 v2 D0.4/D1.4: direct-address SHL reads before writing and permits a code fetch between them.
+    [Theory]
+    [InlineData(0xD0, 21)]
+    [InlineData(0xD1, 29)]
+    public void ShiftMemory_ShouldInterleaveCodeFetchWithReadAndWrite(byte opcode, int cycles)
+    {
+        var ram = new Ram();
+        new byte[] { opcode, 0x26, 0x89, 0xD9, 0x90, 0x90 }.CopyTo(ram.Memory, 0x500);
+        ram.Memory[0xD989] = 0x41;
+        var cpu = new Cpu8086(ram, ram, is8088: true, exactTimingEnabled: true);
+        cpu.SetRegister("CS", 0); cpu.SetRegister("DS", 0); cpu.Jump(0x500);
+        cpu.LoadPrefetchQueue(ram.Memory.AsSpan(0x500, 4));
+
+        int actual = cpu.Step().Cycles;
+        var trace = cpu.LastStepBusTrace.ToArray();
+        Assert.True(actual == cycles, $"{actual} vs {cycles}: {string.Join(" ", trace)}");
+        int read = Array.FindIndex(trace, s => s.Contains(":MEMR:T1:0D989:", StringComparison.Ordinal));
+        int fetch = Array.FindIndex(trace, s => s.Contains(":CODE:T1:00505:", StringComparison.Ordinal));
+        int write = Array.FindIndex(trace, s => s.Contains(":MEMW:T1:0D989:", StringComparison.Ordinal));
+        Assert.True(read >= 0 && fetch > read && write > fetch, string.Join(" ", trace));
+        Assert.Equal(0x82, ram.Memory[0xD989]);
+    }
+
+    [Fact]
+    public void ShiftMemory_On8086_ShouldRetainExistingBusTiming()
+    {
+        var ram = new Ram();
+        new byte[] { 0xD1, 0x26, 0x89, 0xD9, 0x90, 0x90, 0x90, 0x90 }.CopyTo(ram.Memory, 0x500);
+        ram.Memory[0xD989] = 0x41;
+        var cpu = new Cpu8086(ram, ram, is8088: false, exactTimingEnabled: true);
+        cpu.SetRegister("CS", 0); cpu.SetRegister("DS", 0); cpu.Jump(0x500);
+
+        Assert.Equal(29, cpu.Step().Cycles);
+        var trace = cpu.LastStepBusTrace.ToArray();
+        int read = Array.FindIndex(trace, s => s.Contains(":MEMR:T1:0D989:", StringComparison.Ordinal));
+        int write = Array.FindIndex(trace, s => s.Contains(":MEMW:T1:0D989:", StringComparison.Ordinal));
+        Assert.True(read >= 0 && write > read, string.Join(" ", trace));
+        Assert.DoesNotContain(trace.Skip(read).Take(write - read), s => s.Contains(":CODE:T1:", StringComparison.Ordinal));
+        Assert.Equal(0x82, ram.Memory[0xD989]);
+    }
+
     [Fact]
     public void PushPopSegment_ShouldAllowPrefetchBeforeStackTransfers()
     {

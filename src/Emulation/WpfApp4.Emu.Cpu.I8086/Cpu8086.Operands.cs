@@ -443,7 +443,7 @@ public sealed partial class Cpu8086
     // --- ModR/M decode ---
     // Operandy ModR/M są dekodowane do osobnego typu, aby zachować prosty interfejs metod.
 
-    internal RmOperand DecodeRm(byte modrm, bool scheduleMemoryRead = false)
+    internal RmOperand DecodeRm(byte modrm, bool scheduleMemoryRead = false, bool earlyDirectRead = false)
     {
         int mod = (modrm >> 6) & 3;
         int rm = modrm & 7;
@@ -452,7 +452,7 @@ public sealed partial class Cpu8086
             return new RmOperand(rm);
         }
 
-        ushort offset = ComputeEffectiveAddress(mod, rm, out ushort defaultSegment, scheduleMemoryRead);
+        ushort offset = ComputeEffectiveAddress(mod, rm, out ushort defaultSegment, scheduleMemoryRead, earlyDirectRead);
         return new RmOperand(_segmentOverride ?? defaultSegment, offset);
     }
 
@@ -461,7 +461,7 @@ public sealed partial class Cpu8086
     /// (no BP, just a raw disp16) handled as the first branch below.</summary>
     // perf-reviewed 2026-12-22: Release direct ADD/JMP, 250k steps, median of three best-of-5 runs:
     // fast 47.59→47.91 ms, exact 119.50→124.54 ms, 0 B; bus request follows displacement decode.
-    private ushort ComputeEffectiveAddress(int mod, int rm, out ushort defaultSegment, bool scheduleMemoryRead = false)
+    private ushort ComputeEffectiveAddress(int mod, int rm, out ushort defaultSegment, bool scheduleMemoryRead = false, bool earlyDirectRead = false)
     {
         // EA-calculation cost table (docs/emulation/archive/tasks/E24-cpu-8086.md) — added here rather than
         // at each ModR/M-decoding call site, since every memory operand passes through exactly
@@ -474,8 +474,8 @@ public sealed partial class Cpu8086
             var low = ReadImm8();
             AdvancePrefetchCycles(1);
             var high = ReadImm8();
-            // EAFINISH follows the displacement fetch before the EU requests the bus.
-            if (scheduleMemoryRead) _euBusRequestTState = _stepTraceTState + 2;
+            // GRP2's direct read starts during EAFINISH; other reads request it afterwards.
+            if (scheduleMemoryRead) _euBusRequestTState = _stepTraceTState + (earlyDirectRead ? 0 : 2);
             _extraCyclesThisStep += 6; // displacement only
             AdvancePrefetchCycles(4);
             return (ushort)((high << 8) | low);

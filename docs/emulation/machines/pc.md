@@ -151,6 +151,23 @@ także odrzucone pobranie sekwencyjne i pobranie z celu skoku. Ich rejestrowanie
 zwiększa koszt skoku wykonanego. Czas hosta wykazuje rozrzut między przebiegami.
 Bramka 8088 MPH pozostaje otwarta.
 
+> Kolejny etap T20 planuje odczyt i zapis pamięci dla przesunięć i rotacji
+> `D0`/`D1` z licznikiem 1. Ślad SST pokazuje pobranie kodu między odczytem
+> a zapisem oraz wcześniejsze żądanie odczytu adresu bezpośredniego. Zmiana
+> planowania dotyczy 8088; 8086 zachowuje dotychczasowe taktowanie. Na tych
+> samych 60 000 wektorach `D0.0`, `D0.4`, `D0.5`, `D1.0`, `D1.4`, `D1.5`
+> zgodność funkcjonalna wynosi 100%, zgodność taktów wzrosła z 35,0% do 66,4%,
+> a pełnego śladu z 12,6% do 66,4%. Dla pełnej kolejki zgodność taktów wzrosła
+> z 45,4% do 95,4%; start z pustą kolejką pozostaje częściowy (37,4%).
+> Próba źródłowa 8088 MPH dała 6271 taktów bez DMA i 6635 z odświeżaniem
+> wobec wcześniejszych 6239/6598 oraz sprzętowych 6328/6676. W MCP wynik wzrósł
+> z 1651 do 1658 PIT i nadal jest `FALSE` (wymagane 1668–1688). Pozostałe
+> rozbieżności obejmują między innymi `GRP1`, `PUSH` i `POP`. Pomiar Release
+> `GRP2/JMP`, 250 000 kroków, mediana trzech najlepszych z pięciu przebiegów,
+> wyniósł 34,56 → 33,96 ms w trybie szybkim i 91,84 → 93,67 ms w dokładnym,
+> 0 B alokacji. Próba 115 000 innych wektorów SST zachowała 100% zgodności
+> funkcjonalnej. Pełna zgodność T20 i bramka 8088 MPH pozostają otwarte.
+
 Źródła [CGA](https://book.martypc.net/display-graphics/cga),
 [czasy dostępu CGA](https://www.reenigne.org/blog/the-cga-wait-states/),
 [pomiar CPU 8088 MPH](https://martypc.blogspot.com/2023/08/the-8088mph-cpu-test.html),
