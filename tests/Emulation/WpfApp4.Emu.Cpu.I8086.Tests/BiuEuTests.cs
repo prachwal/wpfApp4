@@ -221,6 +221,27 @@ public sealed class BiuEuTests(ITestOutputHelper output)
         Assert.Equal(0x82, ram.Memory[0xD989]);
     }
 
+    // SST 8088 v2 register-immediate ALU traces, with full and empty queues.
+    [Theory]
+    [InlineData(0x80, false, 4)]
+    [InlineData(0x80, true, 12)]
+    [InlineData(0x81, false, 7)]
+    [InlineData(0x81, true, 16)]
+    [InlineData(0x83, false, 4)]
+    [InlineData(0x83, true, 12)]
+    public void ImmediateAluRegister_ShouldWaitForTheNextOpcode(byte opcode, bool empty, int cycles)
+    {
+        var ram = new Ram();
+        new byte[] { opcode, 0xC7, 0x13, 0xF3, 0x90, 0x90, 0x90, 0x90 }.CopyTo(ram.Memory, 0x500);
+        var cpu = new Cpu8086(ram, ram, is8088: true, exactTimingEnabled: true);
+        cpu.SetRegister("CS", 0); cpu.Jump(0x500);
+        cpu.LoadPrefetchQueue(empty ? [] : ram.Memory.AsSpan(0x500, 4));
+        if (empty) cpu.PrimeEmptyQueueInstruction();
+
+        Assert.Equal(cycles, cpu.Step().Cycles);
+        Assert.Equal(opcode == 0x81 ? 0x504 : 0x503, cpu.GetRegister("IP"));
+    }
+
     // SST 8088 v2 direct-address immediate ALU traces.
     [Theory]
     [InlineData(0x80, 0x06, 23)]
@@ -259,6 +280,22 @@ public sealed class BiuEuTests(ITestOutputHelper output)
         var cpu = new Cpu8086(ram, ram, is8088: false, exactTimingEnabled: true);
         cpu.SetRegister("CS", 0); cpu.SetRegister("DS", 0); cpu.Jump(0x500);
         Assert.Equal(cycles, cpu.Step().Cycles);
+    }
+
+    [Theory]
+    [InlineData(0x80)]
+    [InlineData(0x81)]
+    [InlineData(0x83)]
+    public void ImmediateAluRegister_On8086_ShouldKeepItsOwnTiming(byte opcode)
+    {
+        var ram = new Ram();
+        new byte[] { opcode, 0xC7, 0x01, 0x00, 0x90, 0x90 }.CopyTo(ram.Memory, 0x500);
+        var cpu = new Cpu8086(ram, ram, is8088: false, exactTimingEnabled: true);
+        cpu.SetRegister("CS", 0); cpu.SetRegister("DI", 0x10); cpu.Jump(0x500);
+
+        Assert.Equal(4, cpu.Step().Cycles);
+        Assert.Equal(opcode == 0x80 ? 0x10 : 0x11, cpu.GetRegister("DI"));
+        if (opcode == 0x80) Assert.Equal(1, cpu.GetRegister("BH"));
     }
 
     // SST 8088 v2: the final PUSH write overlaps the next opcode handoff.

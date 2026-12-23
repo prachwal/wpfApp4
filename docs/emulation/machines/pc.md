@@ -195,6 +195,18 @@ Pomiar Release `PUSH/POP/JMP`, 250 000 kroków, mediana trzech najlepszych
 z pięciu przebiegów, wyniósł 30,23 → 30,48 ms w trybie szybkim i
 74,13 → 71,20 ms w dokładnym, 0 B alokacji.
 
+  Dla rejestrowych `GRP1` 8088 model uwzględnia pobranie kolejnego kodu
+  po zakończeniu mikroinstrukcji ALU i transferu T4. Na 60 019 wektorach
+  zgodność funkcjonalna, taktów i pełnych śladów wzrosła odpowiednio
+  ze 100%/16,7%/16,7% do 100%/100%/100%. Dla całych 240 000 wektorów
+  `GRP1` zgodność wynosi 100%/80,6%/33,9%. Formy pamięciowe pozostają
+  częściowe. W śladzie 8088 MPH różnica `GRP1` zmalała z −35 do 0 taktów.
+  Suma pozostała 6256/6620 cykli bez/z odświeżaniem wobec 6328/6676
+  na sprzęcie. Bramka MCP nadal wskazuje 1657 PIT i `FALSE`.
+  Pomiar Release `GRP1/JMP`, 250 000 kroków, mediana najlepszych z trzech
+    serii po pięć przebiegów, wyniósł 36,37 → 35,31 ms w trybie szybkim
+    i 113,09 → 112,38 ms w dokładnym, 0 B alokacji.
+
 Źródła [CGA](https://book.martypc.net/display-graphics/cga),
 [czasy dostępu CGA](https://www.reenigne.org/blog/the-cga-wait-states/),
 [pomiar CPU 8088 MPH](https://martypc.blogspot.com/2023/08/the-8088mph-cpu-test.html),

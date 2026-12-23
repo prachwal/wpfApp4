@@ -277,6 +277,8 @@ public sealed partial class Cpu8086
         Opcodes.Register(0xFF, (byte)0xFF, opcode => ExecuteGrp5());
     }
 
+    // perf-reviewed 2026-12-22: GRP1/JMP Release, 250k steps, median best-of-five:
+    // fast 36.37 -> 35.31 ms, exact 113.09 -> 112.38 ms, 0 B.
     private void ExecuteGrp1(bool word, bool byteImmediate)
     {
         byte modrm = ReadModRm8();
@@ -288,8 +290,8 @@ public sealed partial class Cpu8086
         {
             ushort dest = ReadRm16(rm);
             ushort src = byteImmediate
-                ? (ushort)(short)(sbyte)(timedMemory ? ReadGrp1ByteImmediate() : timed ? ReadImmediate8() : ReadImm8())
-                : timedMemory ? ReadGrp1WordImmediate() : timed ? ReadImmediate16() : ReadImm16();
+                ? (ushort)(short)(sbyte)(timed ? ReadGrp1ByteImmediate() : ReadImm8())
+                : timed ? ReadGrp1WordImmediate() : ReadImm16();
             ushort result = ComputeAlu16(aluOp, dest, src);
             if (aluOp != 7)
             {
@@ -300,7 +302,7 @@ public sealed partial class Cpu8086
         else
         {
             byte dest = ReadRm8(rm);
-            byte src = timedMemory ? ReadGrp1ByteImmediate() : timed ? ReadImmediate8() : ReadImm8();
+            byte src = timed ? ReadGrp1ByteImmediate() : ReadImm8();
             byte result = ComputeAlu8(aluOp, dest, src);
             if (aluOp != 7)
             {
@@ -315,7 +317,10 @@ public sealed partial class Cpu8086
         }
         if (timed && !rm.IsMemory)
         {
+            // M -> tmpA, then Σ -> M with RNI. A fetched byte is available to the EU after T4.
             AdvancePrefetchCycles(2);
+            while (_prefetchCount == 0) AdvancePrefetchCycles(1);
+            if (_lastStepBusTrace.Count != 0 && _lastStepBusTrace[^1].Phase == 4) AdvancePrefetchCycles(1);
             _exactStepCyclesFollowTrace = true;
         }
         _extraCyclesThisStep += rm.IsMemory ? (aluOp == 7 ? 10 : 17) : 4; // CMP r/m,imm is 10+EA.
