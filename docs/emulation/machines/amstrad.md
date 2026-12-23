@@ -66,6 +66,12 @@ To kryteria interfejsu i integracji; nie są miarą zgodności sprzętowej.
 - [x] Save states F5/F9 — gotowe
 - [x] Debugger CPU/RAM — gotowe
 
+## Wejście i podgląd MCP
+
+`emulator_control` zwraca `display.mode` z bieżących wymiarów CRTC i trybu Gate Array. `screen_text` rozpoznaje standardowe znaki blokowe i liniowe, a nierozpoznane bitmapy przybliża siatką 2×4 punktów Braille'a. Podgląd nie zachowuje kolorów ani pełnej rozdzielczości grafiki. Tablica znaków blokowych pochodzi z [zestawu CPC](https://en.wikipedia.org/wiki/Amstrad_CPC_character_set).
+
+Po włożeniu obrazu `set_expansion` z `drive-a-write` lub `drive-b-write` zmienia ochronę zapisu bez resetu. Sesja udostępnia dwa napędy przy obecnym kontrolerze. Zapis dotyczy wskazanego pliku i podlega blokadom nośników.
+
 ## Powiązane materiały
 
 - [Indeks maszyn](README.md)

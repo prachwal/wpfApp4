@@ -40,6 +40,8 @@ public sealed partial class AmstradViewModel :
     IEmulatorPrinterController,
     IEmulatorPrinterNotifications
 {
+    public string? DisplayMode => _session.ReadDisplayMode();
+
     public const string SpeedRealtime = "100%";
     public const string SpeedUnlimited = "Unlimited";
 
@@ -146,10 +148,22 @@ public sealed partial class AmstradViewModel :
     public string SelectedProfileId => SelectedModel.Key;
 
     public IReadOnlyList<EmulatorExpansion> Expansions =>
-        PrinterExpansionViewModel.CreateExpansions(PrinterExpansionChoices, true, PrinterStatus?.ProfileId);
+        [.. Enumerable.Range(0, 2).Select(i =>
+        {
+            var disk = _session.ReadDisk(i);
+            return new EmulatorExpansion($"drive-{(char)('a' + i)}-write",
+                _localizationService.GetString(i == 0 ? "Pc_DriveAWritable" : "Pc_DriveBWritable"),
+                disk.Path is not null, disk.Writable, null);
+        }), .. PrinterExpansionViewModel.CreateExpansions(PrinterExpansionChoices, true, PrinterStatus?.ProfileId)];
 
-    public bool SetExpansionAttached(string id, bool attached) =>
-        PrinterExpansionViewModel.SetAttached(id, attached, SetPrinter);
+    public bool SetExpansionAttached(string id, bool attached)
+    {
+        int drive = id switch { "drive-a-write" => 0, "drive-b-write" => 1, _ => -1 };
+        if (drive < 0) return PrinterExpansionViewModel.SetAttached(id, attached, SetPrinter);
+        bool result = _session.SetDiskWritable(drive, attached);
+        OnPropertyChanged(nameof(Expansions));
+        return result;
+    }
 
     public PrinterStatus? PrinterStatus => _session.PrinterStatus;
 
@@ -817,6 +831,7 @@ public sealed partial class AmstradViewModel :
 
     private void RefreshPeripheralState()
     {
+        OnPropertyChanged(nameof(Expansions));
         (bool hasDisk, string? diskName) = _session.WithFloppyDrive(drive =>
             drive is null ? (false, (string?)null) : (drive.HasDisk, drive.ImageName));
 

@@ -18,6 +18,35 @@ namespace WpfApp4.Emu.Machines.Vic20.Tests;
 public sealed class Vic20MachineTests(ITestOutputHelper output)
 {
     private static readonly int[] TapBlocks31 = [3, 1];
+
+    [Fact]
+    public void Tape_RewindWhileRecordingFlushesAndStartsAtBeginning()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"vic20-rewind-{Guid.NewGuid():N}.tap");
+        try
+        {
+            var via1 = new Via6522();
+            var via2 = new Via6522();
+            via1.Write(12, 0x0C);
+            via2.Write(2, 0x08);
+            via2.Write(0, 0x08);
+            var deck = new Vic20TapeDeck(via1, via2, clockHz: 1000);
+            File.WriteAllBytes(path, TapDeckBase.CreateTap([], c16: false, platform: 1));
+            deck.Insert(path, writable: true);
+            deck.Record();
+            deck.Advance(3);
+            via2.Write(0, 0);
+            deck.Advance(1);
+            via2.Write(0, 0x08);
+            deck.Advance(1);
+            deck.Rewind();
+            Assert.Equal(TapBlocks31, Vic20TapeDeck.ParseTap(File.ReadAllBytes(path)));
+            Assert.Equal(TimeSpan.Zero, deck.Position);
+            deck.Play();
+            Assert.Equal(CassetteMode.Playing, deck.Mode);
+        }
+        finally { File.Delete(path); }
+    }
     [Fact]
     public void Tape_RecordSamplesVia2Pb3AndWritesPlatformOneTap()
     {

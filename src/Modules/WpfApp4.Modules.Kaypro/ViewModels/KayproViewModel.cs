@@ -35,12 +35,31 @@ public sealed partial class KayproViewModel :
     IEmulatorSpeedController,
     IEmulatorProfileSelector,
     IEmulatorConfigurationController,
+    IEmulatorExpansionController,
     IEmulatorStateController,
     IEmulatorPrinterController,
     IEmulatorPrinterNotifications,
     IEmulatorPrinterFileOutput,
     IEmulatorDebuggerController
 {
+    public IReadOnlyList<EmulatorExpansion> Expansions =>
+        [.. Enumerable.Range(0, 2).Select(i =>
+        {
+            var disk = _session.ReadDisk(i);
+            return new EmulatorExpansion($"drive-{(char)('a' + i)}-write",
+                _localizationService.GetString(i == 0 ? "Pc_DriveAWritable" : "Pc_DriveBWritable"),
+                disk.Path is not null, disk.Writable, null);
+        })];
+
+    public bool SetExpansionAttached(string id, bool attached)
+    {
+        int drive = id switch { "drive-a-write" => 0, "drive-b-write" => 1, _ => -1 };
+        if (drive < 0) return false;
+        bool result = _session.SetDiskWritable(drive, attached);
+        OnPropertyChanged(nameof(Expansions));
+        return result;
+    }
+
     public const string SpeedRealtime = "100%";
     public const string SpeedUnlimited = "Unlimited";
 
@@ -801,6 +820,7 @@ public sealed partial class KayproViewModel :
 
     private void RefreshPeripheralState()
     {
+        OnPropertyChanged(nameof(Expansions));
         OnPropertyChanged(nameof(PrinterStatusText));
         PrinterPanel.Refresh();
         Printout.Refresh();

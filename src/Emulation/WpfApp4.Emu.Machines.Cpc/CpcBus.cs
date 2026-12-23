@@ -166,6 +166,12 @@ public sealed class CpcBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<CpcFr
         return FrameVersion;
     }
 
+    public void CopyDisplayTextTo(Span<char> destination)
+    {
+        var cells = new byte[destination.Length];
+        _screenText.Read(Memory, Crtc, GateArray.Mode, cells, destination);
+    }
+
     // --- dźwięk (AY mono) ---
     public int SampleRate => _pcm.SampleRate;
 

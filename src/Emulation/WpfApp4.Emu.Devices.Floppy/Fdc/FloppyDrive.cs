@@ -91,9 +91,8 @@ public sealed class FloppyDrive(IFloppyController controller, int index, string 
 
     public bool SetWritable(bool writable)
     {
-        if (ImagePath is not { } path || Format is null) return false;
-        if (IsWritable == writable) return true;
-        Attach(RawDiskImage.Open(path, Format.Geometry, writable), ImageName, Format);
+        if (_image is not RawDiskImage image) return false;
+        image.SetWritable(writable);
         return true;
     }
 

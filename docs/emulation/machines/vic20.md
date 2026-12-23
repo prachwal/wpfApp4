@@ -76,6 +76,10 @@ To kryteria interfejsu i integracji; nie są miarą zgodności sprzętowej.
 - [x] Save states F5/F9 — gotowe
 - [x] Debugger CPU/RAM — gotowe
 
+## Przewijanie taśmy
+
+Przewinięcie podczas nagrywania najpierw utrwala zarejestrowane impulsy, a następnie ustawia pozycję na początku taśmy.
+
 ## Powiązane materiały
 
 - [Indeks maszyn](README.md)

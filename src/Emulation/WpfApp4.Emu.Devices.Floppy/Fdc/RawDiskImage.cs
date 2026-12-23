@@ -7,7 +7,7 @@ public sealed class RawDiskImage : IDiskImage
 {
     private string _path;
     private MediaFileVersion? _version;
-    private readonly bool _writable;
+    private bool _writable;
     private readonly byte[] _contents;
     private bool _backupCreated;
 
@@ -25,6 +25,9 @@ public sealed class RawDiskImage : IDiskImage
     public int FirstSector { get; }
     public bool IsWritable => _writable;
     public string FilePath => _path;
+
+    /// <summary>Changes write protection without replacing the mounted contents.</summary>
+    public void SetWritable(bool writable) => _writable = writable;
 
     public static RawDiskImage Open(string path, DiskGeometry geometry, bool writable = false)
     {
@@ -52,7 +55,7 @@ public sealed class RawDiskImage : IDiskImage
         }
         return new RawDiskImage(fullPath, geometry, writable, contents)
         {
-            _version = writable ? MediaFileVersion.Of(fullPath) : null,
+            _version = MediaFileVersion.Of(fullPath),
         };
     }
 

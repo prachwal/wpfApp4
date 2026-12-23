@@ -73,6 +73,10 @@ Presety wybierają płytę Kaypro II lub 4, 64 KiB RAM i zegar 2,5 MHz.
 `romSet` wybiera wbudowany rozruch albo lokalny monitor 81-149C (2 KiB) lub 81-232 (4 KiB, Kaypro 4 ’83). 81-146 jest ROM-em generatora znaków. Role i rozmiary monitorów potwierdza [sterownik MAME](https://github.com/mamedev/mame/blob/master/src/mame/kaypro/kaypro.cpp). Rozruch z 81-232 wymaga lokalnego obrazu tego monitora.
 Przy braku lokalnego ROM-u sesja używa wbudowanego rozruchu i pokazuje źródło zastępcze.
 
+## Wejście i zapis dyskietek
+
+Kolejka klawiatury i portu szeregowego czeka na miejsce w FIFO SIO. Rzeczywisty przepełniony odbiornik nadal zgłasza overrun. W MCP `set_expansion` z `drive-a-write` lub `drive-b-write` przełącza zapis włożonego obrazu bez resetu.
+
 ## Powiązane materiały
 
 - [Indeks maszyn](README.md)

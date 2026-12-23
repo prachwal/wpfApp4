@@ -75,6 +75,10 @@ To kryteria interfejsu i integracji; nie są miarą zgodności sprzętowej.
 Płyta `trs80-model-1` udostępnia 4, 16, 32 lub 48 KiB RAM i zegar 1 773 400 Hz.
 `romSet` wybiera lokalny Level II albo wbudowane demo. Bez Expansion Interface dostępne jest najwyżej 16 KiB RAM.
 
+## Kolejka klawiatury
+
+Klawisz z kolejki pozostaje wciśnięty do odczytu jego wiersza przez procesor. Pozwala to wpisać tekst zaraz po odpowiedzi na pytanie o pamięć, gdy BASIC sprawdza RAM. Bezpośrednie klawisze macierzy zachowują dotychczasowe działanie.
+
 ## Powiązane materiały
 
 - [Indeks maszyn](README.md)

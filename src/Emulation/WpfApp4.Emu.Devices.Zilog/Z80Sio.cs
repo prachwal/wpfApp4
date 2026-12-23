@@ -74,6 +74,13 @@ public sealed class Z80Sio : IPortMapped
 
     public bool TryReceive(byte value) => TryReceive(1, value);
 
+    /// <summary>Whether a host sender can wait for space without causing a hardware overrun.</summary>
+    public bool CanReceive(int channel)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)channel, 1u);
+        return _receive[channel].Count < ReceiveFifoDepth;
+    }
+
     public bool TryReceive(int channel, byte value)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)channel, 1u);

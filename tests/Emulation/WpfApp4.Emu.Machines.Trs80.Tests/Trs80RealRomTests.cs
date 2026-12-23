@@ -40,6 +40,17 @@ public sealed class Trs80RealRomTests
     [LocalTrs80Fact(Rom13)]
     public void Level2Revision13_ShouldBootAndEvaluate() => BootAndEvaluate(Rom13, "MEM SIZE?", "R/S L2 BASIC");
 
+    [LocalTrs80Fact(Rom13)]
+    public void TextQueuedImmediatelyAfterMemorySizeReturnIsAccepted()
+    {
+        Trs80Machine trs = Create(Rom13);
+        Trs80MachineTests.Run(trs, 6_000_000);
+        Assert.StartsWith("MEM SIZE?", trs.Video.ReadText(), StringComparison.Ordinal);
+        Queue(trs, "\rPRINT 6*7\r");
+        Trs80MachineTests.Run(trs, 20_000_000);
+        Assert.Contains(" 42", trs.Video.ReadText(), StringComparison.Ordinal);
+    }
+
     [LocalTrs80Fact(Rom12)]
     public void Level2Revision12_ShouldBootAndEvaluate() => BootAndEvaluate(Rom12, "MEMORY SIZE?", "RADIO SHACK LEVEL II BASIC");
 

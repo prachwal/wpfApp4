@@ -164,6 +164,61 @@ public sealed class AmstradViewModelTests
     }
 
     [LocalRomFact]
+    public void AmstradBasic_DisplayModeFollowsTheGateArray()
+    {
+        using CpcEmulatorSession session = new();
+        using AmstradViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService());
+        for (int i = 0; i < 100; i++) vm.StepSingleFrameForTest();
+        Assert.True(vm.SendText("MODE 0\r"));
+        for (int i = 0; i < 60; i++) vm.StepSingleFrameForTest();
+        Assert.Equal("20x25", ((IEmulatorDisplayOptions)vm).DisplayMode);
+        Assert.True(vm.SendText("MODE 2\r"));
+        for (int i = 0; i < 60; i++) vm.StepSingleFrameForTest();
+        Assert.Equal("80x25", ((IEmulatorDisplayOptions)vm).DisplayMode);
+    }
+
+    [LocalRomFact]
+    public void DriveBWriteEnableChangesOnlyTheInsertedDisk()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"cpc-write-{Guid.NewGuid():N}.dsk");
+        byte[] image = new byte[256];
+        System.Text.Encoding.ASCII.GetBytes("EXTENDED CPC DSK").CopyTo(image, 0);
+        image[0x30] = 1;
+        image[0x31] = 1;
+        File.WriteAllBytes(path, image);
+        try
+        {
+            using CpcEmulatorSession session = new();
+            using AmstradViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService());
+            Assert.False(vm.SetExpansionAttached("drive-b-write", true));
+            Assert.True(vm.InsertDisk(path, 1));
+            Assert.True(vm.SetExpansionAttached("drive-b-write", true));
+            Assert.True(session.ReadDisk(1).Writable);
+            Assert.False(session.ReadDisk(0).Writable);
+            using CpcEmulatorSession other = new();
+            Assert.False(other.InsertDisk(path, 1));
+            Assert.True(vm.SetExpansionAttached("drive-b-write", false));
+            Assert.False(session.ReadDisk(1).Writable);
+            Assert.True(other.InsertDisk(path, 1));
+            Assert.False(vm.SetExpansionAttached("drive-b-write", true));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [LocalRomFact]
+    public void AmstradBasic_BulkTextIsAcceptedCompletely()
+    {
+        using CpcEmulatorSession session = new();
+        using AmstradViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService());
+        for (int i = 0; i < 100; i++) vm.StepSingleFrameForTest();
+        Assert.Contains("Ready", vm.GetStatus().ScreenText, StringComparison.OrdinalIgnoreCase);
+        Assert.True(vm.SendText("10 PRINT \"HELLO WORLD\"\r20 PRINT 6*7\rRUN\r"));
+        for (int i = 0; i < 400; i++) vm.StepSingleFrameForTest();
+        Assert.Contains("HELLO WORLD", vm.GetStatus().ScreenText, StringComparison.Ordinal);
+        Assert.Contains("42", vm.GetStatus().ScreenText, StringComparison.Ordinal);
+    }
+
+    [LocalRomFact]
     public void AmstradBasic_PrintHashEightSendsTextAndLineEndingToPrinter()
     {
         using CpcEmulatorSession session = new();

@@ -28,19 +28,17 @@ public sealed class CpcFloppyDrive(Fdc765 fdc, int index, string label) : IFlopp
     {
         var image = DskImage.Load(File.ReadAllBytes(path), writable);
         var file = Path.GetFullPath(path);
-        if (writable)
+        var version = MediaFileVersion.Of(file);
+        image.Changed = () =>
         {
-            var version = MediaFileVersion.Of(file);
-            image.Changed = () =>
-            {
-                var target = version.PathToWrite(file);
-                File.WriteAllBytes(target, image.Save());
-                version.Wrote(file, target);
-                file = target;
-                ImagePath = target;
-                ImageName = Path.GetFileName(target);
-            };
-        }
+            if (!image.IsWritable) return;
+            var target = version.PathToWrite(file);
+            File.WriteAllBytes(target, image.Save());
+            version.Wrote(file, target);
+            file = target;
+            ImagePath = target;
+            ImageName = Path.GetFileName(target);
+        };
         ImagePath = file;
         _image = image;
         ImageName = Path.GetFileName(path);
@@ -48,6 +46,13 @@ public sealed class CpcFloppyDrive(Fdc765 fdc, int index, string label) : IFlopp
     }
 
     public string? ImagePath { get; private set; }
+
+    public bool SetWritable(bool writable)
+    {
+        if (_image is not { } image) return false;
+        image.SetWritable(writable);
+        return true;
+    }
 
     public void Eject()
     {

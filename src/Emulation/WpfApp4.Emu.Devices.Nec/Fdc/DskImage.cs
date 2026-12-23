@@ -22,7 +22,10 @@ public sealed class DskImage
     public int TrackCount { get; }
     public int HeadCount { get; }
     public bool Extended { get; }
-    public bool IsWritable { get; }
+    public bool IsWritable { get; private set; }
+
+    /// <summary>Changes write protection without replacing the mounted tracks.</summary>
+    public void SetWritable(bool writable) => IsWritable = writable;
     public bool Modified { get; private set; }
 
     /// <summary>Wywoływane po każdym zapisie/formatowaniu (wątek emulacji) – np. zapis pliku na dysk.</summary>

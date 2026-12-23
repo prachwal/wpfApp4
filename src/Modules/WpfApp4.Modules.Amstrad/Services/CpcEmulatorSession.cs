@@ -510,8 +510,49 @@ public sealed partial class CpcEmulatorSession : IMediaHolder, IDisposable, IWav
             {
                 MediaLocks.Claim(this, $"disk-{driveIndex}", path, writable: false);
                 set.Drives[driveIndex].Insert(path, writable: false);
-                MountedDiskPath = path;
+                MountedDiskPath = set.Drives.Select(static d => d.ImagePath).FirstOrDefault(static p => p is not null);
                 return true;
+            }
+            catch (MediaInUseException)
+            {
+                LastError = MediaInUseException.MessageKey;
+                return false;
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
+            {
+                LastError = ex.Message;
+                return false;
+            }
+        }
+    }
+
+    public (string? Path, bool Writable) ReadDisk(int driveIndex)
+    {
+        lock (_sync)
+        {
+            return _built is not null && _built.Devices.TryGetValue("floppy", out IDevice? dev)
+                && dev is FloppyDriveSet set && driveIndex >= 0 && driveIndex < set.Drives.Count
+                && set.Drives[driveIndex] is CpcFloppyDrive drive
+                ? (drive.ImagePath, drive.IsWritable) : (null, false);
+        }
+    }
+
+    public bool SetDiskWritable(int driveIndex, bool writable)
+    {
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            LastError = null;
+            if (_built is null || !_built.Devices.TryGetValue("floppy", out IDevice? dev)
+                || dev is not FloppyDriveSet set || driveIndex < 0 || driveIndex >= set.Drives.Count
+                || set.Drives[driveIndex] is not CpcFloppyDrive drive || drive.ImagePath is not { } path)
+                return false;
+            if (drive.IsWritable == writable) return true;
+            try
+            {
+                if (writable && new FileInfo(path).IsReadOnly) throw new UnauthorizedAccessException("The disk image is read-only.");
+                if (writable) MediaLocks.Claim(this, $"disk-{driveIndex}", path, writable: true);
+                return drive.SetWritable(writable);
             }
             catch (MediaInUseException)
             {
@@ -541,7 +582,7 @@ public sealed partial class CpcEmulatorSession : IMediaHolder, IDisposable, IWav
             }
 
             set.Drives[driveIndex].Eject();
-            MountedDiskPath = null;
+            MountedDiskPath = set.Drives.Select(static d => d.ImagePath).FirstOrDefault(static p => p is not null);
             return true;
         }
     }
@@ -654,6 +695,15 @@ public sealed partial class CpcEmulatorSession : IMediaHolder, IDisposable, IWav
         }
     }
 
+    public string? ReadDisplayMode()
+    {
+        lock (_sync)
+        {
+            return _built is not null && _built.Devices.TryGetValue("bus", out IDevice? dev) && dev is CpcBus bus
+                ? $"{bus.Columns}x{bus.Rows}" : null;
+        }
+    }
+
     public string ReadScreenText()
     {
         lock (_sync)
@@ -670,8 +720,8 @@ public sealed partial class CpcEmulatorSession : IMediaHolder, IDisposable, IWav
                 return string.Empty;
             }
 
-            byte[] buf = new byte[cols * rows];
-            _ = bus.CopyTextCellsTo(buf);
+            char[] buf = new char[cols * rows];
+            bus.CopyDisplayTextTo(buf);
 
             List<string> lines = new(rows);
             char[] rowChars = new char[cols];
@@ -680,8 +730,7 @@ public sealed partial class CpcEmulatorSession : IMediaHolder, IDisposable, IWav
                 int rowOffset = r * cols;
                 for (int c = 0; c < cols; c++)
                 {
-                    byte b = buf[rowOffset + c];
-                    rowChars[c] = b is >= 0x20 and <= 0x7E ? (char)b : ' ';
+                    rowChars[c] = buf[rowOffset + c];
                 }
 
                 string line = new string(rowChars).TrimEnd();
@@ -781,7 +830,7 @@ public sealed partial class CpcEmulatorSession : IMediaHolder, IDisposable, IWav
             }
         }
 
-        _built = CpcMachine.Create(Model, rom32k, amsdos, fiftyHz: true, ddi1: false, drives: 1, printer: _printer);
+        _built = CpcMachine.Create(Model, rom32k, amsdos, fiftyHz: true, ddi1: false, drives: 2, printer: _printer);
         HasValidRoms = true;
         RomSourceDescription = romDesc;
         TotalCycles = 0;

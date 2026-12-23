@@ -507,6 +507,43 @@ public sealed partial class KayproEmulatorSession : IMediaHolder, IDisposable, I
         }
     }
 
+    public (string? Path, bool Writable) ReadDisk(int driveIndex)
+    {
+        lock (_sync)
+        {
+            return _built is not null && TryGetFloppySetUnsafe(out FloppyDriveSet? set)
+                && driveIndex >= 0 && driveIndex < set!.Drives.Count
+                ? (set.Drives[driveIndex].ImagePath, set.Drives[driveIndex].IsWritable) : (null, false);
+        }
+    }
+
+    public bool SetDiskWritable(int driveIndex, bool writable)
+    {
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            LastError = null;
+            if (!TryGetFloppySetUnsafe(out FloppyDriveSet? set) || driveIndex < 0 || driveIndex >= set!.Drives.Count
+                || set.Drives[driveIndex] is not FloppyDrive drive || drive.ImagePath is not { } path) return false;
+            try
+            {
+                if (writable && new FileInfo(path).IsReadOnly) throw new UnauthorizedAccessException("The disk image is read-only.");
+                if (writable) MediaLocks.Claim(this, $"disk-{driveIndex}", path, writable: true);
+                return drive.SetWritable(writable);
+            }
+            catch (MediaInUseException)
+            {
+                LastError = MediaInUseException.MessageKey;
+                return false;
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
+            {
+                LastError = ex.Message;
+                return false;
+            }
+        }
+    }
+
     public bool EjectDisk(int driveIndex = 0)
     {
         if (driveIndex is < 0 or > 1)

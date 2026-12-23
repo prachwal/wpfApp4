@@ -98,6 +98,9 @@ public interface IEmulatorDiskFirmwareController
 /// </summary>
 public interface IEmulatorDisplayOptions
 {
+    /// <summary>Current text grid dimensions, when the machine exposes them.</summary>
+    string? DisplayMode => null;
+
     bool ShowScanlines { get; set; }
 
     MonitorPhosphorMode PhosphorMode { get; set; }

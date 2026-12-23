@@ -46,7 +46,7 @@ Profil Sord PT-5 (BASIC-F preview) w panelu Centronics udostępnia `printer_raw`
 
 SVI udostępnia modem i interfejs RS-232 przez `set_expansion` z identyfikatorami `sv-701` i `sv-805`. Akcje `serial_*` przyjmują odpowiedni `serialPort`. Transmisja SV-701 jest modelowana na poziomie znaków, bez analogowego toru telefonicznego.
 
-Operacje `emulator_media` i `emulator_control` korzystają ze wspólnych kontraktów sesji dla nośników, rozszerzeń, drukarek i portów szeregowych. Dostępność zależy od profilu sprzętowego i podłączonych kart. Zakres poszczególnych maszyn oraz ograniczenia formatów i ROM-ów opisuje [roadmapa](emulation/machines-roadmap.md#peryferia-nowych-maszyn).
+Operacje `emulator_media` i `emulator_control` korzystają ze wspólnych kontraktów sesji dla nośników, rozszerzeń, drukarek i portów szeregowych. Dostępność zależy od profilu sprzętowego i podłączonych kart. Dla CPC `display.mode` podaje bieżące wymiary tekstowe, a `set_expansion` z `drive-a-write` lub `drive-b-write` przełącza zapis włożonego obrazu CPC i Kaypro. Zakres poszczególnych maszyn oraz ograniczenia formatów i ROM-ów opisuje [roadmapa](emulation/machines-roadmap.md#peryferia-nowych-maszyn).
 
 ## Wnioski i prace do wykonania
 

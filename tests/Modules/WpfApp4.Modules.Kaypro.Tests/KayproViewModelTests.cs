@@ -481,6 +481,10 @@ public sealed class KayproViewModelTests
             Assert.True(runtime.InsertDisk(diskBPath, driveIndex: 1));
             Assert.True(vm.HasDiskBInserted);
             Assert.Equal("work-b.img", vm.MountedDiskBName);
+            Assert.True(vm.SetExpansionAttached("drive-b-write", true));
+            Assert.True(vm.Expansions.Single(e => e.Id == "drive-b-write").IsAttached);
+            Assert.False(vm.Expansions.Single(e => e.Id == "drive-a-write").IsAttached);
+            Assert.True(vm.SetExpansionAttached("drive-b-write", false));
 
             Assert.True(runtime.EjectDisk(driveIndex: 0));
             Assert.False(vm.HasDiskAInserted);

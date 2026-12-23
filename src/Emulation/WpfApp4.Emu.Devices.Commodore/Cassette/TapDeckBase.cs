@@ -156,7 +156,15 @@ public abstract class TapDeckBase : IDevice, ICassetteDeck, ITapPlaybackSpeedCon
             _mode = CassetteMode.Stopped;
         }
     }
-    public void Rewind() { lock (_gate) { RewindLocked(); _mode = CassetteMode.Stopped; } }
+    public void Rewind()
+    {
+        lock (_gate)
+        {
+            if (_mode == CassetteMode.Recording) FlushRecordingLocked();
+            RewindLocked();
+            _mode = CassetteMode.Stopped;
+        }
+    }
     public void Reset() => Rewind();
 
     private void RewindLocked()

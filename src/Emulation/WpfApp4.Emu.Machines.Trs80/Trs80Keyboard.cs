@@ -29,6 +29,8 @@ public sealed class Trs80Keyboard : IMemoryMapped
     private long _pressRemaining;
     private long _releaseRemaining;
     private long _releaseAfterPress = ReleaseCycles;
+    private int _queuedRow = -1;
+    private bool _queuedScanned;
 
     public string Name => "TRS-80 keyboard";
 
@@ -61,6 +63,12 @@ public sealed class Trs80Keyboard : IMemoryMapped
 
     public byte Read(uint offset)
     {
+        if (_queuedRow >= 0 && !_queuedScanned && (offset & (1u << _queuedRow)) != 0)
+        {
+            // A pasted key can arrive while BASIC is testing RAM and not scanning the keyboard.
+            _queuedScanned = true;
+            _pressRemaining = Math.Max(_pressRemaining, PressCycles);
+        }
         int result = 0;
         for (int row = 0; row < _rows.Length; row++)
         {
@@ -83,16 +91,19 @@ public sealed class Trs80Keyboard : IMemoryMapped
         Array.Clear(_rows);
         _pressRemaining = 0;
         _releaseRemaining = 0;
+        _queuedRow = -1;
+        _queuedScanned = false;
     }
 
     public void Advance(long cycles)
     {
-        if (_pressRemaining > 0)
+        if (_queuedRow >= 0)
         {
-            _pressRemaining -= cycles;
-            if (_pressRemaining <= 0)
+            _pressRemaining = Math.Max(0, _pressRemaining - cycles);
+            if (_pressRemaining == 0 && _queuedScanned)
             {
                 Array.Clear(_rows);
+                _queuedRow = -1;
                 _releaseRemaining = _releaseAfterPress;
             }
         }
@@ -109,6 +120,8 @@ public sealed class Trs80Keyboard : IMemoryMapped
             }
 
             _pressRemaining = PressCycles;
+            _queuedRow = row;
+            _queuedScanned = false;
             _releaseAfterPress = next == '\r' ? ReturnReleaseCycles : ReleaseCycles;
         }
     }

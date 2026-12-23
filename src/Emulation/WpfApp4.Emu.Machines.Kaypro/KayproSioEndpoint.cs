@@ -75,7 +75,7 @@ public sealed class KayproSioEndpoint : IConsoleEndpoint, IDevice
                 value = _pending.Peek();
             }
 
-            if (!_sio.TryReceive(0, value))
+            if (!_sio.CanReceive(0) || !_sio.TryReceive(0, value))
             {
                 return;
             }

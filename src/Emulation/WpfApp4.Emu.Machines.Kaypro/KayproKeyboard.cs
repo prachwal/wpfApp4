@@ -113,7 +113,7 @@ public sealed class KayproKeyboard(Z80Sio sio) : IDevice, IConsoleEndpoint
                 value = _pending.Peek();
             }
 
-            if (!_sio.TryReceive(value))
+            if (!_sio.CanReceive(1) || !_sio.TryReceive(value))
             {
                 return;
             }

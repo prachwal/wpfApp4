@@ -622,6 +622,7 @@ public sealed class McpServerTests
         Assert.True(emulator.EnableFrameBlending);
         Assert.Equal(MonitorPhosphorMode.Amber, emulator.PhosphorMode);
         Assert.Equal("Amber", display["display"]!["phosphorMode"]!.GetValue<string>());
+        Assert.Equal("80x25", display["display"]!["mode"]!.GetValue<string>());
 
         (bool crtError, JsonObject crt) = await CallToolAsync(server, "emulator_control",
             """{"action":"set_display","crtStrength":60,"colorBleed":35,"saturation":120,"phosphorDecay":45,"crtCurvature":55,"crtGlow":70}""");
@@ -1444,6 +1445,7 @@ public sealed class McpServerTests
             return !RefusesText;
         }
 
+        public string? DisplayMode => "80x25";
         public bool ShowScanlines { get; set; }
         public MonitorPhosphorMode PhosphorMode { get; set; }
         public bool EnableFrameBlending { get; set; }
