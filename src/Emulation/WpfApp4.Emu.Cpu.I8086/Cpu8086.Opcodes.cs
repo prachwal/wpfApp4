@@ -421,15 +421,16 @@ public sealed partial class Cpu8086
     }
 
 
-    // perf-reviewed 2026-12-22: Direct shift/JMP Release, 250k steps, median of three best-of-five:
-    // fast 34.35 -> 34.11 ms, exact 108.13 -> 111.59 ms, 0 B.
+    // perf-reviewed 2026-12-23: memory shift/JMP, 100k steps, median of three best-of-five, 0 B:
+    // 8086 fixed fast 12.62→12.66 ms, exact 32.56→34.30; CL fast 12.60→12.79, exact 41.46→44.26.
     private void ExecuteGrp2(bool word, bool useCl)
     {
         byte modrm = ReadModRm8();
         int op = (modrm >> 3) & 7;
-        bool timedMemory = _exactTimingEnabled && _is8088 && !useCl && (modrm >> 6) != 3;
-        // A direct displacement already in the queue can overlap EAFINISH with the read request.
-        var rm = DecodeRm(modrm, scheduleMemoryRead: timedMemory, earlyDirectRead: _prefetchCount >= 2);
+        bool timedMemory = _exactTimingEnabled && (!useCl || !_is8088) && (modrm >> 6) != 3;
+        // The 8086 can fetch the displacement pair before EAFINISH even when the
+        // queue is short at ModR/M handoff. The read request then overlaps EAFINISH.
+        var rm = DecodeRm(modrm, scheduleMemoryRead: timedMemory, earlyDirectRead: !_is8088 || _prefetchCount >= 2);
         int count = useCl ? _state.CL : 1;
         // Shift/rotate: 2(reg)/15(mem) for a fixed shift-by-1; 8(reg)/20(mem) plus 4 per bit of
         // the CL-supplied count otherwise — the one genuinely count-dependent (not just
@@ -438,7 +439,9 @@ public sealed partial class Cpu8086
         ushort value = word ? ExecuteShift16(op, ReadRm16(rm), count) : ExecuteShift8(op, ReadRm8(rm), count);
         if (timedMemory)
         {
-            // The write request overlaps the next code fetch at T2 on the 8088.
+            // The CL form adds setup and a four-clock loop per bit before writeback.
+            if (useCl) AdvancePrefetchCycles(5 + 4 * count);
+            // The write request overlaps the next code fetch at T2.
             _euBusRequestTState = _stepTraceTState + 1;
             AdvancePrefetchCycles(6);
             ConsumeEuMemoryRequest();

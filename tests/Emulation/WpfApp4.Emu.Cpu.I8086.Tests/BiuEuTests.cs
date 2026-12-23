@@ -457,7 +457,7 @@ public sealed class BiuEuTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void ShiftMemory_On8086_ShouldRetainExistingBusTiming()
+    public void ShiftMemory_On8086_ShouldPrefetchBeforeWriteback()
     {
         var ram = new Ram();
         new byte[] { 0xD1, 0x26, 0x89, 0xD9, 0x90, 0x90, 0x90, 0x90 }.CopyTo(ram.Memory, 0x500);
@@ -470,7 +470,7 @@ public sealed class BiuEuTests(ITestOutputHelper output)
         int read = Array.FindIndex(trace, s => s.Contains(":MEMR:T1:0D989:", StringComparison.Ordinal));
         int write = Array.FindIndex(trace, s => s.Contains(":MEMW:T1:0D989:", StringComparison.Ordinal));
         Assert.True(read >= 0 && write > read, string.Join(" ", trace));
-        Assert.DoesNotContain(trace.Skip(read).Take(write - read), s => s.Contains(":CODE:T1:", StringComparison.Ordinal));
+        Assert.Contains(trace.Skip(read).Take(write - read), s => s.Contains(":CODE:T1:", StringComparison.Ordinal));
         Assert.Equal(0x82, ram.Memory[0xD989]);
     }
 
