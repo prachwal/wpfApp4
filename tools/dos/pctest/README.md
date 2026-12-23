@@ -122,3 +122,7 @@ Zbiór programów testowych DOS (C + Open Watcom `wcl`, assembler `wasm`) dla ka
 | [`FPU387.ASM`](FPU387.ASM) | `FPU387.EXE` → `DEMOS/TEST/FPU387.EXE` | **80387 FPU**: funkcje trygonometryczne (`FSIN`/`FCOS`), reszta (`FPREM1`), zapis/odtworzenie stanu FPU. |
 | [`DOS4GWRT.C`](DOS4GWRT.C) | `DOS4GWRT.EXE` | **32-bit DOS/4GW (`wcl386`)**: alokacja `4 MiB` płaskiej pamięci powyżej 1 MiB i weryfikacja wzorca `i ^ 0x38603860`. |
 | [`build_emsrt.py`](build_emsrt.py) | `EMSRT.COM` (opcjonalnie, wymaga `keystone-engine`) | Generuje test zgodności sterownika EMS. |
+| [`umbrt.asm`](umbrt.asm) | `UMBRT.COM` | Alokacja UMB, zapis i odczyt danych, zwolnienie bloku oraz przywrócenie ustawień DOS. |
+
+Przebiegi XMS/EMS/UMB i DOS/4GW na 386 opisuje
+[weryfikacja 7.10.2](../../../docs/emulation/plans/2026-12-23-i386-memory-dos4gw-verification.md).

@@ -30,7 +30,7 @@ SHA-256 użytych plików
 
 ## Ograniczenia
 
-Nie znaleziono lokalnego obrazu MS-DOS 5/6 o potwierdzonym pochodzeniu. Próba FreeDOS nie potwierdza zgodności z tymi wersjami. Pełne HIMEM/EMM386 i UMB/EMS należą do 7.10.2. Pliki ROM i obrazy pozostają lokalne.
+Nie znaleziono lokalnego obrazu MS-DOS 5/6 o potwierdzonym pochodzeniu. Próba FreeDOS nie potwierdza zgodności z tymi wersjami. Późniejszą próbę lokalnego MS-DOS 6.22 oraz HIMEM/EMM386 i UMB/EMS opisuje [weryfikacja 7.10.2](2026-12-23-i386-memory-dos4gw-verification.md). Pliki ROM i obrazy pozostają lokalne.
 
 ## Powiązane materiały
 
