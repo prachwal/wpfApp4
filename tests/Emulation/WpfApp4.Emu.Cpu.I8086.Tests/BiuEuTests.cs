@@ -236,6 +236,29 @@ public sealed class BiuEuTests(ITestOutputHelper output)
         Assert.Equal(0x82, ram.Memory[0xD989]);
     }
 
+    // SST 8088 D0/D1 direct address, initially empty queue: displacement fetch precedes the operand read.
+    [Theory]
+    [InlineData(0xD0, 30)]
+    [InlineData(0xD1, 38)]
+    public void ShiftMemory_WithEmptyQueue_ShouldWaitForDisplacement(byte opcode, int cycles)
+    {
+        var ram = new Ram();
+        new byte[] { opcode, 0x26, 0x89, 0xD9, 0x90, 0x90 }.CopyTo(ram.Memory, 0x500);
+        ram.Memory[0xD989] = 0x41;
+        var cpu = new Cpu8086(ram, ram, is8088: true, exactTimingEnabled: true);
+        cpu.SetRegister("CS", 0); cpu.SetRegister("DS", 0); cpu.Jump(0x500);
+        cpu.LoadPrefetchQueue([]);
+        cpu.PrimeEmptyQueueInstruction();
+
+        Assert.Equal(cycles, cpu.Step().Cycles);
+        var trace = cpu.LastStepBusTrace.ToArray();
+        int fetch = Array.FindIndex(trace, s => s.Contains(":CODE:T1:00504:", StringComparison.Ordinal));
+        int read = Array.FindIndex(trace, s => s.Contains(":MEMR:T1:0D989:", StringComparison.Ordinal));
+        int write = Array.FindIndex(trace, s => s.Contains(":MEMW:T1:0D989:", StringComparison.Ordinal));
+        Assert.True(fetch >= 0 && read > fetch && write > read, string.Join(" ", trace));
+        Assert.Equal(0x82, ram.Memory[0xD989]);
+    }
+
     [Fact]
     public void ShiftMemory_On8086_ShouldRetainExistingBusTiming()
     {

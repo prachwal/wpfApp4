@@ -350,14 +350,15 @@ public sealed partial class Cpu8086
         _exactStepCyclesFollowTrace = true;
     }
 
-    // perf-reviewed 2026-12-22: Shift reg/JMP Release, 250k steps, median best-of-five:
-    // fast 33.11 -> 30.83 ms, exact 65.41 -> 69.58 ms, 0 B.
+    // perf-reviewed 2026-12-22: Direct shift/JMP Release, 250k steps, median of three best-of-five:
+    // fast 34.35 -> 34.11 ms, exact 108.13 -> 111.59 ms, 0 B.
     private void ExecuteGrp2(bool word, bool useCl)
     {
         byte modrm = ReadModRm8();
         int op = (modrm >> 3) & 7;
         bool timedMemory = _exactTimingEnabled && _is8088 && !useCl && (modrm >> 6) != 3;
-        var rm = DecodeRm(modrm, scheduleMemoryRead: timedMemory, earlyDirectRead: true);
+        // A direct displacement already in the queue can overlap EAFINISH with the read request.
+        var rm = DecodeRm(modrm, scheduleMemoryRead: timedMemory, earlyDirectRead: _prefetchCount >= 2);
         int count = useCl ? _state.CL : 1;
         // Shift/rotate: 2(reg)/15(mem) for a fixed shift-by-1; 8(reg)/20(mem) plus 4 per bit of
         // the CL-supplied count otherwise — the one genuinely count-dependent (not just

@@ -221,6 +221,18 @@ z pięciu przebiegów, wyniósł 30,23 → 30,48 ms w trybie szybkim i
   trzech serii po pięć przebiegów, wyniósł 33,11 → 30,83 ms w trybie szybkim
   i 65,41 → 69,58 ms w dokładnym, 0 B alokacji.
 
+  Dla bezpośrednich operandów pamięciowych `D0`/`D1` harmonogram uwzględnia
+  dostępność przesunięcia adresu w kolejce. Wszystkie 16 takich operacji
+  w śladzie 8088 MPH zgadza się czasowo. Na 60 000 wektorach SST zgodność
+  taktów i pełnych śladów wzrosła z 78,9% do 81,2%, funkcji pozostała 100%.
+  Surowy ślad daje 6288/6656 cykli bez/z odświeżaniem wobec 6328/6676
+  sprzętowo. MCP: 1665 taktów PIT, nadal poniżej 1668–1688. Kolejne różnice
+  obejmują między innymi `MOV` i `XCHG`. Pełna zgodność 8086 i bramka MPH
+  pozostają otwarte. Pomiar Release bezpośrednich przesunięć i `JMP`,
+  250 000 kroków, mediana trzech serii po pięć przebiegów, wyniósł
+  34,35 → 34,11 ms w trybie szybkim i 108,13 → 111,59 ms w dokładnym,
+  0 B alokacji.
+
 Źródła [CGA](https://book.martypc.net/display-graphics/cga),
 [czasy dostępu CGA](https://www.reenigne.org/blog/the-cga-wait-states/),
 [pomiar CPU 8088 MPH](https://martypc.blogspot.com/2023/08/the-8088mph-cpu-test.html),
