@@ -243,10 +243,30 @@ z pięciu przebiegów, wyniósł 30,23 → 30,48 ms w trybie szybkim i
   po pięć przebiegów, wyniósł 40,53 → 40,65 ms w trybie szybkim
   i 100,16 → 105,22 ms w dokładnym, 0 B alokacji.
 
+  Dla rejestrowych `MOV` i `TEST` w 8088 model uwzględnia dostępność
+  kolejki przed zakończeniem instrukcji. Na 40 000 wektorach `MOV` zgodność
+  cykli wzrosła z 49,3% do 61,7%, a pełnych śladów z 27,2% do 39,6%.
+  Dla 20 000 wektorów `TEST` wartości wzrosły z 60,0% do 78,4% oraz
+  z 54,6% do 73,1%. Funkcje obu grup pozostały zgodne w 100%.
+  Ślad 8088 MPH daje 6298/6666 cykli bez/z odświeżaniem wobec sprzętowych
+  6328/6676. Próba MCP na 5150 CGA wyświetliła `4.77 MHz 8088: TRUE`.
+  Szersza próba 92 plików SST (714 942 wektory) dała 96,0% zgodności funkcji,
+  81,6% cykli i 75,3% pełnych śladów. Bazowo zgodne były 574 918 cykle
+  i 529 581 śladów, obecnie 583 578 i 538 241. Wszystkie 28 875 różnic
+  funkcjonalnych wystąpiło również bazowo, w grupach przesunięć `D2`/`D3`.
+  Dodatkowy pomiar wykazał wyłącznie różnicę `OF` dla `CL > 1`.
+  Ta flaga jest dla wielobitowych przesunięć i rotacji niezdefiniowana
+  w specyfikacji ISA. SST porównuje także jej wartość ze sprzętu.
+  Pełna zgodność cykli i śladów pozostaje otwarta. Próba nie potwierdza
+  czasów magistrali 8086. Pomiar Release `MOV`/`TEST`/`JMP`, 250 000 kroków,
+  mediana pięciu serii po pięć przebiegów, wyniósł 39,67 → 39,94 ms w trybie
+  szybkim i 74,22 → 77,60 ms w dokładnym, 0 B alokacji.
+
 Źródła [CGA](https://book.martypc.net/display-graphics/cga),
 [czasy dostępu CGA](https://www.reenigne.org/blog/the-cga-wait-states/),
 [pomiar CPU 8088 MPH](https://martypc.blogspot.com/2023/08/the-8088mph-cpu-test.html),
-[analiza magistrali 8088](https://martypc.blogspot.com/2024/02/the-complete-bus-logic-of-intel-8088.html)
+[analiza magistrali 8088](https://martypc.blogspot.com/2024/02/the-complete-bus-logic-of-intel-8088.html),
+[The 8086/8088 Primer](https://stevemorse.org/8086/8086.pdf#page=109)
 oraz [listing mikroprogramu 8086](https://nand2mario.github.io/8086_microcode.html).
 
 ## Port gier i klawiatura XT

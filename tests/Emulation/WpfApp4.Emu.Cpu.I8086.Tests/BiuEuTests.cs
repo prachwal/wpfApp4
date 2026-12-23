@@ -16,6 +16,57 @@ public sealed class BiuEuTests(ITestOutputHelper output)
         public void Out(ushort port, byte value) { }
     }
 
+    // SST 8088 v2: register MOV and TEST hand off the next opcode after the EU operation.
+    [Theory]
+    [InlineData(0x88, false, 2)]
+    [InlineData(0x89, false, 2)]
+    [InlineData(0x8A, false, 2)]
+    [InlineData(0x8B, false, 2)]
+    [InlineData(0x88, true, 8)]
+    [InlineData(0x89, true, 8)]
+    [InlineData(0x8A, true, 8)]
+    [InlineData(0x8B, true, 8)]
+    public void MoveRegister_ShouldFollow8088QueueHandoff(byte opcode, bool empty, int cycles)
+    {
+        var ram = new Ram();
+        new byte[] { opcode, 0xD3, 0x90, 0x90, 0x90, 0x90 }.CopyTo(ram.Memory, 0x500);
+        var cpu = new Cpu8086(ram, ram, is8088: true, exactTimingEnabled: true);
+        cpu.SetRegister("CS", 0); cpu.Jump(0x500);
+        cpu.LoadPrefetchQueue(empty ? [] : ram.Memory.AsSpan(0x500, 4));
+        if (empty) cpu.PrimeEmptyQueueInstruction();
+
+        Assert.Equal(cycles, cpu.Step().Cycles);
+    }
+
+    [Theory]
+    [InlineData(0xF6, false, 5)]
+    [InlineData(0xF7, false, 7)]
+    [InlineData(0xF6, true, 12)]
+    [InlineData(0xF7, true, 16)]
+    public void TestRegister_ShouldFollow8088QueueHandoff(byte opcode, bool empty, int cycles)
+    {
+        var ram = new Ram();
+        new byte[] { opcode, 0xC3, 0x16, 0x36, 0x90, 0x90, 0x90 }.CopyTo(ram.Memory, 0x500);
+        var cpu = new Cpu8086(ram, ram, is8088: true, exactTimingEnabled: true);
+        cpu.SetRegister("CS", 0); cpu.Jump(0x500);
+        cpu.LoadPrefetchQueue(empty ? [] : ram.Memory.AsSpan(0x500, 4));
+        if (empty) cpu.PrimeEmptyQueueInstruction();
+
+        Assert.Equal(cycles, cpu.Step().Cycles);
+    }
+
+    [Theory]
+    [InlineData(0x89, 2)]
+    [InlineData(0xF6, 5)]
+    public void RegisterOperation_On8086_ShouldRetainExistingTiming(byte opcode, int cycles)
+    {
+        var ram = new Ram();
+        new byte[] { opcode, 0xC3, 0x16, 0x90, 0x90, 0x90 }.CopyTo(ram.Memory, 0x500);
+        var cpu = new Cpu8086(ram, ram, is8088: false, exactTimingEnabled: true);
+        cpu.SetRegister("CS", 0); cpu.Jump(0x500); cpu.LoadPrefetchQueue(ram.Memory.AsSpan(0x500, 4));
+        Assert.Equal(cycles, cpu.Step().Cycles);
+    }
+
     // SST 8088 v2 86/87: XCHG [BX] allows a code fetch between the operand read and write.
     [Theory]
     [InlineData(0x86, 23)]

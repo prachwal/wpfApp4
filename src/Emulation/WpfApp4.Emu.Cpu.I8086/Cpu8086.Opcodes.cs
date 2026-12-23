@@ -113,22 +113,41 @@ public sealed partial class Cpu8086
 
     // --- data transfer: MOV family, XCHG, LEA, LDS/LES, PUSH/POP reg, IN/OUT, misc accumulator ops ---
 
-    // perf-reviewed 2026-12-22: XCHG [BX]/JMP Release, 250k steps, median of five best-of-five:
-    // fast 40.53 -> 40.65 ms, exact 100.16 -> 105.22 ms, 0 B; exact records intervening fetches.
+    // perf-reviewed 2026-12-22: MOV/TEST/JMP Release, 250k steps, median of five best-of-five:
+    // fast 39.67 -> 39.94 ms, exact 74.22 -> 77.60 ms, 0 B; XCHG also schedules intervening fetches.
     private void RegisterDataTransfer()
     {
         // MOV to r/m: register-to-register is 2 either direction; a memory destination costs 9+EA
         // (this direction), a memory source costs 8+EA (the Gb,Eb/Gv,Ev direction below) — same
         // register-vs-memory resolution-after-ModR/M-decode reasoning as the ALU family above.
-        Opcodes.Register(0xFF, (byte)0x88, opcode => { byte modrm = ReadModRm8(); var rm = DecodeRm(modrm); WriteRm8(rm, GetReg8((modrm >> 3) & 7)); _extraCyclesThisStep += rm.IsMemory ? 9 : 2; }); // MOV Eb,Gb
-        Opcodes.Register(0xFF, (byte)0x89, opcode => { byte modrm = ReadModRm8(); var rm = DecodeRm(modrm); WriteRm16(rm, GetReg16((modrm >> 3) & 7)); _extraCyclesThisStep += rm.IsMemory ? 9 : 2; }); // MOV Ev,Gv
-        Opcodes.Register(0xFF, (byte)0x8A, opcode => { byte modrm = ReadModRm8(); var rm = DecodeRm(modrm); SetReg8((modrm >> 3) & 7, ReadRm8(rm)); _extraCyclesThisStep += rm.IsMemory ? 8 : 2; }); // MOV Gb,Eb
+        Opcodes.Register(0xFF, (byte)0x88, opcode =>
+        {
+            byte modrm = ReadModRm8(); var rm = DecodeRm(modrm);
+            WriteRm8(rm, GetReg8((modrm >> 3) & 7));
+            if (_exactTimingEnabled && _is8088 && !rm.IsMemory) CompleteRegisterInstruction();
+            _extraCyclesThisStep += rm.IsMemory ? 9 : 2;
+        }); // MOV Eb,Gb
+        Opcodes.Register(0xFF, (byte)0x89, opcode =>
+        {
+            byte modrm = ReadModRm8(); var rm = DecodeRm(modrm);
+            WriteRm16(rm, GetReg16((modrm >> 3) & 7));
+            if (_exactTimingEnabled && _is8088 && !rm.IsMemory) CompleteRegisterInstruction();
+            _extraCyclesThisStep += rm.IsMemory ? 9 : 2;
+        }); // MOV Ev,Gv
+        Opcodes.Register(0xFF, (byte)0x8A, opcode =>
+        {
+            byte modrm = ReadModRm8(); var rm = DecodeRm(modrm);
+            SetReg8((modrm >> 3) & 7, ReadRm8(rm));
+            if (_exactTimingEnabled && _is8088 && !rm.IsMemory) CompleteRegisterInstruction();
+            _extraCyclesThisStep += rm.IsMemory ? 8 : 2;
+        }); // MOV Gb,Eb
         // perf-reviewed 2026-12-22: MOV/JMP Release, 250k steps, 0 B; see pc.md.
         Opcodes.Register(0xFF, (byte)0x8B, opcode => // MOV Gv,Ev
         {
             byte modrm = ReadModRm8();
             var rm = DecodeRm(modrm, scheduleMemoryRead: _exactTimingEnabled && (modrm >> 6) != 3);
             SetReg16((modrm >> 3) & 7, ReadRm16(rm));
+            if (_exactTimingEnabled && _is8088 && !rm.IsMemory) CompleteRegisterInstruction();
             if (_exactTimingEnabled && rm.IsMemory)
             {
                 // The destination register is loaded after the operand bus transfers.
@@ -293,6 +312,15 @@ public sealed partial class Cpu8086
         Opcodes.Register(0xFF, (byte)0xFF, opcode => ExecuteGrp5());
     }
 
+    private void CompleteRegisterInstruction()
+    {
+        // The register operation completes before the next opcode handoff.
+        if (_prefetchCount != 0) AdvancePrefetchCycles(1);
+        while (_prefetchCount == 0) AdvancePrefetchCycles(1);
+        if (_lastStepBusTrace.Count != 0 && _lastStepBusTrace[^1].Phase == 4) AdvancePrefetchCycles(1);
+        _exactStepCyclesFollowTrace = true;
+    }
+
     // perf-reviewed 2026-12-22: GRP1/JMP Release, 250k steps, median best-of-five:
     // fast 36.37 -> 35.31 ms, exact 113.09 -> 112.38 ms, 0 B.
     private void ExecuteGrp1(bool word, bool byteImmediate)
@@ -431,6 +459,7 @@ public sealed partial class Cpu8086
                         AdvancePrefetchCycles(2);
                         _exactStepCyclesFollowTrace = true;
                     }
+                    else if (_exactTimingEnabled && _is8088) CompleteRegisterInstruction();
                     else _extraCyclesThisStep += mem ? 11 : 5;
                     break;
                 } // TEST
@@ -518,6 +547,11 @@ public sealed partial class Cpu8086
                     {
                         AdvancePrefetchCycles(3);
                         _exactStepCyclesFollowTrace = true;
+                    }
+                    else if (_exactTimingEnabled && _is8088)
+                    {
+                        AdvancePrefetchCycles(1);
+                        CompleteRegisterInstruction();
                     }
                     else _extraCyclesThisStep += mem ? 11 : 5;
                     break;
