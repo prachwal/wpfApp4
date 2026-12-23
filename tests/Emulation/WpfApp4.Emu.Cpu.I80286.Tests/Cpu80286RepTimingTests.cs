@@ -6,6 +6,57 @@ namespace WpfApp4.Emu.Cpu.I80286.Tests;
 public sealed class Cpu80286RepTimingTests
 {
     [Theory]
+    [InlineData(0xA6, false)]
+    [InlineData(0xA7, false)]
+    [InlineData(0xAE, true)]
+    [InlineData(0xAF, true)]
+    public void ConditionalRep_ContinuationDoesNotRefetchPrefix(int opcode, bool repne)
+    {
+        var (cpu, bus) = Create((byte)opcode);
+        if (repne) bus.Memory[0x100] = 0xF2;
+        cpu.SetRegister("AX", 0x4242);
+        Array.Fill(bus.Memory, (byte)0x42, 0x200, 6);
+        Array.Fill(bus.Memory, repne ? (byte)0 : (byte)0x42, 0x300, 6);
+        cpu.StepSlice();
+        Assert.True(cpu.IsInstructionSliceContinuation);
+        var step = cpu.StepSlice();
+        Assert.True(cpu.IsInstructionSliceContinuation);
+        Assert.DoesNotContain(cpu.LastStepBusTrace, state =>
+            state.Contains(":CODE:T1:00100:", StringComparison.Ordinal));
+        Assert.Equal(opcode is 0xA6 or 0xA7 ? 9 : 8, step.Cycles);
+        cpu.StepSlice();
+        Assert.Equal(0, cpu.GetRegister("CX"));
+    }
+
+    [Fact]
+    public void ConditionalRep_SnapshotAndInterruptPreserveRestartBehavior()
+    {
+        var (cpu, bus) = Create(0xA6);
+        Array.Fill(bus.Memory, (byte)0x42, 0x200, 3);
+        Array.Fill(bus.Memory, (byte)0x42, 0x300, 3);
+        cpu.SetRegister("SP", 0x800);
+        cpu.SetRegister("FLAGS", 0x202);
+        bus.Memory[0x80] = 0x00;
+        bus.Memory[0x81] = 0x04;
+        bus.Memory[0x400] = 0xCF; // IRET
+        cpu.StepSlice();
+        var snapshot = cpu.Capture();
+        var restoredBus = new TestBus();
+        bus.Memory.CopyTo(restoredBus.Memory, 0);
+        var restored = new Cpu80286(restoredBus, restoredBus, true);
+        restored.Restore(snapshot);
+        Assert.Equal(cpu.StepSlice().Cycles, restored.StepSlice().Cycles);
+        Assert.Equal(cpu.LastStepBusTrace, restored.LastStepBusTrace);
+        bus.Memory[0x100] = 0x90;
+        cpu.RequestInterrupt(0x20);
+        cpu.StepSlice();
+        cpu.StepSlice(); // IRET
+        cpu.StepSlice(); // Modified prefix is decoded as NOP.
+        Assert.Equal(0x101, cpu.GetRegister("IP"));
+        Assert.Equal(1, cpu.GetRegister("CX"));
+    }
+
+    [Theory]
     [InlineData(0xA4)]
     [InlineData(0xA5)]
     public void RepMovs_ContinuationDoesNotFetchThePrefixAgain(int opcode)

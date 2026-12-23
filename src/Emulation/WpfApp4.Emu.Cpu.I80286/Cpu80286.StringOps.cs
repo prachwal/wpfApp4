@@ -18,11 +18,11 @@ public sealed partial class Cpu80286
         var stos = new Action[] { () => Stos(false), () => Stos(true) };
         var lods = new Action[] { () => Lods(false), () => Lods(true) };
         var scas = new Action[] { () => Scas(false), () => Scas(true) };
-        Opcodes.Register(0xFE, (byte)0xA4, opcode => ExecuteStringOp(5, 5, 4, movs[opcode & 1], conditional: false, destinationFaultCountDelta: -1, repMovsOpcode: opcode));
-        Opcodes.Register(0xFE, (byte)0xA6, opcode => ExecuteStringOp(8, 5, 9, cmps[opcode & 1], conditional: true, destinationFaultCountDelta: 1));
+        Opcodes.Register(0xFE, (byte)0xA4, opcode => ExecuteStringOp(5, 5, 4, movs[opcode & 1], conditional: false, destinationFaultCountDelta: -1, decodedOpcode: opcode));
+        Opcodes.Register(0xFE, (byte)0xA6, opcode => ExecuteStringOp(8, 5, 9, cmps[opcode & 1], conditional: true, destinationFaultCountDelta: 1, decodedOpcode: opcode));
         Opcodes.Register(0xFE, (byte)0xAA, opcode => ExecuteStringOp(3, 4, 3, stos[opcode & 1], conditional: false, destinationFaultCountDelta: -1));
         Opcodes.Register(0xFE, (byte)0xAC, opcode => ExecuteStringOp(5, 9, 13, lods[opcode & 1], conditional: false));
-        Opcodes.Register(0xFE, (byte)0xAE, opcode => ExecuteStringOp(7, 5, 8, scas[opcode & 1], conditional: true));
+        Opcodes.Register(0xFE, (byte)0xAE, opcode => ExecuteStringOp(7, 5, 8, scas[opcode & 1], conditional: true, decodedOpcode: opcode));
     }
 
     /// <summary>REP/REPE/REPZ repeats unconditionally for MOVS/STOS/LODS (conditional=false, the
@@ -31,15 +31,18 @@ public sealed partial class Cpu80286
     /// non-prefixed instance costs exactly <paramref name="perIterationCost"/>; a REP-prefixed run
     /// of N&gt;0 iterations costs the documented prefix setup plus N × the instruction's iteration
     /// rate. The fixed setup cost is charged even when CX is already 0.</summary>
+    // perf-reviewed 2026-12-23: Release MOV/JMP 20k best-of-five, no wait/wait
+    // 13.6/16.3 -> 13.7/16.2 ms, 0 B; Dhrystone exact 871.5 -> 947.9/s.
     internal void ExecuteStringOp(int singleCost, int repeatSetupCost, int perIterationCost, Action op, bool conditional,
-        int destinationFaultCountDelta = 0, byte? repMovsOpcode = null)
+        int destinationFaultCountDelta = 0, byte? decodedOpcode = null)
     {
+        bool isMovs = decodedOpcode is 0xA4 or 0xA5;
         if (_exactTimingEnabled && !conditional && _repPrefix != RepPrefix.None &&
             !_repContinuation && _state.CX != 0)
-            AdvancePrefetchCycles(repMovsOpcode.HasValue ? repeatSetupCost : 6);
+            AdvancePrefetchCycles(isMovs ? repeatSetupCost : 6);
         if (_exactTimingEnabled && conditional && !_repContinuation &&
             (_repPrefix == RepPrefix.None || _state.CX != 0))
-            AdvancePrefetchCycles(_repPrefix == RepPrefix.None ? 6 : 13);
+            AdvancePrefetchCycles(_repPrefix == RepPrefix.None ? 6 : 5);
 
         if (_repPrefix == RepPrefix.None)
         {
@@ -87,16 +90,16 @@ public sealed partial class Cpu80286
             if (interruptPending || singleStepPending)
             {
                 // REP MOVS restarts with all prefixes after an external interrupt on 80286.
-                _state.IP = repMovsOpcode.HasValue ? _instructionStartIp : _lastPrefixIp;
+                _state.IP = isMovs ? _instructionStartIp : _lastPrefixIp;
                 break;
             }
 
             if (_sliceRepeatingString)
             {
                 _repInstructionStartIp = _instructionStartIp;
-                _repInterruptReturnIp = repMovsOpcode.HasValue ? _instructionStartIp : _lastPrefixIp;
+                _repInterruptReturnIp = isMovs ? _instructionStartIp : _lastPrefixIp;
                 _repDecodedOpcode = null;
-                if (_exactTimingEnabled && repMovsOpcode is { } opcode)
+                if (_exactTimingEnabled && decodedOpcode is { } opcode)
                 {
                     _repDecodedOpcode = opcode;
                     _repNextIp = _state.IP;
@@ -108,13 +111,8 @@ public sealed partial class Cpu80286
         }
 
         _extraCyclesThisStep += (continuing ? 0 : repeatSetupCost) + iterations * perIterationCost;
-        if (_exactTimingEnabled && iterations != 0 && !repMovsOpcode.HasValue)
-        {
+        if (_exactTimingEnabled && iterations != 0 && !isMovs && !conditional)
             _extraCyclesThisStep++;
-            if (conditional && _state.CX == 0 &&
-                (_repPrefix == RepPrefix.F3 ? _state.ZF : !_state.ZF))
-                _extraCyclesThisStep++;
-        }
     }
 
     private void Movs(bool word)
@@ -182,13 +180,6 @@ public sealed partial class Cpu80286
             byte a = ReadMem8(srcSeg, sourceIndex, segmentRegister: srcRole);
             SetSubFlags(a, b, 0, a - b, false);
         }
-
-        var repeats = _state.CX > 1 &&
-            (_repPrefix != RepPrefix.F3 || _state.ZF) &&
-            (_repPrefix != RepPrefix.F2 || !_state.ZF);
-        if (_exactTimingEnabled && _repPrefix != RepPrefix.None && repeats)
-            AdvanceExactIdleCycles(10);
-
     }
 
     private void Scas(bool word)

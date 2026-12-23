@@ -119,6 +119,27 @@ EU, BIU i odświeżania do ustalenia ich udziału w różnicy. Release MOV/JMP
 oczekiwaniem RAM i 0 B alokacji. Testy CPU i PC oraz rozruch FreeDOS 1.4
 przez MCP przeszły.
 
+### Warunkowe REP i pomiar TOPBENCH
+
+Histogram 500 tys. taktów Dhrystone wskazał ponowne dekodowanie prefiksu
+CMPS/SCAS przy każdym wycinku. CMPS naliczał też 10 dodatkowych taktów
+bezczynności przy powtórzeniu. [Intel 80286 PRM](https://bitsavers.trailing-edge.com/components/intel/80286/210498-005_80286_and_80287_Programmers_Reference_Manual_1987.pdf#page=300)
+podaje 5 + 9 × N dla CMPS i 5 + 8 × N dla SCAS bez oczekiwań. Kod
+86Box 7.0 nalicza odpowiednio 9 i 8 taktów na iterację. Zachowano
+zdekodowaną instrukcję podczas kontynuacji i usunięto nadmiarowe opóźnienie.
+Testy obejmują bajty, słowa, migawkę i ponowne dekodowanie po przerwaniu.
+W próbce kontynuacja CMPS spadła z około 29,5 do 11,05 taktu, a SCAS
+z 13 do 9. Dwa przebiegi histogramu obejmują jednak różne iteracje gościa.
+
+Dhrystone exact wzrósł z 871,5 do 947,9/s, Landmark pozostał na 5,593 MHz.
+Wynik 86Box 1671,8/s i 6,083 MHz nadal przekracza tolerancję.
+TOPBENCH z lokalnego pakietu 0.40c wyświetla wersję 0.40b. Próba MCP
+na kopii obrazu AT 6 MHz dała score 19, pamięć 1173 µs, adresowanie 393 µs,
+opcodes 357 µs, wideo 227 µs i 3D 358 µs. Powtórzenie dało 1173/392/358/228/358 µs.
+Brakuje porównania TOPBENCH
+z identyczną konfiguracją referencyjną. Nadal potrzebny jest porównywalny
+ślad wykonania 86Box do dalszej analizy BIU i odświeżania.
+
 ## T30 — DMA i czasy dysków
 
 Opcja `exacttiming` włącza postoje DMA oraz przybliżony model obrotu i pozycjonowania napędów AT. Tryb szybki zachowuje dotychczasowe czasy. Transfer DMA bajtu lub słowa obciąża CPU o 10 taktów. Żądania odświeżania pozostają niezależne. Stan oczekującego transferu WD1003 i postojów DMA jest zapisywany w migawce.
