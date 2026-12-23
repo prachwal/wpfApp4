@@ -20,6 +20,8 @@ public sealed partial class SingleStep8086Tests
         var results = new List<object>();
         var total = 0;
         var revokedCount = 0;
+        var functionalFailures = 0;
+        var executionFailures = 0;
         foreach (var file in files)
         {
             var vectors = Moo8086Reader.Read(file);
@@ -57,6 +59,7 @@ public sealed partial class SingleStep8086Tests
                 catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException or ArgumentException)
                 {
                     executionErrors++;
+                    executionFailures++;
                     if (samples.Count < 5) samples.Add(new { vector.Name, error = exception.Message });
                     continue;
                 }
@@ -76,6 +79,7 @@ public sealed partial class SingleStep8086Tests
                 if (differences.Count != 0)
                 {
                     functional++;
+                    functionalFailures++;
                     if (functionalSamples.Count < 5)
                         functionalSamples.Add(new { vector.Name, bytes = Convert.ToHexString(vector.Bytes),
                             initial = vector.Initial.Registers, differences = differences.ToArray() });
@@ -138,6 +142,8 @@ public sealed partial class SingleStep8086Tests
         var path = Environment.GetEnvironmentVariable("WPFAPP_SST8086_MOO_REPORT");
         if (!string.IsNullOrWhiteSpace(path)) File.WriteAllText(path, json);
         Console.WriteLine(json);
+        Assert.True(functionalFailures == 0 && executionFailures == 0,
+            $"8086 MOO: {functionalFailures} functional differences, {executionFailures} execution errors.");
     }
 
     private sealed class Moo8086FactAttribute : FactAttribute

@@ -326,15 +326,15 @@ z pięciu przebiegów, wyniósł 30,23 → 30,48 ms w trybie szybkim i
   w tym samym katalogu. Ścieżkę bezwzględną podaje się w
   `WPFAPP_SST8086_MOO`. Opcjonalne `WPFAPP_SST8086_MOO_REPORT` wskazuje
   plik raportu JSON. Wektory i raport należy przechowywać poza repozytorium.
-  Test wykonuje diagnostykę i zapisuje rozbieżności, więc jego powodzenie
+  Test wymaga zgodności funkcji i zapisuje rozbieżności czasu. Jego powodzenie
   nie oznacza zgodności cyklowej.
 
   Dla [SST 8086 v2](https://github.com/SingleStepTests/8086/tree/b5cf1e37482db4f185964bca7804ef3c9d7a4c1f/v2)
-  przebadano 317 plików i 6 870 wektorów. Zgodne były 6 858 wyniki
-  funkcjonalne. W 11 przypadkach `REP` przed `MUL` zmienia znak iloczynu
-  na sprzęcie, a model tego nie uwzględnia. Jeden przypadek `IDIV` ujawnia
-  alias tablicy wektorów ze stosem. Ślad sprzętowy odczytuje wektor przed
-  zapisem stosu, podczas gdy model zapisuje najpierw.
+  przebadano 317 plików i 6 870 wektorów. Wszystkie wyniki funkcjonalne są
+  zgodne. Wcześniej 11 przypadków `REP` przed `MUL` ujawniało zmianę znaku
+  iloczynu, a jeden przypadek `IDIV` alias tablicy wektorów ze stosem.
+  Model uwzględnia znak wewnętrzny mnożenia i odczytuje wektor przed zapisem
+  stosu. Kolejność potwierdza [analiza mikroprogramu przerwań](https://www.righto.com/2023/02/8086-interrupt.html).
 
   Ze względu na fazę wejścia 121 przypadków z pustą kolejką wyłączono
   z porównania czasu. Spośród 6 749 pozostałych 1 293 miały inną liczbę
@@ -346,11 +346,29 @@ z pięciu przebiegów, wyniósł 30,23 → 30,48 ms w trybie szybkim i
   bajtu z kolejki i kończy przed kolejnym. Rozbieżności mogą wynikać także
   z fazy przygotowania BIU w stanie początkowym.
 
-  Pięć rozruchów MCP z resetem dało kolejno `TRUE`, `FALSE` (1667 PIT),
-  `TRUE`, `FALSE` (1667 PIT), `TRUE` dla 8088 MPH. Wynik pozostaje
+  W pełnej próbie 714 942 wektorów 8088 zgodne były wszystkie funkcje,
+  590 748 cykli i 571 005 pełnych śladów. Wyniki każdego opcode są
+  identyczne z poprzednim commitem.
+
+  Raport 8088 zapisuje się domyślnie w katalogu tymczasowym procesu.
+  Aby porównać przebiegi, ustaw `TEMP` na osobny istniejący katalog i po
+  każdym teście skopiuj z niego `sst8088-report/report.json`. Ustaw
+  `WPFAPP_SST8088` na katalog wektorów oraz `WPFAPP_SST8088_LIMIT=0`
+  dla pełnej próby. Sprawdź datę i liczbę wektorów w zapisanym raporcie.
+  Odczyt raportu z innego katalogu tymczasowego może zwrócić stary wynik.
+
+  Pięć rozruchów MCP z resetem po poprawce dało kolejno `TRUE`,
+  `FALSE` (1667 PIT), `TRUE`, `TRUE`, `TRUE` dla 8088 MPH. Przed poprawką
+  trzy z pięciu prób zwróciły `TRUE`. Wynik pozostaje
   blisko dolnej granicy 1668–1688. Sam test wyświetla liczbę tylko dla
   niezgodności. Przyczyna rozrzutu fazy wymaga osobnego śladu PIT i DMA.
   Pełna zgodność cykli 8086 i stabilna bramka MPH pozostają otwarte.
+
+  Pomiar Release dla bajtowego `MUL`/`JMP`, 100 000 kroków, mediana
+  trzech serii po pięć przebiegów, wyniósł 12,57 → 10,16 ms w trybie szybkim
+  i 48,59 → 46,55 ms w dokładnym. Dla `REP MUL` było to 12,86 → 10,57 ms
+  i 49,12 → 47,32 ms. Błąd `IDIV`/`JMP` zmienił się z 21,85 → 21,01 ms
+  i z 43,88 → 43,37 ms. Wszystkie pomiary wykazały 0 B alokacji.
 
 Źródła [CGA](https://book.martypc.net/display-graphics/cga),
 [czasy dostępu CGA](https://www.reenigne.org/blog/the-cga-wait-states/),

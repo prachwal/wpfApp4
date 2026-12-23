@@ -9,9 +9,14 @@ public sealed partial class Cpu8086
 {
     // --- MUL/IMUL/DIV/IDIV — see docs/emulation/archive/tasks/E24-cpu-8086.md ---
 
+    // perf-reviewed 2026-12-23: Release byte MUL/JMP, 100k steps, median of three best-of-five:
+    // fast 12.57→10.16 ms, exact 48.59→46.55 ms; REP 12.86→10.57 / 49.12→47.32 ms, 0 B.
     private void Mul8(byte src)
     {
-        _state.AX = (ushort)(_state.AL * src);
+        int product = _state.AL * src;
+        // REP leaves the internal sign latch set in the multiply microcode.
+        if (_repPrefix != RepPrefix.None) product = -product;
+        _state.AX = (ushort)product;
         _state.CF = _state.OF = _state.AH != 0;
         _state.ZF = false; // real Intel silicon always clears ZF here — see docs/emulation/archive/tasks/E24-cpu-8086.md
         // SF/AF/PF are spec-undefined — left untouched rather than fabricating a formula
@@ -20,6 +25,7 @@ public sealed partial class Cpu8086
     private void Mul16(ushort src)
     {
         uint result = (uint)_state.AX * src;
+        if (_repPrefix != RepPrefix.None) result = unchecked(0u - result);
         _state.AX = (ushort)result;
         _state.DX = (ushort)(result >> 16);
         _state.CF = _state.OF = _state.DX != 0;
