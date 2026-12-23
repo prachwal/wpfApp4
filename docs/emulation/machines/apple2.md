@@ -22,6 +22,24 @@ Opcjonalna karta Apple Silentype w slocie 1 przyjmuje lokalny ROM `341-0039-00` 
 
 Opcjonalna `Apple2LanguageCard` udostępnia 16 KiB RAM z dwoma bankami `$D000–$DFFF` i wspólnym obszarem `$E000–$FFFF`. Nie zawiera ROM-u Autostart.
 
+## Debugger i obraz
+
+W próbie MCP Debug z 2026-12-23 panel CPU pokazał rejestry i dezasemblację,
+a `debug_read_memory` odczytał 16 B od `$0400`. Sesja udostępnia także zapis
+RAM; testy modułu używają `WriteMemory`. Odczyt debuggera korzysta z `Peek`,
+który nie kasuje zatrzasku klawiatury.
+
+Widoczny obszar 40-kolumnowego obrazu ma 280×192 piksele. Tryb Fit nadaje mu
+nominalne 4:3 przez PAR 32:35, wyliczone jako (4/3)/(280/192). Ramka UI nie
+obejmuje wygaszania NTSC. W zrzucie MCP element obrazu miał 929×697 DIP,
+wyśrodkowany w szerszym obszarze z bocznymi marginesami. Włączone scanlines
+były widoczne na zrzucie. To dopasowanie obrazu aktywnego, bez modelu overscan
+rzeczywistego odbiornika.
+
+Nagrywanie WAV maszyny pobiera PCM z głośnika przez `IWavRecordingSession`.
+Kaseta WAV jest oddzielnym sygnałem pod `$C020–$C02F`. Testy audio sprawdzają
+ton głośnika, zawartość WAV i niezależność przełączników.
+
 ## Sprawdzone
 
 - [x] Wektor resetu z lokalnego ROM-u

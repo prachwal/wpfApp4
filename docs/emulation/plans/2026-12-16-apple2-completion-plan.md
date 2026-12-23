@@ -14,6 +14,13 @@ Rdzeń 6502, 48 KiB RAM, monitor/BASIC zależne od lokalnego ROM-u, kaseta WAV, 
 
 Audyt Sol/Terra wykrył rozbieżności checklisty. `cpuRamDebugger` było oznaczone jako brakujące, choć sesja udostępnia rejestry, kroki, breakpointy, disassembly, odczyt i zapis RAM. Panel debuggera oraz MCP `debug_inspect` i `debug_read_memory` zostały następnie sprawdzone w działającej aplikacji, więc status zmieniono na implemented. `crtScanlinesAndAspect4x3` pozostaje częściowe. MCP potwierdził ustawienie Fit 4:3 i scanlines, a zrzut pokazał linie, lecz dokładne proporcje obrazu wymagają dalszej oceny. `wavAudioRecording` oznacza nagrywanie wyjścia audio maszyny, a nie kasetę WAV, która już działa, więc ustawiono brak.
 
+Weryfikacja 13.3 z 2026-12-23 potwierdziła panel CPU, odczyt RAM przez MCP,
+zapis RAM w testach sesji i bezpieczny `Peek`. Zrzut MCP pokazał scanlines
+oraz obraz Fit 929×697 DIP w obszarze z bocznymi marginesami. Ramka 280×192
+otrzymuje nominalne 4:3 przy PAR 32:35. Brak sprzętowego modelu overscan.
+Wyniki nagrywania PCM głośnika potwierdzają testy audio sesji i WAV.
+Szczegóły znajdują się w [karcie Apple II](../machines/apple2.md).
+
 ## Wkład projektowy
 
 - **Sol — zakończone.** Projekt grafiki/NTSC, PCM głośnika, wyboru ROM-u oraz audytu debugger/CRT. Punktem odniesienia obrazu i audio jest rewizja 1. Raport zaleca najpierw renderowanie tekstu i trybów, potem kolor artefaktowy hi-res. Audio ma być deterministyczne i niezależne od dostępności urządzenia WinMM.
