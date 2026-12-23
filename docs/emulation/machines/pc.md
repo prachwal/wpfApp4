@@ -275,6 +275,54 @@ z pięciu przebiegów, wyniósł 30,23 → 30,48 ms w trybie szybkim i
   sześciu serii po pięć przebiegów, wyniósł 38,65 → 40,17 ms w trybie szybkim
   i 142,76 → 142,39 ms w dokładnym, 0 B alokacji.
 
+  Dla `MOV` z pamięcią w 8088 żądanie zapisu następuje po przekazaniu
+  rejestru przez `tmpb` do `M`. Odczyt bajtu korzysta z arbitrażu żądania
+  i dwóch kroków przekazania do rejestru, analogicznie do odczytu słowa.
+  Podstawą jest [opis mikroprogramu MOV](https://www.reenigne.org/blog/8086-microcode-disassembled/).
+  Na 40 000 wektorach `88`–`8B` pełne ślady wzrosły z 24,4/25,1/28,8/80,2%
+  do 79,2/78,9/80,4/80,2%. W próbie 714 942 wektorów zgodne są wszystkie
+  funkcje, 590 748 cykli (82,6%) i 554 248 pełnych śladów (77,5%).
+  MCP 8088 MPH nadal zwraca `TRUE`. CPU Release: 340 zaliczonych, 4 pominięte.
+  Funkcje `88`–`8B` sprawdzono też na pełnych wektorach 8086 v1
+  [SingleStepTests](https://github.com/SingleStepTests/8086/tree/b5cf1e37482db4f185964bca7804ef3c9d7a4c1f).
+  Nowy harmonogram dotyczy 8088. Pomiar Release `MOV` z pamięcią/`JMP`,
+  250 000 kroków, mediana sześciu serii po pięć przebiegów, wyniósł
+  45,73 → 45,87 ms w trybie szybkim i 87,83 → 95,53 ms w dokładnym, 0 B.
+  Dokładny tryb wykonuje dodatkowy arbitraż i zapis śladu magistrali.
+
+  Dla błędu `IDIV` 8088 odczytuje wektor przed zapisami FLAGS i CS, a pierwszy
+  bajt procedury pobiera przed zapisem IP. We wszystkich 15 129 faultach
+  `F6.7`/`F7.7` ślad obejmuje 61 taktów od pierwszego odczytu wektora do T3
+  ostatniego zapisu. Kolejność potwierdza [analiza mikroprogramu przerwań](https://www.righto.com/2023/02/8086-interrupt.html).
+  Pełne ślady `F6.7` wzrosły z 1692 do 2657, a `F7.7` z 1610 do 2586
+  na 10 000 wektorów każdego opcode. Czas wejścia do obsługi nadal różni się
+  zwykle o 1–3 takty, zwłaszcza na granicach kolejki. Dla 8086 pozostaje
+  dotychczasowy harmonogram.
+
+  W pamięciowym `GRP1` żądanie zapisu uwzględnia pobrania kodu pomiędzy
+  odczytem i zapisem. Pełne ślady `80.0` wzrosły z 2543 do 7888, a `81.0`
+  z 3759 do 7874. Liczby zgodnych cykli wyniosły odpowiednio 7888 i 8998.
+  Harmonogram jest przybliżeniem faz BIU potwierdzonym na wektorach 8088.
+  W próbie 714 942 wektorów zgodne są wszystkie funkcje, 590 748 cykli
+  (82,6%) i 571 005 pełnych śladów (79,9%). Próba MCP 8088 MPH nadal
+  zwraca `TRUE`. CPU Release ma 345 zaliczonych i 5 pominiętych testów.
+  Wybrane pięć plików 8086 v1 obejmuje 10 000 zgodnych przypadków
+  funkcjonalnych z maskami flag SST.
+
+  Pomiar Release, 100 000 kroków, mediana dziewięciu serii po pięć przebiegów,
+  wykazał dla `IDIV`/`JMP` 13,97 → 14,13 ms w trybie szybkim i 49,98 → 50,75 ms
+  w dokładnym. Dla błędu dzielenia tryb dokładny zmienił się z 48,05 na 51,34 ms.
+  Dla pamięciowego `GRP1` bajt/słowo wynik dokładny zmienił się z 38,03/44,16
+  na 36,14/43,21 ms. Wszystkie pomiary wykazały 0 B alokacji. Dodatkowy koszt
+  obsługi błędu wynika z odwzorowania kolejności magistrali.
+
+  Pozostałe prace wymagają osobnych pomiarów cykli i śladów dla obu magistral.
+  Obejmują czas wejścia do INT 0, pozostałe pamięciowe ALU i przesunięcia.
+  Następnie trzeba rozszerzyć uprząż
+  o sprzętowe ślady 8086 v2, rozdzielając transfery 8- i 16-bitowe, wyrównanie
+  oraz granice kolejki. Każdy etap należy porównywać na obu zestawach SST,
+  z bramką 8088 MPH i pomiarem Release. Pełna zgodność pozostaje otwarta.
+
 Źródła [CGA](https://book.martypc.net/display-graphics/cga),
 [czasy dostępu CGA](https://www.reenigne.org/blog/the-cga-wait-states/),
 [pomiar CPU 8088 MPH](https://martypc.blogspot.com/2023/08/the-8088mph-cpu-test.html),

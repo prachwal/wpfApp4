@@ -120,24 +120,39 @@ public sealed partial class Cpu8086
         // MOV to r/m: register-to-register is 2 either direction; a memory destination costs 9+EA
         // (this direction), a memory source costs 8+EA (the Gb,Eb/Gv,Ev direction below) — same
         // register-vs-memory resolution-after-ModR/M-decode reasoning as the ALU family above.
+        // perf-reviewed 2026-12-22: MOV memory/JMP Release, 250k steps, 0 B;
+        // fast 45.73→45.87 ms, exact 87.83→95.53 ms; write arbitration follows the register transfer.
         Opcodes.Register(0xFF, (byte)0x88, opcode =>
         {
             byte modrm = ReadModRm8(); var rm = DecodeRm(modrm);
-            WriteRm8(rm, GetReg8((modrm >> 3) & 7));
+            bool timedMemory = _exactTimingEnabled && _is8088 && rm.IsMemory;
+            if (timedMemory) { _euBusRequestTState = _stepTraceTState + 1; ConsumeEuMemoryRequest(); }
+            WriteRm8(rm, GetReg8((modrm >> 3) & 7), deferT4: timedMemory);
+            if (timedMemory) _exactStepCyclesFollowTrace = true;
             if (_exactTimingEnabled && _is8088 && !rm.IsMemory) CompleteRegisterInstruction();
             _extraCyclesThisStep += rm.IsMemory ? 9 : 2;
         }); // MOV Eb,Gb
         Opcodes.Register(0xFF, (byte)0x89, opcode =>
         {
             byte modrm = ReadModRm8(); var rm = DecodeRm(modrm);
-            WriteRm16(rm, GetReg16((modrm >> 3) & 7));
+            bool timedMemory = _exactTimingEnabled && _is8088 && rm.IsMemory;
+            if (timedMemory) { _euBusRequestTState = _stepTraceTState + 1; ConsumeEuMemoryRequest(); }
+            WriteRm16(rm, GetReg16((modrm >> 3) & 7), deferT4: timedMemory);
+            if (timedMemory) _exactStepCyclesFollowTrace = true;
             if (_exactTimingEnabled && _is8088 && !rm.IsMemory) CompleteRegisterInstruction();
             _extraCyclesThisStep += rm.IsMemory ? 9 : 2;
         }); // MOV Ev,Gv
         Opcodes.Register(0xFF, (byte)0x8A, opcode =>
         {
-            byte modrm = ReadModRm8(); var rm = DecodeRm(modrm);
+            byte modrm = ReadModRm8();
+            bool timedMemory = _exactTimingEnabled && _is8088 && (modrm >> 6) != 3;
+            var rm = DecodeRm(modrm, scheduleMemoryRead: timedMemory);
             SetReg8((modrm >> 3) & 7, ReadRm8(rm));
+            if (timedMemory)
+            {
+                AdvancePrefetchCycles(2);
+                _exactStepCyclesFollowTrace = true;
+            }
             if (_exactTimingEnabled && _is8088 && !rm.IsMemory) CompleteRegisterInstruction();
             _extraCyclesThisStep += rm.IsMemory ? 8 : 2;
         }); // MOV Gb,Eb
@@ -386,13 +401,17 @@ public sealed partial class Cpu8086
         return (ushort)(low | (high << 8));
     }
 
+    // perf-reviewed 2026-12-22: GRP1 memory/JMP Release, 100k steps, median of nine best-of-five:
+    // byte fast 15.09→15.11 ms, exact 38.03→36.14 ms; word fast 13.46→13.77 ms, exact 44.16→43.21 ms; 0 B.
     private void ScheduleGrp1Write(bool wordImmediate)
     {
-        _euBusRequestTState = _stepTraceTState + (wordImmediate ? 0 : 2);
+        // The immediate-byte path leaves the BIU time to fetch code before the write request.
+        _euBusRequestTState = _stepTraceTState + (wordImmediate ? 2 : 4);
         AdvancePrefetchCycles(wordImmediate ? 6 : 7);
         ConsumeEuMemoryRequest();
         _exactStepCyclesFollowTrace = true;
     }
+
 
     // perf-reviewed 2026-12-22: Direct shift/JMP Release, 250k steps, median of three best-of-five:
     // fast 34.35 -> 34.11 ms, exact 108.13 -> 111.59 ms, 0 B.
@@ -526,8 +545,8 @@ public sealed partial class Cpu8086
                     var divisor = (short)v;
                     var operationStartTState = _stepTraceTState;
                     var extraCyclesAtOperationStart = _extraCyclesThisStep;
-                    Idiv16(v);
-                    CompleteGrp3ExecutionCycles(_exactTimingEnabled
+                    var fault = Idiv16(v);
+                    CompleteSignedDivide(fault, _exactTimingEnabled
                         ? SignedDivideCycles(dividend, divisor, 16, _repPrefix != RepPrefix.None && !mem)
                         : 165, mem, operationStartTState, extraCyclesAtOperationStart);
                     break;
@@ -618,8 +637,8 @@ public sealed partial class Cpu8086
                     var divisor = (sbyte)v;
                     var operationStartTState = _stepTraceTState;
                     var extraCyclesAtOperationStart = _extraCyclesThisStep;
-                    Idiv8(v);
-                    CompleteGrp3ExecutionCycles(_exactTimingEnabled
+                    var fault = Idiv8(v);
+                    CompleteSignedDivide(fault, _exactTimingEnabled
                         ? SignedDivideCycles(dividend, divisor, 8, _repPrefix != RepPrefix.None && !mem)
                         : 101, mem, operationStartTState, extraCyclesAtOperationStart);
                     break;
@@ -653,6 +672,64 @@ public sealed partial class Cpu8086
             return;
         }
         _extraCyclesThisStep += cycles;
+    }
+
+    // perf-reviewed 2026-12-22: IDIV/JMP Release, 100k steps, median of nine best-of-five:
+    // fast 13.97→14.13 ms, exact 49.98→50.75 ms; fault exact 48.05→51.34 ms, 0 B.
+    private void CompleteSignedDivide(bool fault, int cycles, bool memoryOperand, int operationStartTState,
+        int extraCyclesAtOperationStart)
+    {
+        if (fault && _exactTimingEnabled && _is8088)
+        {
+            // Existing divide timing includes five word bus transfers for INT 0.
+            // Its 8088 sequence spans 61 clocks from the first vector read to IP's T3.
+            const int interruptWordTransferCycles = 5 * 4;
+            const int interruptSequenceCycles = 61;
+            var divideEnd = memoryOperand ? operationStartTState + cycles - 1 : cycles + _extraCyclesThisStep;
+            var vectorReadTState = divideEnd + interruptWordTransferCycles - interruptSequenceCycles;
+            AdvancePrefetchCycles(Math.Max(0, vectorReadTState - _stepTraceTState));
+            ServiceDivideInterrupt8088();
+            _exactStepCyclesFollowTrace = true;
+            return;
+        }
+        if (fault) ServiceFault(0);
+        CompleteGrp3ExecutionCycles(cycles, memoryOperand, operationStartTState, extraCyclesAtOperationStart);
+    }
+
+    private void ServiceDivideInterrupt8088()
+    {
+        // INT 0 reads the vector before pushing FLAGS and CS; the first handler fetch
+        // occurs between the CS and IP writes. Gaps follow the 8088 SST bus traces.
+        var ip = ReadMem16(0, 0);
+        DivideInterruptIdle(3);
+        var cs = ReadMem16(0, 2);
+        DivideInterruptIdle(4);
+        Push16(_state.Flags);
+        _state.IF = false;
+        _state.TF = false;
+        DivideInterruptIdle(6);
+        Push16(_state.CS);
+        DivideInterruptIdle(5);
+        var returnIp = _state.IP;
+        _state.IP = ip;
+        _state.CS = cs;
+        _state.Halted = false;
+        FlushPrefetchQueue();
+        var address = (uint)PhysicalAddress(cs, ip);
+        byte opcode = 0;
+        for (var phase = 1; phase <= 4; phase++)
+        {
+            if (phase == 3) opcode = _bus.Read(address);
+            RecordBusTState(phase <= 2 ? "CODE" : "PASV", phase, address, phase == 3 ? opcode : null);
+        }
+        EnqueuePrefetchByte(cs, ip, opcode);
+        Push16(returnIp, deferT4: true);
+    }
+
+    private void DivideInterruptIdle(int cycles)
+    {
+        ClearBusPreparation();
+        for (var i = 0; i < cycles; i++) RecordIdleTState();
     }
 
     private void ExecuteGrp4()

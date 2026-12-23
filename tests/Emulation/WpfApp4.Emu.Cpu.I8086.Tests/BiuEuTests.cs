@@ -16,6 +16,63 @@ public sealed class BiuEuTests(ITestOutputHelper output)
         public void Out(ushort port, byte value) { }
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void SignedDivideFault_ShouldReadVectorBeforeStackWrites(bool word, bool late)
+    {
+        var ram = new Ram();
+        ram.Memory[1] = 0x04; // INT 0 -> 0000:0400
+        ram.Memory[0x400] = 0x90;
+        ram.Memory[0x500] = word ? (byte)0xF7 : (byte)0xF6;
+        ram.Memory[0x501] = 0xFB; // IDIV BX / BL
+        ram.Memory[0x502] = ram.Memory[0x503] = 0x90;
+        var cpu = new Cpu8086(ram, ram, is8088: true, exactTimingEnabled: true);
+        cpu.SetRegister("CS", 0); cpu.SetRegister("SS", 0); cpu.SetRegister("SP", 0x1000);
+        cpu.SetRegister("BX", 1); cpu.SetRegister("DX", late ? 0 : 0x200);
+        cpu.SetRegister("AX", late ? (word ? 0x8000 : 0x0080) : (word ? 0x1234 : 0x0200));
+        cpu.Jump(0x500);
+        cpu.LoadPrefetchQueue(ram.Memory.AsSpan(0x500, 4));
+        cpu.Step();
+
+        var trace = cpu.LastStepBusTrace.ToArray();
+        var vector = Array.FindIndex(trace, t => t.Contains(":MEMR:T1:00000:", StringComparison.Ordinal));
+        Assert.True(vector >= 0);
+        int[] offsets = [0, 4, 11, 15, 23, 27, 37, 41, 50, 54, 58];
+        string[] buses = ["MEMR", "MEMR", "MEMR", "MEMR", "MEMW", "MEMW", "MEMW", "MEMW", "CODE", "MEMW", "MEMW"];
+        for (var i = 0; i < offsets.Length; i++)
+            Assert.Contains($":{buses[i]}:T1:", trace[vector + offsets[i]], StringComparison.Ordinal);
+        Assert.Equal(0x0FFA, cpu.GetRegister("SP"));
+        Assert.Equal(0x0400, cpu.GetRegister("IP"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ImmediateMemoryAlu_ShouldAllowCodeFetchBeforeWrite(bool word)
+    {
+        var ram = new Ram();
+        byte[] code = word ? [0x36, 0x81, 0x07, 0xE5, 0xB9, 0x90, 0x90] : [0x80, 0x40, 0x9C, 0xFA, 0x90, 0x90];
+        code.CopyTo(ram.Memory, 0x500);
+        var cpu = new Cpu8086(ram, ram, is8088: true, exactTimingEnabled: true);
+        cpu.SetRegister("CS", 0); cpu.SetRegister("DS", 0); cpu.SetRegister("SS", 0);
+        cpu.SetRegister("BX", 0x800); cpu.SetRegister("SI", 0x100);
+        cpu.Jump(0x500);
+        cpu.LoadPrefetchQueue(ram.Memory.AsSpan(0x500, 4));
+        cpu.Step();
+
+        var events = cpu.LastStepBusTrace.Where(t => t.Contains(":T1:", StringComparison.Ordinal)).ToArray();
+        var read = Array.FindLastIndex(events, t => t.Contains(":MEMR:T1:", StringComparison.Ordinal));
+        var write = Array.FindIndex(events, t => t.Contains(":MEMW:T1:", StringComparison.Ordinal));
+        Assert.True(read >= 0 && write > read);
+        Assert.Contains(events[(read + 1)..write], t => t.Contains(":CODE:T1:", StringComparison.Ordinal));
+        var readT = int.Parse(events[read].Split(':')[0], System.Globalization.CultureInfo.InvariantCulture);
+        var writeT = int.Parse(events[write].Split(':')[0], System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(12, writeT - readT);
+    }
+
     // SST 8088 v2: register MOV and TEST hand off the next opcode after the EU operation.
     [Theory]
     [InlineData(0x88, false, 2)]
@@ -36,6 +93,56 @@ public sealed class BiuEuTests(ITestOutputHelper output)
         if (empty) cpu.PrimeEmptyQueueInstruction();
 
         Assert.Equal(cycles, cpu.Step().Cycles);
+    }
+
+    [Theory]
+    [InlineData(false, 14)]
+    [InlineData(true, 0)]
+    public void MoveByteFromMemory_ShouldFollow8088ReadHandoff(bool empty, int cycles)
+    {
+        var ram = new Ram();
+        new byte[] { 0x8A, 0x17, 0x90, 0x90, 0x90 }.CopyTo(ram.Memory, 0x500);
+        ram.Memory[0x600] = 0x42;
+        var cpu = new Cpu8086(ram, ram, is8088: true, exactTimingEnabled: true);
+        cpu.SetRegister("CS", 0); cpu.SetRegister("DS", 0); cpu.SetRegister("BX", 0x600);
+        cpu.Jump(0x500); cpu.LoadPrefetchQueue(empty ? [] : ram.Memory.AsSpan(0x500, 4));
+        if (empty) cpu.PrimeEmptyQueueInstruction();
+
+        int actualCycles = cpu.Step().Cycles;
+        // Empty-queue timing remains partial; the data transfer must still complete.
+        if (cycles != 0) Assert.Equal(cycles, actualCycles);
+        Assert.Equal(0x42, (cpu.GetRegister("DX") & 0xFF));
+    }
+
+    [Fact]
+    public void MoveByteFromMemory_On8086_ShouldRetainExistingTiming()
+    {
+        var ram = new Ram();
+        new byte[] { 0x8A, 0x17, 0x90, 0x90, 0x90, 0x90 }.CopyTo(ram.Memory, 0x500);
+        ram.Memory[0x600] = 0x42;
+        var cpu = new Cpu8086(ram, ram, is8088: false, exactTimingEnabled: true);
+        cpu.SetRegister("CS", 0); cpu.SetRegister("DS", 0); cpu.SetRegister("BX", 0x600);
+        cpu.Jump(0x500); cpu.LoadPrefetchQueue(ram.Memory.AsSpan(0x500, 4));
+
+        Assert.Equal(14, cpu.Step().Cycles);
+        Assert.Equal(0x42, cpu.GetRegister("DX") & 0xFF);
+    }
+
+    [Theory]
+    [InlineData(0x88, 15)]
+    [InlineData(0x89, 19)]
+    public void MoveToMemory_ShouldRequest8088WriteAfterRegisterTransfer(byte opcode, int cycles)
+    {
+        var ram = new Ram();
+        new byte[] { opcode, 0x07, 0x90, 0x90, 0x90 }.CopyTo(ram.Memory, 0x500);
+        var cpu = new Cpu8086(ram, ram, is8088: true, exactTimingEnabled: true);
+        cpu.SetRegister("CS", 0); cpu.SetRegister("DS", 0); cpu.SetRegister("BX", 0x600);
+        cpu.SetRegister("AX", 0x1234); cpu.Jump(0x500);
+        cpu.LoadPrefetchQueue(ram.Memory.AsSpan(0x500, 4));
+
+        Assert.Equal(cycles, cpu.Step().Cycles);
+        Assert.Equal(0x34, ram.Memory[0x600]);
+        if (opcode == 0x89) Assert.Equal(0x12, ram.Memory[0x601]);
     }
 
     [Theory]
