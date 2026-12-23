@@ -29,6 +29,38 @@ public sealed class Apple2Disk2CodecTests
         Assert.Throws<ArgumentException>(() => Apple2Disk2Codec13.Decode([], new byte[Apple2Disk2Codec13.ImageSize]));
     }
 
+    [Fact]
+    public void ThirteenSectorMediaWritesChangedSectorBackToD13()
+    {
+        string directory = Directory.CreateTempSubdirectory("apple2-d13-").FullName;
+        try
+        {
+            string path = Path.Combine(directory, "disk.d13");
+            byte[] original = new byte[Apple2Disk2Codec13.ImageSize];
+            new Random(0xD132).NextBytes(original);
+            File.WriteAllBytes(path, original);
+            byte[] expected = original.ToArray();
+            expected[4 * Apple2Disk2Card.SectorSize + 17] ^= 0x5A;
+
+            Apple2Disk2Card card = new(new byte[Apple2Disk2Card.PromSize], new byte[Apple2Disk2Card.PromSize], 13);
+            Apple2Disk2Media media = Apple2Disk2Media.Open(path);
+            media.InsertInto(card, 0);
+            // Replace the encoded track with the changed sector, then write its first sync byte.
+            byte[] track = Apple2Disk2Codec13.Encode(expected)[0];
+            card.SetTrack(0, 0, track);
+            card.ReadIo(9);
+            card.ReadIo(15);
+            card.WriteIo(13, 0xFF);
+            card.ReadIo(12);
+
+            Assert.True(media.SaveFrom(card, 0));
+            Assert.Equal(expected, File.ReadAllBytes(path));
+            Assert.Equal(original, File.ReadAllBytes(path + ".bak"));
+            Assert.False(card.HasUnsavedChanges(0));
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

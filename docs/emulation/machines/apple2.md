@@ -56,7 +56,8 @@ ton głośnika, zawartość WAV i niezależność przełączników.
 - [x] Karta Disk II 16 sektorów w slocie 6, P5/P6 walidowane jako dokładna para oraz dwa napędy z fazami, silnikiem i sekwencerem P6
 - [x] Obrazy 140 KiB `.do`/`.po`, dekoder/enkoder ścieżek 6-and-2, zapis zwrotny z kopią `.bak` i ochrona konfliktu zewnętrznej zmiany pliku
 - [x] Osobny profil 13-sektorowy dla pary P5/P6 341-0009/0010, 35 × 13 sektorów, `.d13` 116 480 B w kolejności DOS i osobny kodek 5-and-3; testy Release używają syntetycznego obrazu
-- [ ] MCP z lokalną parą PROM 341-0009/0010 i napędem `.d13` wymaga sprawdzenia po uruchomieniu aktualnego builda
+- [ ] MCP z lokalną parą PROM 341-0009/0010 i napędem `.d13` pozostaje niezweryfikowane. Endpoint `127.0.0.1:51923` odrzucił połączenie, a uruchomienie aplikacji z powłoki nie było dozwolone.
+- [x] Test Release uruchomił bootstrap syntetycznego sektora przez lokalne PROM-y 13- i 16-sektorowe. Test `.d13` sprawdza zapis zmienionego sektora z zakodowanej ścieżki do kopii obrazu i zachowanie `.bak`.
 - [x] Stan maszyny zachowuje kartę i oba obrazy napędów; test Release przywraca ścieżkę i ochronę zapisu
 - [x] MCP Debug: lokalne PROM-y 341-0027/0028 zgłosiły poprawną zainstalowaną parę; tymczasowa kopia maszyny przyjęła, pokazała w statusie i wysunęła testowy obraz `.do`
 - [x] Karta drukarki równoległej w slocie 1, latch `$C090`, wymuszony STROBE `$C092`, hostowy FX-80, zapis surowych bajtów i eksport stron; PR#1 pozostaje niedostępne bez lokalnego PROM-u 341-0019
