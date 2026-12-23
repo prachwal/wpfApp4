@@ -318,10 +318,39 @@ z pięciu przebiegów, wyniósł 30,23 → 30,48 ms w trybie szybkim i
 
   Pozostałe prace wymagają osobnych pomiarów cykli i śladów dla obu magistral.
   Obejmują czas wejścia do INT 0, pozostałe pamięciowe ALU i przesunięcia.
-  Następnie trzeba rozszerzyć uprząż
-  o sprzętowe ślady 8086 v2, rozdzielając transfery 8- i 16-bitowe, wyrównanie
-  oraz granice kolejki. Każdy etap należy porównywać na obu zestawach SST,
-  z bramką 8088 MPH i pomiarem Release. Pełna zgodność pozostaje otwarta.
+
+  Odczyt [MOO 1.2](https://github.com/dbalsom/moo/blob/main/doc/moo_format_v1.md)
+  obejmuje osobny rdzeń 8086 z magistralą 16-bitową.
+  Test diagnostyczny `Moo8086_ReportFunctionalAndBusDifferences` przyjmuje
+  katalog `v2/minimal/core` i plik `v2/revocation_list.txt` umieszczony
+  w tym samym katalogu. Ścieżkę bezwzględną podaje się w
+  `WPFAPP_SST8086_MOO`. Opcjonalne `WPFAPP_SST8086_MOO_REPORT` wskazuje
+  plik raportu JSON. Wektory i raport należy przechowywać poza repozytorium.
+  Test wykonuje diagnostykę i zapisuje rozbieżności, więc jego powodzenie
+  nie oznacza zgodności cyklowej.
+
+  Dla [SST 8086 v2](https://github.com/SingleStepTests/8086/tree/b5cf1e37482db4f185964bca7804ef3c9d7a4c1f/v2)
+  przebadano 317 plików i 6 870 wektorów. Zgodne były 6 858 wyniki
+  funkcjonalne. W 11 przypadkach `REP` przed `MUL` zmienia znak iloczynu
+  na sprzęcie, a model tego nie uwzględnia. Jeden przypadek `IDIV` ujawnia
+  alias tablicy wektorów ze stosem. Ślad sprzętowy odczytuje wektor przed
+  zapisem stosu, podczas gdy model zapisuje najpierw.
+
+  Ze względu na fazę wejścia 121 przypadków z pustą kolejką wyłączono
+  z porównania czasu. Spośród 6 749 pozostałych 1 293 miały inną liczbę
+  taktów. W 1 368 przypadkach różnił się tylko czas początku transferu T1,
+  a w 1 664 także sekwencja rodzaju lub adresu transferu. Porównanie obejmuje
+  CODE/MEMR/MEMW i adresy T1. Nie sprawdza jeszcze linii BHE, danych magistrali
+  ani wszystkich faz. W tych wektorach brak końcowego `QUEU`, więc kolejki
+  końcowej nie porównano. Granica śladu SST zaczyna się od pobrania pierwszego
+  bajtu z kolejki i kończy przed kolejnym. Rozbieżności mogą wynikać także
+  z fazy przygotowania BIU w stanie początkowym.
+
+  Pięć rozruchów MCP z resetem dało kolejno `TRUE`, `FALSE` (1667 PIT),
+  `TRUE`, `FALSE` (1667 PIT), `TRUE` dla 8088 MPH. Wynik pozostaje
+  blisko dolnej granicy 1668–1688. Sam test wyświetla liczbę tylko dla
+  niezgodności. Przyczyna rozrzutu fazy wymaga osobnego śladu PIT i DMA.
+  Pełna zgodność cykli 8086 i stabilna bramka MPH pozostają otwarte.
 
 Źródła [CGA](https://book.martypc.net/display-graphics/cga),
 [czasy dostępu CGA](https://www.reenigne.org/blog/the-cga-wait-states/),

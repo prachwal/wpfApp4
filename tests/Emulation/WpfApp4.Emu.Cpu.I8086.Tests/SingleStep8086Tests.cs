@@ -7,7 +7,7 @@ using WpfApp4.Emu.Cpu.I8086;
 namespace WpfApp4.Emu.Cpu.I8086.Tests;
 
 [Trait("Category", "Conformance")]
-public sealed class SingleStep8086Tests
+public sealed partial class SingleStep8086Tests
 {
     [SingleStep8086Fact]
     public void SingleStepTests_ShouldMatchFinalRegistersAndMemory_ForSamplePerOpcode()
