@@ -186,6 +186,8 @@ public sealed class Apple2SuperSerialCardTests
 
         Assert.True(card.Acia.Irq);
         Assert.Equal((uint)0xE100, cpu.ProgramCounter);
+        Assert.NotEqual(0, card.ReadIo(9) & 0x80);
+        Assert.False(card.Acia.Irq);
     }
 
     [Fact]
@@ -217,6 +219,20 @@ public sealed class Apple2SuperSerialCardTests
         card.WriteIo(0x0F, 0x1E);
         Assert.Equal(0x1E, card.ReadIo(0x0B));
         card.Reset();
+        Assert.Equal(0, card.ReadIo(0x0A));
+        Assert.Equal(0, card.ReadIo(0x0B));
+    }
+
+    [Fact]
+    public void SlotTwoControlAndCommandConfigureFraming()
+    {
+        Apple2SuperSerialCard card = new(new SerialHostEndpoint());
+        card.WriteIo(0x0B, 0xB8); // 1200 baud, 7 data bits, two stop bits
+        card.WriteIo(0x0A, 0x6B); // even parity
+
+        Assert.Equal(new SerialLineSettings(1200, 7, SerialParity.Even, 2), card.Acia.ChipSettings);
+        card.Reset();
+        Assert.Null(card.Acia.ChipSettings);
         Assert.Equal(0, card.ReadIo(0x0A));
         Assert.Equal(0, card.ReadIo(0x0B));
     }

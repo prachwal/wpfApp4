@@ -164,6 +164,27 @@ public sealed class Apple2RealFirmwareTests
 
 
     [Apple2FixtureFact("apple2plus.rom", "super_serial_341-0065-A.bin")]
+    public void PrTwoSendsOutputThroughRealSerialProm()
+    {
+        Apple2Machine machine = CreatePlus();
+        SerialHostEndpoint endpoint = new();
+        List<byte> output = [];
+        endpoint.OutputByte += output.Add;
+        Apple2SuperSerialCard serial = new(endpoint, File.ReadAllBytes(Fixture("super_serial_341-0065-A.bin")));
+        // The SSC transmit routine waits for CTS, DSR and DCD from the attached device.
+        serial.Acia.SetDeviceLines(new SerialDeviceLines(true, true, true, false));
+        machine.Bus.Expansions.Insert(2, serial);
+
+        Type(machine, "PR#2\r");
+        machine.Machine.Run(2_000_000, CancellationToken.None);
+        Type(machine, "PRINT \"HELLO\"\r");
+        output.Clear();
+        machine.Machine.Run(2_000_000, CancellationToken.None);
+        string text = new(output.Select(value => (char)(value & 0x7F)).ToArray());
+        Assert.Contains("HELLO", text, StringComparison.Ordinal);
+    }
+
+    [Apple2FixtureFact("apple2plus.rom", "super_serial_341-0065-A.bin")]
     public void InTwoReceivesInputThroughRealSerialProm()
     {
         Apple2Machine machine = CreatePlus();

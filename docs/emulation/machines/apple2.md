@@ -67,6 +67,8 @@ ton głośnika, zawartość WAV i niezależność przełączników.
 - [x] Osobna karta Silentype w slocie 1, lokalny ROM 2 KiB, bufor RAM, protokół szeregowy i przybliżony model mechaniki wydruku
 - [x] Warunkowe testy uruchamiają kod z syntetycznego sektora przez rzeczywiste PROM-y Disk II 13- i 16-sektorowe. Apple II Plus uruchamia DOS 3.3 System Master przez bootstrap slotu 6, wykonuje `SAVE`, zapisuje zmiany do kopii obrazu i odczytuje program przez `NEW` oraz `LOAD` po ponownym włożeniu zapisanego obrazu.
 - [x] Warunkowe testy Apple II Plus sprawdzają `PR#1` z PROM-em Parallel Printer i `IN#2` z ROM-em SSC. Firmware SSC sam inicjalizuje ACIA do 9600 8N1 i odbiera dane.
+- [x] Testy Release SSC sprawdzają reset, baud/framing, pętlę, IRQ i współdzielenie C800 z kartą w slocie 1 oraz zwolnienie przez `$CFFF`. Lokalny `super_serial_341-0065-A.bin` przeszedł `PR#2` i `IN#2`; test `PR#2` ustawia aktywne CTS/DSR/DCD dla podłączonego urządzenia.
+- [ ] Live status i połączenie szeregowe przez MCP pozostają niezweryfikowane. Endpoint odmówił połączenia, a uruchamianie aplikacji z powłoki nie było dozwolone.
 
 ## Luki
 
