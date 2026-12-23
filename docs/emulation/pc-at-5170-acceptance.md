@@ -82,7 +82,7 @@ Dhrystone w trybie exact wzrósł z 479,4 do 505,4 przebiegów/s, a Landmark
 z 5,422 do 5,423 MHz. Tryb fast dał 1821,1 i 6,177 MHz przed i po zmianie.
 Porównanie z 86Box (1671,8 i 6,083) nadal nie spełnia tolerancji Dhrystone.
 Ślad 5 mln taktów obejmował liczbę instrukcji, cykle CPU i postoje magistrali.
-Model transferu 4 + wait oraz obsługa REP wymagają dalszej weryfikacji.
+Ówczesny model transferu 4 + wait oraz obsługa REP wymagały dalszej weryfikacji.
 Testy CPU 286 i PC w Release oraz rozruch FreeDOS 1.4 przez MCP przeszły.
 
 Korekta REP MOVS zachowuje zdekodowaną instrukcję między wycinkami CPU.
@@ -90,12 +90,34 @@ Przerwanie wznawia dekodowanie od początku instrukcji, a błąd ochrony
 wraca do początku instrukcji. Testy obejmują zmianę prefiksu, przerwanie,
 odtworzenie migawki i błędy źródła oraz celu. [Intel 80286 PRM](https://bitsavers.trailing-edge.com/components/intel/80286/210498-005_80286_and_80287_Programmers_Reference_Manual_1987.pdf#page=300)
 podaje 5 + 4 × CX bez stanów oczekiwania. Usunięto powtarzane opóźnienia
-wewnętrzne, zachowując istniejący model transferu 4 + wait. [Errata Intel](https://www.pcjs.org/documents/manuals/intel/80286/rep_restart/)
+wewnętrzne, zachowując ówczesny model transferu 4 + wait. [Errata Intel](https://www.pcjs.org/documents/manuals/intel/80286/rep_restart/)
 opisuje osobno przerwania zewnętrzne i błędy ochrony zależne od stepping.
 W tych samych warunkach Dhrystone exact wzrósł z 505,4 do 529,4/s,
 Landmark pozostał na 5,423 MHz. Rozbieżność względem 86Box pozostaje
 poza tolerancją. Pomiar Release MOV/JMP best-of-five dał 14,5/16,5 ms
 bez/z wait i 0 B alokacji, wobec 14,5/15,9 ms w poprzednim etapie.
+
+### Korekta cyklu magistrali
+
+[Intel 80286 Hardware Reference](https://www.dosdays.co.uk/media/intel/210760-002_80286_Hardware_Reference_Manual_1987.pdf#page=68)
+opisuje fazy Ts i Tc oraz powtarzanie Tc przy oczekiwaniu. Model wykonuje
+transfer słowa lub bajtu w dwóch taktach, z dodatkowym taktem oczekiwania
+RAM systemowego. Dane są odczytywane lub zapisywane w Tc. Nieparzyste słowo
+wymaga dwóch transferów. [IBM 5170 Technical Reference](https://www.minuszerodegrees.net/manuals/IBM/IBM_5170_Technical_Reference_MAR86.pdf#page=22)
+podaje trzy takty dla magistrali 16-bitowej z jednym oczekiwaniem i sześć dla
+8-bitowej z czterema oczekiwaniami. Model nie odwzorowuje jeszcze osobno
+szerokości urządzeń 8-bitowych. Migawki starszego modelu zachowują już
+pobrane bajty bez ponownego odczytu magistrali.
+
+Przy tych samych obrazach, zegarze 6 MHz i 2 MiB RAM wynik exact wzrósł
+z 529,4 do 871,5 Dhrystones/s, Landmark z 5,423 do 5,593 MHz. Wynik
+86Box 7.0 wynosił 1671,8 i 6,083, więc tolerancja nadal nie jest spełniona.
+Pozostają przybliżone przygotowanie pobrań i arbitraż odświeżania, które
+model nalicza na granicach instrukcji. Potrzebny jest ślad równoległej pracy
+EU, BIU i odświeżania do ustalenia ich udziału w różnicy. Release MOV/JMP
+20 tys. kroków, najlepszy z pięciu przebiegów, dał 13,6/16,3 ms bez/z
+oczekiwaniem RAM i 0 B alokacji. Testy CPU i PC oraz rozruch FreeDOS 1.4
+przez MCP przeszły.
 
 ## T30 — DMA i czasy dysków
 

@@ -413,7 +413,7 @@ public sealed partial class Cpu80286
                         AdvancePrefetchCycles(6);
                         _exactStepCyclesFollowTrace = true;
                     }
-                    WriteRm16(rm, Not16(v), deferT4: _exactTimingEnabled && mem);
+                    WriteRm16(rm, Not16(v));
                     if (_exactTimingEnabled) _extraCyclesThisStep += mem ? 16 : 3;
                     else AddGrp3BaseCycles(mem, addressCycles, registerCycles: 2, memoryCycles: 7);
                     break;
@@ -423,7 +423,7 @@ public sealed partial class Cpu80286
                         AdvancePrefetchCycles(6);
                         _exactStepCyclesFollowTrace = true;
                     }
-                    WriteRm16(rm, Neg16(v), deferT4: _exactTimingEnabled && mem);
+                    WriteRm16(rm, Neg16(v));
                     if (_exactTimingEnabled) _extraCyclesThisStep += mem ? 16 : 3;
                     else AddGrp3BaseCycles(mem, addressCycles, registerCycles: 2, memoryCycles: 7);
                     break;
@@ -504,7 +504,7 @@ public sealed partial class Cpu80286
                         AdvancePrefetchCycles(6);
                         _exactStepCyclesFollowTrace = true;
                     }
-                    WriteRm8(rm, Not8(v), deferT4: _exactTimingEnabled && mem);
+                    WriteRm8(rm, Not8(v));
                     if (_exactTimingEnabled) _extraCyclesThisStep += mem ? 16 : 3;
                     else AddGrp3BaseCycles(mem, addressCycles, registerCycles: 2, memoryCycles: 7);
                     break;
@@ -514,7 +514,7 @@ public sealed partial class Cpu80286
                         AdvancePrefetchCycles(6);
                         _exactStepCyclesFollowTrace = true;
                     }
-                    WriteRm8(rm, Neg8(v), deferT4: _exactTimingEnabled && mem);
+                    WriteRm8(rm, Neg8(v));
                     if (_exactTimingEnabled) _extraCyclesThisStep += mem ? 16 : 3;
                     else AddGrp3BaseCycles(mem, addressCycles, registerCycles: 2, memoryCycles: 7);
                     break;

@@ -80,8 +80,6 @@ public sealed partial class Cpu80286 : IDebuggableCpu, IInterruptible, IPicInter
     private bool _busPreparationCommitted;
     private bool _prefetchHasFetched;
     private bool _prefetchStoppedByFullQueue;
-    private bool _pendingDataBusT4;
-    private uint _pendingDataBusAddress;
     private int _lastModRmByteTState;
     private int _euReadRequestTState = -1;
     private bool _euReadRequestPending;
@@ -267,7 +265,6 @@ public sealed partial class Cpu80286 : IDebuggableCpu, IInterruptible, IPicInter
     {
         _state.Reset();
         _protectedFaultDeliveryDepth = 0;
-        _pendingDataBusT4 = false;
         TotalCycles = 0;
         LastStepCycles = 0;
         _trapPending = _maskableInterruptShadow = _suppressSingleStep = _interruptShadowForCurrentStep = false;
@@ -400,7 +397,7 @@ public sealed partial class Cpu80286 : IDebuggableCpu, IInterruptible, IPicInter
         if (phase == 2 && bus is "CODE" or "MEMR" or "MEMW" && _busPreparationOwner == BusOwner.None && !_euReadRequestPending)
             TryStartPrefetchPreparation(initializeQueue: false, duringTransfer: bus == "CODE", startAtTs: bus != "CODE");
         _stepTraceTState++;
-        if (phase is 3 or 4) AdvanceBusPreparation();
+        if (phase == 2) AdvanceBusPreparation();
     }
 
     private void RecordIdleTState()
@@ -409,12 +406,12 @@ public sealed partial class Cpu80286 : IDebuggableCpu, IInterruptible, IPicInter
         _stepTraceTState++;
     }
 
-    // perf-reviewed 2026-12-22: Release exact MOV/JMP, 20k steps best of 5: no RAM wait 14.0 ms,
-    // RAM wait 15.4 ms, both 0 B (Cpu80286WaitPerformanceTests).
+    // perf-reviewed 2026-12-23: Release exact MOV/JMP, 20k steps best of 5: no RAM wait 13.6 ms,
+    // RAM wait 16.3 ms, both 0 B (Cpu80286WaitPerformanceTests).
     private void RecordMemoryBusTState(string bus, int phase, uint address, byte? data = null)
     {
         RecordBusTState(bus, phase, address, data);
-        if (phase == 3 && _memoryWaitState?.Invoke(address) == true)
+        if (phase == 1 && _memoryWaitState?.Invoke(address) == true)
         {
             RecordBusTState("WAIT", 5, address, data);
             _extraCyclesThisStep++;
@@ -425,7 +422,7 @@ public sealed partial class Cpu80286 : IDebuggableCpu, IInterruptible, IPicInter
         _memoryWaitState((uint)PhysicalAddress(_prefetchTransferSegment, _prefetchTransferOffset, Cpu80286SegmentRegister.CS, execute: true));
 
     private int RemainingPrefetchCycles() => _prefetchTransferPhase == 5 ? 1
-        : 4 - _prefetchTransferPhase + (_prefetchTransferPhase <= 3 && PrefetchNeedsWait() ? 1 : 0);
+        : 1 + (PrefetchNeedsWait() ? 1 : 0);
 
     /// <summary>
     /// Takt magistrali zapisany jako dane. Tekst jest składany dopiero przy odczycie <see cref="LastStepBusTrace"/>:
@@ -461,26 +458,18 @@ public sealed partial class Cpu80286 : IDebuggableCpu, IInterruptible, IPicInter
         if (!_exactTimingEnabled) return;
         while (availableCycles-- > 0)
         {
-            if (_pendingDataBusT4)
-            {
-                RecordBusTState("PASV", 4, _pendingDataBusAddress);
-                _pendingDataBusT4 = false;
-                continue;
-            }
-
             var euRequestDue = _euReadRequestTState >= 0 && _stepTraceTState >= _euReadRequestTState;
             if (_prefetchTransferPhase != 0)
             {
-                // Phase 5 represents the optional Tw between T3 and T4.
-                var phase = _prefetchTransferPhase == 5 ? 4
-                    : _prefetchTransferPhase == 3 && PrefetchNeedsWait() ? 5 : _prefetchTransferPhase + 1;
+                // Ts (T1), optional wait, then Tc (T2). Intel repeats Tc for waits.
+                var phase = _prefetchTransferPhase == 1 && PrefetchNeedsWait() ? 5 : 2;
                 RecordPrefetchTransferTState(phase);
-                if (phase == 4) CompletePrefetchTransfer();
+                if (phase == 2) CompletePrefetchTransfer();
 
                 if (euRequestDue || _euReadRequestPending)
                 {
                     _euReadRequestPending = true;
-                    if (phase is 2 or 4 && _busPreparationOwner != BusOwner.Eu)
+                    if (phase == 2 && _busPreparationOwner != BusOwner.Eu)
                         StartBusPreparation(BusOwner.Eu, BusPreparationPhase.Ts, _state.DS, 0, 0);
                 }
                 else if (phase == 2 && _busPreparationOwner == BusOwner.None)
@@ -548,10 +537,7 @@ public sealed partial class Cpu80286 : IDebuggableCpu, IInterruptible, IPicInter
 
     private void RecordPrefetchTransferTState(int phase)
     {
-        var busOffset = true && (_prefetchTransferOffset & 1) != 0
-            ? (ushort)(_prefetchTransferOffset - 1)
-            : _prefetchTransferOffset;
-        var busAddress = (uint)PhysicalAddress(_prefetchTransferSegment, busOffset, Cpu80286SegmentRegister.CS, execute: true);
+        var busAddress = (uint)PhysicalAddress(_prefetchTransferSegment, _prefetchTransferOffset, Cpu80286SegmentRegister.CS, execute: true);
         if (phase == 5)
         {
             _prefetchTransferPhase = phase;
@@ -559,29 +545,21 @@ public sealed partial class Cpu80286 : IDebuggableCpu, IInterruptible, IPicInter
             return;
         }
         byte? busData = null;
-        if (phase == 3)
+        if (phase == 2)
         {
-            if (true && (_prefetchTransferOffset & 1) != 0)
-            {
-                _ = _bus.Read((uint)PhysicalAddress(_prefetchTransferSegment, (ushort)(_prefetchTransferOffset - 1), Cpu80286SegmentRegister.CS, execute: true));
-                _prefetchTransferLow = _bus.Read((uint)PhysicalAddress(_prefetchTransferSegment, _prefetchTransferOffset, Cpu80286SegmentRegister.CS, execute: true));
-            }
-            else
-            {
-                _prefetchTransferLow = _bus.Read((uint)PhysicalAddress(_prefetchTransferSegment, _prefetchTransferOffset, Cpu80286SegmentRegister.CS, execute: true));
-                if (_prefetchTransferByteCount == 2)
-                    _prefetchTransferHigh = _bus.Read((uint)PhysicalAddress(_prefetchTransferSegment, (ushort)(_prefetchTransferOffset + 1), Cpu80286SegmentRegister.CS, execute: true));
-            }
+            _prefetchTransferLow = _bus.Read(busAddress);
+            if (_prefetchTransferByteCount == 2)
+                _prefetchTransferHigh = _bus.Read((uint)PhysicalAddress(_prefetchTransferSegment, (ushort)(_prefetchTransferOffset + 1), Cpu80286SegmentRegister.CS, execute: true));
             busData = _prefetchTransferLow;
         }
-        else if (phase == 4)
+        _prefetchTransferPhase = phase;
+        RecordBusTState("CODE", phase, busAddress, busData);
+        if (phase == 2)
         {
             EnqueuePrefetchByte(_prefetchTransferSegment, _prefetchTransferOffset, _prefetchTransferLow);
             if (_prefetchTransferByteCount == 2)
                 EnqueuePrefetchByte(_prefetchTransferSegment, (ushort)(_prefetchTransferOffset + 1), _prefetchTransferHigh);
         }
-        _prefetchTransferPhase = phase;
-        RecordBusTState(phase <= 2 ? "CODE" : "PASV", phase, busAddress, busData);
     }
 
     private void CompletePrefetchTransfer()
@@ -943,11 +921,21 @@ public sealed partial class Cpu80286 : IDebuggableCpu, IInterruptible, IPicInter
             _busPreparationCommitted = restored.BusPreparationCommitted;
             _prefetchHasFetched = restored.PrefetchHasFetched;
             _prefetchStoppedByFullQueue = restored.PrefetchStoppedByFullQueue;
-            _pendingDataBusT4 = restored.PendingDataBusT4;
-            _pendingDataBusAddress = restored.PendingDataBusAddress;
             _hasPendingOpcode = restored.HasPendingOpcode;
             _pendingOpcode = restored.PendingOpcode;
             _pendingOpcodeAddress = restored.PendingOpcodeAddress;
+            if (restored.BusTimingVersion == 0)
+            {
+                // Older snapshots used T1..T4. T3 had already sampled the data.
+                if (_prefetchTransferPhase is 3 or 5 or 4)
+                {
+                    EnqueuePrefetchByte(_prefetchTransferSegment, _prefetchTransferOffset, _prefetchTransferLow);
+                    if (_prefetchTransferByteCount == 2)
+                        EnqueuePrefetchByte(_prefetchTransferSegment, (ushort)(_prefetchTransferOffset + 1), _prefetchTransferHigh);
+                    CompletePrefetchTransfer();
+                }
+                else if (_prefetchTransferPhase == 2) _prefetchTransferPhase = 1;
+            }
         }
         TotalCycles = restored.TotalCycles;
         LastStepCycles = 0;
@@ -973,9 +961,9 @@ public sealed partial class Cpu80286 : IDebuggableCpu, IInterruptible, IPicInter
             _prefetchTransferByteCount, _hasPendingOpcode, _pendingOpcode, _pendingOpcodeAddress,
             _busPreparationOwner, _busPreparationPhase, _busPreparationSegment, _busPreparationOffset,
             _busPreparationByteCount, _busPreparationCommitted, _prefetchHasFetched, _prefetchStoppedByFullQueue,
-            _pendingDataBusT4, _pendingDataBusAddress,
+            false, 0,
             _repContinuation ? _repDecodedOpcode : null, _repNextIp, _repPrefix,
-            _segmentOverride, _segmentOverrideRegister);
+            _segmentOverride, _segmentOverrideRegister, 1);
         return new CpuSnapshot(Name, 1, JsonSerializer.SerializeToUtf8Bytes(snapshotState));
     }
 
@@ -1299,5 +1287,5 @@ public sealed partial class Cpu80286 : IDebuggableCpu, IInterruptible, IPicInter
         bool PendingDataBusT4 = false,
         uint PendingDataBusAddress = 0, byte? RepDecodedOpcode = null, ushort RepNextIp = 0,
         RepPrefix RepPrefix = RepPrefix.None, ushort? RepSegmentOverride = null,
-        Cpu80286SegmentRegister RepSegmentRegister = Cpu80286SegmentRegister.Unspecified);
+        Cpu80286SegmentRegister RepSegmentRegister = Cpu80286SegmentRegister.Unspecified, int BusTimingVersion = 0);
 }

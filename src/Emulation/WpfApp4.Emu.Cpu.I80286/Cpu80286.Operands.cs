@@ -216,22 +216,20 @@ public sealed partial class Cpu80286
         if (_exactTimingEnabled && countBusCycle)
         {
             ConsumeEuMemoryReadRequest();
-            StallForPendingDataBusT4();
             StallForPrefetchTransfer();
             return ReadBusByteTransfer((uint)addr);
         }
         return _bus.Read((uint)addr);
     }
 
-    private void WriteMem8(ushort segment, ushort offset, byte value, bool countBusCycle = true, bool deferT4 = false,
+    private void WriteMem8(ushort segment, ushort offset, byte value, bool countBusCycle = true,
         Cpu80286SegmentRegister segmentRegister = Cpu80286SegmentRegister.Unspecified)
     {
         var addr = PhysicalAddress(segment, offset, segmentRegister, write: true);
         if (_exactTimingEnabled && countBusCycle)
         {
-            StallForPendingDataBusT4();
             StallForPrefetchTransfer();
-            WriteBusByteTransfer((uint)addr, value, deferT4);
+            WriteBusByteTransfer((uint)addr, value);
             return;
         }
         _bus.Write((uint)addr, value);
@@ -279,7 +277,6 @@ public sealed partial class Cpu80286
             _ = PhysicalAddress(segment, offset, segmentRegister);
             _ = PhysicalAddress(segment, (ushort)(offset + 1), segmentRegister);
             ConsumeEuMemoryReadRequest();
-            StallForPendingDataBusT4();
             StallForPrefetchTransfer();
             return ReadBusWordTransfer(segment, offset, segmentRegister);
         }
@@ -296,7 +293,7 @@ public sealed partial class Cpu80286
             (ReadMem8(segment, (ushort)(offset + 1), countBusCycle: false, segmentRegister) << 8));
     }
 
-    private void WriteMem16(ushort segment, ushort offset, ushort value, bool deferT4 = false,
+    private void WriteMem16(ushort segment, ushort offset, ushort value,
         Cpu80286SegmentRegister segmentRegister = Cpu80286SegmentRegister.Unspecified)
     {
         if (offset == ushort.MaxValue)
@@ -309,9 +306,8 @@ public sealed partial class Cpu80286
         _extraCyclesThisStep += WordTransferPenalty(offset);
         if (_exactTimingEnabled)
         {
-            StallForPendingDataBusT4();
             StallForPrefetchTransfer();
-            WriteBusWordTransfer(segment, offset, value, deferT4, segmentRegister);
+            WriteBusWordTransfer(segment, offset, value, segmentRegister);
             return;
         }
         WriteMem8(segment, offset, (byte)value, countBusCycle: false, segmentRegister: segmentRegister);
@@ -321,25 +317,20 @@ public sealed partial class Cpu80286
     private byte ReadBusByteTransfer(uint address)
     {
         byte value = 0;
-        for (var phase = 1; phase <= 4; phase++)
+        for (var phase = 1; phase <= 2; phase++)
         {
-            if (phase == 3) value = _bus.Read(address);
-            RecordMemoryBusTState(phase <= 2 ? "MEMR" : "PASV", phase, address, phase == 3 ? value : null);
+            if (phase == 2) value = _bus.Read(address);
+            RecordMemoryBusTState("MEMR", phase, address, phase == 2 ? value : null);
         }
         return value;
     }
 
-    private void WriteBusByteTransfer(uint address, byte value, bool deferT4 = false)
+    private void WriteBusByteTransfer(uint address, byte value)
     {
-        for (var phase = 1; phase <= (deferT4 ? 3 : 4); phase++)
+        for (var phase = 1; phase <= 2; phase++)
         {
-            if (phase == 3) _bus.Write(address, value);
-            RecordMemoryBusTState(phase <= 2 ? "MEMW" : "PASV", phase, address, phase == 3 ? value : null);
-        }
-        if (deferT4)
-        {
-            _pendingDataBusT4 = true;
-            _pendingDataBusAddress = address;
+            if (phase == 2) _bus.Write(address, value);
+            RecordMemoryBusTState("MEMW", phase, address, phase == 2 ? value : null);
         }
     }
 
@@ -349,17 +340,15 @@ public sealed partial class Cpu80286
         if ((offset & 1) != 0)
         {
             byte low;
-            var firstAddress = (uint)PhysicalAddress(segment, (ushort)(offset - 1), segmentRegister);
             var traceAddress = (uint)address;
             low = 0;
-            for (var phase = 1; phase <= 4; phase++)
+            for (var phase = 1; phase <= 2; phase++)
             {
-                if (phase == 3)
+                if (phase == 2)
                 {
-                    _ = _bus.Read(firstAddress);
                     low = _bus.Read((uint)address);
                 }
-                RecordMemoryBusTState(phase <= 2 ? "MEMR" : "PASV", phase, traceAddress, phase == 3 ? low : null);
+                RecordMemoryBusTState("MEMR", phase, traceAddress, phase == 2 ? low : null);
             }
             var high = ReadBusByteTransfer((uint)PhysicalAddress(segment, (ushort)(offset + 1), segmentRegister));
             return (ushort)(low | (high << 8));
@@ -368,53 +357,42 @@ public sealed partial class Cpu80286
         byte lowByte = 0;
         byte highByte = 0;
         var alignedAddress = (uint)address;
-        for (var phase = 1; phase <= 4; phase++)
+        for (var phase = 1; phase <= 2; phase++)
         {
-            if (phase == 3)
+            if (phase == 2)
             {
                 lowByte = _bus.Read(alignedAddress);
                 highByte = _bus.Read((uint)PhysicalAddress(segment, (ushort)(offset + 1), segmentRegister));
             }
-            RecordMemoryBusTState(phase <= 2 ? "MEMR" : "PASV", phase, alignedAddress, phase == 3 ? lowByte : null);
+            RecordMemoryBusTState("MEMR", phase, alignedAddress, phase == 2 ? lowByte : null);
         }
         return (ushort)(lowByte | (highByte << 8));
     }
 
-    private void WriteBusWordTransfer(ushort segment, ushort offset, ushort value, bool deferFinalT4, Cpu80286SegmentRegister segmentRegister)
+    private void WriteBusWordTransfer(ushort segment, ushort offset, ushort value, Cpu80286SegmentRegister segmentRegister)
     {
         if ((offset & 1) != 0)
         {
             var busAddress = (uint)PhysicalAddress(segment, offset, segmentRegister, write: true);
-            for (var phase = 1; phase <= 4; phase++)
+            for (var phase = 1; phase <= 2; phase++)
             {
-                if (phase == 3) _bus.Write((uint)PhysicalAddress(segment, offset, segmentRegister, write: true), (byte)value);
-                RecordMemoryBusTState(phase <= 2 ? "MEMW" : "PASV", phase, busAddress, phase == 3 ? (byte)value : null);
+                if (phase == 2) _bus.Write((uint)PhysicalAddress(segment, offset, segmentRegister, write: true), (byte)value);
+                RecordMemoryBusTState("MEMW", phase, busAddress, phase == 2 ? (byte)value : null);
             }
-            WriteBusByteTransfer((uint)PhysicalAddress(segment, (ushort)(offset + 1), segmentRegister, write: true), (byte)(value >> 8), deferFinalT4);
+            WriteBusByteTransfer((uint)PhysicalAddress(segment, (ushort)(offset + 1), segmentRegister, write: true), (byte)(value >> 8));
             return;
         }
 
         var address = (uint)PhysicalAddress(segment, offset, segmentRegister, write: true);
-        for (var phase = 1; phase <= (deferFinalT4 ? 3 : 4); phase++)
+        for (var phase = 1; phase <= 2; phase++)
         {
-            if (phase == 3)
+            if (phase == 2)
             {
                 _bus.Write(address, (byte)value);
                 _bus.Write((uint)PhysicalAddress(segment, (ushort)(offset + 1), segmentRegister, write: true), (byte)(value >> 8));
             }
-            RecordMemoryBusTState(phase <= 2 ? "MEMW" : "PASV", phase, address, phase == 3 ? (byte)value : null);
+            RecordMemoryBusTState("MEMW", phase, address, phase == 2 ? (byte)value : null);
         }
-        if (deferFinalT4)
-        {
-            _pendingDataBusT4 = true;
-            _pendingDataBusAddress = address;
-        }
-    }
-
-    private void StallForPendingDataBusT4()
-    {
-        if (_exactTimingEnabled && _pendingDataBusT4)
-            AdvancePrefetchCycles(1);
     }
 
     /// <summary>Pobiera bajt strumienia instrukcji z CS:IP.</summary>
@@ -497,13 +475,12 @@ public sealed partial class Cpu80286
         }
 
         var address = PhysicalAddress(_state.CS, _state.IP, Cpu80286SegmentRegister.CS, execute: true);
-        var busOffset = (_state.IP & 1) != 0 ? (ushort)(_state.IP - 1) : _state.IP;
-        var busAddress = (uint)PhysicalAddress(_state.CS, busOffset, Cpu80286SegmentRegister.CS, execute: true);
+        var busAddress = (uint)address;
         byte fetched = 0;
-        for (var phase = 1; phase <= 4; phase++)
+        for (var phase = 1; phase <= 2; phase++)
         {
             byte? data = null;
-            if (phase == 3)
+            if (phase == 2)
             {
                 if ((_state.IP & 1) == 0)
                 {
@@ -512,14 +489,10 @@ public sealed partial class Cpu80286
                     var nextByte = _bus.Read((uint)PhysicalAddress(_state.CS, nextOffset, Cpu80286SegmentRegister.CS, execute: true));
                     EnqueuePrefetchByte(_state.CS, nextOffset, nextByte);
                 }
-                else
-                {
-                    _ = _bus.Read(busAddress);
-                    fetched = _bus.Read((uint)address);
-                }
+                else fetched = _bus.Read((uint)address);
                 data = fetched;
             }
-            RecordMemoryBusTState(phase <= 2 ? "CODE" : "PASV", phase, busAddress, data);
+            RecordMemoryBusTState("CODE", phase, busAddress, data);
         }
         return fetched;
     }
@@ -576,8 +549,7 @@ public sealed partial class Cpu80286
     /// <summary>The 16-bit ModR/M effective-address table — see docs/emulation/archive/tasks/E24-cpu-80286.md
     /// for the full table this implements, including the mod=00,r/m=110 direct-address exception
     /// (no BP, just a raw disp16) handled as the first branch below.</summary>
-    // perf-reviewed 2026-12-23: exact 20k MOV/JMP steps, no wait/wait 14.0/15.4 ms
-    // recorded previously, 14.5/15.9 ms now; both 0 B. Dhrystone exact 479.4 -> 505.4/s.
+    // perf-reviewed 2026-12-23: exact 20k MOV/JMP, no wait/wait 13.6/16.3 ms, 0 B.
     private ushort ComputeEffectiveAddress(int mod, int rm, out ushort defaultSegment, bool scheduleMemoryRead = false)
     {
         // Intel's 286 instruction timings include address calculation except for
@@ -634,17 +606,17 @@ public sealed partial class Cpu80286
 
     internal byte ReadRm8(RmOperand op) => op.IsMemory ? ReadMem8(op.Segment, op.Offset, segmentRegister: op.SegmentRegister) : GetReg8(op.Register);
 
-    internal void WriteRm8(RmOperand op, byte v, bool deferT4 = false)
+    internal void WriteRm8(RmOperand op, byte v)
     {
-        if (op.IsMemory) WriteMem8(op.Segment, op.Offset, v, deferT4: deferT4, segmentRegister: op.SegmentRegister);
+        if (op.IsMemory) WriteMem8(op.Segment, op.Offset, v, segmentRegister: op.SegmentRegister);
         else SetReg8(op.Register, v);
     }
 
     internal ushort ReadRm16(RmOperand op) => op.IsMemory ? ReadMem16(op.Segment, op.Offset, op.SegmentRegister) : GetReg16(op.Register);
 
-    internal void WriteRm16(RmOperand op, ushort v, bool deferT4 = false)
+    internal void WriteRm16(RmOperand op, ushort v)
     {
-        if (op.IsMemory) WriteMem16(op.Segment, op.Offset, v, deferT4: deferT4, segmentRegister: op.SegmentRegister);
+        if (op.IsMemory) WriteMem16(op.Segment, op.Offset, v, segmentRegister: op.SegmentRegister);
         else SetReg16(op.Register, v);
     }
 }

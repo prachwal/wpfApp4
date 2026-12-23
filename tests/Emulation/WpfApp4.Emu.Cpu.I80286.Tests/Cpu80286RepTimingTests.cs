@@ -15,8 +15,8 @@ public sealed class Cpu80286RepTimingTests
         Assert.True(cpu.IsInstructionSliceContinuation);
         var continuation = cpu.StepSlice();
         Assert.True(cpu.IsInstructionSliceContinuation);
-        // The current bus model uses four clocks per aligned transfer.
-        Assert.Equal(8, continuation.Cycles);
+        // Two aligned transfers, each taking two clocks without waits.
+        Assert.Equal(4, continuation.Cycles);
         Assert.DoesNotContain(cpu.LastStepBusTrace, state =>
             state.Contains(":CODE:T1:00100:", StringComparison.Ordinal));
         cpu.StepSlice();
