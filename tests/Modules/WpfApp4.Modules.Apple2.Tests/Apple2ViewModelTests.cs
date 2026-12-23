@@ -61,4 +61,28 @@ public sealed class Apple2ViewModelTests
         Assert.Equal("apple2-plus-prodos", restored.SelectedProfileId);
         Assert.Equal("apple2-plus-prodos", restored.SelectedProfile?.Id);
     }
+
+    [Fact]
+    public async Task SilentypeFirmwareCanBeSelectedBeforeAttachingTheCard()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"apple2-silentype-{Guid.NewGuid():N}.bin");
+        try
+        {
+            File.WriteAllBytes(path, new byte[2048]);
+            StubSettingsService settings = new();
+            using Apple2EmulatorSession session = new();
+            using Apple2ViewModel vm = new(session, settings, new StubLocalizationService());
+
+            Assert.False(vm.GetAvailableCardsForSlot(1).Single(card => card.CardId == "silentype").IsEnabled);
+            Assert.True(await vm.SelectCardFirmwareAsync("silentype", path));
+            Assert.True(vm.CardFirmwareStatus[1].Loaded);
+            Assert.Equal(path, settings.Current.MachineFirmwares["apple2"].SilentypeRomPath);
+            Assert.True(vm.GetAvailableCardsForSlot(1).Single(card => card.CardId == "silentype").IsEnabled);
+            Assert.True(vm.SetSlotCard(1, "silentype"));
+            Assert.True(await vm.SelectCardFirmwareAsync("silentype", null));
+            Assert.False(vm.CardFirmwareStatus[1].Loaded);
+            Assert.Null(session.GetSlotCardId(1));
+        }
+        finally { File.Delete(path); }
+    }
 }

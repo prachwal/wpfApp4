@@ -3,6 +3,7 @@ using System.Linq;
 using System.Reflection;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Machines.Apple2;
+using WpfApp4.Modules.Apple2;
 using WpfApp4.Modules.Apple2.Services;
 
 namespace WpfApp4.Modules.Apple2.Tests;
@@ -142,6 +143,52 @@ public sealed class Apple2FirmwareTests
         {
             Directory.Delete(directory, recursive: true);
         }
+    }
+
+    [Fact]
+    public void CardRomChangesPreserveSelectedSlotsAndOtherCards()
+    {
+        using Apple2EmulatorSession session = new();
+        Apple2Machine machine = (Apple2Machine)typeof(Apple2EmulatorSession)
+            .GetField("_machine", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(session)!;
+        byte[] serialRom = Filled(Apple2SuperSerialCard.RomLength, 0xA5);
+        byte[] silentypeRom = Filled(Apple2SilentypeCard.RomLength, 0x5A);
+
+        Assert.True(session.ConfigureSilentypeRom(silentypeRom));
+        Assert.True(session.SetSlotCard(1, Apple2Expansions.MockingboardId));
+        Assert.True(session.SetSlotCard(2, Apple2Expansions.JoyportId));
+        Assert.True(session.SetSlotCard(4, Apple2Expansions.SuperSerialId));
+        Assert.True(session.ConfigureSuperSerialRom(serialRom));
+        Assert.Equal(Apple2Expansions.SuperSerialId, session.GetSlotCardId(4));
+        Assert.Equal(Apple2Expansions.JoyportId, session.GetSlotCardId(2));
+        Assert.Equal(0xA5, machine.Bus.Read(0xC400));
+        Assert.True(session.ConfigureSuperSerialRom(null));
+        Assert.Equal(Apple2Expansions.SuperSerialId, session.GetSlotCardId(4));
+        Assert.Equal(Apple2Expansions.JoyportId, session.GetSlotCardId(2));
+
+        Assert.True(session.SetSuperSerialCard(false));
+        Assert.Null(session.GetSlotCardId(4));
+        Assert.Equal(Apple2Expansions.JoyportId, session.GetSlotCardId(2));
+        Assert.True(session.SetSlotCard(4, Apple2Expansions.SilentypeId));
+        Assert.True(session.ConfigureSilentypeRom(silentypeRom));
+        Assert.Equal(Apple2Expansions.SilentypeId, session.GetSlotCardId(4));
+        Assert.Equal(Apple2Expansions.MockingboardId, session.GetSlotCardId(1));
+        Assert.Equal(0x5A, machine.Bus.Read(0xC400));
+        Assert.True(session.SetSilentypeCard(false));
+        Assert.Equal(Apple2Expansions.MockingboardId, session.GetSlotCardId(1));
+        Assert.True(session.SetSlotCard(4, Apple2Expansions.SilentypeId));
+        Assert.True(session.ConfigureSilentypeRom(null));
+        Assert.Null(session.GetSlotCardId(4));
+        Assert.Equal(Apple2Expansions.MockingboardId, session.GetSlotCardId(1));
+
+        Assert.True(session.SetSlotCard(4, Apple2Expansions.PrinterId));
+        Assert.True(session.ConfigureParallelPrinterRom(Filled(Apple2ParallelPrinterCard.RomLength, 0xC3)));
+        Assert.Equal(Apple2Expansions.PrinterId, session.GetSlotCardId(4));
+        Assert.Equal(Apple2Expansions.MockingboardId, session.GetSlotCardId(1));
+        Assert.Equal(0xC3, machine.Bus.Read(0xC400));
+        Assert.True(session.ConfigureParallelPrinterRom(null));
+        Assert.Equal(Apple2Expansions.PrinterId, session.GetSlotCardId(4));
+        Assert.Equal(Apple2Expansions.MockingboardId, session.GetSlotCardId(1));
     }
 
     private static byte[] Filled(int count, byte value)

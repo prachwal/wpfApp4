@@ -43,6 +43,14 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
+          <TextBlock Text="{Binding Loc[Apple2_SilentypeCardName]}" FontWeight="SemiBold" Margin="0,8,0,0" />
+          <TextBlock Text="{Binding CardFirmwareStatus[1].Status}" FontSize="11" TextWrapping="Wrap" />
+          <WrapPanel Margin="0,6,0,0">
+            <Button Content="{Binding Loc[Apple2_FirmwareChoose]}" Command="{Binding BrowseSilentypeFirmwareCommand}"
+                    Height="26" Padding="8,0" FontSize="11" Margin="0,0,6,4" />
+            <Button Content="{Binding Loc[Apple2_FirmwareAidClear]}" Command="{Binding ClearSilentypeFirmwareCommand}"
+                    Height="26" Padding="8,0" FontSize="11" Margin="0,0,0,4" />
+          </WrapPanel>
         </StackPanel>
       </Expander>
     </Border>

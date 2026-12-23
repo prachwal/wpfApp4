@@ -674,10 +674,11 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
                 Apple2SuperSerialCard card = new(_serialEndpoint, rom ?? _superSerialRom);
                 _machine.Bus.Expansions.Insert(Apple2SuperSerialCard.Slot, card);
                 _superSerialCard = card;
+                SerialSocket.Serve(card.Acia);
             }
             else
             {
-                _ = _machine.Bus.Expansions.Remove(Apple2SuperSerialCard.Slot);
+                _ = _machine.Bus.Expansions.Remove(_machine.Bus.Expansions.FindSlot<Apple2SuperSerialCard>());
                 _superSerialCard = null;
                 SerialSocket.Serve((WpfApp4.Emu.Abstractions.Serial.ISerialMachinePort?)null);
             }
@@ -697,10 +698,12 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
             _superSerialRom = rom?.ToArray();
             if (_superSerialCard is not null)
             {
+                int slot = _machine.Bus.Expansions.FindSlot<Apple2SuperSerialCard>();
                 SerialSocket.Serve((WpfApp4.Emu.Abstractions.Serial.ISerialMachinePort?)null);
-                _ = _machine.Bus.Expansions.Remove(Apple2SuperSerialCard.Slot);
+                _ = _machine.Bus.Expansions.Remove(slot);
                 _superSerialCard = new Apple2SuperSerialCard(_serialEndpoint, _superSerialRom);
-                _machine.Bus.Expansions.Insert(Apple2SuperSerialCard.Slot, _superSerialCard);
+                _machine.Bus.Expansions.Insert(slot, _superSerialCard);
+                SerialSocket.Serve(_superSerialCard.Acia);
                 _machine.Reset();
                 TotalCycles = 0;
                 _speaker.Reset();
@@ -725,7 +728,7 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
             }
             else
             {
-                _ = _machine.Bus.Expansions.Remove(Apple2SilentypeCard.Slot);
+                _ = _machine.Bus.Expansions.Remove(_machine.Bus.Expansions.FindSlot<Apple2SilentypeCard>());
                 _silentypeCard = null;
             }
             _machine.Reset();
@@ -744,12 +747,13 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
             _silentypeRom = rom?.ToArray();
             if (_silentypeCard is not null)
             {
-                _ = _machine.Bus.Expansions.Remove(Apple2SilentypeCard.Slot);
+                int slot = _machine.Bus.Expansions.FindSlot<Apple2SilentypeCard>();
+                _ = _machine.Bus.Expansions.Remove(slot);
                 _silentypeCard = null;
                 if (_silentypeRom is not null)
                 {
                     _silentypeCard = new Apple2SilentypeCard(_silentypeRom);
-                    _machine.Bus.Expansions.Insert(Apple2SilentypeCard.Slot, _silentypeCard);
+                    _machine.Bus.Expansions.Insert(slot, _silentypeCard);
                 }
                 _machine.Reset();
                 TotalCycles = 0;
@@ -766,10 +770,11 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
         lock (_sync)
         {
             _parallelPrinterRom = rom?.ToArray();
-            if (_machine.Bus.Expansions.GetCard(1) is Apple2ParallelPrinterCard && _printerCapture is { } capture)
+            int slot = _machine.Bus.Expansions.FindSlot<Apple2ParallelPrinterCard>();
+            if (slot >= 0 && _printerCapture is { } capture)
             {
-                _ = _machine.Bus.Expansions.Remove(1);
-                _machine.Bus.Expansions.Insert(1, new Apple2ParallelPrinterCard(value => _ = capture.Add(value), _parallelPrinterRom));
+                _ = _machine.Bus.Expansions.Remove(slot);
+                _machine.Bus.Expansions.Insert(slot, new Apple2ParallelPrinterCard(value => _ = capture.Add(value), _parallelPrinterRom));
             }
             _version++;
             return true;
@@ -1039,10 +1044,11 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
         {
             _superSerialCard = new Apple2SuperSerialCard(_serialEndpoint, _superSerialRom);
             _machine.Bus.Expansions.Insert(Apple2SuperSerialCard.Slot, _superSerialCard);
+            SerialSocket.Serve(_superSerialCard.Acia);
         }
         else
         {
-            _ = _machine.Bus.Expansions.Remove(Apple2SuperSerialCard.Slot);
+            _ = _machine.Bus.Expansions.Remove(_machine.Bus.Expansions.FindSlot<Apple2SuperSerialCard>());
             _superSerialCard = null;
             SerialSocket.Serve((WpfApp4.Emu.Abstractions.Serial.ISerialMachinePort?)null);
         }
