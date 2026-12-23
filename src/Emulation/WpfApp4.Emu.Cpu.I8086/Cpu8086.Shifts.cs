@@ -7,6 +7,7 @@ namespace WpfApp4.Emu.Cpu.I8086;
 /// <summary>Shift/rotate and condition evaluation.</summary>
 public sealed partial class Cpu8086
 {
+    // perf-reviewed 2026-12-22: variable shifts/JMP, 250k steps, 0 B; fast 38.65 -> 40.17 ms, exact 142.76 -> 142.39 ms.
     // --- shift/rotate (GRP2) — count is NEVER masked on real 8086 (unlike 80286+), so this loops
     // the raw count rather than reducing it mod 32 first; see docs/emulation/archive/tasks/E24-cpu-8086.md ---
 
@@ -44,8 +45,8 @@ public sealed partial class Cpu8086
             _state.PF = EvenParity(result);
         }
 
-        // On the 8088, SHL also exposes the final shift's overflow for CL counts above one.
-        if (count == 1 || op == 4)
+        // The 8088 exposes the last rotate/shift's overflow for variable counts.
+        if (count == 1 || op == 4 || _is8088)
         {
             bool resultMsb = (result & 0x80) != 0;
             _state.OF = op switch
@@ -56,7 +57,7 @@ public sealed partial class Cpu8086
                 // hardware suite (see the E24 implementation report).
                 0 or 2 or 4 => resultMsb ^ cf,
                 1 or 3 => resultMsb ^ ((result & 0x40) != 0),
-                5 => (v & 0x80) != 0, // SHR
+                5 => count == 1 && (v & 0x80) != 0, // SHR
                 7 => false, // SAR
                 _ => _state.OF,
             };
@@ -99,14 +100,14 @@ public sealed partial class Cpu8086
             _state.PF = EvenParity((byte)result);
         }
 
-        if (count == 1 || op == 4)
+        if (count == 1 || op == 4 || _is8088)
         {
             bool resultMsb = (result & 0x8000) != 0;
             _state.OF = op switch
             {
                 0 or 2 or 4 => resultMsb ^ cf,
                 1 or 3 => resultMsb ^ ((result & 0x4000) != 0),
-                5 => (v & 0x8000) != 0,
+                5 => count == 1 && (v & 0x8000) != 0,
                 7 => false,
                 _ => _state.OF,
             };

@@ -566,6 +566,44 @@ public sealed class BiuEuTests(ITestOutputHelper output)
         Assert.Equal(0, cpu.GetRegister("FLAGS") & 0x0800);
     }
 
+    [Theory]
+    [InlineData(0, 0x40, true)]  // ROL
+    [InlineData(1, 0x01, true)]  // ROR
+    [InlineData(2, 0x40, true)]  // RCL
+    [InlineData(3, 0x01, true)]  // RCR
+    [InlineData(5, 0x80, false)] // SHR
+    [InlineData(7, 0x80, false)] // SAR
+    public void VariableShift_On8088_ShouldExposeHardwareOverflow(int op, int value, bool overflow)
+    {
+        var ram = new Ram();
+        var cpu = new Cpu8086(ram, ram, is8088: true);
+        cpu.SetRegister("FLAGS", 0x0800);
+        cpu.ExecuteShift8(op, (byte)value, 2);
+        Assert.Equal(overflow, (cpu.GetRegister("FLAGS") & 0x0800) != 0);
+        cpu.SetRegister("FLAGS", 0x0800);
+        // Right rotations shift a low bit into the high bit.
+        cpu.ExecuteShift16(op, op is 1 or 3 ? (ushort)value : (ushort)(value << 8), 2);
+        Assert.Equal(overflow, (cpu.GetRegister("FLAGS") & 0x0800) != 0);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(5)]
+    [InlineData(7)]
+    public void VariableShift_On8086_ShouldRetainExistingOverflowPolicy(int op)
+    {
+        var ram = new Ram();
+        var cpu = new Cpu8086(ram, ram, is8088: false);
+        cpu.SetRegister("FLAGS", 0x0800);
+        cpu.ExecuteShift8(op, 0x40, 2);
+        Assert.NotEqual(0, cpu.GetRegister("FLAGS") & 0x0800);
+        cpu.ExecuteShift16(op, 0x4000, 2);
+        Assert.NotEqual(0, cpu.GetRegister("FLAGS") & 0x0800);
+    }
+
     // Register operands and saved arithmetic flags from SST 8088 v2 divide-error vectors.
     [Theory]
     [InlineData(0xF6, 0xF1, 0xD92D, 0x3498, 0xE950, 0xB15D, 0xF8D7, 0x0080)]

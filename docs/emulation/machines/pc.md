@@ -262,6 +262,19 @@ z pięciu przebiegów, wyniósł 30,23 → 30,48 ms w trybie szybkim i
   mediana pięciu serii po pięć przebiegów, wyniósł 39,67 → 39,94 ms w trybie
   szybkim i 74,22 → 77,60 ms w dokładnym, 0 B alokacji.
 
+  Dla wielobitowych przesunięć i rotacji 8088 model ustala `OF` z ostatniego
+  kroku rotacji, a dla `SHR`/`SAR` zeruje tę flagę przy `CL > 1`.
+  Regułę rotacji i przesunięć porównano z [MartyPC](https://github.com/dbalsom/martypc/blob/05c0d088e84ad6bbfac9b3f0d051e7eadefd9f44/crates/lib/marty_core/src/cpu_common/alu.rs)
+  i [obsługą flag](https://github.com/dbalsom/martypc/blob/05c0d088e84ad6bbfac9b3f0d051e7eadefd9f44/crates/lib/marty_core/src/cpu_808x/alu.rs).
+  To zachowanie sprzętowe poza gwarancjami ISA. Na tej samej próbie 714 942
+  wektorów SST zgodność funkcjonalna wzrosła z 96,0% do 100%; wyniki cykli
+  i śladów pozostały 81,6% i 75,3%. Próba MCP nadal zwraca `8088: TRUE`.
+  Testy CPU Release: 335 zaliczonych, 4 pominięte. Dla 8086 zachowano
+  dotychczasową obsługę niezdefiniowanej flagi przy `CL > 1`.
+  Pomiar Release przesunięć zmiennych i `JMP`, 250 000 kroków, mediana
+  sześciu serii po pięć przebiegów, wyniósł 38,65 → 40,17 ms w trybie szybkim
+  i 142,76 → 142,39 ms w dokładnym, 0 B alokacji.
+
 Źródła [CGA](https://book.martypc.net/display-graphics/cga),
 [czasy dostępu CGA](https://www.reenigne.org/blog/the-cga-wait-states/),
 [pomiar CPU 8088 MPH](https://martypc.blogspot.com/2023/08/the-8088mph-cpu-test.html),
