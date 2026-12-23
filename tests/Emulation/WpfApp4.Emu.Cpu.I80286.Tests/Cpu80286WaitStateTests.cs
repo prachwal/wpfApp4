@@ -6,6 +6,27 @@ namespace WpfApp4.Emu.Cpu.I80286.Tests;
 public sealed class Cpu80286WaitStateTests
 {
     [Theory]
+    [InlineData(0xA1)] // MOV AX,[offset]
+    [InlineData(0xA3)] // MOV [offset],AX
+    public void OddWordOperand_AddsTwoClocksPerExtraBusTransfer(int opcode)
+    {
+        static int Run(byte opcode, byte offset)
+        {
+            var bus = new TestBus();
+            byte[] code = [opcode, offset, 0x02];
+            code.CopyTo(bus.Memory, 0x100);
+            var cpu = new Cpu80286(bus, bus);
+            cpu.SetRegister("CS", 0);
+            cpu.SetRegister("DS", 0);
+            cpu.SetRegister("IP", 0x100);
+            cpu.Step();
+            return cpu.LastStepCycles;
+        }
+
+        Assert.Equal(Run((byte)opcode, 0) + 2, Run((byte)opcode, 1));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void WordOperand_ChargesOneWaitForAlignedTransfer(bool wait)

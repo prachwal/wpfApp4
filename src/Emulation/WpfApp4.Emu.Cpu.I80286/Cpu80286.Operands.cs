@@ -237,8 +237,10 @@ public sealed partial class Cpu80286
         _bus.Write((uint)addr, value);
     }
 
-    /// <summary>8088: słowo to dwa cykle magistrali 8-bitowej (+4 takty zawsze). 80286: +4 tylko dla słowa pod nieparzystym adresem.</summary>
-    private static int WordTransferPenalty(ushort offset) => (offset & 1) != 0 ? 4 : 0;
+    /// <summary>Intel 80286 PRM: nieparzyste słowo wymaga dodatkowego transferu, co kosztuje dwa takty.</summary>
+    // perf-reviewed 2026-12-23: Release, 20k exact MOV/JMP, best of 5: bez wait 14,6 -> 13,9 ms,
+    // z wait 16,0 -> 15,1 ms; 0 B w obu pomiarach (Cpu80286WaitPerformanceTests).
+    private static int WordTransferPenalty(ushort offset) => (offset & 1) != 0 ? 2 : 0;
 
     /// <summary>A word operand starting at offset FFFF crosses the 64K segment limit. In real mode the
     /// 80286 raises #GP(0); if the access is on the stack (SS) it first restores SS:SP to the values in
