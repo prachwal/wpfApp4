@@ -113,6 +113,8 @@ public sealed partial class Cpu8086
 
     // --- data transfer: MOV family, XCHG, LEA, LDS/LES, PUSH/POP reg, IN/OUT, misc accumulator ops ---
 
+    // perf-reviewed 2026-12-22: XCHG [BX]/JMP Release, 250k steps, median of five best-of-five:
+    // fast 40.53 -> 40.65 ms, exact 100.16 -> 105.22 ms, 0 B; exact records intervening fetches.
     private void RegisterDataTransfer()
     {
         // MOV to r/m: register-to-register is 2 either direction; a memory destination costs 9+EA
@@ -143,20 +145,34 @@ public sealed partial class Cpu8086
         Opcodes.Register(0xFF, (byte)0x86, opcode => // XCHG Gb,Eb
         {
             byte modrm = ReadModRm8();
-            var rm = DecodeRm(modrm);
+            bool timedMemory = _exactTimingEnabled && _is8088 && (modrm >> 6) != 3;
+            var rm = DecodeRm(modrm, scheduleMemoryRead: timedMemory);
             int reg = (modrm >> 3) & 7;
             byte a = ReadRm8(rm), b = GetReg8(reg);
-            WriteRm8(rm, b);
+            if (timedMemory)
+            {
+                AdvancePrefetchCycles(8);
+                WriteRm8(rm, b, deferT4: true);
+                _exactStepCyclesFollowTrace = true;
+            }
+            else WriteRm8(rm, b);
             SetReg8(reg, a);
             _extraCyclesThisStep += rm.IsMemory ? 17 : 4;
         });
         Opcodes.Register(0xFF, (byte)0x87, opcode => // XCHG Gv,Ev
         {
             byte modrm = ReadModRm8();
-            var rm = DecodeRm(modrm);
+            bool timedMemory = _exactTimingEnabled && _is8088 && (modrm >> 6) != 3;
+            var rm = DecodeRm(modrm, scheduleMemoryRead: timedMemory);
             int reg = (modrm >> 3) & 7;
             ushort a = ReadRm16(rm), b = GetReg16(reg);
-            WriteRm16(rm, b);
+            if (timedMemory)
+            {
+                AdvancePrefetchCycles(8);
+                WriteRm16(rm, b, deferT4: true);
+                _exactStepCyclesFollowTrace = true;
+            }
+            else WriteRm16(rm, b);
             SetReg16(reg, a);
             _extraCyclesThisStep += rm.IsMemory ? 17 : 4;
         });

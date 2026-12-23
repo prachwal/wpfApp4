@@ -16,6 +16,45 @@ public sealed class BiuEuTests(ITestOutputHelper output)
         public void Out(ushort port, byte value) { }
     }
 
+    // SST 8088 v2 86/87: XCHG [BX] allows a code fetch between the operand read and write.
+    [Theory]
+    [InlineData(0x86, 23)]
+    [InlineData(0x87, 31)]
+    public void ExchangeMemory_ShouldScheduleReadAndWriteAroundPrefetch(byte opcode, int cycles)
+    {
+        var ram = new Ram();
+        new byte[] { opcode, 0x07, 0x90, 0x90, 0x90, 0x90 }.CopyTo(ram.Memory, 0x500);
+        ram.Memory[0x600] = 0x41;
+        ram.Memory[0x601] = 0x23;
+        var cpu = new Cpu8086(ram, ram, is8088: true, exactTimingEnabled: true);
+        cpu.SetRegister("CS", 0); cpu.SetRegister("DS", 0); cpu.SetRegister("BX", 0x600);
+        cpu.SetRegister("AX", 0xABCD); cpu.Jump(0x500);
+        cpu.LoadPrefetchQueue(ram.Memory.AsSpan(0x500, 4));
+
+        Assert.Equal(cycles, cpu.Step().Cycles);
+        var trace = cpu.LastStepBusTrace.ToArray();
+        int read = Array.FindIndex(trace, s => s.Contains(":MEMR:T1:00600:", StringComparison.Ordinal));
+        int write = Array.FindIndex(trace, s => s.Contains(":MEMW:T1:00600:", StringComparison.Ordinal));
+        Assert.True(read >= 0 && write > read, string.Join(" ", trace));
+        Assert.Contains(trace.Skip(read).Take(write - read), s => s.Contains(":CODE:T1:", StringComparison.Ordinal));
+        Assert.Equal(0xCD, ram.Memory[0x600]);
+        Assert.Equal(opcode == 0x87 ? 0x2341 : 0xAB41, cpu.GetRegister("AX"));
+    }
+
+    [Theory]
+    [InlineData(0x86)]
+    [InlineData(0x87)]
+    public void ExchangeMemory_On8086_ShouldRetainExistingTiming(byte opcode)
+    {
+        var ram = new Ram();
+        new byte[] { opcode, 0x07, 0x90, 0x90, 0x90, 0x90 }.CopyTo(ram.Memory, 0x500);
+        var cpu = new Cpu8086(ram, ram, is8088: false, exactTimingEnabled: true);
+        cpu.SetRegister("CS", 0); cpu.SetRegister("DS", 0); cpu.SetRegister("BX", 0x600);
+        cpu.Jump(0x500); cpu.LoadPrefetchQueue(ram.Memory.AsSpan(0x500, 4));
+
+        Assert.Equal(22, cpu.Step().Cycles);
+    }
+
     // Timing from SingleStepTests/8088 v2 hardware traces, including an ignored segment prefix.
     [Theory]
     [InlineData(0x74, false, false, 0x40, 2, true, 17)]

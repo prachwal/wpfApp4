@@ -233,6 +233,16 @@ z pięciu przebiegów, wyniósł 30,23 → 30,48 ms w trybie szybkim i
   34,35 → 34,11 ms w trybie szybkim i 108,13 → 111,59 ms w dokładnym,
   0 B alokacji.
 
+  Dla `XCHG` z pamięcią w 8088 model planuje odczyt i zapis z pobraniami
+  kodu pomiędzy nimi. Na 20 000 wektorach SST `86`/`87` funkcje pozostają
+  zgodne w 100%, zgodność taktów wzrosła z 34,2% do 67,7%, pełnego śladu
+  z 11,9% do 67,7%. Różnica `XCHG` w surowym śladzie zmalała z 12 do
+  4 cykli. Łącznie 6296/6664 wobec sprzętowych 6328/6676 bez/z odświeżaniem.
+  MCP 8088 MPH uzyskał 1667 PIT i nadal nie spełnia okna 1668–1688.
+  Pomiar Release `XCHG [BX]`/`JMP`, 250 000 kroków, mediana pięciu serii
+  po pięć przebiegów, wyniósł 40,53 → 40,65 ms w trybie szybkim
+  i 100,16 → 105,22 ms w dokładnym, 0 B alokacji.
+
 Źródła [CGA](https://book.martypc.net/display-graphics/cga),
 [czasy dostępu CGA](https://www.reenigne.org/blog/the-cga-wait-states/),
 [pomiar CPU 8088 MPH](https://martypc.blogspot.com/2023/08/the-8088mph-cpu-test.html),
