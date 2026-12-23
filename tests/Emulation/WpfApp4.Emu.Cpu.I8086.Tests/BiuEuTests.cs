@@ -221,6 +221,46 @@ public sealed class BiuEuTests(ITestOutputHelper output)
         Assert.Equal(0x82, ram.Memory[0xD989]);
     }
 
+    // SST 8088 v2 direct-address immediate ALU traces.
+    [Theory]
+    [InlineData(0x80, 0x06, 23)]
+    [InlineData(0x80, 0x3E, 17)]
+    [InlineData(0x81, 0x06, 33)]
+    [InlineData(0x81, 0x3E, 25)]
+    [InlineData(0x83, 0x06, 31)]
+    [InlineData(0x83, 0x3E, 21)]
+    public void ImmediateAluMemory_ShouldScheduleReadAndWrite(byte opcode, byte modrm, int cycles)
+    {
+        var ram = new Ram();
+        new byte[] { opcode, modrm, 0x89, 0xD9, 0x34, 0x12, 0x90, 0x90 }.CopyTo(ram.Memory, 0x500);
+        var cpu = new Cpu8086(ram, ram, is8088: true, exactTimingEnabled: true);
+        cpu.SetRegister("CS", 0); cpu.SetRegister("DS", 0); cpu.Jump(0x500);
+        cpu.LoadPrefetchQueue(ram.Memory.AsSpan(0x500, 4));
+
+        int actual = cpu.Step().Cycles;
+        var trace = cpu.LastStepBusTrace.ToArray();
+        Assert.True(actual == cycles, $"{actual} vs {cycles}: {string.Join(" ", trace)}");
+        int read = Array.FindIndex(trace, s => s.Contains(":MEMR:T1:0D989:", StringComparison.Ordinal));
+        int fetch = Array.FindIndex(trace, s => s.Contains(":CODE:T1:00505:", StringComparison.Ordinal));
+        int write = Array.FindIndex(trace, s => s.Contains(":MEMW:T1:0D989:", StringComparison.Ordinal));
+        Assert.True(read >= 0 && fetch > read, string.Join(" ", trace));
+        if (modrm == 0x06) Assert.True(write > fetch, string.Join(" ", trace));
+        else Assert.Equal(-1, write);
+    }
+
+    [Theory]
+    [InlineData(0x80, 23)]
+    [InlineData(0x81, 31)]
+    [InlineData(0x83, 31)]
+    public void ImmediateAluMemory_On8086_ShouldRetainExistingTiming(byte opcode, int cycles)
+    {
+        var ram = new Ram();
+        new byte[] { opcode, 0x06, 0x89, 0xD9, 0x34, 0x12, 0x90, 0x90 }.CopyTo(ram.Memory, 0x500);
+        var cpu = new Cpu8086(ram, ram, is8088: false, exactTimingEnabled: true);
+        cpu.SetRegister("CS", 0); cpu.SetRegister("DS", 0); cpu.Jump(0x500);
+        Assert.Equal(cycles, cpu.Step().Cycles);
+    }
+
     [Fact]
     public void PushPopSegment_ShouldAllowPrefetchBeforeStackTransfers()
     {

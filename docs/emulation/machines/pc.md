@@ -168,6 +168,21 @@ Bramka 8088 MPH pozostaje otwarta.
 > 0 B alokacji. Próba 115 000 innych wektorów SST zachowała 100% zgodności
 > funkcjonalnej. Pełna zgodność T20 i bramka 8088 MPH pozostają otwarte.
 
+Etap `GRP1` planuje odczyt, pobranie argumentu i zapis operacji ALU dla
+8088 na podstawie śladów SST. Na 60 000 wektorach `80`, `81`, `83` zgodność
+funkcjonalna pozostała 100%, zgodność taktów wzrosła z 18,0% do 58,3%,
+a pełnego śladu z 8,5% do 30,7%. Dla pełnej kolejki zgodność taktów wynosi
+75,8%, dla pustej 40,8%. Zachowano wcześniejsze taktowanie 8086.
+Na wszystkich 240 000 wektorach 24 wariantów zgodność funkcjonalna wynosi
+100%, zgodność taktów 59,8%, a pełnego śladu 13,1%.
+Próba źródłowa 8088 MPH nadal daje 6271/6635 cykli bez/z odświeżaniem
+wobec sprzętowych 6328/6676, a MCP 1659 PIT i `FALSE`.
+Pomiar Release `GRP1/JMP`, 250 000 kroków, mediana trzech najlepszych
+z pięciu przebiegów, wyniósł 35,03 → 35,54 ms w trybie szybkim i
+92,86 → 112,87 ms w dokładnym, 0 B alokacji. Po połączeniu kolejnych faz EU
+pozostały narzut dokładnego trybu obejmuje dodatkowe planowanie zdarzeń magistrali.
+Pozostałe rozbieżności wymagają dalszego porównania śladów sprzętowych.
+
 Źródła [CGA](https://book.martypc.net/display-graphics/cga),
 [czasy dostępu CGA](https://www.reenigne.org/blog/the-cga-wait-states/),
 [pomiar CPU 8088 MPH](https://martypc.blogspot.com/2023/08/the-8088mph-cpu-test.html),

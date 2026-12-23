@@ -281,23 +281,68 @@ public sealed partial class Cpu8086
     {
         byte modrm = ReadModRm8();
         int aluOp = (modrm >> 3) & 7;
-        var rm = DecodeRm(modrm);
+        bool timed = _exactTimingEnabled && _is8088;
+        bool timedMemory = timed && (modrm >> 6) != 3;
+        var rm = DecodeRm(modrm, scheduleMemoryRead: timedMemory, earlyDirectRead: true);
         if (word)
         {
             ushort dest = ReadRm16(rm);
-            ushort src = byteImmediate ? (ushort)(short)(sbyte)ReadImm8() : ReadImm16();
+            ushort src = byteImmediate
+                ? (ushort)(short)(sbyte)(timedMemory ? ReadGrp1ByteImmediate() : timed ? ReadImmediate8() : ReadImm8())
+                : timedMemory ? ReadGrp1WordImmediate() : timed ? ReadImmediate16() : ReadImm16();
             ushort result = ComputeAlu16(aluOp, dest, src);
-            if (aluOp != 7) WriteRm16(rm, result);
+            if (aluOp != 7)
+            {
+                if (timedMemory) ScheduleGrp1Write(word && !byteImmediate);
+                WriteRm16(rm, result, deferT4: timedMemory);
+            }
         }
         else
         {
             byte dest = ReadRm8(rm);
-            byte src = ReadImm8();
+            byte src = timedMemory ? ReadGrp1ByteImmediate() : timed ? ReadImmediate8() : ReadImm8();
             byte result = ComputeAlu8(aluOp, dest, src);
-            if (aluOp != 7) WriteRm8(rm, result);
+            if (aluOp != 7)
+            {
+                if (timedMemory) ScheduleGrp1Write(false);
+                WriteRm8(rm, result, deferT4: timedMemory);
+            }
         }
-
+        if (timedMemory && aluOp == 7)
+        {
+            AdvancePrefetchCycles(word && !byteImmediate ? 5 : 4);
+            _exactStepCyclesFollowTrace = true;
+        }
+        if (timed && !rm.IsMemory)
+        {
+            AdvancePrefetchCycles(2);
+            _exactStepCyclesFollowTrace = true;
+        }
         _extraCyclesThisStep += rm.IsMemory ? (aluOp == 7 ? 10 : 17) : 4; // CMP r/m,imm is 10+EA.
+    }
+
+    private byte ReadGrp1ByteImmediate()
+    {
+        AdvancePrefetchCycles(1);
+        // The following EU delay is advanced together with the write or CMP phase.
+        return ReadImm8(currentCycleQueuePop: true);
+    }
+
+    private ushort ReadGrp1WordImmediate()
+    {
+        AdvancePrefetchCycles(1);
+        byte low = ReadImm8(currentCycleQueuePop: true);
+        AdvancePrefetchCycles(1);
+        byte high = ReadImm8(currentCycleQueuePop: true);
+        return (ushort)(low | (high << 8));
+    }
+
+    private void ScheduleGrp1Write(bool wordImmediate)
+    {
+        _euBusRequestTState = _stepTraceTState + (wordImmediate ? 0 : 2);
+        AdvancePrefetchCycles(wordImmediate ? 6 : 7);
+        ConsumeEuMemoryRequest();
+        _exactStepCyclesFollowTrace = true;
     }
 
     private void ExecuteGrp2(bool word, bool useCl)
