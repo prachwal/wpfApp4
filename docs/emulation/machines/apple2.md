@@ -61,6 +61,8 @@ ton głośnika, zawartość WAV i niezależność przełączników.
 - [x] Stan maszyny zachowuje kartę i oba obrazy napędów; test Release przywraca ścieżkę i ochronę zapisu
 - [x] MCP Debug: lokalne PROM-y 341-0027/0028 zgłosiły poprawną zainstalowaną parę; tymczasowa kopia maszyny przyjęła, pokazała w statusie i wysunęła testowy obraz `.do`
 - [x] Karta drukarki równoległej w slocie 1, latch `$C090`, wymuszony STROBE `$C092`, hostowy FX-80, zapis surowych bajtów i eksport stron; PR#1 pozostaje niedostępne bez lokalnego PROM-u 341-0019
+- [x] Test Release potwierdza latch/STROBE i przechwytywanie CR/LF/form feed. Warunkowy test `PR#1` z lokalnym `parallel_centronics.bin` przekazał znak do hosta. Komunikat o brakującym PROM-ie jest ukrywany po załadowaniu ROM-u.
+- [ ] Widoczność komunikatu i status drukarki w działającym UI/MCP wymagają ponownego sprawdzenia. Endpoint MCP odmówił połączenia, a uruchamianie aplikacji z powłoki nie było dozwolone.
 - [x] Super Serial Card w slocie 2, 6551 pod `$C0A8–$C0AB`, baud/framing oraz wspólny hostowy port serial; opcjonalny lokalny ROM 2 KiB mapuje `$C800–$CFFF` i jest zwalniany przez `$CFFF`
 - [x] Osobna karta Silentype w slocie 1, lokalny ROM 2 KiB, bufor RAM, protokół szeregowy i przybliżony model mechaniki wydruku
 - [x] Warunkowe testy uruchamiają kod z syntetycznego sektora przez rzeczywiste PROM-y Disk II 13- i 16-sektorowe. Apple II Plus uruchamia DOS 3.3 System Master przez bootstrap slotu 6, wykonuje `SAVE`, zapisuje zmiany do kopii obrazu i odczytuje program przez `NEW` oraz `LOAD` po ponownym włożeniu zapisanego obrazu.
