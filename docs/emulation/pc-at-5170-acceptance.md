@@ -85,6 +85,18 @@ Porównanie z 86Box (1671,8 i 6,083) nadal nie spełnia tolerancji Dhrystone.
 Model transferu 4 + wait oraz obsługa REP wymagają dalszej weryfikacji.
 Testy CPU 286 i PC w Release oraz rozruch FreeDOS 1.4 przez MCP przeszły.
 
+Korekta REP MOVS zachowuje zdekodowaną instrukcję między wycinkami CPU.
+Przerwanie wznawia dekodowanie od początku instrukcji, a błąd ochrony
+wraca do początku instrukcji. Testy obejmują zmianę prefiksu, przerwanie,
+odtworzenie migawki i błędy źródła oraz celu. [Intel 80286 PRM](https://bitsavers.trailing-edge.com/components/intel/80286/210498-005_80286_and_80287_Programmers_Reference_Manual_1987.pdf#page=300)
+podaje 5 + 4 × CX bez stanów oczekiwania. Usunięto powtarzane opóźnienia
+wewnętrzne, zachowując istniejący model transferu 4 + wait. [Errata Intel](https://www.pcjs.org/documents/manuals/intel/80286/rep_restart/)
+opisuje osobno przerwania zewnętrzne i błędy ochrony zależne od stepping.
+W tych samych warunkach Dhrystone exact wzrósł z 505,4 do 529,4/s,
+Landmark pozostał na 5,423 MHz. Rozbieżność względem 86Box pozostaje
+poza tolerancją. Pomiar Release MOV/JMP best-of-five dał 14,5/16,5 ms
+bez/z wait i 0 B alokacji, wobec 14,5/15,9 ms w poprzednim etapie.
+
 ## T30 — DMA i czasy dysków
 
 Opcja `exacttiming` włącza postoje DMA oraz przybliżony model obrotu i pozycjonowania napędów AT. Tryb szybki zachowuje dotychczasowe czasy. Transfer DMA bajtu lub słowa obciąża CPU o 10 taktów. Żądania odświeżania pozostają niezależne. Stan oczekującego transferu WD1003 i postojów DMA jest zapisywany w migawce.

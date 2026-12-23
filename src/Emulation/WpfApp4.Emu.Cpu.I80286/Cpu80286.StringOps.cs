@@ -18,7 +18,7 @@ public sealed partial class Cpu80286
         var stos = new Action[] { () => Stos(false), () => Stos(true) };
         var lods = new Action[] { () => Lods(false), () => Lods(true) };
         var scas = new Action[] { () => Scas(false), () => Scas(true) };
-        Opcodes.Register(0xFE, (byte)0xA4, opcode => ExecuteStringOp(5, 5, 4, movs[opcode & 1], conditional: false, destinationFaultCountDelta: -1));
+        Opcodes.Register(0xFE, (byte)0xA4, opcode => ExecuteStringOp(5, 5, 4, movs[opcode & 1], conditional: false, destinationFaultCountDelta: -1, repMovsOpcode: opcode));
         Opcodes.Register(0xFE, (byte)0xA6, opcode => ExecuteStringOp(8, 5, 9, cmps[opcode & 1], conditional: true, destinationFaultCountDelta: 1));
         Opcodes.Register(0xFE, (byte)0xAA, opcode => ExecuteStringOp(3, 4, 3, stos[opcode & 1], conditional: false, destinationFaultCountDelta: -1));
         Opcodes.Register(0xFE, (byte)0xAC, opcode => ExecuteStringOp(5, 9, 13, lods[opcode & 1], conditional: false));
@@ -32,11 +32,11 @@ public sealed partial class Cpu80286
     /// of N&gt;0 iterations costs the documented prefix setup plus N × the instruction's iteration
     /// rate. The fixed setup cost is charged even when CX is already 0.</summary>
     internal void ExecuteStringOp(int singleCost, int repeatSetupCost, int perIterationCost, Action op, bool conditional,
-        int destinationFaultCountDelta = 0)
+        int destinationFaultCountDelta = 0, byte? repMovsOpcode = null)
     {
         if (_exactTimingEnabled && !conditional && _repPrefix != RepPrefix.None &&
             !_repContinuation && _state.CX != 0)
-            AdvancePrefetchCycles(6);
+            AdvancePrefetchCycles(repMovsOpcode.HasValue ? repeatSetupCost : 6);
         if (_exactTimingEnabled && conditional && !_repContinuation &&
             (_repPrefix == RepPrefix.None || _state.CX != 0))
             AdvancePrefetchCycles(_repPrefix == RepPrefix.None ? 6 : 13);
@@ -86,17 +86,21 @@ public sealed partial class Cpu80286
             bool singleStepPending = _state.TF;
             if (interruptPending || singleStepPending)
             {
-                // The 80286 samples interrupts and single-step traps between REP elements. It
-                // remembers only the last prefix byte, so an interrupt return resumes there
-                // (including the documented multi-prefix restart quirk).
-                _state.IP = _lastPrefixIp;
+                // REP MOVS restarts with all prefixes after an external interrupt on 80286.
+                _state.IP = repMovsOpcode.HasValue ? _instructionStartIp : _lastPrefixIp;
                 break;
             }
 
             if (_sliceRepeatingString)
             {
                 _repInstructionStartIp = _instructionStartIp;
-                _repInterruptReturnIp = _lastPrefixIp;
+                _repInterruptReturnIp = repMovsOpcode.HasValue ? _instructionStartIp : _lastPrefixIp;
+                _repDecodedOpcode = null;
+                if (_exactTimingEnabled && repMovsOpcode is { } opcode)
+                {
+                    _repDecodedOpcode = opcode;
+                    _repNextIp = _state.IP;
+                }
                 _state.IP = _repInstructionStartIp;
                 _repContinuation = true;
                 break;
@@ -104,7 +108,7 @@ public sealed partial class Cpu80286
         }
 
         _extraCyclesThisStep += (continuing ? 0 : repeatSetupCost) + iterations * perIterationCost;
-        if (_exactTimingEnabled && iterations != 0)
+        if (_exactTimingEnabled && iterations != 0 && !repMovsOpcode.HasValue)
         {
             _extraCyclesThisStep++;
             if (conditional && _state.CX == 0 &&
@@ -125,11 +129,12 @@ public sealed partial class Cpu80286
         // pointer before the destination write — a source fault therefore leaves SI updated and DI
         // not, while a destination fault leaves both updated (hardware-captured vectors).
         _state.SI = (ushort)(_state.SI + delta);
-        if (_exactTimingEnabled) AdvancePrefetchCycles(_repPrefix != RepPrefix.None || _instructionHadPrefix ? 6 : 5);
+        if (_exactTimingEnabled && _repPrefix == RepPrefix.None)
+            AdvancePrefetchCycles(_instructionHadPrefix ? 6 : 5);
         if (word)
         {
             var value = ReadMem16(srcSeg, sourceIndex, srcRole);
-            if (_exactTimingEnabled) AdvanceExactIdleCycles(3);
+            if (_exactTimingEnabled && _repPrefix == RepPrefix.None) AdvanceExactIdleCycles(3);
             _state.DI = (ushort)(_state.DI + delta);
             _stringDestinationFault = true;
             WriteMem16(_state.ES, destinationIndex, value, segmentRegister: Cpu80286SegmentRegister.ES);
@@ -138,14 +143,14 @@ public sealed partial class Cpu80286
         else
         {
             var value = ReadMem8(srcSeg, sourceIndex, segmentRegister: srcRole);
-            if (_exactTimingEnabled) AdvanceExactIdleCycles(3);
+            if (_exactTimingEnabled && _repPrefix == RepPrefix.None) AdvanceExactIdleCycles(3);
             _state.DI = (ushort)(_state.DI + delta);
             _stringDestinationFault = true;
             WriteMem8(_state.ES, destinationIndex, value, segmentRegister: Cpu80286SegmentRegister.ES);
             _stringDestinationFault = false;
         }
-        if (_exactTimingEnabled)
-            AdvanceExactIdleCycles(_repPrefix == RepPrefix.None ? 2 : _state.CX <= 1 ? 3 : 0);
+        if (_exactTimingEnabled && _repPrefix == RepPrefix.None)
+            AdvanceExactIdleCycles(2);
     }
 
     private void Cmps(bool word)
