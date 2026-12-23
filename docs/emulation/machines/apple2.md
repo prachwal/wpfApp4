@@ -14,11 +14,11 @@ Profil odpowiada pierwszemu Apple II z 48 KiB RAM, Integer BASIC i starym monito
 
 Moduł WPF udostępnia profil `apple2-48k`, debugger, zapis stanu oraz tekstowy ekran diagnostyczny, gdy nie ma lokalnego firmware. Rdzeń ma MOS 6502 taktowany 1 022 727 Hz, 48 KiB RAM, wybieralny ROM 8 KiB mapowany pod `$E000–$FFFF`, zatrzask klawiatury oraz przełączniki obrazu i głośnika. Firmware można wskazać jako ROM 8 KiB albo złożyć z czterech lokalnych stron po 2 KiB (`$E000`, `$E800`, `$F000`, `$F800`), przełączyć na diagnostyczny i sprawdzić nazwę aktywnego obrazu. Ścieżki są zapisywane osobno dla każdej kopii maszyny, a pliki ROM pozostają poza repozytorium. Opcjonalny Programmer's Aid #1 ROM 2 KiB mapuje się pod `$D000–$D7FF`; aktywny odczyt RAM Language Card ma pierwszeństwo. Tekst renderuje się w stałej ramce 280×192 piksele z glifami 7×8, również gdy nie ma opcjonalnego ROM-u znaków. Game I/O udostępnia cztery wejścia paddle z pomiarem czasowym (około 11 cykli CPU na jednostkę), trzy przyciski aktywne stanem wysokim, lustrzane adresy rejestrów i cztery soft-switch annunciatorów. Profil kontrolera „Paddle” w ustawieniach mapuje osie X/Y na paddle 0/1 i przycisk Fire na PB0. Głośnik przełącza się przez `$C030–$C03F`; cykle CPU są odwzorowywane na 44,1 kHz mono PCM, odtwarzane przez wspólny WinMM z ustawieniami głośności i wyciszenia oraz dostępne dla nagrywania WAV maszyny. Magnetofon odtwarza istniejące WAV i nagrywa do nowych lub istniejących plików WAV; sygnał wejściowy trafia do `$C060/$C068`, a wyjście `$C020–$C02F` jest próbkowane do WAV 8-bit mono 22 050 Hz. Programy można wczytywać poleceniem `LOAD` i zapisywać `SAVE` z Integer BASIC. Opcjonalny ROM znaków 2 KiB w `roms/apple2/character.rom` służy do renderowania glifów Apple II.
 
-MCP `machine_firmware` zwraca `cardFirmware` ze stanem lokalnych ROM-ów SSC i Silentype. Akcje `card_select_rom` oraz `card_clear_rom` ustawiają albo usuwają ścieżkę per kopia maszyny. `emulator_control` zwraca listę `expansions`, status drukarki i dane portu `serial`. `printer_raw` udostępnia bajty drukarek znakowych jako Base64. Wydruk Silentype jest rastrem dostępnym przez zapis stron drukarki.
+MCP `machine_firmware` zwraca `cardFirmware` ze stanem lokalnych ROM-ów SSC i Silentype. Akcje `card_select_rom` oraz `card_clear_rom` ustawiają albo usuwają ścieżkę per kopia maszyny. `emulator_control` zwraca listę `expansions`, status drukarki i dane portu `serial`. `printer_raw` udostępnia bajty drukarek znakowych jako Base64. Eksperymentalny model Silentype nie udostępnia wydruku ani surowych bajtów przez UI/MCP.
 
 `Apple2ExpansionBus` udostępnia osiem slotów. Sloty 1–7 mają osobne okna ROM `$C100–$C7FF`. Aktywna karta z firmware może przejąć wspólne okno `$C800–$CFFF`, a odczyt lub zapis `$CFFF` zwalnia zaznaczenie. Rejestry slotów są pod `$C080–$C0FF`. Karty implementują `IApple2ExpansionCard` i można je wkładać oraz wysuwać przez `Insert`/`Remove`.
 
-Opcjonalna karta Apple Silentype w slocie 1 przyjmuje lokalny ROM `341-0039-00` o rozmiarze 2 KiB. Bit 5 rejestru sterowania przełącza ROM i RAM pod `$CF00–$CFFF`. Karta obsługuje rejestr szeregowy, fazy silników, krańcówkę i raster 60 dpi z przybliżonym nagrzewaniem głowicy. Migawka obejmuje RAM, rejestry, temperaturę głowicy, jej położenie i strony. Test z lokalnym ROM-em Apple II Plus oraz Silentype sprawdza `PR#1` i `PRINT`. Parametry cieplne i przesunięcie wydruku w obu kierunkach wymagają kalibracji sprzętowej.
+Opcjonalna karta Apple Silentype w slocie 1 przyjmuje lokalny ROM `341-0039-00` o rozmiarze 2 KiB. Mapuje stronę slotu oraz okno `$C800–$CFFF`, zwalniane przez `$CFFF`. SHA-256 dostarczonego lokalnego pliku to `09ACA678FCFE13B0D254CED9A4952C4F2DE15F40DFF270B22DCC1BE7D119A823`. Model rejestrów i mechaniki jest eksperymentalny, bez niezależnej walidacji sprzętowej. `PR#1` i `IN#1` wymagają dalszej weryfikacji. Strony modelu pozostają w migawkach, lecz nie są eksportowane jako wydruk.
 
 Opcjonalna `Apple2LanguageCard` udostępnia 16 KiB RAM z dwoma bankami `$D000–$DFFF` i wspólnym obszarem `$E000–$FFFF`. Nie zawiera ROM-u Autostart.
 
@@ -64,7 +64,7 @@ ton głośnika, zawartość WAV i niezależność przełączników.
 - [x] Test Release potwierdza latch/STROBE i przechwytywanie CR/LF/form feed. Warunkowy test `PR#1` z lokalnym `parallel_centronics.bin` przekazał znak do hosta. Komunikat o brakującym PROM-ie jest ukrywany po załadowaniu ROM-u.
 - [ ] Widoczność komunikatu i status drukarki w działającym UI/MCP wymagają ponownego sprawdzenia. Endpoint MCP odmówił połączenia, a uruchamianie aplikacji z powłoki nie było dozwolone.
 - [x] Super Serial Card w slocie 2, 6551 pod `$C0A8–$C0AB`, baud/framing oraz wspólny hostowy port serial; opcjonalny lokalny ROM 2 KiB mapuje `$C800–$CFFF` i jest zwalniany przez `$CFFF`
-- [x] Osobna karta Silentype w slocie 1, lokalny ROM 2 KiB, bufor RAM, protokół szeregowy i przybliżony model mechaniki wydruku
+- [x] Osobna karta Silentype w slocie 1, lokalny ROM 2 KiB i współdzielone mapowanie C800; model protokołu i mechaniki jest eksperymentalny
 - [x] Warunkowe testy uruchamiają kod z syntetycznego sektora przez rzeczywiste PROM-y Disk II 13- i 16-sektorowe. Apple II Plus uruchamia DOS 3.3 System Master przez bootstrap slotu 6, wykonuje `SAVE`, zapisuje zmiany do kopii obrazu i odczytuje program przez `NEW` oraz `LOAD` po ponownym włożeniu zapisanego obrazu.
 - [x] Warunkowe testy Apple II Plus sprawdzają `PR#1` z PROM-em Parallel Printer i `IN#2` z ROM-em SSC. Firmware SSC sam inicjalizuje ACIA do 9600 8N1 i odbiera dane.
 - [x] Testy Release SSC sprawdzają reset, baud/framing, pętlę, IRQ i współdzielenie C800 z kartą w slocie 1 oraz zwolnienie przez `$CFFF`. Lokalny `super_serial_341-0065-A.bin` przeszedł `PR#2` i `IN#2`; test `PR#2` ustawia aktywne CTS/DSR/DCD dla podłączonego urządzenia.
@@ -88,7 +88,7 @@ ton głośnika, zawartość WAV i niezależność przełączników.
 | Karta, slot 0 | Language Card 16 KiB | Rozszerzenie pamięci dla programów wymagających dodatkowego RAM | Jest zaimplementowana jako opcjonalna karta |
 | Karta, slot 1 | Apple Parallel Printer card | Centronics oraz ogólne 8-bitowe wyjście równoległe | FX-80 i zapis wydruku są dostępne przez latch `$C090` oraz STROBE `$C092`. PROM 341-0019 nie jest dołączony, więc ROM karty i `PR#1` nie działają bez lokalnego firmware. |
 | Karta, slot 2 | Apple Super Serial Card | Modem i komunikacja z terminalem | Rejestry 6551, IRQ procesora i port serial dostępne po włożeniu karty; ROM 341-0065 można wskazać lokalnie. Test `IN#2` sprawdza inicjalizację przez firmware przy domyślnych ustawieniach DIP 9600 8N1. |
-| Karta, slot 1 | Apple Silentype interface | Dedykowany synchroniczny interfejs do drukarki termicznej Silentype | Lokalny ROM `341-0039-00`, przełączany RAM i monochromatyczny wydruk PNG. Test `PR#1` i `PRINT` z rzeczywistym ROM-em. |
+| Karta, slot 1 | Apple Silentype interface | Dedykowany synchroniczny interfejs do drukarki termicznej Silentype | Lokalny ROM `341-0039-00` i mapowanie C800. Eksperymentalny model sygnałów i mechaniki, `PR#1` i `IN#1` wymagają niezależnej weryfikacji. |
 | Opcjonalne | Apple Programmer's Aid #1, ROM `$D000` | Dodatkowe narzędzia programistyczne, nie wymagane do Integer BASIC ani DOS | Obsługiwany jest lokalny ROM 2 KiB z pierwszeństwem aktywnego RAM Language Card |
 
 Pierwszy Apple II miał kasetę i port Game I/O jako elementy płyty głównej, a nie karty rozszerzeń. Dwa paddle były częścią standardowego wyposażenia. Disk II dodaje się jako kartę i napęd, gdy celem jest późniejszy, dyskietkowy zestaw Apple II z epoki. Źródła podają te elementy w specyfikacji modelu z 1977 roku oraz instrukcji Apple II ([specyfikacja z 1977](https://archive.computerhistory.org/resources/text/Apple/Apple.II.1977.102637933.pdf#page=4), [instrukcja Apple II](https://apple2history.org/dl/Apple_II_Redbook.pdf)).
@@ -97,11 +97,6 @@ Dekoder hi-res filtruje chrominancję symetrycznym filtrem dwumianowym. Przy cz�
 
 Skaner zapamiętuje bit 6 bajtu pobranego przed lewą krawędzią linii. Dekoder uwzględnia go przy opóźnieniu pierwszego bajtu przez D7, zgodnie z opisem [układu Apple II, rys. 8-29](https://mirrors.apple2.org.za/ftp.apple.asimov.net/documentation/hardware/machines/The%20Apple%20II%20Circuit%20Description.pdf#page=131). Testy obejmują adresy pobrania i odtworzenie stanu skanera.
 
-Model Silentype śledzi czas ciągłego grzania każdego z siedmiu elementów.
-[Pierwszy programista firmware](https://www.folklore.org/What_Hath_Woz_Wrought.html)
-opisuje odcięcie po około 10 ms. Ponowny zapis włączonego elementu zachowuje
-licznik. Wyłączenie elementu zeruje go. Migawka przechowuje liczniki osobno.
-Dokładna odpowiedź cieplna papieru pozostaje przybliżona.
 
 ## Źródła projektu
 
@@ -110,5 +105,6 @@ Dokładna odpowiedź cieplna papieru pozostaje przybliżona.
 - [Language Card manual](https://www.applelogic.org/files/LANGCARDMAN.pdf)
 - [Apple Parallel Printer Interface Card manual](https://mirrors.apple2.org.za/ftp.apple.asimov.net/documentation/hardware/io/a2_parallel_interface_card.pdf)
 - [Apple Silentype Operation and Reference Manual](https://mirrors.apple2.org.za/ftp.apple.asimov.net/documentation/hardware/printers/apple_silentype_operation_and_reference_manual.pdf)
+- [Apple Synch Printer Interface Card — reverse engineering](https://markadev.github.io/AppleII-RevEng/Apple-Synch-Printer-Interface-Card/) i [Silentype pinouts](https://savagetaylor.com/TIL/TA27850.html) opisują sprzęt i wyprowadzenia. Nie stanowią walidacji modelu mechaniki.
 - [Mapowanie DIP i ROM SSC w MAME](https://github.com/mamedev/mame/blob/master/src/devices/bus/a2bus/a2ssc.cpp)
 - [Rockwell R6551 — reset sprzętowy](https://pure.tue.nl/ws/portalfiles/portal/4296653/8700500.pdf#page=44)

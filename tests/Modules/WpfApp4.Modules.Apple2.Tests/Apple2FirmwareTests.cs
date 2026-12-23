@@ -1,5 +1,6 @@
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Machines.Apple2;
 using WpfApp4.Modules.Apple2.Services;
@@ -113,6 +114,18 @@ public sealed class Apple2FirmwareTests
             Assert.True(Apple2FirmwareLoader.TryReadSilentypeRom(path, out byte[] loaded));
             Assert.True(session.ConfigureSilentypeRom(loaded));
             Assert.True(session.SetSilentypeCard(true));
+            Apple2SilentypeCard card = (Apple2SilentypeCard)typeof(Apple2EmulatorSession)
+                .GetField("_silentypeCard", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(session)!;
+            for (int bit = 15; bit >= 0; bit--) card.WriteIo(1, (byte)(2 | ((0x0200 >> bit) & 1)));
+            card.WriteIo(1, 0x10);
+            card.Advance(400);
+            card.WriteIo(1, 0);
+            card.WriteIo(1, 0x10);
+            Assert.Equal(1, card.PageCount);
+            Assert.False(session.SetPrinter("fx80"));
+            Assert.Null(session.PrinterStatus);
+            Assert.Empty(session.RawPrintout());
+            Assert.Empty(session.RenderPrintout());
             Assert.True(session.SetSilentypeCard(false));
 
             byte[] serialRom = Enumerable.Range(0, Apple2SuperSerialCard.RomLength).Select(value => (byte)(value ^ 0x5A)).ToArray();

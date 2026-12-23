@@ -141,9 +141,7 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
             lock (_sync)
                 return _printerHost.Status is { } status
                     ? new PrinterStatus(status.ProfileId, status.Name, null, status.BytesReceived, status.Overflowed)
-                    : _silentypeCard is { } card
-                        ? new PrinterStatus("silentype", "Apple Silentype", 1, card.PageCount, false, "pages")
-                        : null;
+                    : null;
         }
     }
     public bool IsRecordingWav => _wavRecorder.IsRecording;
@@ -477,7 +475,6 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
             case Apple2Expansions.SilentypeId:
                 if (_silentypeRom is null) return false;
                 _silentypeCard = new Apple2SilentypeCard(_silentypeRom);
-                _silentypeCard.Printed += OnPrinterHostChanged;
                 _machine.Bus.Expansions.Insert(slot, _silentypeCard);
                 return true;
             case Apple2Expansions.SuperSerialId:
@@ -752,7 +749,6 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
                 if (_silentypeRom is not null)
                 {
                     _silentypeCard = new Apple2SilentypeCard(_silentypeRom);
-                    _silentypeCard.Printed += OnPrinterHostChanged;
                     _machine.Bus.Expansions.Insert(Apple2SilentypeCard.Slot, _silentypeCard);
                 }
                 _machine.Reset();
@@ -1492,10 +1488,18 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
     public void StartWavRecording(string filePath) { lock (_sync) _wavRecorder.Start(filePath, SampleRate); }
     public string? StopWavRecording() { lock (_sync) return _wavRecorder.Stop(); }
 
-    public bool SetPrinter(string? profileId) => _printerHost.SetPrinter(profileId);
+    public bool SetPrinter(string? profileId)
+    {
+        lock (_sync)
+        {
+            if (profileId is not null && _machine.Bus.Expansions.GetCard(_parallelPrinterSlot) is { } card
+                && card is not Apple2ParallelPrinterCard) return false;
+            return _printerHost.SetPrinter(profileId);
+        }
+    }
     public IReadOnlyList<PrintoutPage> RenderPrintout()
     {
-        lock (_sync) return [.. _printerHost.RenderPrintout(), .. _silentypeCard?.RenderPrintout() ?? []];
+        lock (_sync) return _printerHost.RenderPrintout();
     }
     public byte[] RawPrintout() => _printerHost.RawPrintout();
     public IReadOnlyList<string> SavePrintout(string filePath)
@@ -1508,7 +1512,6 @@ public sealed class Apple2EmulatorSession : IRasterMachineSession, IMediaHolder,
         lock (_sync)
         {
             _printerHost.Clear();
-            _silentypeCard?.ClearPrintout();
         }
         OnPrinterHostChanged();
     }

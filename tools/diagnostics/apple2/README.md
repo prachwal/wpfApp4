@@ -56,7 +56,7 @@ Model ogranicza też czas grzania do około 10 ms zgodnie z
 [relacją Andy’ego Hertzfelda](https://www.folklore.org/What_Hath_Woz_Wrought.html).
 Przebieg elektryczny i parametry cieplne wymagają pomiaru sprzętowego.
 
-Wprowadź `SILENTYPE-PATTERN.bas` w Applesoft BASIC. Z kartą Silentype w slocie 1 wybierz `PR#1` i wykonaj `RUN`. Zachowaj wydruk oraz stronę z emulatora. Zanotuj papier, ustawienia i model drukarki.
+Na rzeczywistym sprzęcie wprowadź `SILENTYPE-PATTERN.bas` w Applesoft BASIC. Z kartą Silentype w slocie 1 wybierz `PR#1` i wykonaj `RUN`. Zachowaj wydruk i zanotuj papier, ustawienia oraz model drukarki. Eksperymentalny model emulatora nie eksportuje stron przez UI/MCP.
 
 Zeskanuj wydruk bez automatycznego kontrastu. Przeskaluj oba obrazy do 60 dpi, wyrównaj początek strony i zapisz jako 8-bitowe PGM. Narzędzie porównuje gęstość optyczną, szukając przesunięcia do czterech pikseli w obu osiach.
 
