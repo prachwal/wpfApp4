@@ -405,20 +405,26 @@ public sealed partial class Cpu8086
     }
 
     // perf-reviewed 2026-12-22: Release PUSH/POP/JMP, 250k steps, median of three best-of-5 runs:
-    // fast 46.13→44.23 ms, exact 87.94→93.89 ms, 0 B; bus handoff now follows stack microcode.
+    // fast 30.23→30.48 ms, exact 74.13→71.20 ms, 0 B; 8088 follows the stack bus trace.
     // The stack microcode requests the bus after opcode handoff. PUSH first computes
     // SP-2, while POP requests the read in its first microinstruction.
     private void PushOperand16(ushort value)
     {
-        if (_exactTimingEnabled) _euBusRequestTState = _stepTraceTState + 4;
+        if (!_exactTimingEnabled) { Push16(value); return; }
+        _euBusRequestTState = _stepTraceTState + 4;
         ConsumeEuMemoryRequest();
-        Push16(value, deferT4: _exactTimingEnabled);
+        Push16(value, deferT4: true);
+        if (_is8088) _exactStepCyclesFollowTrace = true;
     }
 
     private ushort PopOperand16()
     {
-        if (_exactTimingEnabled) _euBusRequestTState = _stepTraceTState + 2;
-        return Pop16();
+        if (!_exactTimingEnabled) return Pop16();
+        // A preceding deferred write still owns T4 during the next opcode handoff.
+        _euBusRequestTState = _stepTraceTState + (_is8088 && !_pendingDataBusT4 ? 1 : 2);
+        ushort value = Pop16();
+        if (_is8088) _exactStepCyclesFollowTrace = true;
+        return value;
     }
 
     /// <summary>PUSH SP specifically pushes the value AFTER decrementing (its own new value) — the

@@ -261,6 +261,42 @@ public sealed class BiuEuTests(ITestOutputHelper output)
         Assert.Equal(cycles, cpu.Step().Cycles);
     }
 
+    // SST 8088 v2: the final PUSH write overlaps the next opcode handoff.
+    [Theory]
+    [InlineData(0x50, true, 15, 8)]
+    [InlineData(0x50, false, 14, 7)]
+    [InlineData(0x58, true, 12, 4)]
+    [InlineData(0x58, false, 13, 5)]
+    public void StackRegister_ShouldFollowBusTrace(byte opcode, bool fullQueue, int cycles, int transferStart)
+    {
+        var ram = new Ram();
+        new byte[] { opcode, 0x90, 0x90, 0x90, 0x90 }.CopyTo(ram.Memory, 0x500);
+        var cpu = new Cpu8086(ram, ram, is8088: true, exactTimingEnabled: true);
+        cpu.SetRegister("CS", 0); cpu.SetRegister("SS", 0); cpu.SetRegister("SP", 0x1000);
+        cpu.Jump(0x500);
+        cpu.LoadPrefetchQueue(fullQueue ? ram.Memory.AsSpan(0x500, 4) : []);
+        if (!fullQueue) cpu.PrimeEmptyQueueInstruction();
+
+        Assert.Equal(cycles, cpu.Step().Cycles);
+        string bus = opcode == 0x50 ? "MEMW" : "MEMR";
+        string address = opcode == 0x50 ? "00FFE" : "01000";
+        Assert.Contains(cpu.LastStepBusTrace, s => s.StartsWith($"{transferStart}:{bus}:T1:{address}:", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(0x50, 11)]
+    [InlineData(0x58, 9)]
+    public void StackRegister_On8086_ShouldRetainExistingTiming(byte opcode, int cycles)
+    {
+        var ram = new Ram();
+        new byte[] { opcode, 0x90, 0x90, 0x90, 0x90, 0x90 }.CopyTo(ram.Memory, 0x500);
+        var cpu = new Cpu8086(ram, ram, is8088: false, exactTimingEnabled: true);
+        cpu.SetRegister("CS", 0); cpu.SetRegister("SS", 0); cpu.SetRegister("SP", 0x1000);
+        cpu.Jump(0x500);
+        cpu.LoadPrefetchQueue(ram.Memory.AsSpan(0x500, 6));
+        Assert.Equal(cycles, cpu.Step().Cycles);
+    }
+
     [Fact]
     public void PushPopSegment_ShouldAllowPrefetchBeforeStackTransfers()
     {

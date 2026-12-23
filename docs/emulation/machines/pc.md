@@ -183,6 +183,18 @@ z pięciu przebiegów, wyniósł 35,03 → 35,54 ms w trybie szybkim i
 pozostały narzut dokładnego trybu obejmuje dodatkowe planowanie zdarzeń magistrali.
 Pozostałe rozbieżności wymagają dalszego porównania śladów sprzętowych.
 
+Etap stosu 8088 kończy `PUSH` w chwili ostatniego T3 zapisu i wcześniej
+zgłasza odczyt `POP`, uwzględniając odroczony T4 poprzedniego zapisu.
+Na 230 000 wektorach SST `PUSH`/`POP` zgodność funkcjonalna, taktów i pełnych
+śladów wynosi 100% wobec wcześniejszych 100%/58,7%/58,7%.
+W źródłowym 8088 MPH uzyskano 6256/6620 cykli bez/z odświeżaniem wobec
+poprzednich 6271/6635 i sprzętowych 6328/6676. W MCP wynik wyniósł 1657 PIT
+`FALSE`. Poprzedni nadmiar cykli stosu częściowo kompensował niedobór innych
+instrukcji. Bramka 8088 MPH pozostaje otwarta.
+Pomiar Release `PUSH/POP/JMP`, 250 000 kroków, mediana trzech najlepszych
+z pięciu przebiegów, wyniósł 30,23 → 30,48 ms w trybie szybkim i
+74,13 → 71,20 ms w dokładnym, 0 B alokacji.
+
 Źródła [CGA](https://book.martypc.net/display-graphics/cga),
 [czasy dostępu CGA](https://www.reenigne.org/blog/the-cga-wait-states/),
 [pomiar CPU 8088 MPH](https://martypc.blogspot.com/2023/08/the-8088mph-cpu-test.html),
