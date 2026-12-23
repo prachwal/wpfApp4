@@ -281,6 +281,12 @@ public sealed partial class Cpu8086
         Opcodes.Register(0xFF, (byte)0x9F, opcode => // LAHF: low byte of flags -> AH
         {
             _state.AH = (byte)((_state.SF ? 0x80 : 0) | (_state.ZF ? 0x40 : 0) | (_state.AF ? 0x10 : 0) | (_state.PF ? 0x04 : 0) | 0x02 | (_state.CF ? 0x01 : 0));
+            if (_exactTimingEnabled && !_is8088)
+            {
+                // LAHF takes two clocks in the 8086 microcode (Reenigne's disassembly).
+                AdvancePrefetchCycles(2);
+                _exactStepCyclesFollowTrace = true;
+            }
         });
 
         Opcodes.Register(0xFF, (byte)0xD7, opcode => _state.AL = ReadMem8(_segmentOverride ?? _state.DS, (ushort)(_state.BX + _state.AL))); // XLAT

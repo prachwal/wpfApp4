@@ -252,7 +252,8 @@ public sealed partial class Cpu8086
 
     private void Aaa()
     {
-        if ((_state.AL & 0x0F) > 9 || _state.AF)
+        bool adjust = (_state.AL & 0x0F) > 9 || _state.AF;
+        if (adjust)
         {
             // Real silicon adjusts AH and AL independently (AH+1, AL=(AL+6)&0x0F) — adding 0x106 to
             // the whole of AX instead is wrong when AL+6 carries out of the low nibble (AL in 0xFA-0xFF).
@@ -267,11 +268,13 @@ public sealed partial class Cpu8086
             _state.AF = false;
             _state.CF = false;
         }
+        CompleteAsciiAdjustTiming(adjust);
     }
 
     private void Aas()
     {
-        if ((_state.AL & 0x0F) > 9 || _state.AF)
+        bool adjust = (_state.AL & 0x0F) > 9 || _state.AF;
+        if (adjust)
         {
             // Same independent AH/AL adjustment as AAA (see above).
             _state.AH = (byte)(_state.AH - 1);
@@ -285,6 +288,17 @@ public sealed partial class Cpu8086
             _state.AF = false;
             _state.CF = false;
         }
+        CompleteAsciiAdjustTiming(adjust);
+    }
+
+    // perf-reviewed 2026-12-23: 8086 AAA/AAS/JMP, 100k steps, Release, 0 B.
+    // Exact 25.3→27.3 ms for both; additional traced clocks model the microcode branches.
+    private void CompleteAsciiAdjustTiming(bool adjusted)
+    {
+        if (!_exactTimingEnabled || _is8088) return;
+        // The 8086 AAA/AAS microcode takes an additional clock on the no-adjust path.
+        AdvancePrefetchCycles(adjusted ? 8 : 9);
+        _exactStepCyclesFollowTrace = true;
     }
 
     // perf-reviewed 2026-12-22: AAM/JMP Release, 250k steps, median of three best-of-5:

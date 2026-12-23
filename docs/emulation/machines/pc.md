@@ -337,18 +337,28 @@ z pięciu przebiegów, wyniósł 30,23 → 30,48 ms w trybie szybkim i
   stosu. Kolejność potwierdza [analiza mikroprogramu przerwań](https://www.righto.com/2023/02/8086-interrupt.html).
 
   Ze względu na fazę wejścia 121 przypadków z pustą kolejką wyłączono
-  z porównania czasu. Spośród 6 749 pozostałych 1 293 miały inną liczbę
-  taktów. W 1 368 przypadkach różnił się tylko czas początku transferu T1,
-  a w 1 664 także sekwencja rodzaju lub adresu transferu. Porównanie obejmuje
-  CODE/MEMR/MEMW i adresy T1. Nie sprawdza jeszcze linii BHE, danych magistrali
-  ani wszystkich faz. W tych wektorach brak końcowego `QUEU`, więc kolejki
+  z porównania czasu. Spośród 6 749 pozostałych 1 222 miały inną liczbę
+  taktów. W 1 378 przypadkach różnił się tylko czas początku transferu T1,
+  a w 1 624 także sekwencja rodzaju lub adresu transferu. Porównanie obejmuje
+  CODE/MEMR/MEMW, adresy T1 i BHE dla transferów zgodnych pozycyjnie co do
+  rodzaju i adresu. W 21 833 takich transferach BHE było zgodne. Dane magistrali
+  i pozostałe fazy nie są jeszcze porównywane. W tych wektorach brak końcowego `QUEU`, więc kolejki
   końcowej nie porównano. Granica śladu SST zaczyna się od pobrania pierwszego
   bajtu z kolejki i kończy przed kolejnym. Rozbieżności mogą wynikać także
   z fazy przygotowania BIU w stanie początkowym.
 
-  W pełnej próbie 714 942 wektorów 8088 zgodne były wszystkie funkcje,
-  590 748 cykli i 571 005 pełnych śladów. Wyniki każdego opcode są
-  identyczne z poprzednim commitem.
+  Odczyt nieparzystego bajtu wybiera tylko górny bank zgodnie z A0/BHE.
+  Poprawiono też czas LAHF oraz obu ścieżek AAA/AAS na podstawie
+  [deasemblacji mikrokodu](https://www.reenigne.org/blog/8086-microcode-disassembled/)
+  i śladów SST. [Opis Intel 8086](https://datasheets.chipdb.org/Intel/x86/808x/datashts/8086/231455-005.pdf)
+  wyjaśnia podział pamięci na banki.
+
+  Poprzednia próba obejmowała 714 942 wektory 8088. W próbie
+  [SST 8088](https://github.com/SingleStepTests/8088/tree/c31d3b082796236f73c30b1b724bb8d3580cd445/v2)
+  z przypiętego wydania przebadano 850 000 wektorów. HEAD i zmieniony rdzeń
+  uzyskały po 850 000 zgodnych funkcji, 694 333 cykle i 668 047 pełnych śladów.
+  Wyniki każdego opcode były identyczne. Manifest SHA256 przechowywano lokalnie
+  wraz z wektorami.
 
   Raport 8088 zapisuje się domyślnie w katalogu tymczasowym procesu.
   Aby porównać przebiegi, ustaw `TEMP` na osobny istniejący katalog i po
@@ -358,8 +368,8 @@ z pięciu przebiegów, wyniósł 30,23 → 30,48 ms w trybie szybkim i
   Odczyt raportu z innego katalogu tymczasowego może zwrócić stary wynik.
 
   Pięć rozruchów MCP z resetem po poprawce dało kolejno `TRUE`,
-  `FALSE` (1667 PIT), `TRUE`, `TRUE`, `TRUE` dla 8088 MPH. Przed poprawką
-  trzy z pięciu prób zwróciły `TRUE`. Wynik pozostaje
+  `TRUE`, `FALSE` (1667 PIT), `TRUE`, `TRUE` dla 8088 MPH.
+  W poprzednim checkpointcie trzy z pięciu rozruchów zwróciły `TRUE`. Wynik pozostaje
   blisko dolnej granicy 1668–1688. Sam test wyświetla liczbę tylko dla
   niezgodności. Przyczyna rozrzutu fazy wymaga osobnego śladu PIT i DMA.
   Pełna zgodność cykli 8086 i stabilna bramka MPH pozostają otwarte.

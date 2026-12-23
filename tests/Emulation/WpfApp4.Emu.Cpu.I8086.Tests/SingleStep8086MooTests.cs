@@ -30,6 +30,8 @@ public sealed partial class SingleStep8086Tests
             var busMismatch = 0;
             var busTimingOnly = 0;
             var busSequenceMismatch = 0;
+            var bheCompared = 0;
+            var bheMismatch = 0;
             var queueMismatch = 0;
             var queueCompared = 0;
             var emptyQueue = 0;
@@ -94,10 +96,19 @@ public sealed partial class SingleStep8086Tests
                      s.Contains(":MEMW:", StringComparison.Ordinal))).ToArray();
                 var expectedBus = vector.BusStarts.Select(s => $"{s.Cycle}:{s.Status}:T1:{s.Address:X5}:").ToArray();
                 var busDiff = !actualBus.SequenceEqual(expectedBus);
+                var starts = cpu.LastStepBusStarts.ToArray();
                 var queueDiff = vector.Final.HasQueue && !cpu.CopyPrefetchQueue().SequenceEqual(vector.Final.Queue);
                 if (!comparable) emptyQueue++;
                 else
                 {
+                    for (var i = 0; i < Math.Min(starts.Length, vector.BusStarts.Length); i++)
+                    {
+                        var actual = starts[i];
+                        var expected = vector.BusStarts[i];
+                        if (actual.Status != expected.Status || actual.Address != expected.Address) continue;
+                        bheCompared++;
+                        if (actual.Bhe != expected.Bhe) bheMismatch++;
+                    }
                     if (delta != 0) cycle++;
                     absoluteCycleError += Math.Abs(delta);
                     signedCycleError += delta;
@@ -131,12 +142,12 @@ public sealed partial class SingleStep8086Tests
             }
             results.Add(new { file = Path.GetFileName(file), count = vectors.Count, functional, executionErrors, emptyQueue,
                 cycleMismatch = cycle, absoluteCycleError, signedCycleError, busMismatch, busTimingOnly,
-                busSequenceMismatch, queueCompared, queueMismatch,
+                busSequenceMismatch, bheCompared, bheMismatch, queueCompared, queueMismatch,
                 functionalSamples, samples });
         }
         Assert.True(total > 0);
         var report = new { cpu = "8086", busWidth = 16, format = "MOO 1.2", total, revokedCount,
-            scope = "T1 status/address only; BHE reported, not compared. Empty queues excluded from timing.",
+            scope = "T1 status/address and BHE on positionally matching transfers; empty queues excluded from timing.",
             results };
         var json = JsonSerializer.Serialize(report, ReportOptions);
         var path = Environment.GetEnvironmentVariable("WPFAPP_SST8086_MOO_REPORT");

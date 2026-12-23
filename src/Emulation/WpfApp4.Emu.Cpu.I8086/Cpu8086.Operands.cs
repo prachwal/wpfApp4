@@ -176,6 +176,7 @@ public sealed partial class Cpu8086
         }
     }
 
+    // perf-reviewed 2026-12-23: odd-word MOV/JMP, 100k steps, 8086 exact 36.9→37.2 ms, 0 B.
     private ushort ReadBusWordTransfer(ushort segment, ushort offset)
     {
         var address = PhysicalAddress(segment, offset);
@@ -188,16 +189,12 @@ public sealed partial class Cpu8086
             }
             else
             {
-                var firstAddress = (uint)PhysicalAddress(segment, (ushort)(offset - 1));
                 var traceAddress = (uint)address;
                 low = 0;
                 for (var phase = 1; phase <= 4; phase++)
                 {
                     if (phase == 3)
-                    {
-                        _ = _bus.Read(firstAddress);
                         low = _bus.Read((uint)address);
-                    }
                     RecordBusTState(phase <= 2 ? "MEMR" : "PASV", phase, traceAddress, phase == 3 ? low : null);
                 }
             }
@@ -215,7 +212,7 @@ public sealed partial class Cpu8086
                 lowByte = _bus.Read(alignedAddress);
                 highByte = _bus.Read((uint)PhysicalAddress(segment, (ushort)(offset + 1)));
             }
-            RecordBusTState(phase <= 2 ? "MEMR" : "PASV", phase, alignedAddress, phase == 3 ? lowByte : null);
+            RecordBusTState(phase <= 2 ? "MEMR" : "PASV", phase, alignedAddress, phase == 3 ? lowByte : null, wordTransfer: true);
         }
         return (ushort)(lowByte | (highByte << 8));
     }
@@ -249,7 +246,7 @@ public sealed partial class Cpu8086
                 _bus.Write(address, (byte)value);
                 _bus.Write((uint)PhysicalAddress(segment, (ushort)(offset + 1)), (byte)(value >> 8));
             }
-            RecordBusTState(phase <= 2 ? "MEMW" : "PASV", phase, address, phase == 3 ? (byte)value : null);
+            RecordBusTState(phase <= 2 ? "MEMW" : "PASV", phase, address, phase == 3 ? (byte)value : null, wordTransfer: true);
         }
         if (deferFinalT4)
         {
@@ -308,7 +305,7 @@ public sealed partial class Cpu8086
         return (ushort)((high << 8) | low);
     }
 
-    // perf-reviewed 2026-12-22: PC 3M-cycle Release loop, exact 57.53 -> 60.37 ms, fast 46.22 -> 44.94 ms, 0 B (best of five).
+    // perf-reviewed 2026-12-23: odd-word MOV/JMP, 100k steps, 8086 exact 36.9→37.2 ms, 0 B.
     private byte ReadInstructionByte(bool currentCycleQueuePop)
     {
         if (_prefetchCount != 0)
@@ -358,8 +355,7 @@ public sealed partial class Cpu8086
         }
 
         var address = PhysicalAddress(_state.CS, _state.IP);
-        var busOffset = !_is8088 && (_state.IP & 1) != 0 ? (ushort)(_state.IP - 1) : _state.IP;
-        var busAddress = (uint)PhysicalAddress(_state.CS, busOffset);
+        var busAddress = (uint)address;
         // The T2 prefetch decision must use this fetch, including when the EU
         // requested it directly from an empty queue.
         _prefetchTransferSegment = _state.CS;
@@ -380,12 +376,12 @@ public sealed partial class Cpu8086
                 }
                 else
                 {
-                    if (!_is8088) _ = _bus.Read(busAddress);
                     fetched = _bus.Read((uint)address);
                 }
                 data = fetched;
             }
-            RecordBusTState(phase <= 2 ? "CODE" : "PASV", phase, busAddress, data);
+            RecordBusTState(phase <= 2 ? "CODE" : "PASV", phase, busAddress, data,
+                _prefetchTransferByteCount == 2);
         }
         CompletePrefetchTransfer();
         return fetched;

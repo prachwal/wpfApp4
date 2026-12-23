@@ -144,6 +144,10 @@ public sealed partial class Cpu8086 : IDebuggableCpu, IInterruptible, ICpuInstru
     internal int PrefetchTransferPhase => _prefetchTransferPhase;
 
     internal IReadOnlyList<string> LastStepBusTrace => _lastStepBusTrace.ConvertAll(static entry => entry.ToString());
+    internal readonly record struct BusStart(int Cycle, string Status, uint Address, byte Bhe);
+    internal IEnumerable<BusStart> LastStepBusStarts => _lastStepBusTrace
+        .Where(static entry => entry.Phase == 1 && entry.Bus is "CODE" or "MEMR" or "MEMW")
+        .Select(static entry => new BusStart(entry.TState, entry.Bus, entry.Address, entry.Bhe));
 
     internal byte? PendingOpcode => _hasPendingOpcode ? _pendingOpcode : null;
 
@@ -379,9 +383,12 @@ public sealed partial class Cpu8086 : IDebuggableCpu, IInterruptible, ICpuInstru
         FillPrefetchQueue(cycles);
     }
 
-    private void RecordBusTState(string bus, int phase, uint address, byte? data = null)
+    // perf-reviewed 2026-12-23: odd-word MOV/JMP, 100k steps, Release, 0 B:
+    // 8086 fast 16.0→15.9 ms, exact 36.9→37.2; 8088 fast 16.0→16.2, exact 39.6→39.5.
+    private void RecordBusTState(string bus, int phase, uint address, byte? data = null, bool wordTransfer = false)
     {
-        _lastStepBusTrace.Add(new BusTState(_stepTraceTState, bus, phase, address, data is { } value ? value : -1));
+        byte bhe = (byte)(wordTransfer || (address & 1) != 0 ? 0 : 1);
+        _lastStepBusTrace.Add(new BusTState(_stepTraceTState, bus, phase, address, data is { } value ? value : -1, bhe));
         if (phase == 2 && bus is "CODE" or "MEMR" or "MEMW" && _busPreparationOwner == BusOwner.None && !_euBusRequestPending)
             TryStartPrefetchPreparation(initializeQueue: false, duringTransfer: bus == "CODE", startAtTs: bus != "CODE");
         _stepTraceTState++;
@@ -399,7 +406,7 @@ public sealed partial class Cpu8086 : IDebuggableCpu, IInterruptible, ICpuInstru
     /// zatrzymany procesor (HLT) w trybie dokładnego czasu produkuje takt bezczynny co 2 cykle, więc łańcuchy
     /// tworzone na bieżąco dawały ok. 270 MB/s śmieci w bezczynnym DOS-ie. Phase 0 oznacza bezczynny takt Ti.
     /// </summary>
-    private readonly record struct BusTState(int TState, string Bus, int Phase, uint Address, int Data)
+    private readonly record struct BusTState(int TState, string Bus, int Phase, uint Address, int Data, byte Bhe = 1)
     {
         public override string ToString() => Phase == 0
             ? $"{TState}:{Bus}:Ti"
@@ -513,24 +520,15 @@ public sealed partial class Cpu8086 : IDebuggableCpu, IInterruptible, ICpuInstru
 
     private void RecordPrefetchTransferTState(int phase)
     {
-        var busOffset = !_is8088 && (_prefetchTransferOffset & 1) != 0
-            ? (ushort)(_prefetchTransferOffset - 1)
-            : _prefetchTransferOffset;
-        var busAddress = (uint)PhysicalAddress(_prefetchTransferSegment, busOffset);
+        // A byte fetched from an odd address uses the high bank with A0=1.
+        // The address latch retains that odd address even though the bank pair shares A19:A1.
+        var busAddress = (uint)PhysicalAddress(_prefetchTransferSegment, _prefetchTransferOffset);
         byte? busData = null;
         if (phase == 3)
         {
-            if (!_is8088 && (_prefetchTransferOffset & 1) != 0)
-            {
-                _ = _bus.Read((uint)PhysicalAddress(_prefetchTransferSegment, (ushort)(_prefetchTransferOffset - 1)));
-                _prefetchTransferLow = _bus.Read((uint)PhysicalAddress(_prefetchTransferSegment, _prefetchTransferOffset));
-            }
-            else
-            {
-                _prefetchTransferLow = _bus.Read((uint)PhysicalAddress(_prefetchTransferSegment, _prefetchTransferOffset));
-                if (_prefetchTransferByteCount == 2)
-                    _prefetchTransferHigh = _bus.Read((uint)PhysicalAddress(_prefetchTransferSegment, (ushort)(_prefetchTransferOffset + 1)));
-            }
+            _prefetchTransferLow = _bus.Read(busAddress);
+            if (_prefetchTransferByteCount == 2)
+                _prefetchTransferHigh = _bus.Read((uint)PhysicalAddress(_prefetchTransferSegment, (ushort)(_prefetchTransferOffset + 1)));
             busData = _prefetchTransferLow;
         }
         else if (phase == 4)
@@ -540,7 +538,7 @@ public sealed partial class Cpu8086 : IDebuggableCpu, IInterruptible, ICpuInstru
                 EnqueuePrefetchByte(_prefetchTransferSegment, (ushort)(_prefetchTransferOffset + 1), _prefetchTransferHigh);
         }
         _prefetchTransferPhase = phase;
-        RecordBusTState(phase <= 2 ? "CODE" : "PASV", phase, busAddress, busData);
+        RecordBusTState(phase <= 2 ? "CODE" : "PASV", phase, busAddress, busData, _prefetchTransferByteCount == 2);
     }
 
     private void CompletePrefetchTransfer()
