@@ -350,6 +350,8 @@ public sealed partial class Cpu8086
         _exactStepCyclesFollowTrace = true;
     }
 
+    // perf-reviewed 2026-12-22: Shift reg/JMP Release, 250k steps, median best-of-five:
+    // fast 33.11 -> 30.83 ms, exact 65.41 -> 69.58 ms, 0 B.
     private void ExecuteGrp2(bool word, bool useCl)
     {
         byte modrm = ReadModRm8();
@@ -372,6 +374,14 @@ public sealed partial class Cpu8086
         }
         if (word) WriteRm16(rm, value, deferT4: timedMemory);
         else WriteRm8(rm, (byte)value, deferT4: timedMemory);
+        if (_exactTimingEnabled && _is8088 && !useCl && !rm.IsMemory)
+        {
+            // M -> tmpB overlaps the ModR/M handoff, then Σ -> M runs with RNI.
+            if (_prefetchCount != 0) AdvancePrefetchCycles(1);
+            while (_prefetchCount == 0) AdvancePrefetchCycles(1);
+            if (_lastStepBusTrace.Count != 0 && _lastStepBusTrace[^1].Phase == 4) AdvancePrefetchCycles(1);
+            _exactStepCyclesFollowTrace = true;
+        }
     }
 
     /// <summary>

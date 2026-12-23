@@ -207,6 +207,20 @@ z pięciu przebiegów, wyniósł 30,23 → 30,48 ms w trybie szybkim i
     serii po pięć przebiegów, wyniósł 36,37 → 35,31 ms w trybie szybkim
     i 113,09 → 112,38 ms w dokładnym, 0 B alokacji.
 
+  Dla rejestrowych przesunięć `D0`/`D1` 8088 model uwzględnia nakładanie
+  mikrooperacji na pobranie ModR/M i oczekiwanie na kolejny kod. Na 15 065
+  wektorach rejestrowych zgodność funkcji, taktów i pełnych śladów wynosi
+  100%. Cały zestaw 60 000 wektorów daje 100% funkcji i 78,9% taktów oraz
+  śladów wobec wcześniejszych 66,4%. Formy pamięciowe pozostają częściowe.
+  W 8088 MPH czasy rejestrowych przesunięć odpowiadają śladowi sprzętowemu,
+  a formy pamięciowe są krótsze o dwa takty na operację. Suma nadal wynosi
+  6256/6620 cykli bez/z odświeżaniem wobec sprzętowych 6328/6676.
+  Próba MCP 8088 MPH na profilu 5150 CGA pokazuje 1658 taktów PIT,
+  nadal poniżej wymaganego okna 1668–1688.
+  Pomiar Release przesunięć rejestrowych i `JMP`, 250 000 kroków, mediana
+  trzech serii po pięć przebiegów, wyniósł 33,11 → 30,83 ms w trybie szybkim
+  i 65,41 → 69,58 ms w dokładnym, 0 B alokacji.
+
 Źródła [CGA](https://book.martypc.net/display-graphics/cga),
 [czasy dostępu CGA](https://www.reenigne.org/blog/the-cga-wait-states/),
 [pomiar CPU 8088 MPH](https://martypc.blogspot.com/2023/08/the-8088mph-cpu-test.html),

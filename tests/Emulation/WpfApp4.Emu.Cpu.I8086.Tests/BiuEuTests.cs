@@ -180,6 +180,39 @@ public sealed class BiuEuTests(ITestOutputHelper output)
         Assert.True(nextFetch < read, $"Next code fetch {nextFetch}, memory read {read}");
     }
 
+    // SST 8088 v2 D0/D1 register shifts, with full and empty queues.
+    [Theory]
+    [InlineData(0xD0, false, 2)]
+    [InlineData(0xD0, true, 8)]
+    [InlineData(0xD1, false, 2)]
+    [InlineData(0xD1, true, 8)]
+    public void ShiftRegister_ShouldWaitForTheNextOpcode(byte opcode, bool empty, int cycles)
+    {
+        var ram = new Ram();
+        new byte[] { opcode, 0xC0, 0x90, 0x90, 0x90, 0x90 }.CopyTo(ram.Memory, 0x500);
+        var cpu = new Cpu8086(ram, ram, is8088: true, exactTimingEnabled: true);
+        cpu.SetRegister("CS", 0); cpu.SetRegister("AX", 1); cpu.Jump(0x500);
+        cpu.LoadPrefetchQueue(empty ? [] : ram.Memory.AsSpan(0x500, 4));
+        if (empty) cpu.PrimeEmptyQueueInstruction();
+
+        Assert.Equal(cycles, cpu.Step().Cycles);
+        Assert.Equal(2, cpu.GetRegister("AX"));
+    }
+
+    [Theory]
+    [InlineData(0xD0)]
+    [InlineData(0xD1)]
+    public void ShiftRegister_On8086_ShouldRetainExistingTiming(byte opcode)
+    {
+        var ram = new Ram();
+        new byte[] { opcode, 0xC0, 0x90, 0x90 }.CopyTo(ram.Memory, 0x500);
+        var cpu = new Cpu8086(ram, ram, is8088: false, exactTimingEnabled: true);
+        cpu.SetRegister("CS", 0); cpu.SetRegister("AX", 1); cpu.Jump(0x500);
+
+        Assert.Equal(2, cpu.Step().Cycles);
+        Assert.Equal(2, cpu.GetRegister("AX"));
+    }
+
     // SST 8088 v2 D0.4/D1.4: direct-address SHL reads before writing and permits a code fetch between them.
     [Theory]
     [InlineData(0xD0, 21)]
