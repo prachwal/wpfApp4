@@ -58,6 +58,7 @@ public sealed partial class Cpu80286 : IDebuggableCpu, IInterruptible, IPicInter
     // TF-based 8088-variant test). This flag defers the pending trap by one instruction.
     private bool _suppressSingleStep;
     private int _extraCyclesThisStep;
+    private bool _eaExtraCycleThisStep;
     private readonly byte[] _prefetchBytes = new byte[6];
     private readonly ushort[] _prefetchOffsets = new ushort[6];
     private readonly ushort[] _prefetchSegments = new ushort[6];
@@ -700,6 +701,7 @@ public sealed partial class Cpu80286 : IDebuggableCpu, IInterruptible, IPicInter
         try
         {
             _extraCyclesThisStep = 0;
+            _eaExtraCycleThisStep = false;
             var maskableInterruptShadow = _maskableInterruptShadow;
 
             if (_state.PendingNmi)
@@ -1228,6 +1230,8 @@ public sealed partial class Cpu80286 : IDebuggableCpu, IInterruptible, IPicInter
             return;
         }
         int baseCycles = BaseCycles.TryResolve(opcode, out var cost) ? cost : 0;
+        if (_eaExtraCycleThisStep && !(_exactTimingEnabled && _exactStepCyclesFollowTrace))
+            _extraCyclesThisStep++;
         LastStepCycles = _exactTimingEnabled && _exactStepCyclesFollowTrace
             ? _stepTraceTState
             : baseCycles + _extraCyclesThisStep;

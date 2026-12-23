@@ -576,22 +576,20 @@ public sealed partial class Cpu80286
     /// <summary>The 16-bit ModR/M effective-address table — see docs/emulation/archive/tasks/E24-cpu-80286.md
     /// for the full table this implements, including the mod=00,r/m=110 direct-address exception
     /// (no BP, just a raw disp16) handled as the first branch below.</summary>
+    // perf-reviewed 2026-12-23: exact 20k MOV/JMP steps, no wait/wait 14.0/15.4 ms
+    // recorded previously, 14.5/15.9 ms now; both 0 B. Dhrystone exact 479.4 -> 505.4/s.
     private ushort ComputeEffectiveAddress(int mod, int rm, out ushort defaultSegment, bool scheduleMemoryRead = false)
     {
-        // EA-calculation cost table (docs/emulation/archive/tasks/E24-cpu-80286.md) — added here rather than
-        // at each ModR/M-decoding call site, since every memory operand passes through exactly
-        // once regardless of which instruction is decoding it. Segment-prefix cost is charged
-        // when its byte is decoded, so implicit-memory instructions receive it too.
+        // Intel's 286 instruction timings include address calculation except for
+        // base + index + displacement, which costs one additional clock.
+        _eaExtraCycleThisStep = mod != 0 && rm < 4;
         if (mod == 0 && rm == 6)
         {
             defaultSegment = _state.DS;
             if (scheduleMemoryRead) ScheduleEuMemoryRead(6);
-            AdvancePrefetchCycles(2);
             var low = ReadImm8();
-            AdvancePrefetchCycles(1);
             var high = ReadImm8();
             _extraCyclesThisStep += 6; // displacement only
-            AdvancePrefetchCycles(4);
             return (ushort)((high << 8) | low);
         }
 
@@ -609,35 +607,27 @@ public sealed partial class Cpu80286
             default: baseSum = _state.BX; defaultSegment = _state.DS; eaCost = 5; break; // case 7
         }
 
-        var baseEaCost = eaCost;
-        // +4 whichever addressing shape it is: "Base or Index alone" (5) -> "Displacement +
-        // Base/Index" (9); "Base+Index" (7/8) -> "Base+Index+Displacement" (11/12) — see
-        // E24 implementation report's EA table, every row is exactly +4 apart once a
-        // displacement byte/word is added.
+        // Retain the decoder's bookkeeping value for handlers that subtract it
+        // from their instruction totals. It is not a separate 286 bus delay.
         if (mod == 1)
         {
-            AdvancePrefetchCycles(baseEaCost - 1);
             baseSum = (ushort)(baseSum + (sbyte)ReadImm8());
             eaCost += 4;
             if (scheduleMemoryRead) ScheduleEuMemoryRead(eaCost);
-            AdvancePrefetchCycles(6);
         }
         else if (mod == 2)
         {
-            AdvancePrefetchCycles(baseEaCost - 2);
             var low = ReadImm8(currentCycleQueuePop: true);
-            AdvancePrefetchCycles(1);
             var high = ReadImm8(currentCycleQueuePop: true);
             baseSum = (ushort)(baseSum + (short)((high << 8) | low));
             eaCost += 4;
             if (scheduleMemoryRead) ScheduleEuMemoryRead(eaCost);
-            AdvancePrefetchCycles(6);
         }
         else
         {
             if (scheduleMemoryRead) ScheduleEuMemoryRead(eaCost);
-            AdvancePrefetchCycles(eaCost + 1);
         }
+        if (_eaExtraCycleThisStep) AdvancePrefetchCycles(1);
         _extraCyclesThisStep += eaCost;
         return baseSum;
     }

@@ -69,6 +69,22 @@ Kanał 1 PIT wyzwala odświeżanie AT, które zmienia bit 4 portu 61h. W dokład
 
 Próba MCP z dokładnym taktowaniem uruchomiła FreeDOS i wykonała `A20TEST` oraz `XMSTEST` (`XMS OK`). Lokalny Dhrystone 2.1 Open Watcom `-2 -ms -os -fpc` dał 478,6 przebiegów/s przy 6 MHz i 653,8 przy 8 MHz, po 364 tikach BIOS-u. Próba 8 MHz użyła odizolowanej konfiguracji weryfikatora. Kontrola 8 MHz bez oczekiwania RAM i postojów odświeżania dała 930,3/s, a tryb szybki przy 6 MHz dał 1821,1/s. [Opublikowane wyniki 2.1](https://fossies.org/linux/privat/old/dhrystone-2.1.tar.gz/byperf) dla AT 8 MHz i Microsoft C 5.0 są znacznie wyższe, 1706–1784 zależnie od modelu pamięci i wariantu. Kompilatory i modele pamięci różnią się, a model dokładny wymaga kalibracji, więc wynik nie potwierdza zgodności wydajności. [TOPBENCH](https://gist.github.com/kubilus1/b8d58bb3f86e174238191197fdad99f0) publikuje wyniki 6 i 8 MHz, ale lokalnego programu do tego pomiaru brak.
 
+### Korekta czasu adresowania
+
+W [tabelach Intela 80286](https://bitsavers.trailing-edge.com/components/intel/80286/210498-005_80286_and_80287_Programmers_Reference_Manual_1987.pdf#page=214)
+czas instrukcji obejmuje adresowanie. Dodatkowy takt dotyczy adresu
+base + index + displacement. Usunięto osobne przesuwanie śladu o czasy
+adresowania odziedziczone z modelu 8086. Czasy transferów i kolejki pozostają
+przybliżone.
+
+Na tym samym lokalnym obrazie DOS, BIOS-ie i EGA, przy 6 MHz i 2 MiB,
+Dhrystone w trybie exact wzrósł z 479,4 do 505,4 przebiegów/s, a Landmark
+z 5,422 do 5,423 MHz. Tryb fast dał 1821,1 i 6,177 MHz przed i po zmianie.
+Porównanie z 86Box (1671,8 i 6,083) nadal nie spełnia tolerancji Dhrystone.
+Ślad 5 mln taktów obejmował liczbę instrukcji, cykle CPU i postoje magistrali.
+Model transferu 4 + wait oraz obsługa REP wymagają dalszej weryfikacji.
+Testy CPU 286 i PC w Release oraz rozruch FreeDOS 1.4 przez MCP przeszły.
+
 ## T30 — DMA i czasy dysków
 
 Opcja `exacttiming` włącza postoje DMA oraz przybliżony model obrotu i pozycjonowania napędów AT. Tryb szybki zachowuje dotychczasowe czasy. Transfer DMA bajtu lub słowa obciąża CPU o 10 taktów. Żądania odświeżania pozostają niezależne. Stan oczekującego transferu WD1003 i postojów DMA jest zapisywany w migawce.
