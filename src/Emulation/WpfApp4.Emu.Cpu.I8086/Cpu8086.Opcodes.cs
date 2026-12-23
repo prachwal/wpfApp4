@@ -342,14 +342,15 @@ public sealed partial class Cpu8086
         _exactStepCyclesFollowTrace = true;
     }
 
-    // perf-reviewed 2026-12-22: GRP1/JMP Release, 250k steps, median best-of-five:
-    // fast 36.37 -> 35.31 ms, exact 113.09 -> 112.38 ms, 0 B.
+    // perf-reviewed 2026-12-23: memory GRP1/JMP, 100k steps, median of three best-of-five, 0 B:
+    // 8086 ADD fast 12.97→13.35 ms, exact 34.82→36.53; CMP fast 13.32→13.61, exact 30.22→32.91.
     private void ExecuteGrp1(bool word, bool byteImmediate)
     {
         byte modrm = ReadModRm8();
         int aluOp = (modrm >> 3) & 7;
-        bool timed = _exactTimingEnabled && _is8088;
-        bool timedMemory = timed && (modrm >> 6) != 3;
+        // The memory form overlaps code fetch with the operand read and writeback.
+        bool timedMemory = _exactTimingEnabled && (modrm >> 6) != 3;
+        bool timed = _exactTimingEnabled && (_is8088 || timedMemory);
         var rm = DecodeRm(modrm, scheduleMemoryRead: timedMemory, earlyDirectRead: true);
         if (word)
         {
@@ -377,7 +378,8 @@ public sealed partial class Cpu8086
         }
         if (timedMemory && aluOp == 7)
         {
-            AdvancePrefetchCycles(word && !byteImmediate ? 5 : 4);
+            // The 8086 can fetch both immediate bytes in one bus transfer.
+            AdvancePrefetchCycles(word && !byteImmediate ? (_is8088 ? 5 : 3) : 4);
             _exactStepCyclesFollowTrace = true;
         }
         if (timed && !rm.IsMemory)

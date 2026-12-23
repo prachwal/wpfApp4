@@ -337,11 +337,11 @@ z pięciu przebiegów, wyniósł 30,23 → 30,48 ms w trybie szybkim i
   stosu. Kolejność potwierdza [analiza mikroprogramu przerwań](https://www.righto.com/2023/02/8086-interrupt.html).
 
   Ze względu na fazę wejścia 121 przypadków z pustą kolejką wyłączono
-  z porównania czasu. Spośród 6 749 pozostałych 1 222 miały inną liczbę
-  taktów. W 1 378 przypadkach różnił się tylko czas początku transferu T1,
-  a w 1 624 także sekwencja rodzaju lub adresu transferu. Porównanie obejmuje
+  z porównania czasu. Spośród 6 749 pozostałych 977 miało inną liczbę
+  taktów. W 1 130 przypadkach różnił się tylko czas początku transferu T1,
+  a w 1 073 także sekwencja rodzaju lub adresu transferu. Porównanie obejmuje
   CODE/MEMR/MEMW, adresy T1 i BHE dla transferów zgodnych pozycyjnie co do
-  rodzaju i adresu. W 21 833 takich transferach BHE było zgodne. Dane magistrali
+  rodzaju i adresu. W 23 206 takich transferach BHE było zgodne. Dane magistrali
   i pozostałe fazy nie są jeszcze porównywane. W tych wektorach brak końcowego `QUEU`, więc kolejki
   końcowej nie porównano. Granica śladu SST zaczyna się od pobrania pierwszego
   bajtu z kolejki i kończy przed kolejnym. Rozbieżności mogą wynikać także
@@ -352,6 +352,17 @@ z pięciu przebiegów, wyniósł 30,23 → 30,48 ms w trybie szybkim i
   [deasemblacji mikrokodu](https://www.reenigne.org/blog/8086-microcode-disassembled/)
   i śladów SST. [Opis Intel 8086](https://datasheets.chipdb.org/Intel/x86/808x/datashts/8086/231455-005.pdf)
   wyjaśnia podział pamięci na banki.
+
+  Harmonogram pamięciowego GRP1 uwzględnia pobrania kodu między odczytem
+  a zapisem operandu. [Mikrokod 80–83](https://www.righto.com/2023/07/undocumented-8086-instructions.html)
+  wskazuje wspólną ścieżkę z warunkowym zapisem. W tym samym zbiorze MOO
+  liczba różnic cykli spadła z 1 222 do 977, a sekwencji T1 z 1 624 do 1 073.
+  Wyniki każdego opcode w pełnej próbie 8088 pozostały identyczne.
+  Pomiar Release, 100 000 kroków, mediana trzech serii po pięć przebiegów,
+  dał dla 8086 ADD 12,97 → 13,35 ms w trybie szybkim i 34,82 → 36,53 ms
+  w dokładnym. Dla CMP było to 13,32 → 13,61 i 30,22 → 32,91 ms.
+  Wszystkie pomiary wykazały 0 B alokacji. Koszt trybu dokładnego obejmuje
+  śledzenie dodatkowych faz BIU.
 
   Poprzednia próba obejmowała 714 942 wektory 8088. W próbie
   [SST 8088](https://github.com/SingleStepTests/8088/tree/c31d3b082796236f73c30b1b724bb8d3580cd445/v2)
@@ -367,9 +378,9 @@ z pięciu przebiegów, wyniósł 30,23 → 30,48 ms w trybie szybkim i
   dla pełnej próby. Sprawdź datę i liczbę wektorów w zapisanym raporcie.
   Odczyt raportu z innego katalogu tymczasowego może zwrócić stary wynik.
 
-  Pięć rozruchów MCP z resetem po poprawce dało kolejno `TRUE`,
-  `TRUE`, `FALSE` (1667 PIT), `TRUE`, `TRUE` dla 8088 MPH.
-  W poprzednim checkpointcie trzy z pięciu rozruchów zwróciły `TRUE`. Wynik pozostaje
+  Pięć rozruchów MCP z resetem po poprawce dało kolejno `FALSE` (1667 PIT),
+  `TRUE`, `FALSE` (1667 PIT), `TRUE`, `FALSE` (1667 PIT) dla 8088 MPH.
+  W poprzednim checkpointcie cztery z pięciu rozruchów zwróciły `TRUE`. Wynik pozostaje
   blisko dolnej granicy 1668–1688. Sam test wyświetla liczbę tylko dla
   niezgodności. Przyczyna rozrzutu fazy wymaga osobnego śladu PIT i DMA.
   Pełna zgodność cykli 8086 i stabilna bramka MPH pozostają otwarte.
