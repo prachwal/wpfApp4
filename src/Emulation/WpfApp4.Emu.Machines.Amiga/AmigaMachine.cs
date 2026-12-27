@@ -20,11 +20,11 @@ public sealed class AmigaMachine : IMachineFrameDisplay
     public long FrameVersion => Clock.TotalFrames;
     public (int Width, int Height) FrameSize => (AmigaProfile.Width, AmigaProfile.Height);
 
-    public static AmigaMachine Create(AmigaProfile profile, byte[] rom)
+    public static AmigaMachine Create(AmigaProfile profile, byte[] rom, AmigaMemoryConfiguration? memory = null)
     {
         ArgumentNullException.ThrowIfNull(profile); ArgumentNullException.ThrowIfNull(rom);
         AmigaDenise denise = new(); AmigaCustomChips custom = new(denise); AmigaCia8520 ciaA = new(); AmigaCia8520 ciaB = new();
-        AmigaBus bus = new(rom, profile, custom, ciaA, ciaB); Cpu68000 cpu = new(bus);
+        AmigaBus bus = new(rom, profile, custom, ciaA, ciaB, memory); Cpu68000 cpu = new(bus);
         AmigaMachineClock clock = new(bus, cpu);
         custom.Beam = clock;
         uint chipMask = (uint)(bus.ChipRam.Length - 1);

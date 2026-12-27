@@ -21,7 +21,8 @@ namespace WpfApp4.Modules.Amiga.Services;
 public sealed record AmigaDiskSave(string Path, bool Writable, bool Dirty, byte[] Contents, byte[]? FileHash = null, Guid? InsertId = null);
 
 public sealed record AmigaSaveState(int Version, string ProfileId, long TotalCycles, AmigaMachineSnapshot Machine,
-    AmigaDiskSave? Df0 = null, AmigaDiskSave? Df1 = null, long QueuedMouseX = 0, long QueuedMouseY = 0);
+    AmigaDiskSave? Df0 = null, AmigaDiskSave? Df1 = null, long QueuedMouseX = 0, long QueuedMouseY = 0,
+    AmigaTrapdoorModule? Trapdoor = null, AmigaZorroFastRamSize? SideFastRam = null);
 
 /// <summary>
 /// Scoped A500 session. Guest execution is disabled until a local Kickstart ROM is found. DF0 and DF1 hold ADF files; the
@@ -41,6 +42,8 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     private readonly ILogger _logger;
     private DiskSlot[] _disks = [new(), new()];
     private AmigaProfile _profile = AmigaProfile.All[0];
+    private AmigaTrapdoorModule _trapdoor;
+    private AmigaZorroFastRamSize _sideFastRam;
     private AmigaMachine _machine;
     private byte[] _rom;
     private bool _hasRom;
@@ -145,11 +148,36 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     public string? FormatRegisters(IReadOnlyList<CpuRegisterSnapshot> registers) =>
         string.Join("  ", registers.Where(register => register.Name is "PC" or "SR").Select(static register => $"{register.Name}={register.Value:X8}"));
 
+    public AmigaProfile CurrentProfile => _profile;
+    public AmigaTrapdoorModule TrapdoorModule => _trapdoor;
+    public AmigaZorroFastRamSize SideFastRam => _sideFastRam;
+    public int ChipRamKiB { get { lock (_sync) return _machine.Bus.ChipRam.Length / 1024; } }
+    public int SlowRamKiB { get { lock (_sync) return _machine.Bus.SlowRam.Length / 1024; } }
+    public int FastRamKiB { get { lock (_sync) return _machine.Bus.FastRam.Length / 1024; } }
+    public bool SetMemoryConfiguration(AmigaTrapdoorModule trapdoor, AmigaZorroFastRamSize fastRam)
+    {
+        lock (_sync)
+        {
+            if (!_profile.IsTrapdoorModuleAllowed(trapdoor)) return false;
+            if (fastRam is not (AmigaZorroFastRamSize.None or AmigaZorroFastRamSize.Fast2M or AmigaZorroFastRamSize.Fast4M or AmigaZorroFastRamSize.Fast8M))
+                return false;
+            if (_trapdoor == trapdoor && _sideFastRam == fastRam) return true;
+            _trapdoor = trapdoor;
+            _sideFastRam = fastRam;
+            Rebuild();
+            return true;
+        }
+    }
     public bool SelectProfile(string profileId)
     {
         AmigaProfile? profile = AmigaProfile.All.FirstOrDefault(candidate => candidate.Id.Equals(profileId, StringComparison.OrdinalIgnoreCase));
         if (profile is null) return false;
-        lock (_sync) { _profile = profile; Rebuild(); }
+        lock (_sync)
+        {
+            _profile = profile;
+            if (!_profile.IsTrapdoorModuleAllowed(_trapdoor)) _trapdoor = AmigaTrapdoorModule.None;
+            Rebuild();
+        }
         return true;
     }
     public void PowerCycle() { lock (_sync) Rebuild(); }
@@ -261,7 +289,9 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
                 DiskState(0),
                 DiskState(1),
                 _queuedMouseX,
-                _queuedMouseY));
+                _queuedMouseY,
+                _trapdoor,
+                _sideFastRam));
     }
 
     /// <summary>
@@ -485,7 +515,10 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     private void Rebuild()
     {
         byte[] rom = LoadRom(out bool hasRom);
-        AmigaMachine machine = AmigaMachine.Create(_profile, rom);
+        AmigaMemoryConfiguration? memory = _trapdoor == AmigaTrapdoorModule.None && _sideFastRam == AmigaZorroFastRamSize.None
+            ? null
+            : new AmigaMemoryConfiguration(_trapdoor, _sideFastRam);
+        AmigaMachine machine = AmigaMachine.Create(_profile, rom, memory);
         AmigaFloppy from = _machine.Bus.Floppy, to = machine.Bus.Floppy;
         for (int drive = 0; drive < Drives; drive++)
             if (_disks[drive].Path is not null && from.RawImage(drive) is { } raw)

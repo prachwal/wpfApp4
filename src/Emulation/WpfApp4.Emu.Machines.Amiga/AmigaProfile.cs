@@ -31,4 +31,46 @@ public sealed record AmigaProfile(string Id, string DisplayNameKey, int SlowRamB
         new("a500plus-pal-2m", "Amiga_ProfileA500Plus_2M", 0, 7_093_790, 2048 * 1024, AmigaChipset.Ecs, HasRtc: true)
     ];
     public double FramesPerSecond => (double)CpuClockHz / FrameCycles;
+
+    public bool IsTrapdoorModuleAllowed(AmigaTrapdoorModule module) => module switch
+    {
+        AmigaTrapdoorModule.None => true,
+        AmigaTrapdoorModule.Slow512K or AmigaTrapdoorModule.Slow512KWithRtc or AmigaTrapdoorModule.Slow1M => Chipset == AmigaChipset.Ocs,
+        AmigaTrapdoorModule.Chip1M => Chipset == AmigaChipset.Ecs && ChipRamSize <= 1024 * 1024,
+        _ => false
+    };
+
+    public void ValidateMemoryConfiguration(AmigaMemoryConfiguration memory)
+    {
+        ArgumentNullException.ThrowIfNull(memory);
+        if (!IsTrapdoorModuleAllowed(memory.Trapdoor))
+            throw new ArgumentException($"Trapdoor module {memory.Trapdoor} is not valid for profile {Id} ({Chipset}).", nameof(memory));
+        if (memory.SideFastRam is not (AmigaZorroFastRamSize.None or AmigaZorroFastRamSize.Fast2M or AmigaZorroFastRamSize.Fast4M or AmigaZorroFastRamSize.Fast8M))
+            throw new ArgumentOutOfRangeException(nameof(memory), memory.SideFastRam, "Unsupported Zorro II Fast RAM size.");
+    }
+
+    internal void ResolveMemory(AmigaMemoryConfiguration? memory, out int chipRamBytes, out int slowRamBytes, out bool hasRtc, out AmigaZorroFastRamSize fastRam)
+    {
+        if (memory is null)
+        {
+            chipRamBytes = ChipRamSize;
+            slowRamBytes = SlowRamBytes;
+            hasRtc = HasRtc || SlowRamBytes > 0;
+            fastRam = AmigaZorroFastRamSize.None;
+            return;
+        }
+
+        ValidateMemoryConfiguration(memory);
+        chipRamBytes = memory.Trapdoor == AmigaTrapdoorModule.Chip1M
+            ? Math.Min(2048 * 1024, ChipRamSize + 1024 * 1024)
+            : ChipRamSize;
+        slowRamBytes = memory.Trapdoor switch
+        {
+            AmigaTrapdoorModule.Slow512K or AmigaTrapdoorModule.Slow512KWithRtc => 512 * 1024,
+            AmigaTrapdoorModule.Slow1M => 1024 * 1024,
+            _ => 0
+        };
+        hasRtc = HasRtc || memory.Trapdoor == AmigaTrapdoorModule.Slow512KWithRtc;
+        fastRam = memory.SideFastRam;
+    }
 }

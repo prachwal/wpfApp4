@@ -3587,6 +3587,10 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Amiga_ProfileA500_1M" xml:space="preserve"><value>A500 PAL OCS (512 KiB Chip + 512 KiB Slow RAM)</value></data>
   <data name="Amiga_ProfileA500Plus_1M" xml:space="preserve"><value>A500+ PAL ECS (1 MiB Chip RAM + RTC)</value></data>
   <data name="Amiga_ProfileA500Plus_2M" xml:space="preserve"><value>A500+ PAL ECS (2 MiB Chip RAM + RTC)</value></data>
+  <data name="Amiga_MemoryHeader" xml:space="preserve"><value>Memory Expansion Slots</value></data>
+  <data name="Amiga_TrapdoorLabel" xml:space="preserve"><value>Trapdoor slot</value></data>
+  <data name="Amiga_FastRamLabel" xml:space="preserve"><value>Side expansion (Zorro II Fast RAM)</value></data>
+  <data name="Amiga_MemorySummary" xml:space="preserve"><value>Chip: {0} KiB · Slow: {1} KiB · Fast: {2} KiB</value></data>
   <data name="Amiga_MediaHeader" xml:space="preserve"><value>Floppy disks</value></data>
   <data name="Amiga_NoDisk" xml:space="preserve"><value>No disk inserted</value></data>
   <data name="Amiga_DriveLabel" xml:space="preserve"><value>DF{0}: {1}</value></data>

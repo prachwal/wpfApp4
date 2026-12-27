@@ -48,6 +48,38 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
         Serial.Dispose();
     }
     public string FirmwareStatus => _session.HasRom ? Loc.GetString("Amiga_RomReady") : Loc.GetString("Amiga_RomMissing");
+    public IReadOnlyList<AmigaTrapdoorModule> TrapdoorOptions =>
+        [.. Enum.GetValues<AmigaTrapdoorModule>().Where(m => _session.CurrentProfile.IsTrapdoorModuleAllowed(m))];
+    public IReadOnlyList<AmigaZorroFastRamSize> FastRamOptions { get; } =
+        [AmigaZorroFastRamSize.None, AmigaZorroFastRamSize.Fast2M, AmigaZorroFastRamSize.Fast4M, AmigaZorroFastRamSize.Fast8M];
+    public AmigaTrapdoorModule SelectedTrapdoorModule
+    {
+        get => _session.TrapdoorModule;
+        set
+        {
+            if (_session.TrapdoorModule == value) return;
+            if (_session.SetMemoryConfiguration(value, _session.SideFastRam))
+                NotifyMemory();
+        }
+    }
+    public AmigaZorroFastRamSize SelectedFastRamSize
+    {
+        get => _session.SideFastRam;
+        set
+        {
+            if (_session.SideFastRam == value) return;
+            if (_session.SetMemoryConfiguration(_session.TrapdoorModule, value))
+                NotifyMemory();
+        }
+    }
+    public string MemorySummary => Loc.Format("Amiga_MemorySummary", _session.ChipRamKiB, _session.SlowRamKiB, _session.FastRamKiB);
+    private void NotifyMemory()
+    {
+        OnPropertyChanged(nameof(TrapdoorOptions));
+        OnPropertyChanged(nameof(SelectedTrapdoorModule));
+        OnPropertyChanged(nameof(SelectedFastRamSize));
+        OnPropertyChanged(nameof(MemorySummary));
+    }
     protected override bool CanStepFrame => _session.HasRom;
     public IReadOnlyList<EmulatorDiskDriveStatus> DiskDrives => _session.DiskDrives;
     public bool IsDf0Inserted => _session.DiskPath(0) is not null;
@@ -66,7 +98,11 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
     public override EmulatorRuntimeStatus GetStatus() => base.GetStatus() with { MountedDiskPath = _session.MountedDiskPath };
 
     // Ticks cover running, state loads, profile and power changes, and the language change.
-    protected override void OnMachineTick() => NotifyDisks();
+    protected override void OnMachineTick()
+    {
+        NotifyDisks();
+        NotifyMemory();
+    }
 
     public override bool Stop()
     {

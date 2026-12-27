@@ -6,7 +6,8 @@ namespace WpfApp4.Emu.Machines.Amiga;
 
 public sealed record AmigaBusSnapshot(byte[] ChipRam, byte[] SlowRam, AmigaCia8520Snapshot CiaA,
     AmigaCia8520Snapshot CiaB, AmigaCustomSnapshot Custom, AmigaKeyboardSnapshot? Keyboard = null,
-    bool JoystickPort1Fire = false, bool JoystickPort2Fire = false, AmigaRtcSnapshot? Rtc = null);
+    bool JoystickPort1Fire = false, bool JoystickPort2Fire = false, AmigaRtcSnapshot? Rtc = null,
+    byte[]? FastRam = null, AmigaAutoconfigSnapshot? Autoconfig = null);
 
 /// <summary>
 /// Amiga 500 OCS PAL bus with the address decoding Gary does (Hardware Reference Manual, appendix D): chip RAM repeats
@@ -30,22 +31,28 @@ public sealed class AmigaBus : IM68kBus, ICpuStallSource
     private readonly byte[] _chipRam;
     private readonly uint _chipRamMask;
     private readonly byte[] _slowRam;
+    private readonly byte[] _fastRam;
+    private readonly AmigaAutoconfig? _autoconfig;
     private readonly AmigaRtc? _rtc;
     private bool _busError;
     private int _chipBusAccessCount;
 
-    public AmigaBus(byte[] rom, AmigaProfile profile, AmigaCustomChips custom, AmigaCia8520 ciaA, AmigaCia8520 ciaB)
+    public AmigaBus(byte[] rom, AmigaProfile profile, AmigaCustomChips custom, AmigaCia8520 ciaA, AmigaCia8520 ciaB,
+        AmigaMemoryConfiguration? memory = null)
     {
         ArgumentNullException.ThrowIfNull(rom); ArgumentNullException.ThrowIfNull(profile);
         Custom = custom ?? throw new ArgumentNullException(nameof(custom)); CiaA = ciaA ?? throw new ArgumentNullException(nameof(ciaA)); CiaB = ciaB ?? throw new ArgumentNullException(nameof(ciaB));
         if (rom.Length is not (256 * 1024 or 512 * 1024)) throw new ArgumentException("Kickstart ROM must be 256 or 512 KiB.", nameof(rom));
-        if (profile.ChipRamSize is not (512 * 1024 or 1024 * 1024 or 2048 * 1024)) throw new ArgumentOutOfRangeException(nameof(profile));
-        if (profile.SlowRamBytes is not (0 or 512 * 1024)) throw new ArgumentOutOfRangeException(nameof(profile));
+        profile.ResolveMemory(memory, out int chipRamBytes, out int slowRamBytes, out bool hasRtc, out AmigaZorroFastRamSize fastRamSize);
+        if (chipRamBytes is not (512 * 1024 or 1024 * 1024 or 2048 * 1024)) throw new ArgumentOutOfRangeException(nameof(profile));
+        if (slowRamBytes is not (0 or 512 * 1024 or 1024 * 1024)) throw new ArgumentOutOfRangeException(nameof(profile));
         _rom = rom.ToArray();
-        _chipRam = new byte[profile.ChipRamSize];
+        _chipRam = new byte[chipRamBytes];
         _chipRamMask = (uint)(_chipRam.Length - 1);
-        _slowRam = new byte[profile.SlowRamBytes];
-        _rtc = profile.HasRtc || profile.SlowRamBytes > 0 ? new AmigaRtc() : null;
+        _slowRam = new byte[slowRamBytes];
+        _fastRam = fastRamSize == AmigaZorroFastRamSize.None ? [] : new byte[(int)fastRamSize];
+        _autoconfig = fastRamSize == AmigaZorroFastRamSize.None ? null : new AmigaAutoconfig(fastRamSize);
+        _rtc = hasRtc ? new AmigaRtc() : null;
         Custom.IsEcs = profile.Chipset == AmigaChipset.Ecs;
         Custom.Blitter.Attach(_chipRam);
         Custom.Floppy.Attach(_chipRam);
@@ -106,13 +113,15 @@ public sealed class AmigaBus : IM68kBus, ICpuStallSource
     public void OnResetInstruction()
     {
         bool right = Custom.RightMouseButton;
-        Custom.Reset(); CiaA.Reset(); CiaB.Reset();
+        Custom.Reset(); CiaA.Reset(); CiaB.Reset(); _autoconfig?.Reset();
         SetMouseButtons(_leftButton, right); // the host still holds them
     }
     public AmigaCia8520 CiaA { get; }
     public AmigaCia8520 CiaB { get; }
+    public AmigaAutoconfig? Autoconfig => _autoconfig;
     public byte[] ChipRam => _chipRam;
     public byte[] SlowRam => _slowRam;
+    public byte[] FastRam => _fastRam;
     public bool OverlayEnabled => CiaA.OverlayEnabled;
     public int InterruptLevel => Custom.InterruptLevel;
 
@@ -125,6 +134,11 @@ public sealed class AmigaBus : IM68kBus, ICpuStallSource
                 ? _rom[(int)(address % (uint)_rom.Length)]
                 : _chipRam[(int)(address & _chipRamMask)];
         if (address >= RomStart) return _rom[(int)((address - RomStart) % (uint)_rom.Length)];
+        if (_autoconfig is not null)
+        {
+            if (_autoconfig.ContainsConfiguredAddress(address)) return _fastRam[(int)(address - _autoconfig.BaseAddress)];
+            if (address >= AmigaAutoconfig.StartAddress && address < AmigaAutoconfig.EndAddress) return _autoconfig.ReadByte(address);
+        }
         if (address < CiaSpaceStart || address >= ChipsetEnd) return 0xFF;
         if (address < SlowRamStart)
         {
@@ -174,6 +188,11 @@ public sealed class AmigaBus : IM68kBus, ICpuStallSource
             return _chipRam[(int)(address & _chipRamMask)];
         }
         if (address >= RomStart) { isChipBus = false; return _rom[(int)((address - RomStart) % (uint)_rom.Length)]; }
+        if (_autoconfig is not null)
+        {
+            if (_autoconfig.ContainsConfiguredAddress(address)) { isChipBus = false; return _fastRam[(int)(address - _autoconfig.BaseAddress)]; }
+            if (address >= AmigaAutoconfig.StartAddress && address < AmigaAutoconfig.EndAddress) { isChipBus = false; return _autoconfig.ReadByte(address); }
+        }
         if (address < CiaSpaceStart || address >= ChipsetEnd) { isChipBus = false; return 0xFF; }
         if (address < SlowRamStart) { isChipBus = false; return TryCia(address, out AmigaCia8520? cia, out int register) ? cia.ReadRegister(register) : (byte)0xFF; }
         if (address - SlowRamStart < (uint)_slowRam.Length) { isChipBus = true; return _slowRam[(int)(address - SlowRamStart)]; }
@@ -192,6 +211,11 @@ public sealed class AmigaBus : IM68kBus, ICpuStallSource
             isChipBus = true;
             _chipRam[(int)(address & _chipRamMask)] = value;
             return;
+        }
+        if (_autoconfig is not null)
+        {
+            if (_autoconfig.ContainsConfiguredAddress(address)) { isChipBus = false; _fastRam[(int)(address - _autoconfig.BaseAddress)] = value; return; }
+            if (address >= AmigaAutoconfig.StartAddress && address < AmigaAutoconfig.EndAddress) { isChipBus = false; _autoconfig.WriteByte(address, value); return; }
         }
         if (address < CiaSpaceStart || address >= ChipsetEnd) { isChipBus = false; return; }
         if (address < SlowRamStart) { isChipBus = false; if (TryCia(address, out AmigaCia8520? cia, out int register)) cia.WriteRegister(register, value); return; }
@@ -231,23 +255,30 @@ public sealed class AmigaBus : IM68kBus, ICpuStallSource
         return Custom.TakeChipBusStallCycles(accesses, cpuCycles);
     }
     public byte AcknowledgeInterrupt(int level) => 0xFF; // Custom interrupt sources remain asserted until guest clears INTREQ/CIA ICR.
-    public AmigaBusSnapshot Capture() => new((byte[])_chipRam.Clone(), (byte[])_slowRam.Clone(), CiaA.Capture(), CiaB.Capture(), Custom.Capture(), Keyboard.Capture(), _joystickPort1Fire, _joystickPort2Fire, _rtc?.Capture());
+    public AmigaBusSnapshot Capture() => new((byte[])_chipRam.Clone(), (byte[])_slowRam.Clone(), CiaA.Capture(), CiaB.Capture(), Custom.Capture(), Keyboard.Capture(), _joystickPort1Fire, _joystickPort2Fire, _rtc?.Capture(), _fastRam.Length > 0 ? (byte[])_fastRam.Clone() : null, _autoconfig?.Capture());
     public void Restore(AmigaBusSnapshot s)
     {
         if (s.ChipRam.Length != _chipRam.Length || s.SlowRam.Length != _slowRam.Length) throw new ArgumentException("Invalid Amiga bus snapshot.", nameof(s));
         // The CIAs go first: restoring CIA-B resets it, which reports its pins, and the custom chips (the drives) must win.
         s.ChipRam.CopyTo(_chipRam, 0); s.SlowRam.CopyTo(_slowRam, 0); CiaA.Restore(s.CiaA); CiaB.Restore(s.CiaB); Custom.Restore(s.Custom);
+        if (_fastRam.Length > 0 && s.FastRam is { Length: > 0 } savedFast && savedFast.Length == _fastRam.Length)
+            savedFast.CopyTo(_fastRam, 0);
+        if (_autoconfig is not null)
+        {
+            if (s.Autoconfig is not null) _autoconfig.Restore(s.Autoconfig);
+            else _autoconfig.Reset();
+        }
         _joystickPort1Fire = s.JoystickPort1Fire; _joystickPort2Fire = s.JoystickPort2Fire;
         if (s.Custom.Floppy is null) Custom.Floppy.SetDriveControl(CiaB.PortBPins); // an old state: the drive lines follow port B
         UpdateCiaAInputs(); Keyboard.Restore(s.Keyboard); _rtc?.Restore(s.Rtc); _busError = false; _chipBusAccessCount = 0;
     }
     public void Reset()
     {
-        Array.Clear(_chipRam); Array.Clear(_slowRam); _busError = false; _chipBusAccessCount = 0; _leftButton = _joystickPort1Fire = _joystickPort2Fire = false; Custom.Reset(); Custom.Denise.Reset(); CiaA.Reset(); CiaB.Reset(); Keyboard.Reset();
+        Array.Clear(_chipRam); Array.Clear(_slowRam); Array.Clear(_fastRam); _autoconfig?.Reset(); _busError = false; _chipBusAccessCount = 0; _leftButton = _joystickPort1Fire = _joystickPort2Fire = false; Custom.Reset(); Custom.Denise.Reset(); CiaA.Reset(); CiaB.Reset(); Keyboard.Reset();
         UpdateCiaAInputs();
     }
     public void ResetDevices()
-    { _busError = false; _chipBusAccessCount = 0; Custom.Reset(); Custom.Denise.Reset(); CiaA.Reset(); CiaB.Reset(); Keyboard.Reset(); UpdateCiaAInputs(); }
+    { _busError = false; _chipBusAccessCount = 0; _autoconfig?.Reset(); Custom.Reset(); Custom.Denise.Reset(); CiaA.Reset(); CiaB.Reset(); Keyboard.Reset(); UpdateCiaAInputs(); }
     // A12 low selects CIA-A on the odd bytes, A13 low CIA-B on the even ones; A8-A11 are the register.
     private bool TryCia(uint address, out AmigaCia8520 cia, out int register)
     {
