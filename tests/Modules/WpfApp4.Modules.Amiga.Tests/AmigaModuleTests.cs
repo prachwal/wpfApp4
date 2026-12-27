@@ -785,6 +785,29 @@ public sealed class AmigaModuleTests
         finally { Delete(adf, other, stateFile); }
     }
 
+    [Fact]
+    public void CrtPresetAppliesClassicColorCrtSettingsAndResetClearsThem()
+    {
+        using AmigaEmulatorSession session = new(new StubLocalization(), () => null);
+        using AmigaViewModel viewModel = new(session, new StubSettings(), new StubLocalization());
+
+        viewModel.ApplyCrtPresetCommand.Execute(null);
+
+        Assert.Equal(MonitorPhosphorMode.Color, viewModel.PhosphorMode);
+        Assert.True(viewModel.EnableFrameBlending);
+        Assert.True(viewModel.ShowScanlines);
+        Assert.Equal(35, viewModel.CrtStrength);
+        Assert.Equal(40, viewModel.ColorBleed);
+        Assert.Equal(30, viewModel.PhosphorDecay);
+        Assert.Equal(15, viewModel.CrtCurvature);
+        Assert.Equal(20, viewModel.CrtGlow);
+
+        viewModel.ResetDisplayOptionsCommand.Execute(null);
+        Assert.Equal(0, viewModel.CrtStrength);
+        Assert.Equal(0, viewModel.ColorBleed);
+        Assert.Equal(0, viewModel.PhosphorDecay);
+    }
+
     private static void Delete(params string[] paths)
     {
         foreach (string path in paths)

@@ -3338,6 +3338,8 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Emulator_SpeedRealtime" xml:space="preserve"><value>100%</value></data>
   <data name="Emulator_SpeedUnlimited" xml:space="preserve"><value>Unlimited</value></data>
   <data name="Emulator_DisplayOptionsButton" xml:space="preserve"><value>Display / CRT</value></data>
+  <data name="Emulator_CrtPresetButton" xml:space="preserve"><value>CRT 1084S</value></data>
+  <data name="Emulator_CrtPresetTooltip" xml:space="preserve"><value>Apply classic 50 Hz color CRT monitor preset (frame blending, color bleed, phosphor decay, scanlines)</value></data>
   <data name="Emulator_ResetDisplayButton" xml:space="preserve"><value>Reset CRT</value></data>
   <data name="Pc_Tab_Media" xml:space="preserve"><value>Drives &amp; Media</value></data>
   <data name="Pc_Tab_Hardware" xml:space="preserve"><value>Hardware &amp; Cards</value></data>

@@ -1,6 +1,6 @@
 namespace WpfApp4.Emu.Machines.Amiga;
 
-public sealed record AmigaCopperSnapshot(uint List1, uint List2, uint Pc, bool Danger, bool Stopped);
+public sealed record AmigaCopperSnapshot(uint List1, uint List2, uint Pc, bool Danger, bool Stopped, bool Waiting = false, ushort WaitFirst = 0, ushort WaitSecond = 0);
 
 /// <summary>
 /// OCS Copper (Amiga Hardware Reference Manual, chapter 2): MOVE, WAIT and SKIP against the beam position.
@@ -15,7 +15,8 @@ public sealed class AmigaCopper
     private const int LastWaitPosition = 0xE2;
 
     private uint _list1, _list2, _pc;
-    private bool _danger, _stopped;
+    private bool _danger, _stopped, _waiting;
+    private int _waitFirst, _waitSecond;
     private int _horizontal;
     internal int LastRunDmaSlots { get; private set; }
 
@@ -29,23 +30,29 @@ public sealed class AmigaCopper
             case 0x082: _list1 = (_list1 & 0xFFFF0000) | (uint)(value & 0xFFFE); return true;
             case 0x084: _list2 = (_list2 & 0xFFFF) | ((uint)(value & 7) << 16); return true;
             case 0x086: _list2 = (_list2 & 0xFFFF0000) | (uint)(value & 0xFFFE); return true;
-            case 0x088: _pc = _list1; _stopped = false; return true;
-            case 0x08A: _pc = _list2; _stopped = false; return true;
+            case 0x088: _pc = _list1; _stopped = false; _waiting = false; return true;
+            case 0x08A: _pc = _list2; _stopped = false; _waiting = false; return true;
             default: return false;
         }
     }
 
     /// <summary>Vertical blank: the list starts again from COP1LC.</summary>
-    public void Restart() { _pc = _list1; _stopped = false; }
+    public void Restart() { _pc = _list1; _stopped = false; _waiting = false; }
 
     public void StartLine() { _horizontal = 0; LastRunDmaSlots = 0; }
 
-    // perf-reviewed 2026-12-08: no allocation; a waiting list costs one fetch and one compare per call. Blitter BFD check moved after the match so the scan loop is unchanged (an in-loop check cost JIT codegen); clock benchmark min 6.74 -> 6.75 ms.
+    // perf-reviewed 2026-12-27: no allocation; a waiting list latches IR1/IR2 once and skips Chip RAM fetches while asleep.
     public void Run(ReadOnlySpan<byte> chipRam, int line, int untilHorizontal, AmigaCustomChips custom)
     {
         int mask = chipRam.Length - 1;
         while (!_stopped && _horizontal < untilHorizontal)
         {
+            if (_waiting)
+            {
+                if (!TryWake(_waitFirst, _waitSecond, line, untilHorizontal, custom)) return;
+                _waiting = false;
+                continue;
+            }
             int at = (int)_pc & mask;
             int first = (chipRam[at] << 8) | chipRam[(at + 1) & mask];
             int second = (chipRam[(at + 2) & mask] << 8) | chipRam[(at + 3) & mask];
@@ -60,16 +67,17 @@ public sealed class AmigaCopper
             }
             else if ((second & 1) == 0)
             {
-                // BFD = 0 also waits for the blitter to be idle: a busy blitter means no match on this line.
-                int position = _horizontal;
-                while (position <= LastWaitPosition && !Reached(first, second, line, position)) position += 2;
-                if (position > LastWaitPosition) return; // not on this line
-                if (position >= untilHorizontal) return; // later on this line
-                if ((second & 0x8000) == 0 && custom.Blitter.Busy) return; // BFD = 0: the wait also needs an idle blitter; retried later
+                // OCS Copper latches IR1/IR2 once and sleeps without re-fetching Chip RAM until the beam (and blitter if BFD=0)
+                // satisfies the wait, or VBlank/COPJMP restarts it (HRM, chapter 2).
                 _pc += 4;
                 LastRunDmaSlots += 2;
-                // Waking and fetching again takes long enough that a wait at the end of line 255 resumes on line 256.
-                _horizontal = position + 6;
+                if (!TryWake(first, second, line, untilHorizontal, custom))
+                {
+                    _waiting = true;
+                    _waitFirst = first;
+                    _waitSecond = second;
+                    return;
+                }
             }
             else
             {
@@ -82,10 +90,24 @@ public sealed class AmigaCopper
         }
     }
 
-    public AmigaCopperSnapshot Capture() => new(_list1, _list2, _pc, _danger, _stopped);
+    private bool TryWake(int first, int second, int line, int untilHorizontal, AmigaCustomChips custom)
+    {
+        // BFD = 0 also waits for the blitter to be idle: a busy blitter means no match on this line.
+        int position = _horizontal;
+        while (position <= LastWaitPosition && !Reached(first, second, line, position)) position += 2;
+        if (position > LastWaitPosition) return false; // not on this line
+        if (position >= untilHorizontal) return false; // later on this line
+        if ((second & 0x8000) == 0 && custom.Blitter.Busy) return false; // BFD = 0: the wait also needs an idle blitter; retried later
+        // Waking and fetching again takes long enough that a wait at the end of line 255 resumes on line 256.
+        _horizontal = position + 6;
+        return true;
+    }
+
+    public AmigaCopperSnapshot Capture() => new(_list1, _list2, _pc, _danger, _stopped, _waiting, (ushort)_waitFirst, (ushort)_waitSecond);
     public void Restore(AmigaCopperSnapshot snapshot) =>
-        (_list1, _list2, _pc, _danger, _stopped) = (snapshot.List1, snapshot.List2, snapshot.Pc, snapshot.Danger, snapshot.Stopped);
-    public void Reset() { _list1 = _list2 = _pc = 0; _danger = _stopped = false; _horizontal = 0; LastRunDmaSlots = 0; }
+        (_list1, _list2, _pc, _danger, _stopped, _waiting, _waitFirst, _waitSecond) =
+            (snapshot.List1, snapshot.List2, snapshot.Pc, snapshot.Danger, snapshot.Stopped, snapshot.Waiting, snapshot.WaitFirst, snapshot.WaitSecond);
+    public void Reset() { _list1 = _list2 = _pc = 0; _danger = _stopped = _waiting = false; _waitFirst = _waitSecond = 0; _horizontal = 0; LastRunDmaSlots = 0; }
 
     // V8 cannot be compared and V7 cannot be masked, hence the fixed 0x80.
     private static bool Reached(int first, int second, int line, int horizontal)

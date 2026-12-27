@@ -118,6 +118,34 @@ public sealed class AmigaCopperTests
         Assert.Equal(Red, Row(machine, 0));
     }
 
+    [Fact]
+    public void OverwritingALatchedWaitInChipRamDoesNotWakeTheCopperMidFrame()
+    {
+        // Copper sets COLOR00 to Red, then sleeps on $FFFF $FFFE (end of list).
+        // Overwriting that WAIT in Chip RAM mid-frame must not wake Copper until the next vertical blank.
+        AmigaMachine machine = Create(Color0, 0x0F00, 0xFFFF, 0xFFFE);
+        machine.Machine.Run(AmigaProfile.CpuCyclesPerLine * 50, CancellationToken.None);
+
+        // Overwrite the $FFFF $FFFE at ListAddress + 4 with MOVE COLOR00, Green + $FFFF $FFFE.
+        uint waitAddr = ListAddress + 4;
+        machine.Bus.ChipRam[waitAddr] = (byte)(Color0 >> 8);
+        machine.Bus.ChipRam[waitAddr + 1] = (byte)(Color0 & 0xFF);
+        machine.Bus.ChipRam[waitAddr + 2] = 0x00;
+        machine.Bus.ChipRam[waitAddr + 3] = 0xF0;
+        machine.Bus.ChipRam[waitAddr + 4] = 0xFF;
+        machine.Bus.ChipRam[waitAddr + 5] = 0xFF;
+        machine.Bus.ChipRam[waitAddr + 6] = 0xFF;
+        machine.Bus.ChipRam[waitAddr + 7] = 0xFE;
+
+        // Run the rest of the current frame: Copper must remain latched on the original WAIT.
+        machine.Machine.Run(AmigaProfile.CpuCyclesPerLine * 200, CancellationToken.None);
+        Assert.Equal(Red, Row(machine, 150));
+
+        // On the next frame (after VBlank restart), Copper reads the updated list and draws Green.
+        RunFrames(machine, 1);
+        Assert.Equal(Green, Row(machine, 150));
+    }
+
     private static AmigaMachine Create(params ushort[] list) => CreateWithDma(0x8280, list);
 
     private static AmigaMachine CreateWithDma(ushort dmacon, params ushort[] list)

@@ -339,6 +339,14 @@
                     Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
                     Value="{Binding CrtGlow, Mode=TwoWay}" Width="75" VerticalAlignment="Center" />
           </StackPanel>
+          <Button AutomationProperties.AutomationId="MachineCrtPresetButton"
+                  Content="{Binding Loc[Emulator_CrtPresetButton]}"
+                  ToolTip="{Binding Loc[Emulator_CrtPresetTooltip]}"
+                  Command="{Binding ApplyCrtPresetCommand}"
+                  Padding="8,3"
+                  FontSize="11"
+                  VerticalAlignment="Center"
+                  Margin="0,2,6,2" />
           <Button AutomationProperties.AutomationId="MachineResetDisplayButton"
                   Content="{Binding Loc[Emulator_ResetDisplayButton]}"
                   Command="{Binding ResetDisplayOptionsCommand}"

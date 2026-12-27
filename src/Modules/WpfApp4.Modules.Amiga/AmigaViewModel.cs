@@ -2,6 +2,7 @@ using System.IO;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Machines.Amiga;
 using WpfApp4.Modules.Amiga.Services;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
@@ -30,6 +31,8 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
         _audioPlayer.UpdateSettings(settings.Current.AudioDeviceId, settings.Current.AudioVolumePercent, settings.Current.AudioMuted);
     }
     public override string StateFileExtension => ".amigastate";
+    // Match the exact PAL frame period (141,648 / 7,093,790 s ~= 50.08 Hz) so Paula produces 44,100 Hz 1:1 with WinMM.
+    protected override double FramePeriodSeconds => (double)AmigaProfile.FrameCycles / _session.ClockHz;
     public override string InputLabel => Loc.GetString("Amiga_InputLabel");
     public override string DebuggerButtonText => Loc.GetString("Debugger_Debug68000");
     protected override IWavRecordingSession? WavSession => _session;

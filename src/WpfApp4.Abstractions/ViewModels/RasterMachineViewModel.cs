@@ -580,6 +580,20 @@ public abstract partial class RasterMachineViewModel :
     }
 
     [RelayCommand]
+    private void ApplyCrtPreset()
+    {
+        PhosphorMode = MonitorPhosphorMode.Color;
+        EnableFrameBlending = true;
+        ShowScanlines = true;
+        CrtStrength = 35;
+        ColorBleed = 40;
+        Saturation = CrtColorFilter.NeutralSaturation;
+        PhosphorDecay = 30;
+        CrtCurvature = 15;
+        CrtGlow = 20;
+    }
+
+    [RelayCommand]
     private void ResetDisplayOptions()
     {
         CrtStrength = 0;

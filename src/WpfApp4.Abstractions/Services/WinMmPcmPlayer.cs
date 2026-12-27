@@ -407,7 +407,8 @@ public sealed class WinMmPcmPlayer : IDisposable
 
         if (channels == 1 && _sourceChannels == 1)
         {
-            _ = _readSamples(buffer);
+            int read = Math.Clamp(_readSamples(buffer), 0, buffer.Length);
+            if (read < buffer.Length) FadeTailMono(buffer, read);
             ApplyVolume(buffer, vol, muted);
             return;
         }
@@ -415,7 +416,8 @@ public sealed class WinMmPcmPlayer : IDisposable
         if (_sourceChannels == 2)
         {
             Span<short> source = channels == 2 ? buffer.AsSpan() : stereoScratch;
-            _ = _readSamples(source);
+            int filled = Math.Clamp(_readSamples(source), 0, source.Length / 2) * 2;
+            if (filled < source.Length) FadeTailStereo(source, filled);
             ApplyVolume(source, vol, muted);
             if (channels == 2) ApplyStereoChannelMode(source, channelMode);
             else
@@ -426,9 +428,34 @@ public sealed class WinMmPcmPlayer : IDisposable
             return;
         }
 
-        _ = _readSamples(monoScratch);
+        int monoRead = Math.Clamp(_readSamples(monoScratch), 0, monoScratch.Length);
+        if (monoRead < monoScratch.Length) FadeTailMono(monoScratch, monoRead);
         ApplyVolume(monoScratch, vol, muted);
         ExpandMonoToStereo(monoScratch, buffer, channelMode);
+    }
+
+    private static void FadeTailMono(Span<short> buffer, int read)
+    {
+        if (read <= 0) { buffer.Clear(); return; }
+        int last = buffer[read - 1];
+        for (int i = read; i < buffer.Length; i++)
+        {
+            last = (last * 255) >> 8;
+            buffer[i] = (short)last;
+        }
+    }
+
+    private static void FadeTailStereo(Span<short> buffer, int filled)
+    {
+        if (filled < 2) { buffer.Clear(); return; }
+        int lastL = buffer[filled - 2], lastR = buffer[filled - 1];
+        for (int i = filled; i + 1 < buffer.Length; i += 2)
+        {
+            lastL = (lastL * 255) >> 8;
+            lastR = (lastR * 255) >> 8;
+            buffer[i] = (short)lastL;
+            buffer[i + 1] = (short)lastR;
+        }
     }
 
     private static class NativeMethods

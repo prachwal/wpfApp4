@@ -36,4 +36,25 @@ public sealed class AmigaMachineTests
         Assert.Equal(snapshot.Line, machine.Clock.Line);
         Assert.Equal(snapshot.Cpu.State, machine.Machine.Cpu.Capture().State);
     }
+
+    [Fact]
+    public void TwoFullScalePaulaVoicesOnSameSideDoNotClip()
+    {
+        AmigaPaulaAudio paula = new();
+        paula.Attach(_ => 0, (_, _) => { });
+        // Drive AUD0 and AUD3 (both routed to left) in CPU-data mode at max volume (64) with full-scale +127 samples.
+        paula.WriteRegister(0x0A6, 200); // AUD0PER
+        paula.WriteRegister(0x0A8, 64);  // AUD0VOL
+        paula.WriteRegister(0x0AA, 0x7F7F); // AUD0DAT (+127, +127)
+        paula.WriteRegister(0x0D6, 200); // AUD3PER
+        paula.WriteRegister(0x0D8, 64);  // AUD3VOL
+        paula.WriteRegister(0x0DA, 0x7F7F); // AUD3DAT (+127, +127)
+
+        paula.Advance(400);
+        Span<short> stereo = stackalloc short[8];
+        int frames = paula.ReadStereoSamples(stereo);
+        Assert.True(frames > 0);
+        Assert.Equal((short)32512, stereo[0]); // (127*256 + 127*256) >> 1 = 32512, no clipping at 32767
+        Assert.Equal((short)0, stereo[1]);
+    }
 }
