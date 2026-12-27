@@ -1,0 +1,25 @@
+diff --git a/src/lib/formats/m5_dsk.cpp b/src/lib/formats/m5_dsk.cpp
+--- a/src/lib/formats/m5_dsk.cpp
++++ b/src/lib/formats/m5_dsk.cpp
+@@ -72,7 +72,7 @@
+ 		floppy_image::MFM,
+ 		2000,                    // 2 µs (cca 250 kbps in 300 rpm)
+-		40,                      // tracks
+-		1,                       // heads
+-		16,                      // sectors per track
++		16,                      // sectors per track
++		40,                      // tracks
++		1,                       // heads
+ 		256,                     // bytes per sector
+ 		{},                      // default IDs (1..16)
+@@ -88,7 +88,7 @@
+ 		floppy_image::MFM,
+ 		2000,
+-		40,                      // tracks (cylindry)
+-		2,                       // heads
+-		16,                      // sectors per track
++		16,                      // sectors per track
++		40,                      // tracks (cylindry)
++		2,                       // heads
+ 		256,
+ 		{},

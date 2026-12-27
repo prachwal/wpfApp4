@@ -6,6 +6,32 @@ namespace WpfApp4.Emu.Machines.SordM5.Tests;
 public sealed class SordFd5MediaTests
 {
     [Theory]
+    [InlineData(163840, 0, 0, 1, 0)]
+    [InlineData(163840, 0, 0, 16, 3840)]
+    [InlineData(163840, 1, 0, 1, 4096)]
+    [InlineData(327680, 0, 0, 1, 0)]
+    [InlineData(327680, 0, 0, 16, 3840)]
+    [InlineData(327680, 0, 1, 1, 4096)]
+    [InlineData(327680, 0, 1, 16, 7936)]
+    [InlineData(327680, 1, 0, 1, 8192)]
+    [InlineData(327680, 1, 1, 1, 12288)]
+    public void RawSectorOffsetsFollowCylinderHeadSectorOrder(int size, int cylinder, int head, int sector, int offset)
+    {
+        byte[] raw = new byte[size];
+        for (int i = 0; i < 256; i++) raw[offset + i] = (byte)(i ^ 0xa5);
+        SordFd5DiskImage disk = new(raw, writable: true);
+
+        Assert.Equal(raw.AsSpan(offset, 256).ToArray(), disk.ReadSector(cylinder, head, sector).ToArray());
+
+        byte[] replacement = new byte[256];
+        Array.Fill(replacement, (byte)0x5a);
+        disk.WriteSector(cylinder, head, sector, replacement);
+        byte[] expected = (byte[])raw.Clone();
+        replacement.CopyTo(expected, offset);
+        Assert.Equal(expected, disk.ToArray());
+    }
+
+    [Theory]
     [InlineData(163840, 0)]
     [InlineData(327680, 0)]
     [InlineData(327680, 1)]
