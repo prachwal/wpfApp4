@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Cpu.M68000;
+using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Machines.Amiga;
 using WpfApp4.Emu.Abstractions.Serial;
 using WpfApp4.Services;
@@ -132,6 +133,15 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
         }
     }
     public string? DiskPath(int drive) { lock (_sync) return _disks[CheckDrive(drive)].Path; }
+    public DriveActivity GetFloppyActivity(int drive)
+    {
+        lock (_sync)
+        {
+            AmigaFloppy floppy = _machine.Bus.Floppy;
+            if (floppy.ConsumeWriteActivity(drive)) return DriveActivity.Write;
+            return floppy.IsMotorOn(drive) ? DriveActivity.Read : DriveActivity.Idle;
+        }
+    }
     public string? FormatRegisters(IReadOnlyList<CpuRegisterSnapshot> registers) =>
         string.Join("  ", registers.Where(register => register.Name is "PC" or "SR").Select(static register => $"{register.Name}={register.Value:X8}"));
 

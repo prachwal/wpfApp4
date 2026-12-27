@@ -473,7 +473,9 @@ public sealed class AmigaCiaAndBusTests
             if (useBlitterPriority)
             {
                 boot.AddRange([0x33FC, 0x8640, 0x00DF, 0xF096]); // MOVE.W #$8640,$DFF096 (DMAEN | BLTEN | BLTPRI)
-                boot.AddRange([0x33FC, 0x01F0, 0x00DF, 0xF040]); // MOVE.W #$01F0,$DFF040 (BLTCON0: USED)
+                boot.AddRange([0x33FC, 0x09F0, 0x00DF, 0xF040]); // MOVE.W #$09F0,$DFF040 (BLTCON0: USEA | USED full-bus copy)
+                boot.AddRange([0x33FC, 0x0002, 0x00DF, 0xF050]); // MOVE.W #$0002,$DFF050 (BLTAPTH = $20000)
+                boot.AddRange([0x33FC, 0x0000, 0x00DF, 0xF052]); // MOVE.W #$0000,$DFF052
                 boot.AddRange([0x33FC, 0x0002, 0x00DF, 0xF054]); // MOVE.W #$0002,$DFF054 (BLTDPTH = $20000)
                 boot.AddRange([0x33FC, 0x0000, 0x00DF, 0xF056]); // MOVE.W #$0000,$DFF056
                 boot.AddRange([0x33FC, 0xFFC0, 0x00DF, 0xF058]); // MOVE.W #$FFC0,$DFF058 (BLTSIZE: 1024*64 words)

@@ -2,6 +2,7 @@ using System.IO;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Machines.Amiga;
 using WpfApp4.Modules.Amiga.Services;
 using WpfApp4.Services;
@@ -53,6 +54,8 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
     public bool IsDf1Inserted => _session.DiskPath(1) is not null;
     public bool IsDf0Unsaved => _session.DiskDrives[0].UnsavedChanges;
     public bool IsDf1Unsaved => _session.DiskDrives[1].UnsavedChanges;
+    public DriveActivity Df0Activity => IsPoweredOn ? _session.GetFloppyActivity(0) : DriveActivity.Idle;
+    public DriveActivity Df1Activity => IsPoweredOn ? _session.GetFloppyActivity(1) : DriveActivity.Idle;
     public bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire) =>
         _session.SetJoystick(port, up, down, left, right, fire);
     public string Df0Label => Loc.Format("Amiga_DriveLabel", 0, DriveName(0));
@@ -134,6 +137,7 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
     {
         OnPropertyChanged(nameof(IsDf0Inserted)); OnPropertyChanged(nameof(IsDf1Inserted));
         OnPropertyChanged(nameof(IsDf0Unsaved)); OnPropertyChanged(nameof(IsDf1Unsaved));
+        OnPropertyChanged(nameof(Df0Activity)); OnPropertyChanged(nameof(Df1Activity));
         OnPropertyChanged(nameof(Df0Label)); OnPropertyChanged(nameof(Df1Label));
         OnPropertyChanged(nameof(MediaError));
     }

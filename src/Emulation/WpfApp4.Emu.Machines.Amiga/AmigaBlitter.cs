@@ -33,6 +33,8 @@ public sealed class AmigaBlitter
     /// <summary>BZERO: true while every result word of the current or last blit was zero.</summary>
     public bool Zero => _zero;
     internal long Remaining => _remaining;
+    /// <summary>True for line mode and single-channel area blits (e.g. D-only clear), which leave ~50% idle DMA cycles for the CPU even under BLTPRI=1.</summary>
+    internal bool UsesHalfBusBandwidth => _lineMode || ((_con0 & 0x0F00) is 0x0100 or 0x0200 or 0x0400 or 0x0800);
 
     internal void Attach(byte[] chipRam) => _chipRam = chipRam;
 

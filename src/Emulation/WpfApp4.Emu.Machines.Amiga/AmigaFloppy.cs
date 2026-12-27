@@ -35,7 +35,7 @@ public sealed class AmigaFloppy
     private readonly byte[]?[] _images = new byte[2][];
     private readonly AmigaExtendedDisk?[] _extended = new AmigaExtendedDisk?[2];
     private readonly byte[]?[]?[] _weakMasks = [null, null];
-    private readonly bool[] _writeProtected = new bool[2], _dirty = new bool[2], _motor = new bool[2], _changed = [true, true];
+    private readonly bool[] _writeProtected = new bool[2], _dirty = new bool[2], _motor = new bool[2], _changed = [true, true], _wroteSincePoll = new bool[2];
     private readonly int[] _cylinder = new int[2], _mediumId = new int[2];
     private byte[] _track = new byte[AmigaMfm.TrackBytes];
     private byte[]? _activeWeakMask;
@@ -64,6 +64,15 @@ public sealed class AmigaFloppy
     public static bool IsExtendedAdf(ReadOnlySpan<byte> data) => AmigaExtendedDisk.IsExtendedAdf(data);
     public bool IsWriteProtected(int drive) => _writeProtected[CheckDrive(drive)];
     public bool IsDirty(int drive) => _dirty[CheckDrive(drive)];
+    public bool IsMotorOn(int drive) => _motor[CheckDrive(drive)];
+    public bool IsWriting(int drive) => _selected == CheckDrive(drive) && _armed && _writing;
+    public bool ConsumeWriteActivity(int drive)
+    {
+        int d = CheckDrive(drive);
+        bool wrote = _wroteSincePoll[d] || (_selected == d && _armed && _writing);
+        _wroteSincePoll[d] = false;
+        return wrote;
+    }
     /// <summary>The ADF of the drive (the live array, not a copy), or null when empty or extended.</summary>
     public byte[]? Image(int drive) => _images[CheckDrive(drive)];
     /// <summary>The raw image bytes of the drive (standard ADF or extended ADF), or null when empty.</summary>
@@ -207,6 +216,7 @@ public sealed class AmigaFloppy
     {
         _lengthWrites = 0; _pointer = 0; _length = 0;
         _armed = _writing = _awaitingSync = _byteReady = _wordEqual = false;
+        _wroteSincePoll[0] = _wroteSincePoll[1] = false;
         DropWrite();
         _sync = 0; _lastWord = 0;
         RecomputePins();
@@ -389,6 +399,7 @@ public sealed class AmigaFloppy
         if (dma && _writing)
         {
             if (!_writeStarted) BeginWrite();
+            _wroteSincePoll[_selected] = true;
             WriteTrackWord(_position, ReadChipWord(_pointer));
             _pointer += 2;
             if (--_length == 0) events |= Finish();

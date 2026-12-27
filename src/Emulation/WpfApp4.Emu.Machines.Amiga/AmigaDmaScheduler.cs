@@ -48,6 +48,7 @@ internal sealed class AmigaDmaScheduler
     public int BitplaneDmaSlots { get; private set; }
     public int CopperDmaSlots { get; private set; }
     public int NonBlitterDmaSlots { get; private set; }
+    public int ContestedEvenSlots { get; private set; }
     public int FreeSlots { get; private set; }
     public int MaxBlitterSlotsPriority0 { get; private set; }
     public bool HasEvenSlotContention { get; private set; }
@@ -148,6 +149,7 @@ internal sealed class AmigaDmaScheduler
         // 7. Build prefix sums of Blitter-eligible free slots for O(1) cycle accounting.
         // BLTPRI=1: all free slots. BLTPRI=0: Blitter yields 1 out of every 4 free slots to CPU.
         int free = 0;
+        int contestedEven = 0;
         bool hasEvenContention = false;
         int firstContestedEvenSlot = SlotsPerLine;
         int lastContestedEvenSlot = -1;
@@ -159,6 +161,7 @@ internal sealed class AmigaDmaScheduler
             if ((h & 1) == 0 && !isFree)
             {
                 hasEvenContention = true;
+                contestedEven++;
                 if (h < firstContestedEvenSlot) firstContestedEvenSlot = h;
                 lastContestedEvenSlot = h;
             }
@@ -168,6 +171,7 @@ internal sealed class AmigaDmaScheduler
             if (isFree) free++;
         }
         HasEvenSlotContention = hasEvenContention;
+        ContestedEvenSlots = contestedEven;
         _firstContestedEvenSlot = firstContestedEvenSlot;
         _lastContestedEvenSlot = lastContestedEvenSlot;
         FreeSlots = free;
@@ -250,7 +254,7 @@ internal sealed class AmigaDmaScheduler
     }
 
     // Aligns CPU Chip-bus accesses to free even colour-clock slots (4 CPU cycles per contested even slot).
-    public int CalculateCpuChipBusStallCycles(int startLineCycle, long cpuCycles, int accessCount, bool blitterActive, bool blitterPriority, long blitterRemainingCycles)
+    public int CalculateCpuChipBusStallCycles(int startLineCycle, long cpuCycles, int accessCount, bool blitterActive, bool blitterPriority, long blitterRemainingCycles, bool blitterHalfBandwidth = false)
     {
         if (accessCount <= 0 || (!HasEvenSlotContention && !blitterActive)) return 0;
 
@@ -273,13 +277,21 @@ internal sealed class AmigaDmaScheduler
 
         for (int access = 0; access < accessCount; access++)
         {
+            int consecutiveBlitterWaits = 0;
             while (waitedEvenSlots < maxWaitSlots)
             {
                 bool slotBusy = _slots[slot] != (byte)AmigaDmaSlotOwner.Free;
-                if (!slotBusy && blitterSlotsLeft > 0 && blitterPrefix[slot + 1] > blitterPrefix[slot])
+                if (!slotBusy && blitterSlotsLeft > 0)
                 {
-                    slotBusy = true;
-                    blitterSlotsLeft--;
+                    bool blitterTakesEven = blitterHalfBandwidth
+                        ? ((slot >> 1) & 1) == 0 && (blitterPriority || consecutiveBlitterWaits < 3)
+                        : (blitterPriority || consecutiveBlitterWaits < 3);
+                    if (blitterTakesEven)
+                    {
+                        slotBusy = true;
+                        blitterSlotsLeft--;
+                        consecutiveBlitterWaits++;
+                    }
                 }
 
                 if (!slotBusy)
