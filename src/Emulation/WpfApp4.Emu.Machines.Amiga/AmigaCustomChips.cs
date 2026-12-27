@@ -181,6 +181,9 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
     internal void OnCopperVideoWrite(ReadOnlySpan<byte> chipRam, int copperHorizontal) =>
         Denise.FlushForCopperWrite(chipRam, copperHorizontal, (_dmacon & 0x0300) == 0x0300);
 
+    internal int AdvanceCopperHorizontal(int line, int horizontal, int evenSlotsNeeded) =>
+        Denise.AdvanceCopperHorizontal(line, horizontal, evenSlotsNeeded, (_dmacon & 0x0300) == 0x0300);
+
     internal long TakeCpuStallCycles()
     {
         long stalls = _pendingCpuStallCycles;

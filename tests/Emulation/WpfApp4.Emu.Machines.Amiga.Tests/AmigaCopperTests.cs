@@ -415,13 +415,13 @@ public sealed class AmigaCopperTests
     [Fact]
     public void EarlyHamColor00BeforeDotZeroUpdatesInitialHamHeldColor()
     {
-        // Wait $2C35 wakes at H=$34 -> $3A; MOVE COLOR00=Red completes at H=$3E (targetDot <= 0).
+        // Wait $2C31 wakes at H=$30 -> $36; MOVE COLOR00=Red completes at H=$3A (targetDot <= 0, before 6-plane DMA blocks even slots).
         // A later split at H=$9A forces segmented rendering from dot 0, which must pick up Red as initial HAM held color.
         AmigaMachine machine = CreateWithDma(0x8380,
             0x0E0, 0, 0x0E2, 0x4000, 0x0E4, 0, 0x0E6, 0x4100, 0x0E8, 0, 0x0EA, 0x4200,
             0x0EC, 0, 0x0EE, 0x4300, 0x0F0, 0, 0x0F2, 0x4400, 0x0F4, 0, 0x0F6, 0x4500,
             0x100, 0x6800, Color0, 0x0000,
-            0x2C35, 0xFFFE, Color0, 0x0F00,
+            0x2C31, 0xFFFE, Color0, 0x0F00,
             0x2C91, 0xFFFE, 0x182, 0x0000,
             0x2D01, 0xFFFE, 0x100, 0x0000,
             0xFFFF, 0xFFFE);
@@ -474,6 +474,38 @@ public sealed class AmigaCopperTests
         Assert.Equal(Red, Dot(machine, row30, 0));
         Assert.Equal(Red, Dot(machine, row30, 384));
         Assert.Equal(0x4038u, machine.Bus.Custom.Denise.Capture().BitplanePointers[0]);
+    }
+
+    [Fact]
+    public void SixPlaneBitplaneDmaContentionDelaysCopperMovesPastFetchWindow()
+    {
+        // In 6-plane LoRes (BPLCON0=$6600) inside DDFSTRT=$38..DDFSTOP=$D0, bitplane DMA claims 2 of 4 even slots
+        // per 8-clock block, so each Copper MOVE takes 8 colour clocks instead of 4.
+        // 16 MOVEs after WAIT $3059 reach H>$D8 (past fetch end), so subsequent BPL1PT/BPL2PT reloads start cleanly
+        // on line $31 without mid-line advance skew.
+        List<ushort> list =
+        [
+            0x08E, 0x3081, 0x090, 0x32C1,
+            0x092, 0x0038, 0x094, 0x00D0,
+            0x100, 0x6600, 0x108, 0x0000, 0x10A, 0x0000,
+            0x0E0, 0x0000, 0x0E2, 0x2000,
+            0x0E4, 0x0000, 0x0E6, 0x3000,
+            0x3059, 0xFFFE
+        ];
+        for (int i = 0; i < 16; i++) { list.Add(0x182); list.Add(0x0111); }
+        list.AddRange([
+            0x100, 0x5200,
+            0x0E0, 0x0000, 0x0E2, 0x4000,
+            0x0E4, 0x0000, 0x0E6, 0x5000,
+            0xFFFF, 0xFFFE
+        ]);
+
+        AmigaMachine machine = CreateWithDma(0x8380, [.. list]);
+        machine.Machine.Run((long)AmigaProfile.CpuCyclesPerLine * (0x31 + 1), CancellationToken.None);
+
+        uint[] pointers = machine.Bus.Custom.Denise.Capture().BitplanePointers;
+        Assert.Equal(0x4000u + 40u, pointers[0]); // exactly 1 full line ($31) from $4000
+        Assert.Equal(0x5000u + 40u, pointers[1]); // exactly 1 full line ($31) from $5000, zero inter-plane skew
     }
 
     private static void SetHamPixel(byte[] chipRam, int x, int value)

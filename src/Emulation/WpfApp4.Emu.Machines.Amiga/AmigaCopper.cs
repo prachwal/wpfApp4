@@ -72,7 +72,7 @@ public sealed class AmigaCopper
                 ushort register = (ushort)(first & 0x1FE);
                 if (register < 0x40 || (register < 0x80 && !_danger)) { _stopped = true; return; }
                 _pc += 4;
-                _horizontal += 4;
+                _horizontal = custom.AdvanceCopperHorizontal(line, _horizontal, 2);
                 LastRunDmaSlots += 2;
                 if (flushDenise && IsVideoRegister(register)) custom.OnCopperVideoWrite(chipRam, _horizontal);
                 custom.WriteRegister(register, (ushort)second); // may jump the Copper, so after the advance
@@ -96,7 +96,7 @@ public sealed class AmigaCopper
                 // SKIP obeys BFD like WAIT: a busy blitter with BFD = 0 means no match.
                 bool blockedByBlitter = custom.Blitter.Busy && (second & 0x8000) == 0;
                 _pc += Reached(first, second, line, _horizontal) && !blockedByBlitter ? 8u : 4u;
-                _horizontal += 4;
+                _horizontal = custom.AdvanceCopperHorizontal(line, _horizontal, 2);
                 LastRunDmaSlots += 2;
             }
         }

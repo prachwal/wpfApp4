@@ -219,6 +219,53 @@ public sealed partial class AmigaDenise
         }
     }
 
+    // OCS Agnus DMA slot arbitration (HRM Chapter 6): Copper uses even colour-clock slots (2 per MOVE/SKIP).
+    // Inside DDFSTRT..DDFSTOP, 5-plane LoRes claims 1/4 even slots, 6-plane LoRes or 3-plane HiRes claims 2/4,
+    // and 4-plane HiRes claims all 4/4 even slots, delaying Copper instructions accordingly.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal int AdvanceCopperHorizontal(int line, int horizontal, int evenSlotsNeeded, bool bitplaneDma)
+    {
+        if (!bitplaneDma || !_lineInWindow || line < PalVerticalBlankLines)
+            return horizontal + (evenSlotsNeeded << 1);
+
+        bool hires = (_bplcon0 & HiresBit) != 0;
+        int planes = (_bplcon0 >> 12) & 7;
+        if (planes > 6) planes = 6;
+        if (hires && planes > 4) planes = 4;
+
+        // Bitmask of which of the 4 even slots (0, 2, 4, 6) inside each 8-clock fetch block are claimed by bitplane DMA.
+        int blockedMask = hires
+            ? planes switch { 3 => 0b0101, 4 => 0b1111, _ => 0 }
+            : planes switch { 5 => 0b0100, 6 => 0b1010, _ => 0 };
+        if (blockedMask == 0)
+            return horizontal + (evenSlotsNeeded << 1);
+
+        int winStart = _fetchStartReg;
+        int winEnd = Math.Min(winStart + _fetchWordsLores * 8, 0xE2);
+        int h = horizontal;
+        int remaining = evenSlotsNeeded;
+        while (remaining > 0)
+        {
+            if (h >= winStart && h < winEnd)
+            {
+                if (blockedMask == 0b1111)
+                {
+                    h = winEnd;
+                    continue;
+                }
+                int slotInBlock = ((h - winStart) >> 1) & 3;
+                if (((blockedMask >> slotInBlock) & 1) != 0)
+                {
+                    h += 2;
+                    continue;
+                }
+            }
+            h += 2;
+            remaining--;
+        }
+        return h;
+    }
+
     internal void EndScanline(ReadOnlySpan<byte> chipRam, bool bitplaneDma)
     {
         if (!_inScanline) return;
