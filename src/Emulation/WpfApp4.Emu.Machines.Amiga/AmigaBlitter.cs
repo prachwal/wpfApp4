@@ -2,14 +2,15 @@ namespace WpfApp4.Emu.Machines.Amiga;
 
 public sealed record AmigaBlitterSnapshot(ushort Con0, ushort Con1, ushort Afwm, ushort Alwm,
     uint PtC, uint PtB, uint PtA, uint PtD, short ModC, short ModB, short ModA, short ModD,
-    ushort Cdat, ushort Bdat, ushort BHold, ushort Adat, ushort Size, bool Pending, bool Busy, long Remaining, bool Zero);
+    ushort Cdat, ushort Bdat, ushort BHold, ushort Adat, ushort Size, bool Pending, bool Busy, long Remaining, bool Zero,
+    bool LineMode = false, int Height = 0, int Width = 0, int Row = 0, int Col = 0,
+    ushort APrev = 0, ushort BPrev = 0, bool Carry = false, bool PendingD = false,
+    uint DAddr = 0, ushort DValue = 0, bool LineBlocked = false, long StepCycles = 0, int CyclesPerStep = 0);
 
 /// <summary>
-/// OCS blitter (Amiga Hardware Reference Manual, chapter 6). BLTSIZE computes the whole blit at once; BBUSY and the
-/// BLIT interrupt follow an estimated CPU time that <see cref="AmigaMachineClock"/> counts down.
+/// OCS blitter (Amiga Hardware Reference Manual, chapter 6). Executes word-by-word (area mode) or pixel-by-pixel
+/// (line mode) as DMA slots are granted via <see cref="Count"/>, clearing BBUSY and raising BLIT IRQ on completion.
 /// </summary>
-// ponytail: no DMA slot arbitration, so the blit never competes with the CPU; only the busy time is estimated
-// (it pauses while blitter DMA is off).
 public sealed class AmigaBlitter
 {
     // Pointers address chip RAM words: bit 0 ignored, the rest wraps at the chip RAM size.
@@ -21,12 +22,17 @@ public sealed class AmigaBlitter
     private short _modC, _modB, _modA, _modD;
     private ushort _cdat, _bdat, _bHold, _adat, _size;
     private bool _pending, _busy, _zero = true;
-    private long _remaining;
+    private long _remaining, _stepCycles;
+    private bool _lineMode, _carry, _pendingD, _lineBlocked;
+    private int _height, _width, _row, _col, _cyclesPerStep;
+    private ushort _aPrev, _bPrev, _dValue;
+    private uint _dAddr;
 
-    /// <summary>BBUSY: the estimated blit time is still running.</summary>
+    /// <summary>BBUSY: a blit is currently pending DMA or executing.</summary>
     public bool Busy => _busy;
     /// <summary>BZERO: true while every result word of the current or last blit was zero.</summary>
     public bool Zero => _zero;
+    internal long Remaining => _remaining;
 
     internal void Attach(byte[] chipRam) => _chipRam = chipRam;
 
@@ -65,14 +71,25 @@ public sealed class AmigaBlitter
         if (_pending && (dmacon & 0x0240) == 0x0240) Start();
     }
 
-    /// <summary>Counts the estimated blit time down while DMAEN and BLTEN are both set; true on the cycle BBUSY clears.</summary>
+    /// <summary>Steps the blitter by granted DMA cycles while DMAEN and BLTEN are both set; true on the step BBUSY clears.</summary>
+    // perf-reviewed 2026-12-27: 0 B allocation; steps directly in place without temporary buffers.
     internal bool Count(long cycles, ushort dmacon)
     {
-        if (_pending || (dmacon & 0x0240) != 0x0240) return false;
-        _remaining -= cycles;
-        if (_remaining > 0) return false;
-        _busy = false;
-        return true;
+        if (!_busy || _pending || (dmacon & 0x0240) != 0x0240 || cycles <= 0) return false;
+        _remaining = Math.Max(0, _remaining - cycles);
+        if (_cyclesPerStep <= 0)
+        {
+            if (_remaining > 0) return false;
+            _busy = false;
+            return true;
+        }
+        _stepCycles += cycles;
+        while (_stepCycles >= _cyclesPerStep && _busy)
+        {
+            _stepCycles -= _cyclesPerStep;
+            if (_lineMode ? StepLinePixel() : StepAreaWord()) return true;
+        }
+        return false;
     }
 
     public void Reset()
@@ -81,11 +98,17 @@ public sealed class AmigaBlitter
         _afwm = _alwm = 0xFFFF;
         _ptC = _ptB = _ptA = _ptD = 0;
         _modC = _modB = _modA = _modD = 0;
-        _pending = _busy = false; _zero = true; _remaining = 0;
+        _pending = _busy = false; _zero = true; _remaining = _stepCycles = 0;
+        _lineMode = _carry = _pendingD = _lineBlocked = false;
+        _height = _width = _row = _col = _cyclesPerStep = 0;
+        _aPrev = _bPrev = _dValue = 0;
+        _dAddr = 0;
     }
 
     public AmigaBlitterSnapshot Capture() => new(_con0, _con1, _afwm, _alwm, _ptC, _ptB, _ptA, _ptD,
-        _modC, _modB, _modA, _modD, _cdat, _bdat, _bHold, _adat, _size, _pending, _busy, _remaining, _zero);
+        _modC, _modB, _modA, _modD, _cdat, _bdat, _bHold, _adat, _size, _pending, _busy, _remaining, _zero,
+        _lineMode, _height, _width, _row, _col, _aPrev, _bPrev, _carry, _pendingD, _dAddr, _dValue,
+        _lineBlocked, _stepCycles, _cyclesPerStep);
 
     public void Restore(AmigaBlitterSnapshot s)
     {
@@ -94,6 +117,9 @@ public sealed class AmigaBlitter
         (_modC, _modB, _modA, _modD) = (s.ModC, s.ModB, s.ModA, s.ModD);
         (_cdat, _bdat, _bHold, _adat, _size) = (s.Cdat, s.Bdat, s.BHold, s.Adat, s.Size);
         (_pending, _busy, _remaining, _zero) = (s.Pending, s.Busy, s.Remaining, s.Zero);
+        (_lineMode, _height, _width, _row, _col) = (s.LineMode, s.Height, s.Width, s.Row, s.Col);
+        (_aPrev, _bPrev, _carry, _pendingD, _dAddr, _dValue) = (s.APrev, s.BPrev, s.Carry, s.PendingD, s.DAddr, s.DValue);
+        (_lineBlocked, _stepCycles, _cyclesPerStep) = (s.LineBlocked, s.StepCycles, s.CyclesPerStep);
     }
 
     private void Start()
@@ -101,104 +127,129 @@ public sealed class AmigaBlitter
         _pending = false; _zero = true;
         int height = (_size >> 6) & 0x3FF;
         if (height == 0) height = 1024;
+        _row = 0;
+        _col = 0;
+        _pendingD = false;
+        _dAddr = 0;
+        _dValue = 0;
+        _stepCycles = 0;
         if ((_con1 & 1) != 0)
         {
-            RunLine(height);
-            _remaining = height * 8L; // 8 CPU cycles per pixel
+            _lineMode = true;
+            _height = height;
+            _width = 1;
+            _lineBlocked = false;
+            _cyclesPerStep = 8; // 8 CPU cycles (4 DMA slots) per pixel
+            _remaining = height * 8L;
         }
         else
         {
             int width = _size & 0x3F;
             if (width == 0) width = 64;
-            RunArea(height, width);
-            int perWord = 4 + ((_con0 & 0x400) != 0 ? 2 : 0) + ((_con0 & 0x300) == 0x300 ? 2 : 0);
-            _remaining = (long)height * width * perWord;
+            _lineMode = false;
+            _height = height;
+            _width = width;
+            _aPrev = 0;
+            _bPrev = 0;
+            _carry = (_con1 & 4) != 0; // FCI starts every line
+            _cyclesPerStep = 4 + ((_con0 & 0x400) != 0 ? 2 : 0) + ((_con0 & 0x300) == 0x300 ? 2 : 0);
+            _remaining = (long)height * width * _cyclesPerStep;
         }
         _busy = true;
     }
 
-    private void RunArea(int height, int width)
+    private bool StepAreaWord()
     {
         bool useA = (_con0 & 0x800) != 0, useB = (_con0 & 0x400) != 0, useC = (_con0 & 0x200) != 0, useD = (_con0 & 0x100) != 0;
         bool desc = (_con1 & 2) != 0, fill = (_con1 & 0x18) != 0, inclusive = (_con1 & 8) != 0;
         int ash = (_con0 >> 12) & 15, bsh = (_con1 >> 12) & 15;
         uint step = desc ? 0xFFFFFFFEu : 2u;
         ushort lf = (ushort)(_con0 & 0xFF);
-        ushort aPrev = 0, bPrev = 0;
-        bool pendingD = false;
-        uint dAddr = 0;
-        ushort dValue = 0;
-        for (int row = 0; row < height; row++)
+
+        ushort a = _adat;
+        if (useA) { a = ReadWord(_ptA); _ptA = Advance(_ptA, step); _adat = a; } // the DMA word lands in BLTADAT before masking
+        ushort masked = a;
+        if (_col == 0) masked &= _afwm;
+        if (_col == _width - 1) masked &= _alwm;
+        ushort aShifted = Shift(_aPrev, masked, ash, desc);
+        _aPrev = masked;
+        ushort b = _bHold;
+        if (useB)
         {
-            bool carry = (_con1 & 4) != 0; // FCI starts every line
-            for (int col = 0; col < width; col++)
-            {
-                ushort a = _adat;
-                if (useA) { a = ReadWord(_ptA); _ptA = Advance(_ptA, step); _adat = a; } // the DMA word lands in BLTADAT before masking
-                ushort masked = a;
-                if (col == 0) masked &= _afwm;
-                if (col == width - 1) masked &= _alwm;
-                ushort aShifted = Shift(aPrev, masked, ash, desc);
-                aPrev = masked;
-                ushort b = _bHold;
-                if (useB)
-                {
-                    ushort braw = ReadWord(_ptB); _ptB = Advance(_ptB, step);
-                    _bdat = braw;
-                    b = Shift(bPrev, braw, bsh, desc);
-                    _bHold = b;
-                    bPrev = braw;
-                }
-                ushort c = _cdat;
-                if (useC) { c = ReadWord(_ptC); _ptC = Advance(_ptC, step); _cdat = c; }
-                // The D write lags one word: this word's sources are read before the previous result goes out.
-                if (pendingD) WriteWord(dAddr, dValue);
-                ushort d = Minterm(aShifted, b, c, lf);
-                if (fill) d = Fill(d, ref carry, inclusive);
-                if (d != 0) _zero = false;
-                pendingD = useD;
-                if (useD) { dAddr = _ptD; dValue = d; _ptD = Advance(_ptD, step); }
-            }
+            ushort braw = ReadWord(_ptB); _ptB = Advance(_ptB, step);
+            _bdat = braw;
+            b = Shift(_bPrev, braw, bsh, desc);
+            _bHold = b;
+            _bPrev = braw;
+        }
+        ushort c = _cdat;
+        if (useC) { c = ReadWord(_ptC); _ptC = Advance(_ptC, step); _cdat = c; }
+        // The D write lags one word: this word's sources are read before the previous result goes out.
+        if (_pendingD) WriteWord(_dAddr, _dValue);
+        ushort d = Minterm(aShifted, b, c, lf);
+        if (fill) d = Fill(d, ref _carry, inclusive);
+        if (d != 0) _zero = false;
+        _pendingD = useD;
+        if (useD) { _dAddr = _ptD; _dValue = d; _ptD = Advance(_ptD, step); }
+
+        _col++;
+        if (_col == _width)
+        {
+            _col = 0;
             if (useA) _ptA = Advance(_ptA, Modulo(_modA, desc));
             if (useB) _ptB = Advance(_ptB, Modulo(_modB, desc));
             if (useC) _ptC = Advance(_ptC, Modulo(_modC, desc));
             if (useD) _ptD = Advance(_ptD, Modulo(_modD, desc));
+            _row++;
+            if (_row == _height)
+            {
+                if (_pendingD) { WriteWord(_dAddr, _dValue); _pendingD = false; }
+                _busy = false;
+                return true;
+            }
+            _carry = (_con1 & 4) != 0; // FCI starts every line
         }
-        if (pendingD) WriteWord(dAddr, dValue);
+        return false;
     }
 
-    private void RunLine(int pixels)
+    private bool StepLinePixel()
     {
         bool sign = (_con1 & 0x40) != 0, sud = (_con1 & 0x10) != 0, sul = (_con1 & 8) != 0, aul = (_con1 & 4) != 0, sing = (_con1 & 2) != 0;
         bool useA = (_con0 & 0x800) != 0, useC = (_con0 & 0x200) != 0;
         ushort lf = (ushort)(_con0 & 0xFF);
         ushort apt = (ushort)_ptA;
         int bsh = (_con1 >> 12) & 15;
-        bool blocked = false;
-        for (int i = 0; i < pixels; i++)
+        int ash = (_con0 >> 12) & 15;
+
+        ushort a = _lineBlocked ? (ushort)0 : (ushort)((_adat & _afwm) >> ash);
+        ushort b = ((_bdat >> bsh) & 1) != 0 ? (ushort)0xFFFF : (ushort)0;
+        bsh = (bsh - 1) & 15;
+        if (useC)
         {
-            int ash = (_con0 >> 12) & 15;
-            ushort a = blocked ? (ushort)0 : (ushort)((_adat & _afwm) >> ash);
-            ushort b = ((_bdat >> bsh) & 1) != 0 ? (ushort)0xFFFF : (ushort)0;
-            bsh = (bsh - 1) & 15;
-            if (useC)
-            {
-                ushort c = ReadWord(_ptC);
-                _cdat = c;
-                ushort d = Minterm(a, b, c, lf);
-                if (d != 0) _zero = false;
-                if (i == 0) WriteWord(_ptD, d); else WriteWord(_ptC, d); // USEC off draws nothing
-            }
-            if (sing) blocked = true;
-            // USEA off: the accumulator is left alone, so SIGN stays and only the minor/major steps run.
-            if (sign) { if (useA) apt = (ushort)(apt + _modB); }
-            else { if (useA) apt = (ushort)(apt + _modA); LineStep(sud, sul, ref blocked); }
-            LineStep(!sud, aul, ref blocked);
-            if (useA) sign = (short)apt < 0;
+            ushort c = ReadWord(_ptC);
+            _cdat = c;
+            ushort d = Minterm(a, b, c, lf);
+            if (d != 0) _zero = false;
+            if (_row == 0) WriteWord(_ptD, d); else WriteWord(_ptC, d); // USEC off draws nothing
         }
-        if (useC) _ptD = _ptC; // BLTDPT ends at BLTCPT once pixels were written
+        if (sing) _lineBlocked = true;
+        // USEA off: the accumulator is left alone, so SIGN stays and only the minor/major steps run.
+        if (sign) { if (useA) apt = (ushort)(apt + _modB); }
+        else { if (useA) apt = (ushort)(apt + _modA); LineStep(sud, sul, ref _lineBlocked); }
+        LineStep(!sud, aul, ref _lineBlocked);
+        if (useA) sign = (short)apt < 0;
+
         _con1 = (ushort)((bsh << 12) | (sign ? 0x40 : 0) | (_con1 & 0x0FBF));
         _ptA = (_ptA & 0xFFFF0000) | apt;
+
+        _row++;
+        if (_row == _height)
+        {
+            if (useC) _ptD = _ptC; // BLTDPT ends at BLTCPT once pixels were written
+            _busy = false;
+            return true;
+        }
+        return false;
     }
 
     // Vertical: CPT moves by CMOD (minus = up). Horizontal: ASH moves and CPT moves a word when ASH wraps.

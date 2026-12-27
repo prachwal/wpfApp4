@@ -125,7 +125,7 @@ public sealed class AmigaPaulaSerialDemo : ChipDemo
         cancellationToken.ThrowIfCancellationRequested();
         rig.Serial.Advance(characterCycles);
         var serdatr = rig.Serial.ReadDataRegister();
-        yield return DemoCheck.True("Pętla zwrotna: SERDATR = RBF + dane 5A (maska C7FF = 405A)", (serdatr & 0xC7FF) == 0x405A, "405A", $"{serdatr & 0xC7FF:X4}");
+        yield return DemoCheck.True("Pętla zwrotna: SERDATR = RBF + stop + dane 5A (maska C7FF = 415A)", (serdatr & 0xC7FF) == 0x415A, "415A", $"{serdatr & 0xC7FF:X4}");
         yield return DemoCheck.True("Przerwanie RBF (INTREQ bit 11) zgłoszone", rig.Interrupts.Contains((11, true)), "(11, true)", string.Join(",", rig.Interrupts));
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -145,7 +145,7 @@ public sealed class AmigaPaulaSerialDemo : ChipDemo
 
     private static IEnumerable<DemoCheck> NineBitChecks(CancellationToken cancellationToken)
     {
-        foreach (var (word, expected) in new (ushort, ushort)[] { (0x1A5, 0x41A5), (0x0A5, 0x40A5) })
+        foreach (var (word, expected) in new (ushort, ushort)[] { (0x1A5, 0x43A5), (0x0A5, 0x42A5) })
         {
             cancellationToken.ThrowIfCancellationRequested();
             var rig = new Rig();
@@ -171,7 +171,7 @@ public sealed class AmigaPaulaSerialDemo : ChipDemo
         rig.Serial.TrySendToComputer(0x41);
         rig.Serial.Advance(20);
         var first = rig.Serial.ReadDataRegister();
-        yield return DemoCheck.True("Pierwszy znak: RBF = 1, OVRN = 0, dane 41", (first & 0xC7FF) == 0x4041, "4041", $"{first & 0xC7FF:X4}");
+        yield return DemoCheck.True("Pierwszy znak: RBF = 1, OVRN = 0, stop = 1, dane 41", (first & 0xC7FF) == 0x4141, "4141", $"{first & 0xC7FF:X4}");
 
         cancellationToken.ThrowIfCancellationRequested();
         rig.Serial.TrySendToComputer(0x42);
@@ -187,7 +187,7 @@ public sealed class AmigaPaulaSerialDemo : ChipDemo
         cancellationToken.ThrowIfCancellationRequested();
         rig.Serial.TrySendToComputer(0x43);
         rig.Serial.Advance(20);
-        yield return DemoCheck.True("Po potwierdzeniu odbiór działa dalej: nowy znak 43", (rig.Serial.ReadDataRegister() & 0xC7FF) == 0x4043, "4043", $"{rig.Serial.ReadDataRegister() & 0xC7FF:X4}");
+        yield return DemoCheck.True("Po potwierdzeniu odbiór działa dalej: nowy znak 43", (rig.Serial.ReadDataRegister() & 0xC7FF) == 0x4143, "4143", $"{rig.Serial.ReadDataRegister() & 0xC7FF:X4}");
     }
 
     private static IEnumerable<DemoCheck> BreakChecks(CancellationToken cancellationToken)
@@ -220,9 +220,10 @@ public sealed class AmigaPaulaSerialDemo : ChipDemo
         var word = _rig.Serial.ReadDataRegister();
         var state = _rig.Serial.Capture();
         var bits = (state.Period & 0x8000) != 0 ? 9 : 8;
+        var dataMask = (state.Period & 0x8000) != 0 ? 0x01FF : 0x00FF;
         return
         [
-            new("SERDATR dane", 0, (byte)word, $"{word & 0x01FF:X3}"),
+            new("SERDATR dane", 0, (byte)word, $"{word & dataMask:X3}"),
             new("SERDATR flagi", 1, (byte)(word >> 8), $"OVRN={(word >> 15) & 1} RBF={(word >> 14) & 1} TBE={(word >> 13) & 1} TSRE={(word >> 12) & 1}"),
             new("SERPER", 2, (byte)state.Period, $"{state.Period:X4} ({bits} bitów, okres {(state.Period & 0x7FFF) + 1})"),
             new("SERDAT (przesuwny)", 3, (byte)state.TransmitShift, $"{state.TransmitShift:X3}"),

@@ -354,7 +354,7 @@ public sealed class AmigaBlitterTests
     [Fact]
     public void BusyFromTheBltsizeWriteAndCountdownOnlyWhileDmaRuns()
     {
-        // 2 words at 4 cycles each (USEA, USED): 8 cycles. DMA off: BBUSY is set and nothing counts down.
+        // 2 words at 4 cycles each (USEA, USED): 8 blitter cycles (4 DMA slots). DMA off: BBUSY is set and nothing counts down.
         AmigaMachine machine = Create(dmacon: 0);
         SetPointer(machine, 0x050, SrcA); SetPointer(machine, 0x054, Dst);
         Blit(machine, con0: 0x0900 | 0xF0, con1: 0, size: 0x42);
@@ -363,8 +363,9 @@ public sealed class AmigaBlitterTests
         machine.Clock.Advance(100);
         Assert.True(machine.Bus.Custom.Blitter.Busy);
 
+        // At clock 50 (cycle 100), BLTPRI=0 yields slot 51 (4th consecutive free slot) to CPU, so 4 blitter slots span 50, 52, 53, 54 = 10 cycles.
         Write(machine, AmigaCustomChips.DmaconOffset, 0x8240); // starts the blit, the countdown runs now
-        machine.Clock.Advance(7);
+        machine.Clock.Advance(9);
         Assert.True(machine.Bus.Custom.Blitter.Busy);
         machine.Clock.Advance(1);
         Assert.False(machine.Bus.Custom.Blitter.Busy);
@@ -375,18 +376,20 @@ public sealed class AmigaBlitterTests
     [Fact]
     public void SnapshotKeepsTheBusyCountAcrossARoundTrip()
     {
+        // 3 words at 4 cycles each = 12 blitter cycles (6 DMA slots). Starting at slot 0 with BLTPRI=0:
+        // Refresh reserves 1,3,5,7 and CPU gets slot 6 (4th free slot), so Blitter gets 0,2,4,8,9,10 (22 CPU cycles total).
         AmigaMachine machine = Create();
         SetPointer(machine, 0x050, SrcA); SetPointer(machine, 0x054, Dst);
-        Blit(machine, con0: 0x0900 | 0xF0, con1: 0, size: 0x43); // 12 cycles
+        Blit(machine, con0: 0x0900 | 0xF0, con1: 0, size: 0x43);
         machine.Clock.Advance(5);
         AmigaMachineSnapshot snapshot = machine.Capture();
 
-        machine.Clock.Advance(10);
+        machine.Clock.Advance(20);
         Assert.False(machine.Bus.Custom.Blitter.Busy);
 
         machine.Restore(snapshot);
         Assert.True(machine.Bus.Custom.Blitter.Busy);
-        machine.Clock.Advance(6);
+        machine.Clock.Advance(16);
         Assert.True(machine.Bus.Custom.Blitter.Busy);
         machine.Clock.Advance(1);
         Assert.False(machine.Bus.Custom.Blitter.Busy);
@@ -457,23 +460,24 @@ public sealed class AmigaBlitterTests
         }
 
         // 1) Blit during active 4-plane HiRes + 8 sprites completes slower than uncontested blit
-        AmigaMachine uncontested = Create(dmacon: 0x8240); // DMAEN | BLTEN only
-        Blit(uncontested, con0: 0x0900 | 0xF0, con1: 0, size: 0x840); // 32 rows * 64 words * 4 = 8192 uncontested cycles (~18 lines)
+        AmigaMachine uncontested = Create(dmacon: 0x8640); // DMAEN | BLTEN | BLTPRI
+        Blit(uncontested, con0: 0x0900 | 0xF0, con1: 0, size: 0x840); // 32 rows * 64 words * 4 = 8192 cycles (223 slots/line -> ~19 lines)
         uncontested.Clock.Advance(AmigaProfile.CpuCyclesPerLine * 20);
         Assert.False(uncontested.Bus.Custom.Blitter.Busy);
 
-        AmigaMachine heavy = SetupHeavyMachine(0x8360); // DMAEN | BPLEN | BLTEN | SPREN
-        // Advance into visible picture (line $34) where bitplanes (160) + 8 sprites (16) = 176 slots are active
+        AmigaMachine heavy = SetupHeavyMachine(0x8360); // DMAEN | BPLEN | BLTEN | SPREN (BLTPRI=0)
+        // Advance into visible picture (line $34) where Refresh (4) + sprites (16) + bitplanes (160) = 180 slots are active
         heavy.Clock.Advance(AmigaProfile.CpuCyclesPerLine * 0x34);
+        Assert.Equal(4, heavy.Bus.Custom.LastLineRefreshDmaSlots);
         Assert.Equal(160, heavy.Bus.Custom.LastLineBitplaneDmaSlots);
         Assert.Equal(16, heavy.Bus.Custom.LastLineSpriteDmaSlots);
-        Assert.Equal(176, heavy.Bus.Custom.LastLineDmaSlots);
+        Assert.Equal(180, heavy.Bus.Custom.LastLineDmaSlots);
 
         Blit(heavy, con0: 0x0900 | 0xF0, con1: 0, size: 0x840); // same 8192-cycle blit
         heavy.Clock.Advance(AmigaProfile.CpuCyclesPerLine * 20);
-        Assert.True(heavy.Bus.Custom.Blitter.Busy); // still busy because only 51 of 227 slots/line go to Blitter!
-        Assert.True(heavy.Bus.Custom.LastLineBlitterDmaSlots > 0);
-        Assert.Equal(AmigaCustomChips.DmaSlotsPerLine, heavy.Bus.Custom.LastLineDmaSlots);
+        Assert.True(heavy.Bus.Custom.Blitter.Busy); // still busy: only 47 free slots/line, and BLTPRI=0 caps Blitter at 36 slots/line
+        Assert.Equal(36, heavy.Bus.Custom.LastLineBlitterDmaSlots);
+        Assert.Equal(216, heavy.Bus.Custom.LastLineDmaSlots);
 
         // 2) Full frame budget: DMA-heavy frame runs fewer 68k instructions within FrameCycles due to DMA stall accounting
         AmigaMachine lightCpu = Create(dmacon: 0);
@@ -489,6 +493,176 @@ public sealed class AmigaBlitterTests
         Assert.True(heavyCpu.Bus.Custom.LastFrameDmaSlots > 0);
         Assert.InRange(heavyExecuted, AmigaProfile.FrameCycles, AmigaProfile.FrameCycles + 256);
         Assert.InRange(lightExecuted, AmigaProfile.FrameCycles, AmigaProfile.FrameCycles + 64);
+    }
+
+    [Fact]
+    public void SteppedBlitWritesIncrementallyAndRaisesIrqOnlyOnFinalCycle()
+    {
+        // 16 words with BLTPRI=1 starting at slot 8 (past Refresh 1,3,5,7): 16 * 4 = 64 cycles (32 slots).
+        AmigaMachine machine = Create(dmacon: 0x8640); // DMAEN | BLTEN | BLTPRI
+        for (int i = 0; i < 16; i++) PutWords(machine, SrcA + (uint)(i * 2), (ushort)(0xA100 + i));
+        SetPointer(machine, 0x050, SrcA);
+        SetPointer(machine, 0x054, Dst);
+        machine.Clock.Advance(16); // move past Refresh slots 1,3,5,7
+
+        Blit(machine, con0: 0x0900 | 0xF0, con1: 0, size: 0x40 | 16);
+
+        // Immediately after BLTSIZE: nothing is written yet, BBUSY=1, BLIT IRQ=0.
+        Assert.True(machine.Bus.Custom.Blitter.Busy);
+        Assert.Equal((ushort)0, ReadWord(machine, Dst));
+        Assert.Equal(0, machine.Bus.Custom.Intreq & 0x40);
+
+        // Halfway through (32 of 64 cycles): first words written, trailing words still untouched, BBUSY=1, BLIT IRQ=0.
+        machine.Clock.Advance(32);
+        Assert.True(machine.Bus.Custom.Blitter.Busy);
+        Assert.Equal((ushort)0xA100, ReadWord(machine, Dst));
+        Assert.Equal((ushort)0, ReadWord(machine, Dst + 30));
+        Assert.Equal(0, machine.Bus.Custom.Intreq & 0x40);
+
+        // 63 cycles: last word not yet finalized, BBUSY still 1, BLIT IRQ still 0.
+        machine.Clock.Advance(31);
+        Assert.True(machine.Bus.Custom.Blitter.Busy);
+        Assert.Equal(0, machine.Bus.Custom.Intreq & 0x40);
+
+        // Final 64th cycle: all 16 words written, BBUSY=0, BLIT IRQ bit 6 raised.
+        machine.Clock.Advance(1);
+        Assert.False(machine.Bus.Custom.Blitter.Busy);
+        Assert.Equal(0x40, machine.Bus.Custom.Intreq & 0x40);
+        for (int i = 0; i < 16; i++) Assert.Equal((ushort)(0xA100 + i), ReadWord(machine, Dst + (uint)(i * 2)));
+    }
+
+    [Fact]
+    public void SteppedBlitCanPauseAndResumeWhenBltenTogglesMidBlit()
+    {
+        AmigaMachine machine = Create(dmacon: 0x8640); // DMAEN | BLTEN | BLTPRI
+        for (int i = 0; i < 16; i++) PutWords(machine, SrcA + (uint)(i * 2), (ushort)(0x5000 + i));
+        SetPointer(machine, 0x050, SrcA);
+        SetPointer(machine, 0x054, Dst);
+        machine.Clock.Advance(16);
+
+        Blit(machine, con0: 0x0900 | 0xF0, con1: 0, size: 0x40 | 16);
+        machine.Clock.Advance(24); // 6 words stepped
+        Assert.True(machine.Bus.Custom.Blitter.Busy);
+        ushort wordAtPause = ReadWord(machine, Dst + 20);
+        Assert.Equal((ushort)0, wordAtPause);
+
+        // Disable BLTEN mid-blit and advance many cycles: BBUSY stays 1 and no more words are written.
+        Write(machine, AmigaCustomChips.DmaconOffset, 0x0040);
+        ushort snapshotWord4 = ReadWord(machine, Dst + 8);
+        machine.Clock.Advance(500);
+        Assert.True(machine.Bus.Custom.Blitter.Busy);
+        Assert.Equal(snapshotWord4, ReadWord(machine, Dst + 8));
+        Assert.Equal((ushort)0, ReadWord(machine, Dst + 30));
+        Assert.Equal(0, machine.Bus.Custom.Intreq & 0x40);
+
+        // Re-enable BLTEN and finish the remaining words.
+        Write(machine, AmigaCustomChips.DmaconOffset, 0x8040);
+        Finish(machine);
+        Assert.Equal(0x40, machine.Bus.Custom.Intreq & 0x40);
+        for (int i = 0; i < 16; i++) Assert.Equal((ushort)(0x5000 + i), ReadWord(machine, Dst + (uint)(i * 2)));
+    }
+
+    [Fact]
+    public void SteppedBlitSaveStateMidBlitCompletesIdenticallyToUninterruptedBlit()
+    {
+        // Complex blit: 4 rows * 8 words with shift, AFWM/ALWM, inclusive fill, and modulo.
+        static void SetupComplexBlit(AmigaMachine m)
+        {
+            for (int r = 0; r < 4; r++)
+                for (int c = 0; c < 8; c++)
+                    PutWords(m, SrcA + (uint)((r * 10 + c) * 2), (ushort)(0x0081 + r * 17 + c * 3));
+            Write(m, 0x044, 0x7FFF); Write(m, 0x046, 0xFFFE); // AFWM, ALWM
+            Write(m, 0x064, 4); Write(m, 0x066, 4);           // AMOD, DMOD
+            SetPointer(m, 0x050, SrcA);
+            SetPointer(m, 0x054, Dst);
+            Blit(m, con0: 0x3000 | 0x0900 | 0xF0, con1: 0x0008, size: (4 << 6) | 8); // ASH=3, inclusive fill
+        }
+
+        AmigaMachine reference = Create(dmacon: 0x8240);
+        SetupComplexBlit(reference);
+        Finish(reference);
+
+        AmigaMachine resumed = Create(dmacon: 0x8240);
+        SetupComplexBlit(resumed);
+        resumed.Clock.Advance(60); // partway through the 32-word blit
+        Assert.True(resumed.Bus.Custom.Blitter.Busy);
+        Assert.Equal((ushort)0, ReadWord(resumed, Dst + 3 * 20)); // last row not yet written
+
+        AmigaMachineSnapshot snap = resumed.Capture();
+        Finish(resumed);
+        resumed.Restore(snap);
+        Assert.True(resumed.Bus.Custom.Blitter.Busy);
+        Finish(resumed);
+
+        Assert.Equal(reference.Bus.Custom.Blitter.Zero, resumed.Bus.Custom.Blitter.Zero);
+        Assert.Equal(reference.Bus.Custom.Blitter.Capture().PtA, resumed.Bus.Custom.Blitter.Capture().PtA);
+        Assert.Equal(reference.Bus.Custom.Blitter.Capture().PtD, resumed.Bus.Custom.Blitter.Capture().PtD);
+        for (uint off = 0; off < 4 * 20; off += 2)
+            Assert.Equal(ReadWord(reference, Dst + off), ReadWord(resumed, Dst + off));
+    }
+
+    [Fact]
+    public void Agnus227SlotSchedulerAccountsAllChannelsAndBltpriContention()
+    {
+        // Configure Refresh(4) + Disk(3) + Audio(4) + Sprites(16) + Bitplanes(80, 4 planes LoRes) + Copper(6) = 113 non-blitter slots.
+        AmigaMachine machine = Create(dmacon: 0);
+        Write(machine, 0x100, 0x4000); // BPLCON0: LoRes, 4 planes
+        Write(machine, 0x092, 0x38);   // DDFSTRT
+        Write(machine, 0x094, 0xD0);   // DDFSTOP (20 words -> 80 bitplane slots)
+        for (int sprite = 0; sprite < 8; sprite++)
+        {
+            uint addr = 0x2000u + (uint)sprite * 0x20;
+            PutWords(machine, addr, (ushort)((0x30 << 8) | (0x90 + sprite * 8)), (ushort)((0x20 << 8) | 0x92), 0x8000, 0, 0, 0);
+            SetPointer(machine, (ushort)(0x120 + sprite * 4), addr);
+        }
+        // Copper list: 2 MOVEs + 1 WAIT ($6001 $FFFE) on line $30 = 6 Copper slots on line $30.
+        PutWords(machine, 0x3000, 0x3001, 0xFFFE, 0x0180, 0x0F00, 0x0180, 0x00F0, 0xFFFF, 0xFFFE);
+        Write(machine, 0x080, 0); Write(machine, 0x082, 0x3000); Write(machine, 0x088, 0);
+
+        // Arm Floppy DMA (DSKPTH + DSKLEN twice).
+        SetPointer(machine, 0x020, 0x4000);
+        Write(machine, 0x024, 0x8100); Write(machine, 0x024, 0x8100);
+
+        // Enable DMAEN + BPLEN + AUD0..AUD3 + DSK + SPR + COP (0x83BF).
+        Write(machine, AmigaCustomChips.DmaconOffset, 0x83BF);
+        machine.Clock.Advance(AmigaProfile.CpuCyclesPerLine * 0x31); // run through line $30
+
+        Assert.Equal(4, machine.Bus.Custom.LastLineRefreshDmaSlots);
+        Assert.Equal(3, machine.Bus.Custom.LastLineDiskDmaSlots);
+        Assert.Equal(4, machine.Bus.Custom.LastLineAudioDmaSlots);
+        Assert.Equal(16, machine.Bus.Custom.LastLineSpriteDmaSlots);
+        Assert.Equal(80, machine.Bus.Custom.LastLineBitplaneDmaSlots);
+        Assert.Equal(6, machine.Bus.Custom.LastLineCopperDmaSlots);
+        Assert.Equal(113, machine.Bus.Custom.LastLineDmaSlots);
+        Assert.Equal(227 - 113, machine.Bus.Custom.CurrentLineFreeBlitterSlots);
+
+        // Verify fixed priority slot positions in the scheduler.
+        Assert.Equal(AmigaDmaSlotOwner.Refresh, machine.Bus.Custom.GetDmaSlotOwner(0x01));
+        Assert.Equal(AmigaDmaSlotOwner.Refresh, machine.Bus.Custom.GetDmaSlotOwner(0x07));
+        Assert.Equal(AmigaDmaSlotOwner.Disk, machine.Bus.Custom.GetDmaSlotOwner(0x09));
+        Assert.Equal(AmigaDmaSlotOwner.Disk, machine.Bus.Custom.GetDmaSlotOwner(0x0D));
+        Assert.Equal(AmigaDmaSlotOwner.Audio, machine.Bus.Custom.GetDmaSlotOwner(0x0F));
+        Assert.Equal(AmigaDmaSlotOwner.Audio, machine.Bus.Custom.GetDmaSlotOwner(0x15));
+        Assert.Equal(AmigaDmaSlotOwner.Sprite, machine.Bus.Custom.GetDmaSlotOwner(0x17));
+        Assert.Equal(AmigaDmaSlotOwner.Sprite, machine.Bus.Custom.GetDmaSlotOwner(0x35));
+
+        // BLTPRI=0 vs BLTPRI=1 contention on identical blit during an idle line (223 free slots):
+        // BLTPRI=0 yields 1 in 4 free slots -> Blitter gets 168 slots/line; BLTPRI=1 takes all 223 slots/line and stalls CPU more.
+        AmigaMachine pri0 = Create(dmacon: 0x8240);
+        Blit(pri0, con0: 0x0900 | 0xF0, con1: 0, size: 0x840); // 8192 cycles
+        pri0.Clock.Advance(AmigaProfile.CpuCyclesPerLine * 10);
+        int blitterSlotsPri0 = pri0.Bus.Custom.LastLineBlitterDmaSlots;
+        long stallsPri0 = pri0.Bus.Custom.PendingCpuStallCycles;
+
+        AmigaMachine pri1 = Create(dmacon: 0x8640);
+        Blit(pri1, con0: 0x0900 | 0xF0, con1: 0, size: 0x840); // 8192 cycles
+        pri1.Clock.Advance(AmigaProfile.CpuCyclesPerLine * 10);
+        int blitterSlotsPri1 = pri1.Bus.Custom.LastLineBlitterDmaSlots;
+        long stallsPri1 = pri1.Bus.Custom.PendingCpuStallCycles;
+
+        Assert.Equal(168, blitterSlotsPri0);
+        Assert.Equal(223, blitterSlotsPri1);
+        Assert.True(stallsPri1 > stallsPri0, $"Expected BLTPRI=1 stalls ({stallsPri1}) > BLTPRI=0 stalls ({stallsPri0}).");
     }
 
     private static AmigaMachine Create(ushort dmacon = 0x8240)

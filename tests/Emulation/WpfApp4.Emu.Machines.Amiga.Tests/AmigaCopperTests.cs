@@ -146,6 +146,186 @@ public sealed class AmigaCopperTests
         Assert.Equal(Green, Row(machine, 150));
     }
 
+    [Fact]
+    public void MidLineColor00WaitSplitsScanlineHorizontally()
+    {
+        // WAIT at line $30, H=$90 wakes at H=$96; MOVE COLOR00 completes at H=$9A -> dot = 0x9A * 4 - 258 = 358.
+        AmigaMachine machine = Create(
+            Color0, 0x0F00,
+            0x3091, 0xFFFE, Color0, 0x00F0,
+            0x3101, 0xFFFE, Color0, 0x000F,
+            0xFFFF, 0xFFFE);
+
+        RunFrames(machine, 1);
+
+        int row30 = 0x30 - 0x2C;
+        Assert.Equal(Red, Row(machine, row30 - 1));
+        Assert.Equal(Red, Dot(machine, row30, 0));
+        Assert.Equal(Red, Dot(machine, row30, 357));
+        Assert.Equal(Green, Dot(machine, row30, 358));
+        Assert.Equal(Green, Dot(machine, row30, AmigaProfile.Width - 1));
+        Assert.Equal(Blue, Row(machine, row30 + 1));
+    }
+
+    [Fact]
+    public void MidLineBplcon0Bplcon1AndColor01SplitOnBitplaneLine()
+    {
+        const ushort bplcon0 = 0x100, bplcon1 = 0x102, color1 = 0x182;
+        AmigaMachine machine = CreateWithDma(0x8380,
+            0x0E0, 0, 0x0E2, 0x4000,
+            bplcon0, 0x1000, bplcon1, 0x0000,
+            Color0, 0x0000, color1, 0x0F00,
+            0x4071, 0xFFFE, color1, 0x00F0,  // H=$7A -> dot 230: COLOR01 = Green
+            0x40A1, 0xFFFE, bplcon1, 0x0001, // H=$AA -> dot 422: BPLCON1 = 1 LoRes pixel delay (2 dots)
+            0x40C1, 0xFFFE, bplcon0, 0x0000, // H=$CA -> dot 550: 0 planes
+            0xFFFF, 0xFFFE);
+        Array.Fill(machine.Bus.ChipRam, (byte)0xAA, 0x4000, 40 * 256);
+
+        RunFrames(machine, 1);
+
+        int row40 = 0x40 - 0x2C;
+        Assert.Equal(Red, Dot(machine, row40, 0));      // pixel 0 (bit 7 = 1)
+        Assert.Equal(Black, Dot(machine, row40, 2));    // pixel 1 (bit 6 = 0)
+        Assert.Equal(Red, Dot(machine, row40, 228));    // pixel 114 (even)
+        Assert.Equal(Black, Dot(machine, row40, 230));  // pixel 115 (odd)
+        Assert.Equal(Green, Dot(machine, row40, 232));  // pixel 116 (even) with new COLOR01
+        Assert.Equal(Black, Dot(machine, row40, 424));  // pixel 212 shifted by 1 LoRes pixel (sees pixel 211 = 0)
+        Assert.Equal(Green, Dot(machine, row40, 426));  // pixel 213 shifted by 1 LoRes pixel (sees pixel 212 = 1)
+        Assert.Equal(Black, Dot(machine, row40, 550));  // 0 planes -> COLOR00
+        Assert.Equal(Black, Dot(machine, row40, 639));
+    }
+
+    [Fact]
+    public void MidLineSpriteHorizontalReuseDrawsTwiceOnSameLine()
+    {
+        const ushort spr0Pos = 0x140, spr0Ctl = 0x142, spr0Data = 0x144, spr0DatB = 0x146;
+        // HStart $90 -> LoRes 16 (dots 32..63); HStart $160 -> LoRes 224 (dots 448..479).
+        ushort pos1 = (0x30 << 8) | 0x48, ctl1 = (0x31 << 8) | 0x00;
+        ushort pos2 = (0x30 << 8) | 0xB0, ctl2 = (0x31 << 8) | 0x00;
+        AmigaMachine machine = CreateWithDma(0x82A0,
+            Color0, 0x0000, 0x1A2, 0x00F0, 0x1A4, 0x000F,
+            0x3001, 0xFFFE,
+            spr0Pos, pos1, spr0Ctl, ctl1, spr0DatB, 0x0000, spr0Data, 0x8000,
+            0x3081, 0xFFFE,
+            spr0Pos, pos2, spr0Ctl, ctl2, spr0DatB, 0x8000, spr0Data, 0x0000,
+            0x3101, 0xFFFE,
+            spr0Ctl, 0x0000,
+            0xFFFF, 0xFFFE);
+
+        RunFrames(machine, 1);
+
+        int row30 = 0x30 - 0x2C;
+        Assert.Equal(Green, Dot(machine, row30, 32));
+        Assert.Equal(Green, Dot(machine, row30, 33));
+        Assert.Equal(Black, Dot(machine, row30, 34));
+        Assert.Equal(Blue, Dot(machine, row30, 448));
+        Assert.Equal(Blue, Dot(machine, row30, 449));
+        Assert.Equal(Black, Dot(machine, row30, 450));
+    }
+
+    [Fact]
+    public void MidLineModuloAppliesToCurrentLineOnlyWhenWrittenBeforeFetchEnd()
+    {
+        const ushort bplcon0 = 0x100, bpl1Mod = 0x108, bpl2Mod = 0x10A;
+        // Post-fetch write at H=$D8 (wakes $DE, MOVE completes $E2 >= fetchEndH $D8): applies to NEXT line, not line $30.
+        AmigaMachine postFetch = CreateWithDma(0x8380,
+            bplcon0, 0x2000, bpl1Mod, 0, bpl2Mod, 0,
+            0x3001, 0xFFFE, 0x0E0, 0, 0x0E2, 0x4000, 0x0E4, 0, 0x0E6, 0x6000,
+            0x30D9, 0xFFFE, bpl1Mod, 40, bpl2Mod, 20,
+            0xFFFF, 0xFFFE);
+        postFetch.Machine.Run((long)AmigaProfile.CpuCyclesPerLine * (0x30 + 1), CancellationToken.None);
+        Assert.Equal(0x4028u, postFetch.Bus.Custom.Denise.Capture().BitplanePointers[0]);
+        Assert.Equal(0x6028u, postFetch.Bus.Custom.Denise.Capture().BitplanePointers[1]);
+        postFetch.Machine.Run(AmigaProfile.CpuCyclesPerLine, CancellationToken.None);
+        Assert.Equal(0x4028u + 40u + 40u, postFetch.Bus.Custom.Denise.Capture().BitplanePointers[0]);
+        Assert.Equal(0x6028u + 40u + 20u, postFetch.Bus.Custom.Denise.Capture().BitplanePointers[1]);
+
+        // Pre-fetch write at H=$90 (MOVE completes $9A < fetchEndH $D8): applies to line $30 immediately.
+        AmigaMachine preFetch = CreateWithDma(0x8380,
+            bplcon0, 0x2000, bpl1Mod, 0, bpl2Mod, 0,
+            0x3001, 0xFFFE, 0x0E0, 0, 0x0E2, 0x4000, 0x0E4, 0, 0x0E6, 0x6000,
+            0x3091, 0xFFFE, bpl1Mod, 40, bpl2Mod, 20,
+            0xFFFF, 0xFFFE);
+        preFetch.Machine.Run((long)AmigaProfile.CpuCyclesPerLine * (0x30 + 1), CancellationToken.None);
+        Assert.Equal(0x4028u + 40u, preFetch.Bus.Custom.Denise.Capture().BitplanePointers[0]);
+        Assert.Equal(0x6028u + 20u, preFetch.Bus.Custom.Denise.Capture().BitplanePointers[1]);
+    }
+
+    [Fact]
+    public void MidLineBitplanePointerRewriteFetchesFromNewPointerAndAdvancesRemainingBytes()
+    {
+        AmigaMachine machine = CreateWithDma(0x8380,
+            0x0E0, 0, 0x0E2, 0x4000, 0x100, 0x1000, 0x108, 0,
+            Color0, 0x0000, 0x182, 0x0F00,
+            0x3091, 0xFFFE, 0x0E2, 0x5000, // H=$9A -> dot 358, originCol = ((358 / 16) & ~1) = 22
+            0x3101, 0xFFFE, 0x100, 0x0000,
+            0xFFFF, 0xFFFE);
+        Array.Fill(machine.Bus.ChipRam, (byte)0x00, 0x4000, 40);
+        Array.Fill(machine.Bus.ChipRam, (byte)0xFF, 0x5000, 40);
+
+        machine.Machine.Run((long)AmigaProfile.CpuCyclesPerLine * (0x30 + 1), CancellationToken.None);
+
+        int row30 = 0x30 - 0x2C;
+        Assert.Equal(Black, Dot(machine, row30, 0));
+        Assert.Equal(Black, Dot(machine, row30, 350));
+        Assert.Equal(Red, Dot(machine, row30, 368));
+        Assert.Equal(Red, Dot(machine, row30, 639));
+        Assert.Equal(0x5000u + 18u, machine.Bus.Custom.Denise.Capture().BitplanePointers[0]);
+    }
+
+    [Fact]
+    public void MidLineHamCarriesHeldColourAcrossColor00AndBplcon0Writes()
+    {
+        AmigaMachine machine = CreateWithDma(0x8380,
+            0x0E0, 0, 0x0E2, 0x4000, 0x0E4, 0, 0x0E6, 0x4100, 0x0E8, 0, 0x0EA, 0x4200,
+            0x0EC, 0, 0x0EE, 0x4300, 0x0F0, 0, 0x0F2, 0x4400, 0x0F4, 0, 0x0F6, 0x4500,
+            0x100, 0x6800, Color0, 0x0000,
+            0x2C91, 0xFFFE, Color0, 0x000F, 0x100, 0x5800, // mid-line COLOR00 -> Blue and BPLCON0 6->5 planes HAM at dots 358/374
+            0x2D01, 0xFFFE, 0x100, 0x0000,
+            0xFFFF, 0xFFFE);
+        // Pixel 0: 0x2F (modify Red = 15 -> #FFFF0000); pixels 1..199: 0x10 (modify Blue = 0, keeps Red = 15);
+        // Pixel 190 (dot 380, after both writes): 0x35 -> 5 planes keeps bits 0..4 = 0x15 (modify Blue = 5? Wait: 5 planes keeps 0..4, bit 5 is 0 -> value 0x15 = modify Blue = 5!).
+        // If held stayed Red = 15 (#FFFF0000), modifying Blue = 5 gives #FFFF0055 (NOT #00000055!).
+        SetHamPixel(machine.Bus.ChipRam, 0, 0x2F);
+        for (int x = 1; x < 200; x++) SetHamPixel(machine.Bus.ChipRam, x, x == 190 ? 0x15 : 0x10);
+
+        RunFrames(machine, 1);
+
+        Assert.Equal(0xFFFF0000u, Dot(machine, 0, 0));
+        Assert.Equal(0xFFFF0055u, Dot(machine, 0, 380));
+    }
+
+    [Fact]
+    public void CopperWaitWithBfdZeroWakesOnExactLineWhenSteppedBlitterFinishes()
+    {
+        // Copper sets COLOR00=Black, waits for line $30 with BFD=0 ($3001, $7FFE), then sets COLOR00=Red.
+        // Blit takes ~80 lines (BLTPRI=1: 36,000 cycles / 446 cycles per line = 81 lines -> finishes on line $50).
+        AmigaMachine machine = CreateWithDma(0x86C0, // DMAEN | BLTPRI | COPEN | BLTEN
+            Color0, 0x0000,
+            0x3001, 0x7FFE,
+            Color0, 0x0F00,
+            0xFFFF, 0xFFFE);
+        // 150 rows * 60 words * 4 cycles = 36,000 cycles -> finishes on line 80 ($50) after 446 cycles/line * 80 = 35,680.
+        Write(machine, 0x040, 0x0000);
+        Write(machine, 0x042, 0x0000);
+        Write(machine, 0x058, (150 << 6) | 60);
+
+        RunFrames(machine, 1);
+
+        // Before finish line ($50): still Black. At and after finish line ($50): Red.
+        Assert.Equal(Black, Row(machine, 0x30 - 0x2C));
+        Assert.Equal(Black, Row(machine, 0x50 - 0x2C - 1));
+        Assert.Equal(Red, Row(machine, 0x50 - 0x2C));
+    }
+
+    private static void SetHamPixel(byte[] chipRam, int x, int value)
+    {
+        byte mask = (byte)(0x80 >> (x & 7));
+        int byteIndex = x >> 3;
+        for (int plane = 0; plane < 6; plane++)
+            if (((value >> plane) & 1) != 0) chipRam[0x4000 + plane * 0x100 + byteIndex] |= mask;
+    }
+
     private static AmigaMachine Create(params ushort[] list) => CreateWithDma(0x8280, list);
 
     private static AmigaMachine CreateWithDma(ushort dmacon, params ushort[] list)
@@ -175,4 +355,5 @@ public sealed class AmigaCopperTests
 
     // Picture row N is frame rows 2N and 2N+1 (the same colours without interlace); the first one is read here.
     private static uint Row(AmigaMachine machine, int row) => machine.Bus.Custom.Denise.Frame[2 * row * AmigaProfile.Width];
+    private static uint Dot(AmigaMachine machine, int row, int dot) => machine.Bus.Custom.Denise.Frame[2 * row * AmigaProfile.Width + dot];
 }

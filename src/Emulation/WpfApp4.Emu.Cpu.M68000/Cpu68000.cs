@@ -19,6 +19,7 @@ public sealed partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatch
     private ushort _sr;
     private ushort _ird;
     private ushort _irc;
+    private bool _prefetchValid;
     private long _totalCycles;
     private int _exceptionCycles;
     private uint _exceptionReturnPc;
@@ -64,11 +65,13 @@ public sealed partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatch
             _dataAddress[15] = _ssp;
             _pc = ReadLong(4, M68kFunctionCode.SupervisorProgram) & 0x00FF_FFFF;
             _ird = ReadWord(_pc, M68kFunctionCode.SupervisorProgram);
-            _irc = ReadWord(_pc + 2, M68kFunctionCode.SupervisorProgram);
+            _irc = ReadWord((_pc + 2) & 0x00FF_FFFF, M68kFunctionCode.SupervisorProgram);
+            _prefetchValid = true;
         }
         catch (IndexOutOfRangeException)
         {
             _pc = _ird = _irc = 0;
+            _prefetchValid = false;
         }
         UpdateRegisters();
     }
@@ -78,7 +81,7 @@ public sealed partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatch
     {
         if (_shutdown) return new CpuStepResult(0, _halted);
         _exceptionCycles = 0;
-        _exceptionRaised = false;
+        _suppressTrace = false;
         if (_interruptPending && TryAcceptInterrupt(out var interruptCycles))
         {
             _totalCycles += interruptCycles;
@@ -89,22 +92,39 @@ public sealed partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatch
             _totalCycles += 4;
             return new CpuStepResult(4, true);
         }
+        if (!_prefetchValid)
+        {
+            RefillPrefetch();
+            if (_exceptionCycles != 0)
+            {
+                _totalCycles += _exceptionCycles;
+                return new CpuStepResult(_exceptionCycles, _halted);
+            }
+        }
         var tracePending = (_sr & 0x8000) != 0;
         var opcode = _ird;
         _instructionOpcode = opcode;
         _instructionPc = _pc;
         _instructionIrc = _irc;
-        _ird = _irc;
-        _pc = (_pc + 2) & 0x00FF_FFFF;
-        _exceptionReturnPc = _pc;
-        _irc = ReadWord((_pc + 2) & 0x00FF_FFFF, CurrentProgramFunctionCode);
-        if (_exceptionCycles != 0)
+        int cycles;
+        if (opcode == 0x4E72)
         {
-            _totalCycles += _exceptionCycles;
-            return new CpuStepResult(_exceptionCycles, _halted);
+            cycles = ExecuteStop(opcode);
         }
-        var cycles = Execute(opcode) + _exceptionCycles;
-        if (tracePending && !_exceptionRaised && !_halted && !_shutdown)
+        else
+        {
+            _ird = _irc;
+            _pc = (_pc + 2) & 0x00FF_FFFF;
+            _exceptionReturnPc = _pc;
+            _irc = ReadWord((_pc + 2) & 0x00FF_FFFF, CurrentProgramFunctionCode);
+            if (_exceptionCycles != 0)
+            {
+                _totalCycles += _exceptionCycles;
+                return new CpuStepResult(_exceptionCycles, _halted);
+            }
+            cycles = Execute(opcode) + _exceptionCycles;
+        }
+        if (tracePending && !_suppressTrace && !_shutdown)
         {
             RaiseException(9);
             cycles += 34;
@@ -163,7 +183,10 @@ public sealed partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatch
         var key = name.ToUpperInvariant();
         switch (key)
         {
-            case "PC": SetPcAndPrefetch((uint)value & 0x00FF_FFFF); break;
+            case "PC":
+                _pc = (uint)value & 0x00FF_FFFF;
+                _prefetchValid = false;
+                break;
             case "SR": SetStatusRegister((ushort)value); break;
             case "CCR": _sr = (ushort)((_sr & 0xFFE0) | ((ushort)value & 0x1F)); break;
             case "USP": _usp = (uint)value; if (!Supervisor) _dataAddress[15] = _usp; break;
@@ -185,6 +208,7 @@ public sealed partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatch
         writer.Write(_pc); writer.Write(_usp); writer.Write(_ssp); writer.Write(_sr);
         writer.Write(_ird); writer.Write(_irc); writer.Write(_totalCycles);
         writer.Write(_halted); writer.Write(_shutdown); writer.Write(_irq); writer.Write(_interruptLevel);
+        writer.Write(_prefetchValid);
         return new CpuSnapshot(Name, 1, stream.ToArray());
     }
 
@@ -199,6 +223,7 @@ public sealed partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatch
         _sr = reader.ReadUInt16(); _ird = reader.ReadUInt16(); _irc = reader.ReadUInt16();
         _totalCycles = reader.ReadInt64(); _halted = reader.ReadBoolean(); _shutdown = reader.ReadBoolean();
         _irq = reader.ReadBoolean(); _interruptLevel = reader.ReadInt32(); _interruptPending = _irq || _interruptLevel != 0;
+        _prefetchValid = stream.Position < stream.Length && reader.ReadBoolean();
         UpdateRegisters();
     }
 

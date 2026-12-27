@@ -311,9 +311,8 @@ public sealed partial class AmigaDenise
     }
 
     // perf-reviewed 2026-12-08: called only for a picture line with an armed sprite or a pending CLXDAT bit 0 (see DrawPictureRow).
-    private void SpritesAndCollisions(Span<uint> output, bool hires, Mode mode, bool fetching)
+    private void SpritesAndCollisions(Span<uint> output, bool hires, Mode mode, bool fetching, int left, int right)
     {
-        DisplayWindowDots(out int left, out int right);
         if (_armedMask != 0)
         {
             ComposeSprites();
@@ -324,17 +323,19 @@ public sealed partial class AmigaDenise
     }
 
     // Sprites are drawn in front of or behind the playfield by the PF1P/PF2P priorities: pairs below the value are in front.
-    // The background counts as value 8 (in front of everything). Clipped to the display window, both dots of each LoRes pixel.
+    // The background counts as value 8 (in front of everything). Clipped to the display window and segment, both dots of each LoRes pixel.
     // perf-reviewed 2026-12-08: visits only the LoRes pixels a sprite touched on this line, within the display window.
     private void OverlaySprites(Span<uint> output, bool hires, Mode mode, bool fetching, int left, int right)
     {
-        int from = Math.Max(_spanLo, left >> 1), to = Math.Min(_spanHi, right >> 1);
+        int from = Math.Max(_spanLo, left >> 1), to = Math.Min(_spanHi, (right + 1) >> 1);
         for (int x = from; x < to; x++)
         {
             byte colour = _spriteColour[x];
             if (colour == 0) continue;
             int pair = _spritePair[x];
-            for (int dot = 2 * x; dot < 2 * x + 2; dot++)
+            int dotStart = Math.Max(2 * x, left);
+            int dotEnd = Math.Min(2 * x + 2, right);
+            for (int dot = dotStart; dot < dotEnd; dot++)
             {
                 int limit = fetching ? FrontLimit(PfValue(hires ? dot : x, true), mode) : 8;
                 if (pair < limit) output[dot] = _argb[colour];

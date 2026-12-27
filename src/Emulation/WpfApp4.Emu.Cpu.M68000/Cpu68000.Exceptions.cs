@@ -6,7 +6,7 @@ public sealed partial class Cpu68000
 {
     private bool _handlingFault;
     private bool _moveDestinationWrite;
-    private bool _exceptionRaised;
+    private bool _suppressTrace;
 
     internal void RaiseException(int vector)
         => RaiseExceptionFrame(vector, false, 0, false);
@@ -15,7 +15,10 @@ public sealed partial class Cpu68000
     {
         if (_handlingFault) { _shutdown = true; _halted = true; return; }
         _handlingFault = true;
-        _exceptionRaised = true;
+        _halted = false;
+        // Group 0 (bus/address error) and Group 1 instruction faults (illegal, privilege, line-A/F) abort before trace;
+        // Group 2 instruction traps (DIV0, CHK, TRAPV, TRAP) still allow a pending trace on entry to the handler.
+        if (groupZero || vector is 4 or 8 or 10 or 11) _suppressTrace = true;
         try
         {
             if (groupZero) _exceptionCycles += 50;
@@ -113,7 +116,7 @@ public sealed partial class Cpu68000
             else
             {
                 _dataAddress[15] = unchecked(_dataAddress[15] - 4);
-                var stackedPc = vector == 8 ? _instructionPc : vector is 10 or 11 ? unchecked(_pc - 2) : _pc;
+                var stackedPc = vector is 4 or 8 or 10 or 11 ? _instructionPc : _pc;
                 WriteLong(_dataAddress[15], stackedPc, M68kFunctionCode.SupervisorData);
                 _dataAddress[15] = unchecked(_dataAddress[15] - 2);
                 WriteWord(_dataAddress[15], oldSr, M68kFunctionCode.SupervisorData);
@@ -124,6 +127,7 @@ public sealed partial class Cpu68000
                 _pc = ReadLong((uint)(vector * 4), M68kFunctionCode.SupervisorProgram) & 0x00FF_FFFF;
                 _ird = ReadWord(_pc, M68kFunctionCode.SupervisorProgram);
                 _irc = ReadWord((_pc + 2) & 0x00FF_FFFF, M68kFunctionCode.SupervisorProgram);
+                _prefetchValid = !_shutdown;
             }
         }
         finally { _handlingFault = false; }

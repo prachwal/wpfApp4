@@ -9,7 +9,7 @@ public sealed record AmigaFloppySnapshot(byte Control, bool MotorDf0, bool Motor
     bool ChangedDf0, bool ChangedDf1, int Position, uint DmaAddress, ushort Length, bool Armed, bool Writing,
     bool AwaitingSync, byte LengthWrites, ushort Sync, ushort LastWord, bool ByteReady, bool WordEqual,
     bool WriteStarted = false, int WriteStart = 0, int WriteDrive = -1, int WriteTrack = 0, ulong WriteHash = 0,
-    byte[]? Track = null);
+    byte[]? Track = null, uint WeakPrng = 0x9E3779B9u);
 
 /// <summary>
 /// Internal drive DF0 and external DF1 of the Amiga (Hardware Reference Manual, chapter 5): the CIA-B drive lines, the
@@ -33,14 +33,18 @@ public sealed class AmigaFloppy
     private const uint EvenChipMask = AmigaProfile.ChipRamBytes - 2;
 
     private readonly byte[]?[] _images = new byte[2][];
+    private readonly AmigaExtendedDisk?[] _extended = new AmigaExtendedDisk?[2];
+    private readonly byte[]?[]?[] _weakMasks = [null, null];
     private readonly bool[] _writeProtected = new bool[2], _dirty = new bool[2], _motor = new bool[2], _changed = [true, true];
     private readonly int[] _cylinder = new int[2], _mediumId = new int[2];
-    private readonly byte[] _track = new byte[AmigaMfm.TrackBytes];
+    private byte[] _track = new byte[AmigaMfm.TrackBytes];
+    private byte[]? _activeWeakMask;
     private byte[] _chipRam = [];
     private byte _control = 0xFF, _pins = 0xFF, _lengthWrites;
-    private int _selected = -1, _cachedDrive = -1, _cachedTrack = -1, _position;
+    private int _selected = -1, _cachedDrive = -1, _cachedTrack = -1, _position, _trackWords = AmigaMfm.TrackWords;
     private int _writeStart, _writeDrive = -1, _writeMediumId = -1, _writeTrack;
     private ulong _writeHash;
+    private uint _weakPrng = 0x9E3779B9u;
     private bool _spinning, _armed, _writing, _awaitingSync, _byteReady, _wordEqual, _writeStarted;
     private uint _pointer;
     private ushort _length, _sync, _lastWord;
@@ -48,16 +52,22 @@ public sealed class AmigaFloppy
     /// <summary>The CIA-A PRA status pins (bits 5-2, 1 = high) of the selected drive; all high with no drive selected.</summary>
     public byte CiaAPins => _pins;
     internal bool DmaActive => _armed;
+    /// <summary>The length in MFM words of the currently selected track.</summary>
+    public int CurrentTrackWords => _trackWords;
     /// <summary>Raised when <see cref="CiaAPins"/> changes; the bus merges the mouse button into PA6 and sets CIA-A.</summary>
     public Action? PinsChanged { get; set; }
 
     internal void Attach(byte[] chipRam) => _chipRam = chipRam;
 
-    public bool HasDisk(int drive) => _images[CheckDrive(drive)] is not null;
+    public bool HasDisk(int drive) { int d = CheckDrive(drive); return _images[d] is not null || _extended[d] is not null; }
+    public bool IsExtendedImage(int drive) => _extended[CheckDrive(drive)] is not null;
+    public static bool IsExtendedAdf(ReadOnlySpan<byte> data) => AmigaExtendedDisk.IsExtendedAdf(data);
     public bool IsWriteProtected(int drive) => _writeProtected[CheckDrive(drive)];
     public bool IsDirty(int drive) => _dirty[CheckDrive(drive)];
-    /// <summary>The ADF of the drive (the live array, not a copy), or null when empty.</summary>
+    /// <summary>The ADF of the drive (the live array, not a copy), or null when empty or extended.</summary>
     public byte[]? Image(int drive) => _images[CheckDrive(drive)];
+    /// <summary>The raw image bytes of the drive (standard ADF or extended ADF), or null when empty.</summary>
+    public byte[]? RawImage(int drive) { int d = CheckDrive(drive); return _images[d] ?? _extended[d]?.RawData; }
     public void ClearDirty(int drive) => _dirty[CheckDrive(drive)] = false;
 
     /// <summary>Makes the guest see a disk change (/CHNG low until the next step): the medium differs from what the guest had.</summary>
@@ -76,15 +86,63 @@ public sealed class AmigaFloppy
         CheckDrive(drive);
         ArgumentNullException.ThrowIfNull(adf);
         if (adf.Length != ImageBytes) throw new ArgumentException("An ADF image is 901120 bytes.", nameof(adf));
-        _images[drive] = adf; _writeProtected[drive] = writeProtected; _dirty[drive] = dirty && !writeProtected; _changed[drive] = true;
+        _images[drive] = adf; _extended[drive] = null; _weakMasks[drive] = null;
+        _writeProtected[drive] = writeProtected; _dirty[drive] = dirty && !writeProtected; _changed[drive] = true;
         _mediumId[drive]++;
         InvalidateTrack(drive);
+    }
+
+    /// <summary>Inserts an extended UAE ADF image (<c>UAE--ADF</c> or <c>UAE-1ADF</c>).</summary>
+    public void InsertExtendedAdf(int drive, byte[] data, bool writeProtected = true)
+    {
+        CheckDrive(drive);
+        ArgumentNullException.ThrowIfNull(data);
+        AmigaExtendedDisk disk = AmigaExtendedDisk.Parse(data);
+        if (disk.MaxTrackBytes > _track.Length) _track = new byte[disk.MaxTrackBytes];
+        _images[drive] = null; _extended[drive] = disk; _weakMasks[drive] = null;
+        _writeProtected[drive] = writeProtected; _dirty[drive] = false; _changed[drive] = true;
+        _mediumId[drive]++;
+        InvalidateTrack(drive);
+    }
+
+    /// <summary>Auto-detects and inserts a standard ADF, extended UAE ADF, or DMS disk image.</summary>
+    public void InsertImage(int drive, byte[] data, bool writeProtected, bool dirty = false)
+    {
+        CheckDrive(drive);
+        ArgumentNullException.ThrowIfNull(data);
+        if (AmigaDmsDecoder.IsDms(data))
+            Insert(drive, AmigaDmsDecoder.DecodeToAdf(data), writeProtected, dirty);
+        else if (AmigaExtendedDisk.IsExtendedAdf(data))
+            InsertExtendedAdf(drive, data, writeProtected);
+        else if (data.Length == ImageBytes)
+            Insert(drive, data, writeProtected, dirty);
+        else
+            throw new ArgumentException("Unsupported Amiga disk image format or size.", nameof(data));
+    }
+
+    /// <summary>Sets or clears a weak/fuzzy-bit MFM mask for a specific track (0..159) of a drive.</summary>
+    public void SetTrackWeakBits(int drive, int track, byte[]? weakMask)
+    {
+        CheckDrive(drive);
+        if ((uint)track >= Tracks) throw new ArgumentOutOfRangeException(nameof(track));
+        if (weakMask is null)
+        {
+            if (_weakMasks[drive] is { } masks) masks[track] = null;
+        }
+        else
+        {
+            _weakMasks[drive] ??= new byte[Tracks][];
+            _weakMasks[drive]![track] = (byte[])weakMask.Clone();
+        }
+        if (_cachedDrive == drive && _cachedTrack == track)
+            _activeWeakMask = _weakMasks[drive]?[track];
     }
 
     public void Eject(int drive)
     {
         CheckDrive(drive);
-        _images[drive] = null; _writeProtected[drive] = false; _dirty[drive] = false; _changed[drive] = true;
+        _images[drive] = null; _extended[drive] = null; _weakMasks[drive] = null; _activeWeakMask = null;
+        _writeProtected[drive] = false; _dirty[drive] = false; _changed[drive] = true;
         _mediumId[drive]++;
         InvalidateTrack(drive);
     }
@@ -163,14 +221,22 @@ public sealed class AmigaFloppy
         return new(_control, _motor[0], _motor[1], _cylinder[0], _cylinder[1], _changed[0], _changed[1],
             _position, _pointer, _length, _armed, _writing, _awaitingSync, _lengthWrites, _sync, _lastWord, _byteReady, _wordEqual,
             _writeStarted, _writeStart, bound ? _writeDrive : -1, bound ? _writeTrack : 0, bound ? _writeHash : 0UL,
-            bound ? (byte[])_track.Clone() : null);
+            bound ? _track.AsSpan(0, _trackWords * 2).ToArray() : null, _weakPrng);
     }
 
     /// <summary>Restores the drive mechanics and DMA; media are not part of the state and stay as inserted.</summary>
     public void Restore(AmigaFloppySnapshot s)
     {
         ArgumentNullException.ThrowIfNull(s);
-        if ((uint)s.Position >= AmigaMfm.TrackWords || (uint)s.WriteStart >= AmigaMfm.TrackWords
+        int selected = SelectedDrive(s.Control);
+        int maxWords = AmigaMfm.TrackWords;
+        if (selected >= 0 && _extended[selected] is { } ext)
+        {
+            int cyl = selected == 0 ? s.CylinderDf0 : s.CylinderDf1;
+            if ((uint)cyl <= MaxCylinder)
+                maxWords = ext.TrackWords(cyl * 2 + ((s.Control & Side) == 0 ? 1 : 0));
+        }
+        if ((uint)s.Position >= (uint)maxWords || (uint)s.WriteStart >= (uint)maxWords
             || (uint)s.CylinderDf0 > MaxCylinder || (uint)s.CylinderDf1 > MaxCylinder
             || (uint)s.WriteTrack >= Tracks || s.WriteDrive < -1 || s.WriteDrive > 1
             || (s.Track is not null && (s.Track.Length != AmigaMfm.TrackBytes || s.WriteDrive < 0))
@@ -180,7 +246,8 @@ public sealed class AmigaFloppy
         _changed[0] = s.ChangedDf0; _changed[1] = s.ChangedDf1; _position = s.Position; _pointer = s.DmaAddress; _length = s.Length;
         _armed = s.Armed; _writing = s.Writing; _awaitingSync = s.AwaitingSync; _lengthWrites = s.LengthWrites; _sync = s.Sync;
         _lastWord = s.LastWord; _byteReady = s.ByteReady; _wordEqual = s.WordEqual;
-        _selected = SelectedDrive(_control); _spinning = _selected >= 0 && _motor[_selected];
+        _weakPrng = s.WeakPrng == 0 ? 0x9E3779B9u : s.WeakPrng;
+        _selected = selected; _spinning = _selected >= 0 && _motor[_selected];
 
         _writeStarted = s.WriteStarted; _writeStart = s.WriteStart; _writeTrack = s.WriteTrack;
         _writeDrive = -1; _writeMediumId = -1; _writeHash = 0;
@@ -190,6 +257,8 @@ public sealed class AmigaFloppy
         if (s.Track is not null && _images[s.WriteDrive] is { } medium && HashTrack(medium, s.WriteTrack) == s.WriteHash)
         {
             s.Track.CopyTo(_track, 0);
+            _trackWords = AmigaMfm.TrackWords;
+            _activeWeakMask = _weakMasks[s.WriteDrive]?[s.WriteTrack];
             _cachedDrive = s.WriteDrive; _cachedTrack = s.WriteTrack;
             _writeDrive = s.WriteDrive; _writeMediumId = _mediumId[s.WriteDrive]; _writeHash = s.WriteHash;
         }
@@ -213,7 +282,7 @@ public sealed class AmigaFloppy
 
     private void StepHead(int drive, bool towardHigher)
     {
-        if (_images[drive] is not null) _changed[drive] = false;
+        if (HasDisk(drive)) _changed[drive] = false;
         if (towardHigher) { if (_cylinder[drive] < MaxCylinder) _cylinder[drive]++; }
         else if (_cylinder[drive] > 0) _cylinder[drive]--;
     }
@@ -239,8 +308,23 @@ public sealed class AmigaFloppy
     private void Rebuild(int drive, int track)
     {
         _cachedDrive = drive; _cachedTrack = track;
-        if (_images[drive] is { } image) AmigaMfm.EncodeTrack(image, track / 2, track % 2, _track);
-        else Array.Clear(_track);
+        _activeWeakMask = _weakMasks[drive]?[track];
+        if (_images[drive] is { } image)
+        {
+            _trackWords = AmigaMfm.TrackWords;
+            AmigaMfm.EncodeTrack(image, track / 2, track % 2, _track);
+        }
+        else if (_extended[drive] is { } extended)
+        {
+            _trackWords = extended.TrackWords(track);
+            extended.EncodeTrack(track, _track);
+        }
+        else
+        {
+            _trackWords = AmigaMfm.TrackWords;
+            Array.Clear(_track);
+        }
+        if (_position >= _trackWords) _position = 0;
     }
 
     // FNV-1a over the sector bytes of one track in the ADF.
@@ -261,7 +345,7 @@ public sealed class AmigaFloppy
             // The motor-off RDY is pulled low by the external drive only; the internal one leaves it high.
             if (_motor[drive] || drive == 1) pins = (byte)(pins & ~Ready);
             if (_cylinder[drive] == 0) pins = (byte)(pins & ~Track0);
-            if (_images[drive] is not null && _writeProtected[drive]) pins = (byte)(pins & ~WriteProtect);
+            if (HasDisk(drive) && _writeProtected[drive]) pins = (byte)(pins & ~WriteProtect);
             if (_changed[drive]) pins = (byte)(pins & ~Changed);
         }
         if (pins == _pins) return;
@@ -326,10 +410,10 @@ public sealed class AmigaFloppy
                 }
             }
         }
-        if (++_position == AmigaMfm.TrackWords)
+        if (++_position >= _trackWords)
         {
             _position = 0;
-            if (_images[_selected] is not null) events |= IndexFlag; // no disk, no index
+            if (HasDisk(_selected)) events |= IndexFlag; // no disk, no index
         }
         return events;
     }
@@ -363,7 +447,30 @@ public sealed class AmigaFloppy
         DropWrite();
     }
 
-    private ushort ReadTrackWord(int word) => (ushort)((_track[word * 2] << 8) | _track[word * 2 + 1]);
+    private ushort ReadTrackWord(int word)
+    {
+        int offset = word * 2;
+        ushort value = (ushort)((_track[offset] << 8) | _track[offset + 1]);
+        byte[]? weak = _activeWeakMask;
+        if (weak is not null && offset < weak.Length)
+        {
+            int hi = weak[offset];
+            int lo = offset + 1 < weak.Length ? weak[offset + 1] : 0;
+            ushort mask = (ushort)((hi << 8) | lo);
+            if (mask != 0) value ^= (ushort)(NextWeakRandom() & mask);
+        }
+        return value;
+    }
+
+    private uint NextWeakRandom()
+    {
+        uint x = _weakPrng;
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        _weakPrng = x;
+        return x;
+    }
 
     private void WriteTrackWord(int word, ushort value)
     {

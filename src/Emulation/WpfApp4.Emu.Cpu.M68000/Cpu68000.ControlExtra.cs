@@ -163,18 +163,7 @@ public sealed partial class Cpu68000
 
         if (opcode == 0x4E72) // STOP #<sr>
         {
-            if (!Supervisor)
-            {
-                RaiseException(8);
-                cycles = 34;
-            }
-            else
-            {
-                SetStatusRegister(_instructionIrc);
-                SetPcAndPrefetch((_instructionPc + 4) & 0x00FF_FFFF);
-                _halted = true;
-                cycles = 4;
-            }
+            cycles = ExecuteStop(opcode);
             return true;
         }
 
@@ -214,5 +203,21 @@ public sealed partial class Cpu68000
 
         cycles = 0;
         return false;
+    }
+
+    private int ExecuteStop(ushort opcode)
+    {
+        if (!Supervisor)
+        {
+            RaiseException(8);
+            return 34;
+        }
+        SetStatusRegister(_instructionIrc);
+        _pc = (_instructionPc + 4) & 0x00FF_FFFF;
+        _ird = opcode;
+        _irc = _instructionIrc;
+        _prefetchValid = false;
+        _halted = true;
+        return 4;
     }
 }

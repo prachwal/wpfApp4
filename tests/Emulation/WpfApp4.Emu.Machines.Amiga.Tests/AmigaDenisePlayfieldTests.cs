@@ -387,7 +387,7 @@ public sealed class AmigaDenisePlayfieldTests
 
         machine.Clock.Advance(AmigaProfile.FrameCycles); // no LACE: the field stays long
         WriteCustom(machine, 0x100, 0x1004);
-        machine.Clock.Advance(AmigaProfile.FrameCycles);
+        machine.Clock.Advance(AmigaProfile.LongFrameCycles); // LACE long frame: 313 lines
         Assert.False(machine.Clock.LongFrame);
         machine.Restore(old);
         Assert.True(machine.Clock.LongFrame);
@@ -399,10 +399,10 @@ public sealed class AmigaDenisePlayfieldTests
         AmigaMachine machine = CreateMachine();
         Assert.Equal(0x8000, ReadCustom(machine, 0x004) & 0x8000);
         WriteCustom(machine, 0x100, 0x1004);
-        machine.Clock.Advance(AmigaProfile.FrameCycles);
+        machine.Clock.Advance(AmigaProfile.LongFrameCycles); // long field: 313 lines
         Assert.False(machine.Clock.LongFrame);
         Assert.Equal(0, ReadCustom(machine, 0x004) & 0x8000);
-        machine.Clock.Advance(AmigaProfile.FrameCycles);
+        machine.Clock.Advance(AmigaProfile.FrameCycles); // short field: 312 lines
         Assert.True(machine.Clock.LongFrame);
         Assert.Equal(0x8000, ReadCustom(machine, 0x004) & 0x8000);
 

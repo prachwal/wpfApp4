@@ -57,4 +57,77 @@ public sealed class AmigaMachineTests
         Assert.Equal((short)32512, stereo[0]); // (127*256 + 127*256) >> 1 = 32512, no clipping at 32767
         Assert.Equal((short)0, stereo[1]);
     }
+
+    [Fact]
+    public void PalInterlaceAlternatesLongAndShortFrames()
+    {
+        byte[] rom = new byte[256 * 1024];
+        rom[1] = 7; rom[2] = 0xF0; rom[6] = 1;
+        rom[0x100] = 0x60; rom[0x101] = 0xFE;
+        AmigaMachine machine = AmigaMachine.Create(AmigaProfile.All[0], rom);
+        machine.Reset();
+
+        // Enable LACE (BPLCON0 bit 2) while LongFrame starts true.
+        machine.Bus.WriteWordBigEndian(AmigaBus.CustomStart + 0x100, 0x1004, WpfApp4.Emu.Abstractions.M68kFunctionCode.SupervisorData);
+        Assert.True(machine.Clock.LongFrame);
+
+        // Long interlaced frame takes 313 lines, so 312 lines stops at line 312.
+        machine.Clock.Advance(AmigaProfile.FrameCycles);
+        Assert.Equal(312, machine.Clock.Line);
+        Assert.Equal(0, machine.Clock.TotalFrames);
+        Assert.True(machine.Clock.LongFrame);
+
+        // Line 313 completes the long frame and flips to the short field.
+        machine.Clock.Advance(AmigaProfile.CpuCyclesPerLine);
+        Assert.Equal(0, machine.Clock.Line);
+        Assert.Equal(1, machine.Clock.TotalFrames);
+        Assert.False(machine.Clock.LongFrame);
+
+        // Short interlaced frame takes 312 lines and flips back to the long field.
+        machine.Clock.Advance(AmigaProfile.FrameCycles);
+        Assert.Equal(0, machine.Clock.Line);
+        Assert.Equal(2, machine.Clock.TotalFrames);
+        Assert.True(machine.Clock.LongFrame);
+
+        // Without LACE, LongFrame stays true and frames are 312 lines.
+        machine.Bus.WriteWordBigEndian(AmigaBus.CustomStart + 0x100, 0x1000, WpfApp4.Emu.Abstractions.M68kFunctionCode.SupervisorData);
+        machine.Clock.Advance(AmigaProfile.FrameCycles);
+        Assert.Equal(0, machine.Clock.Line);
+        Assert.Equal(3, machine.Clock.TotalFrames);
+        Assert.True(machine.Clock.LongFrame);
+    }
+
+    [Fact]
+    public void VposwSetsLongFrameAndSnapshotRestoreAllowsLine312()
+    {
+        byte[] rom = new byte[256 * 1024];
+        rom[1] = 7; rom[2] = 0xF0; rom[6] = 1;
+        rom[0x100] = 0x60; rom[0x101] = 0xFE;
+        AmigaMachine machine = AmigaMachine.Create(AmigaProfile.All[0], rom);
+        machine.Reset();
+
+        // VPOSW ($02A) controls LOF bit 15 reflected in VPOSR ($004).
+        machine.Bus.WriteWordBigEndian(AmigaBus.CustomStart + 0x02A, 0x0000, WpfApp4.Emu.Abstractions.M68kFunctionCode.SupervisorData);
+        Assert.False(machine.Clock.LongFrame);
+        Assert.Equal(0, machine.Bus.ReadWordBigEndian(AmigaBus.CustomStart + 0x004, WpfApp4.Emu.Abstractions.M68kFunctionCode.SupervisorData) & 0x8000);
+
+        machine.Bus.WriteWordBigEndian(AmigaBus.CustomStart + 0x02A, 0x8000, WpfApp4.Emu.Abstractions.M68kFunctionCode.SupervisorData);
+        Assert.True(machine.Clock.LongFrame);
+        Assert.Equal(0x8000, machine.Bus.ReadWordBigEndian(AmigaBus.CustomStart + 0x004, WpfApp4.Emu.Abstractions.M68kFunctionCode.SupervisorData) & 0x8000);
+
+        // Capture at line 312 on a long LACE frame and restore it cleanly.
+        machine.Bus.WriteWordBigEndian(AmigaBus.CustomStart + 0x100, 0x1004, WpfApp4.Emu.Abstractions.M68kFunctionCode.SupervisorData);
+        machine.Clock.Advance(AmigaProfile.FrameCycles);
+        Assert.Equal(312, machine.Clock.Line);
+        AmigaMachineSnapshot snapshot = machine.Capture();
+
+        machine.Clock.Advance(AmigaProfile.CpuCyclesPerLine * 10);
+        Assert.NotEqual(312, machine.Clock.Line);
+
+        machine.Restore(snapshot);
+        Assert.Equal(312, machine.Clock.Line);
+        Assert.True(machine.Clock.LongFrame);
+
+        Assert.Throws<ArgumentException>(() => machine.Restore(snapshot with { Line = AmigaProfile.LinesPerLongFrame }));
+    }
 }

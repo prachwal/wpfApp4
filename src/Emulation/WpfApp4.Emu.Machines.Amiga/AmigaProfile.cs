@@ -4,6 +4,7 @@ public sealed record AmigaProfile(string Id, string DisplayNameKey, int SlowRamB
 {
     public const int ChipRamBytes = 512 * 1024;
     public const int LinesPerFrame = 312;
+    public const int LinesPerLongFrame = 313;
     public const int CpuCyclesPerLine = 454;
     /// <summary>HiRes dots; a LoRes pixel fills two of them.</summary>
     public const int Width = 640;
@@ -14,6 +15,7 @@ public sealed record AmigaProfile(string Id, string DisplayNameKey, int SlowRamB
     /// <summary>Beam line of the first picture row: the standard PAL display window starts at $2C.</summary>
     public const int FirstVisibleLine = 0x2C;
     public const int FrameCycles = LinesPerFrame * CpuCyclesPerLine;
+    public const int LongFrameCycles = LinesPerLongFrame * CpuCyclesPerLine;
     public static readonly IReadOnlyList<AmigaProfile> All =
     [
         new("a500-pal-512k", "Amiga_ProfileA500_512K", 0, 7_093_790),

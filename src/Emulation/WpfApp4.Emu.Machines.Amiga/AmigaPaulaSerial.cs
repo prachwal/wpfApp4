@@ -5,13 +5,15 @@ namespace WpfApp4.Emu.Machines.Amiga;
 
 public sealed record AmigaPaulaSerialSnapshot(ushort Period, ushort ReceiveData, ushort TransmitData, ushort TransmitShift, bool ReceiveFull,
     bool Overrun, bool TransmitEmpty, bool ShiftEmpty, int TransmitCyclesLeft, int ReceiveCyclesLeft, ushort ReceiveShift,
-    ushort[] PendingReceive, int ReceiveRead, int ReceiveWrite, int ReceiveCount, bool ReceiveNineBit, bool? TransmitNineBit = null);
+    ushort[] PendingReceive, int ReceiveRead, int ReceiveWrite, int ReceiveCount, bool ReceiveNineBit, bool? TransmitNineBit = null,
+    bool BreakEnabled = false, bool ReceiveLineLow = false);
 
 /// <summary>OCS Paula serial shifter, clocked in CPU cycles from SERPER.</summary>
 public sealed class AmigaPaulaSerial : ISerialMachinePort
 {
     private const int CpuCyclesPerColorClock = 2;
     private const int ReceiveCapacity = 256;
+    private const ushort QueueFramingErrorBit = 0x8000;
     private readonly ushort[] _receiveQueue = new ushort[ReceiveCapacity];
     private Action<int, bool>? _interrupt;
     private int _receiveRead, _receiveWrite, _receiveCount;
@@ -26,12 +28,14 @@ public sealed class AmigaPaulaSerial : ISerialMachinePort
     private SerialLineSettings _farSettings = SerialLineSettings.Default;
     private SerialDeviceLines? _deviceLines;
     private bool _breakEnabled;
+    private bool _receiveLineLow;
 
     public bool NeedsAdvance => !_transmitEmpty || !_shiftEmpty || _transmitCyclesLeft != 0 || _receiveCyclesLeft != 0 || _receiveCount != 0;
     public SerialLineSettings FarSettings { get => _farSettings; set => _farSettings = value; }
     public bool HonorRts { get; set; }
     public bool WirePlug { get; set; }
     public bool TransmitLineLow => _breakEnabled;
+    public bool ReceiveLineLow { get => _receiveLineLow; set => _receiveLineLow = value; }
     public SerialDeviceLines? DeviceLines => _deviceLines;
     public SerialControlLines ComputerLines { get; private set; }
     public event Action<SerialByte>? FarReceived;
@@ -42,8 +46,9 @@ public sealed class AmigaPaulaSerial : ISerialMachinePort
 
     public ushort ReadDataRegister()
     {
+        bool rxdHigh = !(_receiveLineLow || (WirePlug && _breakEnabled));
         ushort value = (ushort)(_receiveData | (_overrun ? 0x8000 : 0) | (_receiveFull ? 0x4000 : 0)
-            | (_transmitEmpty ? 0x2000 : 0) | (_shiftEmpty ? 0x1000 : 0) | 0x0800);
+            | (_transmitEmpty ? 0x2000 : 0) | (_shiftEmpty ? 0x1000 : 0) | (rxdHigh ? 0x0800 : 0));
         return value;
     }
 
@@ -58,7 +63,7 @@ public sealed class AmigaPaulaSerial : ISerialMachinePort
 
     public void WriteData(ushort value)
     {
-        if (!_transmitEmpty) return;
+        if (value == 0 || !_transmitEmpty) return;
         _transmitHolding = value;
         _transmitEmpty = false;
         _interrupt?.Invoke(0, false);
@@ -90,15 +95,17 @@ public sealed class AmigaPaulaSerial : ISerialMachinePort
             if (_transmitCyclesLeft == 0 && !_shiftEmpty)
             {
                 _shiftEmpty = true;
+                int dataBits = _transmitNineBit ? 9 : 8;
                 ushort mask = _transmitNineBit ? (ushort)0x01FF : (ushort)0x00FF;
                 if (!_breakEnabled)
                 {
                     ushort frame = (ushort)(_transmitShift & mask);
+                    bool framingError = (_transmitShift >> dataBits) != 0 && ((_transmitShift >> dataBits) & 1) == 0;
                     FrameTransmitted?.Invoke(frame);
                     bool parityError = _transmitNineBit && _farSettings.DataBits == 8 && _farSettings.Parity != SerialParity.None
                         && HasNineBitParityError(frame, _farSettings.Parity);
-                    FarReceived?.Invoke(new SerialByte((byte)frame, false, parityError));
-                    if (WirePlug) _ = TrySendToComputer(frame);
+                    FarReceived?.Invoke(new SerialByte((byte)frame, framingError, parityError));
+                    if (WirePlug) _ = TrySendToComputer(frame, framingError);
                 }
                 StartTransmitIfReady();
             }
@@ -109,13 +116,15 @@ public sealed class AmigaPaulaSerial : ISerialMachinePort
         }
     }
 
-    public bool TrySendToComputer(byte value) => TrySendToComputer((ushort)value);
+    public bool TrySendToComputer(byte value) => TrySendToComputer((ushort)value, framingError: false);
 
-    public bool TrySendToComputer(ushort value)
+    public bool TrySendToComputer(ushort value) => TrySendToComputer(value, framingError: false);
+
+    public bool TrySendToComputer(ushort value, bool framingError)
     {
-        value &= 0x01FF;
+        ushort encoded = (ushort)((value & 0x01FF) | (framingError ? QueueFramingErrorBit : 0));
         if (_receiveCount == ReceiveCapacity) return false;
-        _receiveQueue[_receiveWrite] = value;
+        _receiveQueue[_receiveWrite] = encoded;
         _receiveWrite = (_receiveWrite + 1) % ReceiveCapacity;
         _receiveCount++;
         return true;
@@ -126,6 +135,8 @@ public sealed class AmigaPaulaSerial : ISerialMachinePort
     public void SetDeviceLines(SerialDeviceLines? lines) { _deviceLines = lines; DeviceLinesChanged?.Invoke(); }
 
     public void SetBreakEnabled(bool enabled) => _breakEnabled = enabled;
+
+    public void SetReceiveLineLow(bool low) => _receiveLineLow = low;
 
     public void SetControlLines(bool dtr, bool rts) => ComputerLines = new SerialControlLines(dtr, rts);
 
@@ -140,6 +151,7 @@ public sealed class AmigaPaulaSerial : ISerialMachinePort
         _receiveNineBit = false;
         _transmitNineBit = false;
         _breakEnabled = false;
+        _receiveLineLow = false;
         DiscardPending();
         ComputerLines = default;
         _deviceLines = null;
@@ -147,7 +159,7 @@ public sealed class AmigaPaulaSerial : ISerialMachinePort
 
     public AmigaPaulaSerialSnapshot Capture() => new(_period, _receiveData, _transmitHolding, _transmitShift, _receiveFull, _overrun,
         _transmitEmpty, _shiftEmpty, _transmitCyclesLeft, _receiveCyclesLeft, _receiveShift,
-        (ushort[])_receiveQueue.Clone(), _receiveRead, _receiveWrite, _receiveCount, _receiveNineBit, _transmitNineBit);
+        (ushort[])_receiveQueue.Clone(), _receiveRead, _receiveWrite, _receiveCount, _receiveNineBit, _transmitNineBit, _breakEnabled, _receiveLineLow);
 
     public void Restore(AmigaPaulaSerialSnapshot state)
     {
@@ -156,6 +168,8 @@ public sealed class AmigaPaulaSerial : ISerialMachinePort
         _shiftEmpty = state.ShiftEmpty; _transmitCyclesLeft = state.TransmitCyclesLeft;
         _receiveCyclesLeft = state.ReceiveCyclesLeft; _receiveShift = state.ReceiveShift; _receiveNineBit = state.ReceiveNineBit;
         _transmitNineBit = state.TransmitNineBit ?? (_period & 0x8000) != 0;
+        _breakEnabled = state.BreakEnabled;
+        _receiveLineLow = state.ReceiveLineLow;
         _receiveRead = Math.Clamp(state.ReceiveRead, 0, ReceiveCapacity - 1);
         _receiveWrite = Math.Clamp(state.ReceiveWrite, 0, ReceiveCapacity - 1);
         _receiveCount = Math.Clamp(state.ReceiveCount, 0, ReceiveCapacity);
@@ -164,6 +178,16 @@ public sealed class AmigaPaulaSerial : ISerialMachinePort
 
     private int CharacterCycles => (int)Math.Min(int.MaxValue, ((long)(_period & 0x7FFF) + 1)
         * CpuCyclesPerColorClock * ((_period & 0x8000) != 0 ? 11 : 10));
+
+    private int ComputeTransmitCycles(ushort shiftWord, bool nineBit)
+    {
+        int dataBits = nineBit ? 9 : 8;
+        int upper = shiftWord >> dataBits;
+        int totalBits = upper == 0
+            ? 1 + dataBits + 1
+            : 1 + (32 - BitOperations.LeadingZeroCount((uint)shiftWord));
+        return (int)Math.Min(int.MaxValue, ((long)(_period & 0x7FFF) + 1) * CpuCyclesPerColorClock * totalBits);
+    }
 
     private static int PositiveOrMaximum(int value) => value > 0 ? value : int.MaxValue;
 
@@ -175,7 +199,7 @@ public sealed class AmigaPaulaSerial : ISerialMachinePort
             _transmitNineBit = (_period & 0x8000) != 0;
             _shiftEmpty = false;
             _transmitEmpty = true;
-            _transmitCyclesLeft = CharacterCycles;
+            _transmitCyclesLeft = ComputeTransmitCycles(_transmitShift, _transmitNineBit);
             _interrupt?.Invoke(0, true);
         }
     }
@@ -202,7 +226,10 @@ public sealed class AmigaPaulaSerial : ISerialMachinePort
         }
         else
         {
-            _receiveData = (ushort)(_receiveShift & (_receiveNineBit ? 0x01FF : 0x00FF));
+            bool framingError = (_receiveShift & QueueFramingErrorBit) != 0;
+            ushort dataMask = _receiveNineBit ? (ushort)0x01FF : (ushort)0x00FF;
+            ushort stopBit = framingError ? (ushort)0 : (_receiveNineBit ? (ushort)0x0200 : (ushort)0x0100);
+            _receiveData = (ushort)((_receiveShift & dataMask) | stopBit);
         }
         _receiveFull = true;
         _interrupt?.Invoke(11, true);

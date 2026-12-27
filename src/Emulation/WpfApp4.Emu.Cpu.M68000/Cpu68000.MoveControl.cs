@@ -164,6 +164,19 @@ public sealed partial class Cpu68000
         var prefetched = ReadWord((_pc + 2) & 0x00FF_FFFF, CurrentProgramFunctionCode);
         if (_exceptionCycles != exceptionCycles) return;
         _irc = prefetched;
+        _prefetchValid = true;
+    }
+
+    private void RefillPrefetch()
+    {
+        var exceptionCycles = _exceptionCycles;
+        var instruction = ReadWord(_pc, CurrentProgramFunctionCode);
+        if (_exceptionCycles != exceptionCycles) return;
+        _ird = instruction;
+        var prefetched = ReadWord((_pc + 2) & 0x00FF_FFFF, CurrentProgramFunctionCode);
+        if (_exceptionCycles != exceptionCycles) return;
+        _irc = prefetched;
+        _prefetchValid = true;
     }
 
     private void PushLong(uint value)

@@ -409,6 +409,7 @@ public sealed class AmigaAgnusDemo : ChipDemo
         var ram = rig.Bus.ChipRam;
         PutWord(ram, 0x6000, a); PutWord(ram, 0x6002, b); PutWord(ram, 0x6004, c);
         rig.BlitArea((ushort)(0x0F00 | minterm), 0, 0xFFFF, 0xFFFF, 0x6000, 0x6002, 0x6004, 0x6006, 0, 0, 0, 0, 1, 1);
+        rig.RunUntilBlitDone();
         return (ushort)((ram[0x6006] << 8) | ram[0x6007]);
     }
 
@@ -439,6 +440,7 @@ public sealed class AmigaAgnusDemo : ChipDemo
         var ram = shift.Bus.ChipRam;
         PutWord(ram, 0x6000, 0xABCD); PutWord(ram, 0x6002, 0x1234);
         shift.BlitArea((ushort)(0x49F0), 0, 0xFFFF, 0xFFFF, 0x6000, 0, 0, 0x6100, 0, 0, 0, 0, 2, 1); // ASH = 4, D = A
+        shift.RunUntilBlitDone();
         var d0 = (ushort)((ram[0x6100] << 8) | ram[0x6101]); var d1 = (ushort)((ram[0x6102] << 8) | ram[0x6103]);
         yield return DemoCheck.True("ASH = 4: A przesuwa się w prawo przez granicę słów", d0 == 0x0ABC && d1 == 0xD123, "0x0ABC, 0xD123", $"0x{d0:X4}, 0x{d1:X4}");
 
@@ -446,14 +448,17 @@ public sealed class AmigaAgnusDemo : ChipDemo
         ram = masks.Bus.ChipRam;
         for (var i = 0; i < 3; i++) PutWord(ram, 0x6000 + i * 2, 0xFFFF);
         masks.BlitArea(0x09F0, 0, 0x00FF, 0xFF00, 0x6000, 0, 0, 0x6100, 0, 0, 0, 0, 3, 1);
+        masks.RunUntilBlitDone();
         var m = new[] { (ushort)((ram[0x6100] << 8) | ram[0x6101]), (ushort)((ram[0x6102] << 8) | ram[0x6103]), (ushort)((ram[0x6104] << 8) | ram[0x6105]) };
         yield return DemoCheck.True("BLTAFWM maskuje pierwsze, a BLTALWM ostatnie słowo wiersza", m[0] == 0x00FF && m[1] == 0xFFFF && m[2] == 0xFF00, "0x00FF, 0xFFFF, 0xFF00", $"0x{m[0]:X4}, 0x{m[1]:X4}, 0x{m[2]:X4}");
 
         var zero = BlitterRig();
         zero.BlitArea(0x0100, 0, 0xFFFF, 0xFFFF, 0, 0, 0, 0x6100, 0, 0, 0, 0, 1, 2); // minterm 0: D zawsze 0
+        zero.RunUntilBlitDone();
         var zeroFlag = (zero.Custom.ReadRegister(0x002) & 0x2000) != 0;
         var nonZero = BlitterRig();
         nonZero.BlitArea(0x09F0, 0, 0xFFFF, 0xFFFF, SourceA, 0, 0, 0x6100, 0, 0, 0, 0, 1, 2);
+        nonZero.RunUntilBlitDone();
         var nonZeroFlag = (nonZero.Custom.ReadRegister(0x002) & 0x2000) != 0;
         yield return DemoCheck.True("BZERO: ustawiony dla pustego wyniku, wyczyszczony dla niepustego", zeroFlag && !nonZeroFlag, "pusty: 1, niepusty: 0", $"pusty: {(zeroFlag ? 1 : 0)}, niepusty: {(nonZeroFlag ? 1 : 0)}");
 
@@ -491,6 +496,7 @@ public sealed class AmigaAgnusDemo : ChipDemo
         {
             var rig = BlitterRig();
             rig.BlitLine(Plane, 160, 128, octant, major, minor);
+            rig.RunUntilBlitDone();
             var expected = ExpectedLine(160, 128, octant, major, minor).ToHashSet();
             var ram = rig.Bus.ChipRam;
             var set = 0;
@@ -505,6 +511,7 @@ public sealed class AmigaAgnusDemo : ChipDemo
 
         var rigH = BlitterRig();
         rigH.BlitLine(Plane, 160, 128, 0, 30, 0);
+        rigH.RunUntilBlitDone();
         var flat = Enumerable.Range(160, 31).All(x => PlanePixel(rigH.Bus.ChipRam, x, 128));
         yield return DemoCheck.True("Linia pozioma (mniejsza oś = 0): każdy piksel w tym samym wierszu", flat, "31 pikseli w wierszu 128", flat ? "31 pikseli" : "luka");
     }
@@ -516,6 +523,7 @@ public sealed class AmigaAgnusDemo : ChipDemo
             var rig = BlitterRig();
             PutWord(rig.Bus.ChipRam, 0x6000, word);
             rig.BlitFill(0x6000, 0x6100, 1, inclusive, carry, 1);
+            rig.RunUntilBlitDone();
             return (ushort)((rig.Bus.ChipRam[0x6100] << 8) | rig.Bus.ChipRam[0x6101]);
         }
 
@@ -529,6 +537,7 @@ public sealed class AmigaAgnusDemo : ChipDemo
         var rig = BlitterRig();
         PutWord(rig.Bus.ChipRam, 0x6000, 0x0100); PutWord(rig.Bus.ChipRam, 0x6002, 0x0100);
         rig.BlitFill(0x6002, 0x6102, 1, false, false, 2);
+        rig.RunUntilBlitDone();
         var left = (ushort)((rig.Bus.ChipRam[0x6100] << 8) | rig.Bus.ChipRam[0x6101]); var right = (ushort)((rig.Bus.ChipRam[0x6102] << 8) | rig.Bus.ChipRam[0x6103]);
         yield return DemoCheck.True("Przeniesienie wypełniania przechodzi z prawego słowa do lewego", right == 0xFF00 && left == 0x00FF, "prawe 0xFF00, lewe 0x00FF", $"prawe 0x{right:X4}, lewe 0x{left:X4}");
     }
@@ -585,6 +594,12 @@ public sealed class AmigaAgnusDemo : ChipDemo
         }
 
         public void RunLines(int lines) { for (var i = 0; i < lines; i++) Clock.Advance(AmigaProfile.CpuCyclesPerLine); }
+
+        public void RunUntilBlitDone(int maxLines = 400)
+        {
+            for (var i = 0; i < maxLines && Custom.Blitter.Busy; i++)
+                Clock.Advance(AmigaProfile.CpuCyclesPerLine);
+        }
 
         public ushort LastCon0 { get; private set; }
         public ushort LastCon1 { get; private set; }

@@ -23,10 +23,16 @@ public static class AmigaMfm
     public static void EncodeTrack(ReadOnlySpan<byte> image, int cylinder, int head, Span<byte> track)
     {
         int trackIndex = cylinder * 2 + head;
+        EncodeTrackSectors(image.Slice(trackIndex * SectorsPerTrack * SectorBytes, SectorsPerTrack * SectorBytes), trackIndex, track);
+    }
+
+    /// <summary>Writes the MFM bytes of one 5632-byte AmigaDOS track into <paramref name="track"/>.</summary>
+    public static void EncodeTrackSectors(ReadOnlySpan<byte> trackSectors, int trackIndex, Span<byte> track)
+    {
         int offset = 0;
         for (int i = 0; i < GapLongs; i++) PutLiteral(track, ref offset, Literal);
         for (int sector = 0; sector < SectorsPerTrack; sector++)
-            EncodeSector(image.Slice((trackIndex * SectorsPerTrack + sector) * SectorBytes, SectorBytes), trackIndex, sector, track, ref offset);
+            EncodeSector(trackSectors.Slice(sector * SectorBytes, SectorBytes), trackIndex, sector, track, ref offset);
     }
 
     /// <summary>Decodes every sector of <paramref name="trackIndex"/> whose header and data checksums are valid into the ADF image; returns how many.</summary>

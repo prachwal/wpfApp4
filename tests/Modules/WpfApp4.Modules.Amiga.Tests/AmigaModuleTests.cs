@@ -808,6 +808,84 @@ public sealed class AmigaModuleTests
         Assert.Equal(0, viewModel.PhosphorDecay);
     }
 
+    [Fact]
+    public void DmsAndExtendedAdfMountReadOnlyAndSurviveSaveState()
+    {
+        string dmsPath = Path.Combine(Path.GetTempPath(), $"amiga-{Guid.NewGuid():N}.dms");
+        string extPath = Path.Combine(Path.GetTempPath(), $"amiga-{Guid.NewGuid():N}.adf");
+        string badDmsPath = Path.Combine(Path.GetTempPath(), $"amiga-bad-{Guid.NewGuid():N}.dms");
+        try
+        {
+            byte[] cyl0 = new byte[AmigaDmsDecoder.CylinderBytes];
+            cyl0[0] = 0x44; cyl0[1] = 0x4F; cyl0[2] = 0x53; // "DOS"
+            File.WriteAllBytes(dmsPath, BuildStoreDms(cyl0));
+            File.WriteAllBytes(extPath, BuildExtendedUae1Adf());
+            File.WriteAllBytes(badDmsPath, new byte[AmigaDmsDecoder.FileHeaderBytes]); // missing "DMS!" magic
+
+            using AmigaEmulatorSession session = new(new StubLocalization(), () => null);
+            Assert.False(session.InsertDisk(badDmsPath, 0));
+            Assert.NotNull(session.LastError);
+
+            Assert.True(session.InsertDisk(dmsPath, 0));
+            Assert.True(session.Floppy.IsWriteProtected(0));
+            Assert.Equal(0x44, session.Floppy.Image(0)![0]);
+
+            Assert.True(session.InsertDisk(extPath, 1));
+            Assert.True(session.Floppy.IsExtendedImage(1));
+            Assert.True(session.Floppy.IsWriteProtected(1));
+
+            byte[] saved = session.SaveState();
+            Assert.True(session.EjectDisk(0));
+            Assert.True(session.EjectDisk(1));
+            session.LoadState(saved);
+
+            Assert.Equal(Path.GetFullPath(dmsPath), session.DiskPath(0));
+            Assert.Equal(Path.GetFullPath(extPath), session.DiskPath(1));
+            Assert.True(session.Floppy.IsExtendedImage(1));
+            Assert.Equal(0x44, session.Floppy.Image(0)![0]);
+        }
+        finally { Delete(dmsPath, extPath, badDmsPath); }
+    }
+
+    private static byte[] BuildStoreDms(byte[] cyl0)
+    {
+        byte[] fileHdr = new byte[AmigaDmsDecoder.FileHeaderBytes];
+        "DMS!"u8.CopyTo(fileHdr);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(fileHdr.AsSpan(18, 2), 79);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(fileHdr.AsSpan(42, 2), 1);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(fileHdr.AsSpan(54, 2), AmigaDmsDecoder.Crc16(fileHdr.AsSpan(4, 50)));
+
+        byte[] trkHdr = new byte[AmigaDmsDecoder.TrackHeaderBytes];
+        trkHdr[0] = (byte)'T'; trkHdr[1] = (byte)'R';
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(trkHdr.AsSpan(6, 2), (ushort)cyl0.Length);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(trkHdr.AsSpan(8, 2), (ushort)cyl0.Length);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(trkHdr.AsSpan(10, 2), (ushort)cyl0.Length);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(trkHdr.AsSpan(14, 2), AmigaDmsDecoder.Checksum16(cyl0));
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(trkHdr.AsSpan(16, 2), AmigaDmsDecoder.Crc16(cyl0));
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(trkHdr.AsSpan(18, 2), AmigaDmsDecoder.Crc16(trkHdr.AsSpan(0, 18)));
+
+        byte[] result = new byte[fileHdr.Length + trkHdr.Length + cyl0.Length];
+        fileHdr.CopyTo(result, 0);
+        trkHdr.CopyTo(result, fileHdr.Length);
+        cyl0.CopyTo(result, fileHdr.Length + trkHdr.Length);
+        return result;
+    }
+
+    private static byte[] BuildExtendedUae1Adf()
+    {
+        byte[] raw = new byte[12800];
+        Array.Fill(raw, (byte)0xAA);
+        byte[] result = new byte[12 + 160 * 12 + raw.Length];
+        "UAE-1ADF"u8.CopyTo(result);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(result.AsSpan(10, 2), 160);
+        int t0 = 12;
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(result.AsSpan(t0 + 2, 2), 1);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(result.AsSpan(t0 + 4, 4), (uint)raw.Length);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(result.AsSpan(t0 + 8, 4), (uint)(raw.Length * 8));
+        raw.CopyTo(result, 12 + 160 * 12);
+        return result;
+    }
+
     private static void Delete(params string[] paths)
     {
         foreach (string path in paths)

@@ -178,7 +178,7 @@ public sealed class AmigaPaulaDemo : ChipDemo
         ConfigureChannel(modPaula, 0, 0, 1, 120, 64);
         ConfigureChannel(modPaula, 1, 4, 1, 120, 64);
         modPaula.SetControl(0x0203, 0x0001); // DMAEN + AUD0 + AUD1, ADKCON bit 0 = USE0V1
-        modPaula.Advance(480); // 2 bajty * 240 cykli CPU = pełne słowo DMA dla AUD0 i AUD1
+        modPaula.Advance(AmigaProfile.CpuCyclesPerLine * 2 + 480); // 2-slot DMA startup delay + 1 word DMA dla AUD0 i AUD1
         var modFrames = modPaula.ReadStereoSamples(stereo);
         short maxLeft = 0;
         short maxRight = 0;

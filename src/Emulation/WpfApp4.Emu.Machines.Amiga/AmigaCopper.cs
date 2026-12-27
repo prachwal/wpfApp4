@@ -1,10 +1,12 @@
+using System.Runtime.CompilerServices;
+
 namespace WpfApp4.Emu.Machines.Amiga;
 
 public sealed record AmigaCopperSnapshot(uint List1, uint List2, uint Pc, bool Danger, bool Stopped, bool Waiting = false, ushort WaitFirst = 0, ushort WaitSecond = 0);
 
 /// <summary>
 /// OCS Copper (Amiga Hardware Reference Manual, chapter 2): MOVE, WAIT and SKIP against the beam position.
-/// The machine runs it twice per line, before and after the line is drawn, so a change affects whole lines.
+/// Video-register writes during the visible scanline flush Denise up to the write's horizontal position.
 /// </summary>
 // ponytail: horizontal time is only what WAIT needs (4 colour clocks per instruction, no DMA slot arbitration);
 // the blitter-finished bit is only a busy flag (see AmigaBlitter), not the blitter's real completion point.
@@ -19,6 +21,7 @@ public sealed class AmigaCopper
     private int _waitFirst, _waitSecond;
     private int _horizontal;
     internal int LastRunDmaSlots { get; private set; }
+    internal bool IsIdleForRestOfLine => _stopped || (_waiting && _waitFirst == 0xFFFF && _waitSecond == 0xFFFE);
 
     /// <summary>Handles COPCON, COP1LC, COP2LC and the two jump strobes; false for any other register.</summary>
     public bool WriteRegister(ushort offset, ushort value)
@@ -42,7 +45,14 @@ public sealed class AmigaCopper
     public void StartLine() { _horizontal = 0; LastRunDmaSlots = 0; }
 
     // perf-reviewed 2026-12-27: no allocation; a waiting list latches IR1/IR2 once and skips Chip RAM fetches while asleep.
-    public void Run(ReadOnlySpan<byte> chipRam, int line, int untilHorizontal, AmigaCustomChips custom)
+    public void Run(ReadOnlySpan<byte> chipRam, int line, int untilHorizontal, AmigaCustomChips custom) =>
+        RunCore(chipRam, line, untilHorizontal, custom, flushDenise: false);
+
+    internal void RunVisible(ReadOnlySpan<byte> chipRam, int line, int untilHorizontal, AmigaCustomChips custom) =>
+        RunCore(chipRam, line, untilHorizontal, custom, flushDenise: true);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void RunCore(ReadOnlySpan<byte> chipRam, int line, int untilHorizontal, AmigaCustomChips custom, bool flushDenise)
     {
         int mask = chipRam.Length - 1;
         while (!_stopped && _horizontal < untilHorizontal)
@@ -63,6 +73,7 @@ public sealed class AmigaCopper
                 _pc += 4;
                 _horizontal += 4;
                 LastRunDmaSlots += 2;
+                if (flushDenise && IsVideoRegister(register)) custom.OnCopperVideoWrite(chipRam, _horizontal);
                 custom.WriteRegister(register, (ushort)second); // may jump the Copper, so after the advance
             }
             else if ((second & 1) == 0)
@@ -116,4 +127,14 @@ public sealed class AmigaCopper
         int beam = line & verticalMask, wanted = (first >> 8) & verticalMask;
         return beam > wanted || (beam == wanted && (horizontal & second & 0xFE) >= (first & second & 0xFE));
     }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsVideoRegister(ushort register) => register switch
+    {
+        >= 0x180 and <= 0x1BE => true, // COLOR00-COLOR31
+        >= 0x120 and <= 0x17E => true, // SPRxPT, SPRxPOS/CTL/DATA/DATB
+        >= 0x0E0 and <= 0x0F6 => true, // BPL1PT-BPL6PT
+        0x08E or 0x090 or 0x092 or 0x094 or 0x096 or 0x098 or 0x100 or 0x102 or 0x104 or 0x108 or 0x10A => true,
+        _ => false
+    };
 }

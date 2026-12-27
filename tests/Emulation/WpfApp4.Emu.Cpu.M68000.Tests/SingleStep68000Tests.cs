@@ -81,7 +81,7 @@ public sealed class SingleStep68000Tests
                 Check(cpu.GetRegister("USP") == expected.Registers[15], name, $"USP expected={expected.Registers[15]:X8} actual={cpu.GetRegister("USP"):X8}", ref vectorMismatches, examples);
                 Check(cpu.GetRegister("SSP") == expected.Registers[16], name, $"SSP expected={expected.Registers[16]:X8} actual={cpu.GetRegister("SSP"):X8}", ref vectorMismatches, examples);
                 Check(cpu.GetRegister("SR") == (expected.Registers[17] & 0xA71F), name, $"SR expected={expected.Registers[17] & 0xA71F:X4} actual={cpu.GetRegister("SR"):X4}", ref vectorMismatches, examples);
-                var expectedPc = (expected.Registers[18] - 4) & 0x00FF_FFFF;
+                var expectedPc = (expected.Registers[18] - (cpu.Halted ? 0u : 4u)) & 0x00FF_FFFF;
                 Check(cpu.ProgramCounter == expectedPc, name, $"PC expected={expectedPc:X6} actual={cpu.ProgramCounter:X6}", ref vectorMismatches, examples);
                 Check((ushort)IrField.GetValue(cpu)! == (ushort)expected.Prefetch[0], name, $"IRD expected={(ushort)expected.Prefetch[0]:X4} actual={(ushort)IrField.GetValue(cpu)!:X4}", ref vectorMismatches, examples);
                 Check((ushort)IrcField.GetValue(cpu)! == (ushort)expected.Prefetch[1], name, $"IRC expected={(ushort)expected.Prefetch[1]:X4} actual={(ushort)IrcField.GetValue(cpu)!:X4}", ref vectorMismatches, examples);

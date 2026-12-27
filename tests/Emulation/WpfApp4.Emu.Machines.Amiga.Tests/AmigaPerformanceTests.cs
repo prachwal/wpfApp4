@@ -267,6 +267,43 @@ public sealed class AmigaPerformanceTests(ITestOutputHelper output)
         return elapsed;
     }
 
+    [Fact]
+    public void ClockFramesWithMidLineSplitsBestOfFiveAllocatesZeroBytes()
+    {
+        byte[] rom = new byte[256 * 1024];
+        rom[1] = 7; rom[2] = 0xF0; rom[6] = 1; rom[0x100] = 0x60; rom[0x101] = 0xFE;
+        AmigaMachine machine = AmigaMachine.Create(AmigaProfile.All[0], rom);
+        machine.Reset();
+        byte[] ram = machine.Bus.ChipRam;
+        int at = 0x1000;
+        for (int line = 0x2C; line < 0x100; line++)
+        {
+            WriteCopperWord(ram, ref at, (ushort)((line << 8) | 0x01)); WriteCopperWord(ram, ref at, 0xFFFE);
+            WriteCopperWord(ram, ref at, 0x0180); WriteCopperWord(ram, ref at, 0x0F00);
+            WriteCopperWord(ram, ref at, (ushort)((line << 8) | 0x91)); WriteCopperWord(ram, ref at, 0xFFFE);
+            WriteCopperWord(ram, ref at, 0x0180); WriteCopperWord(ram, ref at, 0x00F0);
+        }
+        WriteCopperWord(ram, ref at, 0xFFFF); WriteCopperWord(ram, ref at, 0xFFFE);
+        WriteCustom(machine, 0x080, 0); WriteCustom(machine, 0x082, 0x1000); WriteCustom(machine, 0x088, 0);
+        WriteCustom(machine, AmigaCustomChips.DmaconOffset, 0x8380);
+        for (int warm = 0; warm < 3; warm++) AdvanceFrames(machine, 5);
+        long best = long.MaxValue;
+        for (int pass = 0; pass < 5; pass++)
+        {
+            long allocated = GC.GetAllocatedBytesForCurrentThread(); long start = Stopwatch.GetTimestamp();
+            AdvanceFrames(machine, 20);
+            long elapsed = Stopwatch.GetTimestamp() - start;
+            Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - allocated); best = Math.Min(best, elapsed);
+        }
+        output.WriteLine($"Release best-of-5: {Stopwatch.GetElapsedTime(0, best).TotalMilliseconds:F3} ms / 20 frames with 212 mid-line splits/frame, 0 B allocated.");
+    }
+
+    private static void WriteCopperWord(byte[] ram, ref int address, ushort value)
+    {
+        ram[address++] = (byte)(value >> 8);
+        ram[address++] = (byte)value;
+    }
+
     private static void RunFrames(Machine machine, int frames)
     { for (int frame = 0; frame < frames; frame++) machine.Run(AmigaProfile.FrameCycles, CancellationToken.None); }
 }

@@ -290,7 +290,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
             DiskSlot[] replaced = _disks;
             bool[] changed = new bool[Drives];
             for (int drive = 0; drive < Drives; drive++)
-                changed[drive] = !SameMedium(replaced[drive], _machine.Bus.Floppy.Image(drive), disks[drive]);
+                changed[drive] = !SameMedium(replaced[drive], _machine.Bus.Floppy.RawImage(drive), disks[drive]);
 
             _disks = [new DiskSlot(), new DiskSlot()];
             bool committed = false;
@@ -324,7 +324,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
                 AmigaMachine machine = AmigaMachine.Create(profile, rom);
                 // The disks go in before Restore: a write in progress is bound to the track of the disk in the drive when it is restored.
                 for (int drive = 0; drive < Drives; drive++)
-                    if (disks[drive] is { } disk) machine.Bus.Floppy.Insert(drive, disk.Contents, !writable[drive], dirty[drive]);
+                    if (disks[drive] is { } disk) machine.Bus.Floppy.InsertImage(drive, disk.Contents, !writable[drive], dirty[drive]);
                 machine.Restore(state.Machine);
                 for (int drive = 0; drive < Drives; drive++)
                     if (changed[drive]) machine.Bus.Floppy.MarkChanged(drive); // the guest sees a disk change
@@ -372,29 +372,50 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
             {
                 string full = Path.GetFullPath(path);
                 FileInfo info = new(full);
-                if (!string.Equals(info.Extension, ".adf", StringComparison.OrdinalIgnoreCase)) { LastError = _localization.GetString(ErrorNotAdfKey); return false; }
-                if (info.Length != AmigaFloppy.ImageBytes) { LastError = _localization.Format(ErrorAdfSizeKey, AmigaFloppy.ImageBytes); return false; }
-                bool writable = !info.IsReadOnly;
+                string ext = info.Extension;
+                bool isAdf = string.Equals(ext, ".adf", StringComparison.OrdinalIgnoreCase);
+                bool isDms = string.Equals(ext, ".dms", StringComparison.OrdinalIgnoreCase);
+                if (!isAdf && !isDms) { LastError = _localization.GetString(ErrorNotAdfKey); return false; }
+
+                byte[] imageBytes;
+                bool isExtended = false;
+                bool writable;
+                if (isAdf)
+                {
+                    if (info.Length is < 8 or > MaxStateBytes) { LastError = _localization.Format(ErrorAdfSizeKey, AmigaFloppy.ImageBytes); return false; }
+                    imageBytes = File.ReadAllBytes(full);
+                    isExtended = AmigaFloppy.IsExtendedAdf(imageBytes);
+                    if (!isExtended && imageBytes.Length != AmigaFloppy.ImageBytes) { LastError = _localization.Format(ErrorAdfSizeKey, AmigaFloppy.ImageBytes); return false; }
+                    writable = !isExtended && !info.IsReadOnly;
+                }
+                else
+                {
+                    if (info.Length is < AmigaDmsDecoder.FileHeaderBytes or > MaxStateBytes) { LastError = _localization.GetString(ErrorNotAdfKey); return false; }
+                    byte[] rawDms = File.ReadAllBytes(full);
+                    imageBytes = AmigaDmsDecoder.DecodeToAdf(rawDms);
+                    writable = false;
+                }
+
                 MediaLocks.Claim(this, SlotOf(drive), full, writable);
                 AmigaFloppy floppy = _machine.Bus.Floppy;
-                byte[] adf = File.ReadAllBytes(full);
                 MediaFileVersion version = MediaFileVersion.Of(full);
                 bool sameFile = _disks[drive].Path is { } current && SamePath(current, full);
                 WriteBack(_disks[drive], floppy, drive);
-                if (sameFile)
+                if (sameFile && writable)
                 {
                     // The old disk was this file: its unsaved writes are in it now, so read it again.
-                    adf = File.ReadAllBytes(full);
+                    imageBytes = File.ReadAllBytes(full);
                     version = MediaFileVersion.Of(full);
                 }
 
-                floppy.Insert(drive, adf, !writable);
+                if (isExtended) floppy.InsertExtendedAdf(drive, imageBytes, writeProtected: true);
+                else floppy.Insert(drive, imageBytes, !writable);
                 _disks[drive] = new DiskSlot { Path = full, Writable = writable, Version = version, InsertId = Guid.NewGuid() };
                 LastError = null; return true;
             }
             catch (MediaInUseException)
             { LastError = MediaInUseException.MessageKey; return false; }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or InvalidDataException)
             { LastError = exception.Message; return false; }
         }
     }
@@ -456,7 +477,8 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
         AmigaMachine machine = AmigaMachine.Create(_profile, rom);
         AmigaFloppy from = _machine.Bus.Floppy, to = machine.Bus.Floppy;
         for (int drive = 0; drive < Drives; drive++)
-            if (_disks[drive].Path is not null) to.Insert(drive, from.Image(drive)!, !_disks[drive].Writable, from.IsDirty(drive));
+            if (_disks[drive].Path is not null && from.RawImage(drive) is { } raw)
+                to.InsertImage(drive, raw, !_disks[drive].Writable, from.IsDirty(drive));
         _rom = rom; _hasRom = hasRom; _machine = machine; _queuedMouseX = _queuedMouseY = 0; TotalCycles = 0; BreakpointHit = false; _frameVersion++;
     }
 
@@ -524,7 +546,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
         if (slot.Path is null) return null;
         // The hash is kept only while this drive may still write the file: a file changed outside is not vouched for.
         byte[]? hash = MayWrite(slot) ? HashOf(slot.Path) : null;
-        return new AmigaDiskSave(slot.Path, slot.Writable, _machine.Bus.Floppy.IsDirty(drive), _machine.Bus.Floppy.Image(drive)!, hash, slot.InsertId);
+        return new AmigaDiskSave(slot.Path, slot.Writable, _machine.Bus.Floppy.IsDirty(drive), _machine.Bus.Floppy.RawImage(drive)!, hash, slot.InsertId);
     }
 
     // A drive may write its file only if the file is still the one its version describes: the path comes back unchanged.
@@ -559,13 +581,26 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
 
     private static bool FileDiffers(string full, byte[] contents) => File.Exists(full) && !MatchesSavedBytes(full, contents);
 
-    // A state's file is used only when it is an ADF of the right size, and its writes only while it is writable now.
-    private static bool ValidDisk(AmigaDiskSave? disk) =>
-        disk is null || (disk.Contents is { Length: AmigaFloppy.ImageBytes } && !string.IsNullOrWhiteSpace(disk.Path) && Path.IsPathFullyQualified(disk.Path)
-            && string.Equals(Path.GetExtension(disk.Path), ".adf", StringComparison.OrdinalIgnoreCase)
-            && (!File.Exists(disk.Path) || new FileInfo(disk.Path).Length == AmigaFloppy.ImageBytes));
+    // A state's file is used only when it is an ADF (standard or extended) or decoded DMS, and its writes only while it is writable now.
+    private static bool ValidDisk(AmigaDiskSave? disk)
+    {
+        if (disk is null) return true;
+        if (disk.Contents is null || string.IsNullOrWhiteSpace(disk.Path) || !Path.IsPathFullyQualified(disk.Path)) return false;
+        string ext = Path.GetExtension(disk.Path);
+        if (string.Equals(ext, ".dms", StringComparison.OrdinalIgnoreCase))
+            return disk.Contents.Length == AmigaFloppy.ImageBytes && !disk.Writable && !disk.Dirty;
+        if (!string.Equals(ext, ".adf", StringComparison.OrdinalIgnoreCase)) return false;
+        if (AmigaFloppy.IsExtendedAdf(disk.Contents))
+            return !disk.Writable && !disk.Dirty;
+        return disk.Contents.Length == AmigaFloppy.ImageBytes
+            && (!File.Exists(disk.Path) || new FileInfo(disk.Path).Length == AmigaFloppy.ImageBytes);
+    }
 
-    private static bool WritableNow(AmigaDiskSave disk) => disk.Writable && !(File.Exists(disk.Path) && new FileInfo(disk.Path).IsReadOnly);
+    private static bool WritableNow(AmigaDiskSave disk) =>
+        disk.Writable
+        && string.Equals(Path.GetExtension(disk.Path), ".adf", StringComparison.OrdinalIgnoreCase)
+        && !AmigaFloppy.IsExtendedAdf(disk.Contents)
+        && !(File.Exists(disk.Path) && new FileInfo(disk.Path).IsReadOnly);
 
     // The same medium: the same file and the same bytes. Anything else is a disk change the guest must see.
     private static bool SameMedium(DiskSlot current, byte[]? image, AmigaDiskSave? next)

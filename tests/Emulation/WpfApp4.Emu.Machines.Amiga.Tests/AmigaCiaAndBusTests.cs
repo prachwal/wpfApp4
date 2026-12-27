@@ -43,8 +43,8 @@ public sealed class AmigaCiaAndBusTests
         Assert.Equal(0x2800, bus.ReadWordBigEndian(AmigaBus.CustomStart + 0x018, M68kFunctionCode.SupervisorData) & 0x3800);
         Assert.True(bus.Custom.PaulaSerial.TrySendToComputer(0x5A));
         bus.Custom.PaulaSerial.Advance(20);
-        Assert.Equal(0x405A, bus.Custom.PaulaSerial.ReadDataRegister() & 0xC7FF);
-        Assert.Equal(0x405A, bus.ReadWordBigEndian(AmigaBus.CustomStart + 0x018, M68kFunctionCode.SupervisorData) & 0xC7FF);
+        Assert.Equal(0x415A, bus.Custom.PaulaSerial.ReadDataRegister() & 0xC7FF);
+        Assert.Equal(0x415A, bus.ReadWordBigEndian(AmigaBus.CustomStart + 0x018, M68kFunctionCode.SupervisorData) & 0xC7FF);
         Assert.Equal(0x0801, bus.Custom.Intreq);
 
         bus.WriteWordBigEndian(AmigaBus.CustomStart + 0x09C, 0x0800, M68kFunctionCode.SupervisorData);
@@ -371,6 +371,188 @@ public sealed class AmigaCiaAndBusTests
 
         bus.SetJoystick(1, false, false, false, false, false);
         Assert.Equal(0x0305, bus.ReadWordBigEndian(0xDFF00A, M68kFunctionCode.SupervisorData));
+    }
+
+    [Fact]
+    public void A501RtcIsPresentOnlyWhenSlowRamIsConfiguredAndDecodesBcdRegisters()
+    {
+        byte[] rom = new byte[0x40000];
+        AmigaBus bus512k = new(rom, AmigaProfile.All[0], new AmigaCustomChips(new AmigaDenise()), new AmigaCia8520(), new AmigaCia8520());
+        Assert.Null(bus512k.Rtc);
+        Assert.Equal(0xFF, bus512k.ReadByte(0xDC0000, M68kFunctionCode.SupervisorData));
+        Assert.Equal(0xFF, bus512k.ReadByte(0xDC0003, M68kFunctionCode.SupervisorData));
+        bus512k.WriteByte(0xDC003F, 0x04, M68kFunctionCode.SupervisorData);
+        Assert.Equal(0xFF, bus512k.ReadByte(0xDC003F, M68kFunctionCode.SupervisorData));
+
+        AmigaBus bus1m = new(rom, AmigaProfile.All[1], new AmigaCustomChips(new AmigaDenise()), new AmigaCia8520(), new AmigaCia8520());
+        Assert.NotNull(bus1m.Rtc);
+        bus1m.Rtc.SetTime(new DateTime(1992, 11, 27, 14, 35, 49)); // Friday (5)
+
+        // Registers 0..15 at odd bytes (offset & 0x3F), index (offset >> 2) & 0x0F.
+        Assert.Equal(9, bus1m.ReadByte(0xDC0003, M68kFunctionCode.SupervisorData)); // S1
+        Assert.Equal(4, bus1m.ReadByte(0xDC0007, M68kFunctionCode.SupervisorData)); // S10
+        Assert.Equal(5, bus1m.ReadByte(0xDC000B, M68kFunctionCode.SupervisorData)); // MI1
+        Assert.Equal(3, bus1m.ReadByte(0xDC000F, M68kFunctionCode.SupervisorData)); // MI10
+        Assert.Equal(4, bus1m.ReadByte(0xDC0013, M68kFunctionCode.SupervisorData)); // H1
+        Assert.Equal(1, bus1m.ReadByte(0xDC0017, M68kFunctionCode.SupervisorData)); // H10
+        Assert.Equal(7, bus1m.ReadByte(0xDC001B, M68kFunctionCode.SupervisorData)); // D1
+        Assert.Equal(2, bus1m.ReadByte(0xDC001F, M68kFunctionCode.SupervisorData)); // D10
+        Assert.Equal(1, bus1m.ReadByte(0xDC0023, M68kFunctionCode.SupervisorData)); // MO1
+        Assert.Equal(1, bus1m.ReadByte(0xDC0027, M68kFunctionCode.SupervisorData)); // MO10
+        Assert.Equal(2, bus1m.ReadByte(0xDC002B, M68kFunctionCode.SupervisorData)); // Y1
+        Assert.Equal(9, bus1m.ReadByte(0xDC002F, M68kFunctionCode.SupervisorData)); // Y10
+        Assert.Equal(5, bus1m.ReadByte(0xDC0033, M68kFunctionCode.SupervisorData)); // W
+        Assert.Equal(0, bus1m.ReadByte(0xDC0037, M68kFunctionCode.SupervisorData)); // CD
+        Assert.Equal(0, bus1m.ReadByte(0xDC003B, M68kFunctionCode.SupervisorData)); // CE
+        Assert.Equal(4, bus1m.ReadByte(0xDC003F, M68kFunctionCode.SupervisorData)); // CF (24h mode)
+        Assert.Equal(0xFF, bus1m.ReadByte(0xDC0002, M68kFunctionCode.SupervisorData)); // even byte undriven
+
+        // 4-bit register write/read and mirroring across $DC0000-$DCFFFF.
+        bus1m.WriteByte(0xDC0043, 0xA7, M68kFunctionCode.SupervisorData); // reg 0 mirror
+        Assert.Equal(7, bus1m.ReadByte(0xDC0003, M68kFunctionCode.SupervisorData));
+        bus1m.WriteByte(0xDC0037, 0x0F, M68kFunctionCode.SupervisorData); // CD: bit 1 BUSY stays 0
+        Assert.Equal(0x0D, bus1m.ReadByte(0xDC0037, M68kFunctionCode.SupervisorData));
+
+        AmigaBusSnapshot snapshot = bus1m.Capture();
+        bus1m.WriteByte(0xDC0003, 0x01, M68kFunctionCode.SupervisorData);
+        Assert.Equal(1, bus1m.ReadByte(0xDC0003, M68kFunctionCode.SupervisorData));
+        bus1m.Restore(snapshot);
+        Assert.Equal(7, bus1m.ReadByte(0xDC0003, M68kFunctionCode.SupervisorData));
+
+        // Legacy snapshots without Rtc remain compatible.
+        bus1m.Restore(snapshot with { Rtc = null });
+        Assert.Equal(7, bus1m.ReadByte(0xDC0003, M68kFunctionCode.SupervisorData));
+    }
+
+    [Fact]
+    public void Pot0DatAndPot1DatResetOnPotGoStartAndSurviveSnapshot()
+    {
+        (AmigaBus bus, _) = CreateBus();
+        Assert.Equal(0, bus.ReadWordBigEndian(0xDFF012, M68kFunctionCode.SupervisorData));
+        Assert.Equal(0, bus.ReadWordBigEndian(0xDFF014, M68kFunctionCode.SupervisorData));
+
+        AmigaCustomSnapshot seeded = bus.Custom.Capture() with { Pot0Dat = 0x1234, Pot1Dat = 0xABCD };
+        bus.Custom.Restore(seeded);
+        Assert.Equal(0x1234, bus.ReadWordBigEndian(0xDFF012, M68kFunctionCode.SupervisorData));
+        Assert.Equal(0xABCD, bus.ReadWordBigEndian(0xDFF014, M68kFunctionCode.SupervisorData));
+
+        // Writing POTGO without START (bit 0 = 0) preserves POT0DAT/POT1DAT.
+        bus.WriteWordBigEndian(0xDFF034, 0xFF00, M68kFunctionCode.SupervisorData);
+        Assert.Equal(0x1234, bus.ReadWordBigEndian(0xDFF012, M68kFunctionCode.SupervisorData));
+        Assert.Equal(0xABCD, bus.ReadWordBigEndian(0xDFF014, M68kFunctionCode.SupervisorData));
+
+        // Writing POTGO with START (bit 0 = 1) resets both counters to 0.
+        bus.WriteWordBigEndian(0xDFF034, 0x0001, M68kFunctionCode.SupervisorData);
+        Assert.Equal(0, bus.ReadWordBigEndian(0xDFF012, M68kFunctionCode.SupervisorData));
+        Assert.Equal(0, bus.ReadWordBigEndian(0xDFF014, M68kFunctionCode.SupervisorData));
+    }
+
+    [Fact]
+    public void ChipAndSlowRamIncurAgnusDmaWaitStatesWhileKickstartRomDoesNot()
+    {
+        static AmigaMachine CreateProgramMachine(uint codeStart, bool useBlitterPriority, bool useSixBitplanes)
+        {
+            byte[] rom = new byte[256 * 1024];
+            // SSP = $0007F000, initial PC = $00F80100 (Kickstart ROM so OVL can be disabled cleanly)
+            rom[0] = 0x00; rom[1] = 0x07; rom[2] = 0xF0; rom[3] = 0x00;
+            rom[4] = 0x00; rom[5] = 0xF8; rom[6] = 0x01; rom[7] = 0x00;
+
+            // Trampoline at $F80100: disable OVL, set BPLCON0/DDFSTRT/DDFSTOP if requested, start blit if requested, jump to codeStart.
+            List<ushort> boot =
+            [
+                0x13FC, 0x0001, 0x00BF, 0xE201, // MOVE.B #1,$BFE201
+                0x13FC, 0x0000, 0x00BF, 0xE001, // MOVE.B #0,$BFE001 (OVL=0)
+            ];
+            if (useSixBitplanes)
+            {
+                boot.AddRange([0x33FC, 0xC000, 0x00DF, 0xF100]); // MOVE.W #$C000,$DFF100 (HiRes 4 planes: 100% even slots busy in DDF)
+                boot.AddRange([0x33FC, 0x003C, 0x00DF, 0xF092]); // MOVE.W #$003C,$DFF092 (DDFSTRT)
+                boot.AddRange([0x33FC, 0x00D4, 0x00DF, 0xF094]); // MOVE.W #$00D4,$DFF094 (DDFSTOP)
+                boot.AddRange([0x33FC, 0x8300, 0x00DF, 0xF096]); // MOVE.W #$8300,$DFF096 (DMAEN | BPLEN)
+            }
+            if (useBlitterPriority)
+            {
+                boot.AddRange([0x33FC, 0x8640, 0x00DF, 0xF096]); // MOVE.W #$8640,$DFF096 (DMAEN | BLTEN | BLTPRI)
+                boot.AddRange([0x33FC, 0x01F0, 0x00DF, 0xF040]); // MOVE.W #$01F0,$DFF040 (BLTCON0: USED)
+                boot.AddRange([0x33FC, 0x0002, 0x00DF, 0xF054]); // MOVE.W #$0002,$DFF054 (BLTDPTH = $20000)
+                boot.AddRange([0x33FC, 0x0000, 0x00DF, 0xF056]); // MOVE.W #$0000,$DFF056
+                boot.AddRange([0x33FC, 0xFFC0, 0x00DF, 0xF058]); // MOVE.W #$FFC0,$DFF058 (BLTSIZE: 1024*64 words)
+            }
+            boot.AddRange([0x4EF9, (ushort)(codeStart >> 16), (ushort)codeStart]); // JMP codeStart
+            for (int i = 0; i < boot.Count; i++)
+            {
+                rom[0x100 + i * 2] = (byte)(boot[i] >> 8);
+                rom[0x100 + i * 2 + 1] = (byte)boot[i];
+            }
+
+            // Counter loop at codeStart: ADDQ.L #1,D0 (0x5280); BRA.S -4 (0x60FC)
+            const ushort opAddq = 0x5280;
+            const ushort opBra = 0x60FC;
+            if (codeStart >= 0xF80000)
+            {
+                int offset = (int)(codeStart - 0xF80000);
+                rom[offset] = (byte)(opAddq >> 8); rom[offset + 1] = (byte)(opAddq & 0xFF);
+                rom[offset + 2] = (byte)(opBra >> 8); rom[offset + 3] = (byte)(opBra & 0xFF);
+            }
+
+            AmigaMachine machine = AmigaMachine.Create(AmigaProfile.All[1], rom); // a500-pal-1m (Chip + Slow RAM)
+            machine.Reset();
+            if (codeStart < 0xF80000)
+            {
+                machine.Bus.WriteWordBigEndian(codeStart, opAddq, M68kFunctionCode.SupervisorData);
+                machine.Bus.WriteWordBigEndian(codeStart + 2, opBra, M68kFunctionCode.SupervisorData);
+                // Temporarily bypass OVL for initial placement in Chip RAM
+                if (codeStart < AmigaProfile.ChipRamBytes)
+                {
+                    machine.Bus.ChipRam[codeStart] = (byte)(opAddq >> 8);
+                    machine.Bus.ChipRam[codeStart + 1] = (byte)(opAddq & 0xFF);
+                    machine.Bus.ChipRam[codeStart + 2] = (byte)(opBra >> 8);
+                    machine.Bus.ChipRam[codeStart + 3] = (byte)(opBra & 0xFF);
+                }
+            }
+            return machine;
+        }
+
+        static long MeasureIterations(uint codeStart, bool bltPri, bool bitplanes)
+        {
+            AmigaMachine machine = CreateProgramMachine(codeStart, bltPri, bitplanes);
+            // Run past boot trampoline + into active visible lines (frame 0)
+            machine.Machine.Run(AmigaProfile.FrameCycles, CancellationToken.None);
+            var cpu = (WpfApp4.Emu.Abstractions.Debugging.IDebuggableCpu)machine.Machine.Cpu;
+            long before = cpu.GetRegister("D0");
+            machine.Machine.Run(AmigaProfile.FrameCycles, CancellationToken.None);
+            return cpu.GetRegister("D0") - before;
+        }
+
+        long romNoDma = MeasureIterations(0x00F8_2000, bltPri: false, bitplanes: false);
+        long romBlitter = MeasureIterations(0x00F8_2000, bltPri: true, bitplanes: false);
+        long romPlanes = MeasureIterations(0x00F8_2000, bltPri: false, bitplanes: true);
+        Assert.InRange(romBlitter, romNoDma - 1, romNoDma + 1);
+        Assert.InRange(romPlanes, romNoDma - 1, romNoDma + 1);
+
+        // Direct bus check: under active HiRes 4-plane DMA inside DDF ($3C..$D4), Kickstart ROM incurs 0 stall cycles while Chip RAM and Slow RAM stall.
+        AmigaMachine direct = CreateProgramMachine(0x00F8_2000, useBlitterPriority: false, useSixBitplanes: true);
+        direct.Machine.Run(AmigaProfile.FrameCycles, CancellationToken.None);
+        direct.Clock.Advance(AmigaProfile.CpuCyclesPerLine * 0x40 + 0xA0); // line $40, colour clock $50 (inside $3C..$D4)
+        direct.Bus.TakeStallCycles(0);
+        _ = direct.Bus.ReadWordBigEndian(0x00F8_2000, M68kFunctionCode.SupervisorProgram);
+        Assert.Equal(0, direct.Bus.TakeStallCycles(4));
+        _ = direct.Bus.ReadWordBigEndian(0x0000_2000, M68kFunctionCode.SupervisorProgram);
+        Assert.True(direct.Bus.TakeStallCycles(4) > 0, "Chip RAM read during active HiRes bitplanes should incur wait-states.");
+        _ = direct.Bus.ReadWordBigEndian(0x00C0_2000, M68kFunctionCode.SupervisorProgram);
+        Assert.True(direct.Bus.TakeStallCycles(4) > 0, "Slow RAM read during active HiRes bitplanes should incur wait-states.");
+
+        long chipNoDma = MeasureIterations(0x0000_2000, bltPri: false, bitplanes: false);
+        long chipBlitter = MeasureIterations(0x0000_2000, bltPri: true, bitplanes: false);
+        long chipPlanes = MeasureIterations(0x0000_2000, bltPri: false, bitplanes: true);
+        Assert.True(chipBlitter < chipNoDma / 2, $"Chip RAM under BLTPRI=1 should stall heavily: {chipBlitter} vs {chipNoDma}.");
+        Assert.True(chipPlanes < chipNoDma, $"Chip RAM under 4 HiRes bitplanes should stall: {chipPlanes} vs {chipNoDma}.");
+
+        long slowNoDma = MeasureIterations(0x00C0_2000, bltPri: false, bitplanes: false);
+        long slowBlitter = MeasureIterations(0x00C0_2000, bltPri: true, bitplanes: false);
+        long slowPlanes = MeasureIterations(0x00C0_2000, bltPri: false, bitplanes: true);
+        Assert.True(slowBlitter < slowNoDma / 2, $"Slow RAM under BLTPRI=1 should stall heavily: {slowBlitter} vs {slowNoDma}.");
+        Assert.True(slowPlanes < slowNoDma, $"Slow RAM under 4 HiRes bitplanes should stall: {slowPlanes} vs {slowNoDma}.");
     }
 
     private static (AmigaBus Bus, AmigaDenise Denise) CreateBus(int romSize = 0x40000, byte fill = 0xEA)
