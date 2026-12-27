@@ -68,6 +68,7 @@ public sealed class AmigaBus : IM68kBus, ICpuStallSource
 
     public AmigaCustomChips Custom { get; }
     public AmigaKeyboard Keyboard { get; } = new();
+    public AmigaParallelPort ParallelPort { get; } = new();
     public AmigaRtc? Rtc => _rtc;
     /// <summary>The floppy drives DF0 and DF1: insert and eject images, read the dirty flag.</summary>
     public AmigaFloppy Floppy => Custom.Floppy;
@@ -78,6 +79,13 @@ public sealed class AmigaBus : IM68kBus, ICpuStallSource
 
     public void SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire, bool fire2, bool fire3 = false)
     {
+        if (port is 3 or 4)
+        {
+            ParallelPort.SetFourPlayerJoystick(port, up, down, left, right, fire);
+            UpdateCiaAInputs();
+            UpdateSerialInputs();
+            return;
+        }
         Custom.SetJoystickExtraButtons(port, fire2, fire3);
         Custom.SetJoystickDirections(port, up, down, left, right);
         if (port == 1) _joystickPort1Fire = fire;
@@ -91,7 +99,7 @@ public sealed class AmigaBus : IM68kBus, ICpuStallSource
         byte portA = Custom.Floppy.CiaAPins;
         if (_leftButton || _joystickPort1Fire) portA &= 0xBF;
         if (_joystickPort2Fire) portA &= 0x7F;
-        CiaA.SetInputs(portA, 0xFF);
+        CiaA.SetInputs(portA, ParallelPort.DataLines);
         // Paula's analog filter is enabled by CIA-A PA1 being low (A500 motherboard control).
         Custom.Paula.SetFilterEnabled((portA & 0x02) == 0);
     }
@@ -103,7 +111,7 @@ public sealed class AmigaBus : IM68kBus, ICpuStallSource
     private void UpdateSerialInputs()
     {
         SerialDeviceLines? lines = Custom.PaulaSerial.DeviceLines;
-        byte portA = 0xFF;
+        byte portA = (byte)(0xF8 | (ParallelPort.StatusLines & 0x07));
         if (lines is { Dcd: true }) portA &= 0xDF;
         if (lines is { Cts: true }) portA &= 0xEF;
         if (lines is { Dsr: true }) portA &= 0xF7;
@@ -274,8 +282,9 @@ public sealed class AmigaBus : IM68kBus, ICpuStallSource
     }
     public void Reset()
     {
-        Array.Clear(_chipRam); Array.Clear(_slowRam); Array.Clear(_fastRam); _autoconfig?.Reset(); _busError = false; _chipBusAccessCount = 0; _leftButton = _joystickPort1Fire = _joystickPort2Fire = false; Custom.Reset(); Custom.Denise.Reset(); CiaA.Reset(); CiaB.Reset(); Keyboard.Reset();
+        Array.Clear(_chipRam); Array.Clear(_slowRam); Array.Clear(_fastRam); _autoconfig?.Reset(); _busError = false; _chipBusAccessCount = 0; _leftButton = _joystickPort1Fire = _joystickPort2Fire = false; Custom.Reset(); Custom.Denise.Reset(); CiaA.Reset(); CiaB.Reset(); Keyboard.Reset(); ParallelPort.Reset();
         UpdateCiaAInputs();
+        UpdateSerialInputs();
     }
     public void ResetDevices()
     { _busError = false; _chipBusAccessCount = 0; _autoconfig?.Reset(); Custom.Reset(); Custom.Denise.Reset(); CiaA.Reset(); CiaB.Reset(); Keyboard.Reset(); UpdateCiaAInputs(); }
