@@ -155,6 +155,8 @@ internal sealed class AmigaExtendedDisk
                 }
                 else if (type == 1)
                 {
+                    if (trackBits > (uint)(MaxTrackBytesLimit * 8))
+                        throw new InvalidDataException($"UAE-1ADF raw track {i} exceeds maximum supported size.");
                     int byteLen = trackBits > 0 ? Math.Min((int)availableBytes, (int)((trackBits + 7) / 8)) : 0;
                     int trackWords = trackBits > 0 ? Math.Max(1, (int)((trackBits + 15) / 16)) : AmigaMfm.TrackWords;
                     if (trackWords * 2 > MaxTrackBytesLimit)

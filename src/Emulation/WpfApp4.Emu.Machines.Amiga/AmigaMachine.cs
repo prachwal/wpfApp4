@@ -134,7 +134,7 @@ public sealed class AmigaMachineClock(AmigaBus bus, Cpu68000 cpu) : IDevice
         int row = Line - AmigaProfile.FirstVisibleLine;
         bool bplDma = (custom.Dmacon & 0x0300) == 0x0300; // DMAEN and BPLEN
         bool sprDma = (custom.Dmacon & 0x0220) == 0x0220; // DMAEN and SPREN
-        if (!copperDma || copper.IsIdleForRestOfLine)
+        if (!copperDma || copper.IsIdleForRestOfLine(Line, custom.Blitter.Busy))
         {
             custom.Denise.RenderScanline(bus.ChipRam, row, bplDma, LongFrame, sprDma);
         }

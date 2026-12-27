@@ -36,6 +36,7 @@ public sealed partial class AmigaDenise
     // Per LoRes pixel of the line: colour index 16-31 (0 transparent), the pair in front, and the pairs that count for the collisions.
     private readonly byte[] _spriteColour = new byte[LoresWidth + 16], _spritePair = new byte[LoresWidth + 16], _spritePresence = new byte[LoresWidth + 16];
     private int _spanLo, _spanHi; // the LoRes pixels this line's sprites touch
+    private bool _spritesDirty = true;
 
     /// <summary>True once the sprite has been armed since the last reset (or restored armed). Sticky: a DMA-driven pointer is armed on its own lines only.</summary>
     public bool SpriteDrawn(int sprite) => ((_drawnMask >> sprite) & 1) != 0;
@@ -64,6 +65,7 @@ public sealed partial class AmigaDenise
     /// <summary>Sprite registers $120-$17E. A CTL write disarms the sprite and a DATA write arms it.</summary>
     private void WriteSpriteRegister(ushort offset, ushort value)
     {
+        _spritesDirty = true;
         if (offset < 0x140)
         {
             int sprite = (offset - 0x120) >> 2;
@@ -87,6 +89,7 @@ public sealed partial class AmigaDenise
     {
         _clxcon = value;
         UpdateCollisionMasks();
+        _spritesDirty = true;
     }
 
     // Planes 1-6 are pixel bits 0-5 of the index: CLXCON bits 11-6 enable them, bits 5-0 hold the match values. Odd planes are bits 0, 2, 4.
@@ -107,7 +110,10 @@ public sealed partial class AmigaDenise
     private void SpriteListLine(ReadOnlySpan<byte> chipRam, int beam, bool spriteDma)
     {
         if (beam == SpriteListStartLine)
+        {
             for (int sprite = 0; sprite < SpriteCount; sprite++) SetSpriteState(sprite, SpriteStateFetch);
+            _spritesDirty = true;
+        }
         // No DMA before the list starts: lines 0-24 fetch nothing, whatever state a sprite was left in.
         if (beam < SpriteListStartLine || !spriteDma || _listMask == 0) return;
         // perf-reviewed 2026-12-08: only sprites in the list are visited; the common line (no list) costs one mask test.
@@ -115,11 +121,11 @@ public sealed partial class AmigaDenise
         for (int sprite = 0; sprite < SpriteCount; sprite++)
         {
             if ((_listMask & (1 << sprite)) == 0) continue;
-            if (_spriteState[sprite] == SpriteStateFetch) { FetchControlWords(chipRam, sprite); spriteSlots += 2; }
-            if (_spriteState[sprite] == SpriteStateWait && beam == VStart(sprite)) SetSpriteState(sprite, SpriteStateActive);
+            if (_spriteState[sprite] == SpriteStateFetch) { FetchControlWords(chipRam, sprite); spriteSlots += 2; _spritesDirty = true; }
+            if (_spriteState[sprite] == SpriteStateWait && beam == VStart(sprite)) { SetSpriteState(sprite, SpriteStateActive); _spritesDirty = true; }
             if (_spriteState[sprite] != SpriteStateActive) continue;
-            if (beam == VStop(sprite)) { FetchControlWords(chipRam, sprite); spriteSlots += 2; }
-            else { FetchData(chipRam, sprite); spriteSlots += 2; }
+            if (beam == VStop(sprite)) { FetchControlWords(chipRam, sprite); spriteSlots += 2; _spritesDirty = true; }
+            else { FetchData(chipRam, sprite); spriteSlots += 2; _spritesDirty = true; }
         }
         LastLineSpriteDmaSlots = spriteSlots;
     }
@@ -199,6 +205,7 @@ public sealed partial class AmigaDenise
             if (((_armedMask >> (2 * pair + 1)) & 1) != 0) ComposeSingle(2 * pair + 1, pair, IncludeOdd(pair));
             if (((_armedMask >> (2 * pair)) & 1) != 0) ComposeSingle(2 * pair, pair, true);
         }
+        _spritesDirty = false;
     }
 
     // Colours 16 + pair * 4 + value; a pixel of value 0 is transparent.
@@ -315,7 +322,7 @@ public sealed partial class AmigaDenise
     {
         if (_armedMask != 0)
         {
-            ComposeSprites();
+            if (_spritesDirty) ComposeSprites();
             CollideSprites(hires, fetching, left, right);
             OverlaySprites(output, hires, mode, fetching, left, right);
         }
@@ -380,6 +387,7 @@ public sealed partial class AmigaDenise
         _armedMask = _listMask = _drawnMask = 0;
         _pointerPos = _pointerCtl = 0;
         _clxcon = _clxdat = 0;
+        _spritesDirty = true;
         UpdateCollisionMasks();
     }
 
@@ -406,6 +414,7 @@ public sealed partial class AmigaDenise
         }
         _drawnMask |= _armedMask;
         _clxcon = s.Clxcon; _clxdat = s.Clxdat;
+        _spritesDirty = true;
         UpdateCollisionMasks();
     }
 }

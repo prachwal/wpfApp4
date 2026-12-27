@@ -27,11 +27,12 @@ internal sealed class AmigaDmaScheduler
     public const int MaxSpriteSlots = 16;
 
     private readonly byte[] _slots = new byte[SlotsPerLine];
-    private readonly byte[] _freeEvenSlotIndex = new byte[SlotsPerLine];
     private readonly byte[] _prefixPriority1 = new byte[SlotsPerLine + 1];
     private readonly byte[] _prefixPriority0 = new byte[SlotsPerLine + 1];
 
     private bool _hasCachedSchedule;
+    private int _firstContestedEvenSlot = SlotsPerLine;
+    private int _lastContestedEvenSlot = -1;
     private int _cachedDiskSlots;
     private byte _cachedAudioMask;
     private int _cachedSpriteSlots;
@@ -147,17 +148,19 @@ internal sealed class AmigaDmaScheduler
         // 7. Build prefix sums of Blitter-eligible free slots for O(1) cycle accounting.
         // BLTPRI=1: all free slots. BLTPRI=0: Blitter yields 1 out of every 4 free slots to CPU.
         int free = 0;
-        int freeEven = 0;
         bool hasEvenContention = false;
+        int firstContestedEvenSlot = SlotsPerLine;
+        int lastContestedEvenSlot = -1;
         _prefixPriority1[0] = 0;
         _prefixPriority0[0] = 0;
         for (int h = 0; h < SlotsPerLine; h++)
         {
             bool isFree = _slots[h] == (byte)AmigaDmaSlotOwner.Free;
-            if ((h & 1) == 0)
+            if ((h & 1) == 0 && !isFree)
             {
-                if (isFree) _freeEvenSlotIndex[h] = (byte)freeEven++;
-                else hasEvenContention = true;
+                hasEvenContention = true;
+                if (h < firstContestedEvenSlot) firstContestedEvenSlot = h;
+                lastContestedEvenSlot = h;
             }
             bool allowP0 = isFree && (free & 3) != 3;
             _prefixPriority1[h + 1] = (byte)(_prefixPriority1[h] + (isFree ? 1 : 0));
@@ -165,6 +168,8 @@ internal sealed class AmigaDmaScheduler
             if (isFree) free++;
         }
         HasEvenSlotContention = hasEvenContention;
+        _firstContestedEvenSlot = firstContestedEvenSlot;
+        _lastContestedEvenSlot = lastContestedEvenSlot;
         FreeSlots = free;
         MaxBlitterSlotsPriority0 = free - (free >> 2);
         NonBlitterDmaSlots = SlotsPerLine - free;
@@ -245,35 +250,66 @@ internal sealed class AmigaDmaScheduler
     }
 
     // Aligns CPU Chip-bus accesses to free even colour-clock slots (4 CPU cycles per contested even slot).
-    public int CalculateCpuChipBusStallCycles(int startLineCycle, int accessCount, bool blitterActive, bool blitterPriority, long blitterRemainingCycles)
+    public int CalculateCpuChipBusStallCycles(int startLineCycle, long cpuCycles, int accessCount, bool blitterActive, bool blitterPriority, long blitterRemainingCycles)
     {
         if (accessCount <= 0 || (!HasEvenSlotContention && !blitterActive)) return 0;
 
-        long blitterSlotsLeft = blitterActive ? Math.Max(1, (blitterRemainingCycles + 1) >> 1) : 0;
         int slot = ((startLineCycle + 1) >> 1) & ~1;
         if (slot >= SlotsPerLine) slot = 0;
 
-        int waitedEvenSlots = 0;
         const int maxWaitSlots = SlotsPerLine / 2;
+        int strideEvenSlots = (int)Math.Clamp(cpuCycles / (4L * accessCount), 1L, maxWaitSlots - 1L);
+
+        if (!blitterActive)
+        {
+            long lastSlot = slot + (long)(accessCount - 1) * strideEvenSlots * 2;
+            if ((slot > _lastContestedEvenSlot && lastSlot < SlotsPerLine) || lastSlot < _firstContestedEvenSlot)
+                return 0;
+        }
+
+        long blitterSlotsLeft = blitterActive ? Math.Max(1, (blitterRemainingCycles + 1) >> 1) : 0;
+        byte[] blitterPrefix = blitterPriority ? _prefixPriority1 : _prefixPriority0;
+        int waitedEvenSlots = 0;
 
         for (int access = 0; access < accessCount; access++)
         {
             while (waitedEvenSlots < maxWaitSlots)
             {
                 bool slotBusy = _slots[slot] != (byte)AmigaDmaSlotOwner.Free;
-                if (!slotBusy && blitterSlotsLeft > 0)
+                if (!slotBusy && blitterSlotsLeft > 0 && blitterPrefix[slot + 1] > blitterPrefix[slot])
                 {
-                    if (blitterPriority || (_freeEvenSlotIndex[slot] & 3) != 3)
-                    {
-                        slotBusy = true;
-                        blitterSlotsLeft--;
-                    }
+                    slotBusy = true;
+                    blitterSlotsLeft--;
                 }
+
+                if (!slotBusy)
+                {
+                    if (access + 1 < accessCount)
+                    {
+                        int nextSlot = (slot + strideEvenSlots * 2) % (SlotsPerLine + 1);
+                        if (blitterSlotsLeft > 0)
+                        {
+                            int stepSlot = slot + 1;
+                            if (stepSlot >= SlotsPerLine) stepSlot = 0;
+                            while (stepSlot != nextSlot && blitterSlotsLeft > 0)
+                            {
+                                if (blitterPrefix[stepSlot + 1] > blitterPrefix[stepSlot])
+                                    blitterSlotsLeft--;
+                                stepSlot++;
+                                if (stepSlot >= SlotsPerLine) stepSlot = 0;
+                            }
+                        }
+                        slot = nextSlot;
+                    }
+                    break;
+                }
+
+                int oddSlot = slot + 1;
+                if (oddSlot < SlotsPerLine && blitterSlotsLeft > 0 && blitterPrefix[oddSlot + 1] > blitterPrefix[oddSlot])
+                    blitterSlotsLeft--;
 
                 slot += 2;
                 if (slot >= SlotsPerLine) slot = 0;
-
-                if (!slotBusy) break;
                 waitedEvenSlots++;
             }
         }

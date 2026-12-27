@@ -66,6 +66,7 @@ public static class AmigaDmsDecoder
             ushort packLen = BinaryPrimitives.ReadUInt16BigEndian(header.Slice(6, 2));
             ushort rleLen = BinaryPrimitives.ReadUInt16BigEndian(header.Slice(8, 2));
             ushort unpkLen = BinaryPrimitives.ReadUInt16BigEndian(header.Slice(10, 2));
+            byte flags = header[12];
             byte cmode = header[13];
             ushort usum = BinaryPrimitives.ReadUInt16BigEndian(header.Slice(14, 2));
             ushort dcrc = BinaryPrimitives.ReadUInt16BigEndian(header.Slice(16, 2));
@@ -89,6 +90,15 @@ public static class AmigaDmsDecoder
                 throw new InvalidDataException($"DMS track index {track} is out of 80-cylinder range.");
             if (unpkLen > CylinderBytes || rleLen > CylinderBytes)
                 throw new InvalidDataException($"DMS track {track} length {unpkLen} exceeds {CylinderBytes} bytes.");
+
+            if ((flags & 0x01) == 0)
+            {
+                Array.Clear(text);
+                quickLoc = 251;
+                mediumLoc = 0x3FBE;
+                deepLoc = 0x3FC4;
+                deepHuffman?.Reset();
+            }
 
             Span<byte> dest = unpacked.AsSpan(0, unpkLen);
             switch (cmode)
@@ -339,7 +349,9 @@ public static class AmigaDmsDecoder
         private readonly int[] _prnt = new int[TreeSize + NChar];
         private readonly int[] _son = new int[TreeSize];
 
-        public DeepHuffman()
+        public DeepHuffman() => Reset();
+
+        public void Reset()
         {
             int i, j;
             for (i = 0; i < NChar; i++)

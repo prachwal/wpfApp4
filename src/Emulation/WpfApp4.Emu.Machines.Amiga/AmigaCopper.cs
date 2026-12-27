@@ -21,7 +21,8 @@ public sealed class AmigaCopper
     private int _waitFirst, _waitSecond;
     private int _horizontal;
     internal int LastRunDmaSlots { get; private set; }
-    internal bool IsIdleForRestOfLine => _stopped || (_waiting && _waitFirst == 0xFFFF && _waitSecond == 0xFFFE);
+    internal bool IsIdleForRestOfLine(int line, bool blitterBusy) =>
+        _stopped || (_waiting && (((_waitSecond & 0x8000) == 0 && blitterBusy) || !Reached(_waitFirst, _waitSecond, line, LastWaitPosition)));
 
     /// <summary>Handles COPCON, COP1LC, COP2LC and the two jump strobes; false for any other register.</summary>
     public bool WriteRegister(ushort offset, ushort value)
@@ -103,6 +104,7 @@ public sealed class AmigaCopper
 
     private bool TryWake(int first, int second, int line, int untilHorizontal, AmigaCustomChips custom)
     {
+        if (!Reached(first, second, line, LastWaitPosition)) return false;
         // BFD = 0 also waits for the blitter to be idle: a busy blitter means no match on this line.
         int position = _horizontal;
         while (position <= LastWaitPosition && !Reached(first, second, line, position)) position += 2;

@@ -288,6 +288,78 @@ public sealed class AmigaFloppyRawMfmTests
         Assert.Throws<NotSupportedException>(() => AmigaDmsDecoder.DecodeToAdf(encrypted));
     }
 
+    [Fact]
+    public void RestoreWithDeselectedExtendedAdfAndUnstartedWriteSucceeds()
+    {
+        const int rawWords = 6500;
+        byte[] rawTrack0 = new byte[rawWords * 2];
+        Array.Fill(rawTrack0, (byte)0xAA);
+        byte[] ext1 = BuildUaeExt1((0, (ushort)0x4489, rawTrack0));
+
+        AmigaMachine machine = Create();
+        machine.Bus.Floppy.InsertImage(0, ext1, writeProtected: true);
+        Drive(machine, Deselected);
+        Drive(machine, Df0MotorOn);
+        RunLines(machine, 3200); // position = 6400 > AmigaMfm.TrackWords
+        Drive(machine, Deselected);
+
+        AmigaFloppySnapshot snap = machine.Bus.Floppy.Capture();
+        Assert.Equal(0xFF, snap.Control);
+        Assert.Equal(6400, snap.Position);
+        Assert.False(snap.WriteStarted);
+
+        AmigaMachine restored = Create();
+        restored.Bus.Floppy.InsertImage(0, ext1, writeProtected: true);
+        restored.Bus.Floppy.Restore(snap);
+        Assert.Equal(6400, restored.Bus.Floppy.Capture().Position);
+
+        // WriteStart is ignored when WriteStarted is false, and validated when WriteStarted is true.
+        restored.Bus.Floppy.Restore(snap with { WriteStarted = false, WriteStart = 99999 });
+        Assert.Throws<ArgumentException>(() => restored.Bus.Floppy.Restore(snap with { WriteStarted = true, WriteStart = 99999 }));
+    }
+
+    [Fact]
+    public void DmsDecoderRespectsTrackResetFlag()
+    {
+        byte[] cyl0 = new byte[AmigaDmsDecoder.CylinderBytes];
+        Array.Fill(cyl0, (byte)0x41);
+        byte[] packed0 = EncodeQuickNoMatches(cyl0);
+
+        // Track 1 starts with a 4-byte QUICK match at offset=0 (quickLoc - 0 - 1 = 250).
+        // With flags=0 (reset), text[250..253] is 0x00; with flags=1 (keep), text[250..253] is 0x41 from track 0.
+        BitWriter bw = new();
+        bw.WriteBits(0, 1); // match
+        bw.WriteBits(2, 2); // len = 4
+        bw.WriteBits(0, 8); // offset = 0
+        for (int i = 4; i < AmigaDmsDecoder.CylinderBytes; i++) { bw.WriteBits(1, 1); bw.WriteBits(0x22, 8); }
+        byte[] packed1 = bw.ToArray();
+
+        byte[] expectedReset = new byte[AmigaDmsDecoder.CylinderBytes];
+        Array.Fill(expectedReset, (byte)0x22, 4, AmigaDmsDecoder.CylinderBytes - 4);
+        byte[] dmsReset = BuildDmsWithFlags(
+            (0, 0, 2, (ushort)cyl0.Length, (ushort)cyl0.Length, packed0, cyl0),
+            (1, 0, 2, (ushort)expectedReset.Length, (ushort)expectedReset.Length, packed1, expectedReset));
+        byte[] decodedReset = AmigaDmsDecoder.DecodeToAdf(dmsReset);
+        Assert.Equal(expectedReset, decodedReset.AsSpan(AmigaDmsDecoder.CylinderBytes, AmigaDmsDecoder.CylinderBytes).ToArray());
+
+        byte[] expectedKeep = new byte[AmigaDmsDecoder.CylinderBytes];
+        Array.Fill(expectedKeep, (byte)0x41, 0, 4);
+        Array.Fill(expectedKeep, (byte)0x22, 4, AmigaDmsDecoder.CylinderBytes - 4);
+        byte[] dmsKeep = BuildDmsWithFlags(
+            (0, 0, 2, (ushort)cyl0.Length, (ushort)cyl0.Length, packed0, cyl0),
+            (1, 1, 2, (ushort)expectedKeep.Length, (ushort)expectedKeep.Length, packed1, expectedKeep));
+        byte[] decodedKeep = AmigaDmsDecoder.DecodeToAdf(dmsKeep);
+        Assert.Equal(expectedKeep, decodedKeep.AsSpan(AmigaDmsDecoder.CylinderBytes, AmigaDmsDecoder.CylinderBytes).ToArray());
+    }
+
+    [Fact]
+    public void ParseExt2RejectsTrackBitsUintOverflow()
+    {
+        byte[] ext2 = BuildUae1Adf(1, _ => ((ushort)1, new byte[4], 0xFFFF_FFF8u));
+        AmigaMachine machine = Create();
+        Assert.Throws<InvalidDataException>(() => machine.Bus.Floppy.InsertImage(0, ext2, writeProtected: true));
+    }
+
     private static ushort[] ReadWordsFromHead(AmigaMachine machine, uint chipAddress, int wordCount)
     {
         WriteWord(machine, 0x09E, 0x0400); // clear WORDSYNC
@@ -351,7 +423,7 @@ public sealed class AmigaFloppyRawMfmTests
         return ms.ToArray();
     }
 
-    private static byte[] BuildDms(params (ushort Track, byte Mode, ushort RleLen, ushort UnpkLen, byte[] Packed, byte[]? Unpacked)[] tracks)
+    private static byte[] BuildDmsWithFlags(params (ushort Track, byte Flags, byte Mode, ushort RleLen, ushort UnpkLen, byte[] Packed, byte[]? Unpacked)[] tracks)
     {
         using MemoryStream ms = new();
         byte[] fileHdr = new byte[AmigaDmsDecoder.FileHeaderBytes];
@@ -370,6 +442,7 @@ public sealed class AmigaFloppyRawMfmTests
             BinaryPrimitives.WriteUInt16BigEndian(trkHdr.AsSpan(6, 2), (ushort)t.Packed.Length);
             BinaryPrimitives.WriteUInt16BigEndian(trkHdr.AsSpan(8, 2), t.RleLen);
             BinaryPrimitives.WriteUInt16BigEndian(trkHdr.AsSpan(10, 2), t.UnpkLen);
+            trkHdr[12] = t.Flags;
             trkHdr[13] = t.Mode;
             byte[] rawForSum = t.Unpacked ?? t.Packed;
             BinaryPrimitives.WriteUInt16BigEndian(trkHdr.AsSpan(14, 2), AmigaDmsDecoder.Checksum16(rawForSum));
@@ -380,6 +453,9 @@ public sealed class AmigaFloppyRawMfmTests
         }
         return ms.ToArray();
     }
+
+    private static byte[] BuildDms(params (ushort Track, byte Mode, ushort RleLen, ushort UnpkLen, byte[] Packed, byte[]? Unpacked)[] tracks) =>
+        BuildDmsWithFlags(tracks.Select(t => (t.Track, (byte)0, t.Mode, t.RleLen, t.UnpkLen, t.Packed, t.Unpacked)).ToArray());
 
     private static byte[] BuildDms(params (ushort Track, byte Mode, ushort RleLen, ushort UnpkLen, byte[] Data)[] tracks) =>
         BuildDms(tracks.Select(t => (t.Track, t.Mode, t.RleLen, t.UnpkLen, t.Data, (byte[]?)t.Data)).ToArray());

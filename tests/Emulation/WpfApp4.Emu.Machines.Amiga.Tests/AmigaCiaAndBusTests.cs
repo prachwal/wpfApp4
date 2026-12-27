@@ -555,6 +555,48 @@ public sealed class AmigaCiaAndBusTests
         Assert.True(slowPlanes < slowNoDma, $"Slow RAM under 4 HiRes bitplanes should stall: {slowPlanes} vs {slowNoDma}.");
     }
 
+    [Fact]
+    public void PeekByteReadsWithoutInjectingStallsOrTriggeringSideEffects()
+    {
+        byte[] rom = new byte[256 * 1024];
+        rom[0x1234] = 0x5A;
+        AmigaMachine machine = AmigaMachine.Create(AmigaProfile.All[1], rom); // 512K Chip + 512K Slow
+        machine.Bus.WriteByte(0xBFE201, 1, M68kFunctionCode.SupervisorData);
+        machine.Bus.WriteByte(0xBFE001, 0, M68kFunctionCode.SupervisorData); // OVL=0
+        machine.Bus.ChipRam[0x2000] = 0xA5;
+        machine.Bus.SlowRam[0x2000] = 0x3C;
+
+        // Enable 4 HiRes bitplanes across DDF $3C..$D4 and step into active display (line $40, clock $50).
+        machine.Bus.WriteWordBigEndian(0xDFF100, 0xC000, M68kFunctionCode.SupervisorData);
+        machine.Bus.WriteWordBigEndian(0xDFF092, 0x003C, M68kFunctionCode.SupervisorData);
+        machine.Bus.WriteWordBigEndian(0xDFF094, 0x00D4, M68kFunctionCode.SupervisorData);
+        machine.Bus.WriteWordBigEndian(0xDFF096, 0x8300, M68kFunctionCode.SupervisorData);
+        machine.Clock.Advance(AmigaProfile.CpuCyclesPerLine * 0x40 + 0xA0);
+
+        // Trigger a pending CIA-A timer IRQ flag so we verify PeekByte does not acknowledge/clear ICR.
+        machine.Bus.CiaA.WriteRegister(4, 1);
+        machine.Bus.CiaA.WriteRegister(5, 0);
+        machine.Bus.CiaA.WriteRegister(13, 0x81);
+        machine.Bus.CiaA.WriteRegister(14, 0x11);
+        machine.Bus.CiaA.AdvanceEClock(4);
+        Assert.True(machine.Bus.CiaA.IrqAsserted);
+
+        machine.Bus.TakeStallCycles(0);
+
+        Assert.Equal(0xA5, machine.Bus.PeekByte(0x002000));
+        Assert.Equal(0x3C, machine.Bus.PeekByte(0xC02000));
+        Assert.Equal(0x5A, machine.Bus.PeekByte(0xF81234));
+        Assert.Equal(0xFF, machine.Bus.PeekByte(0xDFF00E));
+        Assert.Equal(0xFF, machine.Bus.PeekByte(0xDFF018));
+        Assert.Equal(0xFF, machine.Bus.PeekByte(0xDFF01A));
+        Assert.Equal(0x81, machine.Bus.PeekByte(0xBFED01));
+
+        // Zero phantom Chip-bus stalls injected and CIA-A ICR remained asserted.
+        Assert.Equal(0, machine.Bus.TakeStallCycles(4));
+        Assert.True(machine.Bus.CiaA.IrqAsserted);
+        Assert.Equal(0x81, machine.Bus.CiaA.ReadRegister(13));
+    }
+
     private static (AmigaBus Bus, AmigaDenise Denise) CreateBus(int romSize = 0x40000, byte fill = 0xEA)
     {
         byte[] rom = new byte[romSize]; Array.Fill(rom, fill);

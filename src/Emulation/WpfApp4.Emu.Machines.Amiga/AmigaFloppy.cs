@@ -230,13 +230,12 @@ public sealed class AmigaFloppy
         ArgumentNullException.ThrowIfNull(s);
         int selected = SelectedDrive(s.Control);
         int maxWords = AmigaMfm.TrackWords;
-        if (selected >= 0 && _extended[selected] is { } ext)
+        for (int drive = 0; drive < 2; drive++)
         {
-            int cyl = selected == 0 ? s.CylinderDf0 : s.CylinderDf1;
-            if ((uint)cyl <= MaxCylinder)
-                maxWords = ext.TrackWords(cyl * 2 + ((s.Control & Side) == 0 ? 1 : 0));
+            if (_extended[drive] is { } ext)
+                maxWords = Math.Max(maxWords, ext.MaxTrackBytes / 2);
         }
-        if ((uint)s.Position >= (uint)maxWords || (uint)s.WriteStart >= (uint)maxWords
+        if ((uint)s.Position >= (uint)maxWords || (s.WriteStarted && (uint)s.WriteStart >= (uint)maxWords)
             || (uint)s.CylinderDf0 > MaxCylinder || (uint)s.CylinderDf1 > MaxCylinder
             || (uint)s.WriteTrack >= Tracks || s.WriteDrive < -1 || s.WriteDrive > 1
             || (s.Track is not null && (s.Track.Length != AmigaMfm.TrackBytes || s.WriteDrive < 0))

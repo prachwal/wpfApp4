@@ -106,6 +106,40 @@ public sealed class AmigaBus : IM68kBus, ICpuStallSource
     public bool OverlayEnabled => CiaA.OverlayEnabled;
     public int InterruptLevel => Custom.InterruptLevel;
 
+    /// <summary>Side-effect-free read for debugger and disassembler inspection; never increments Chip-bus stall counters.</summary>
+    public byte PeekByte(uint address)
+    {
+        address &= AddressMask;
+        if (address < ChipSpaceEnd)
+            return OverlayEnabled
+                ? _rom[(int)(address % (uint)_rom.Length)]
+                : _chipRam[(int)(address & (AmigaProfile.ChipRamBytes - 1))];
+        if (address >= RomStart) return _rom[(int)((address - RomStart) % (uint)_rom.Length)];
+        if (address < CiaSpaceStart || address >= ChipsetEnd) return 0xFF;
+        if (address < SlowRamStart)
+        {
+            if (!TryCia(address, out AmigaCia8520? cia, out int register)) return 0xFF;
+            if (register == 13)
+            {
+                AmigaCia8520Snapshot s = cia.Capture();
+                return (byte)((s.IcrFlags & 0x1F) | (cia.IrqAsserted ? 0x80 : 0));
+            }
+            if (register is 8 or 9 or 10)
+            {
+                AmigaCia8520Snapshot s = cia.Capture();
+                uint tod = s.TodLatched ? s.TodReadLatch : s.Tod;
+                return (byte)(tod >> ((register - 8) * 8));
+            }
+            return cia.ReadRegister(register);
+        }
+        if (address - SlowRamStart < (uint)_slowRam.Length) return _slowRam[(int)(address - SlowRamStart)];
+        if (address >= RtcStart && address < RtcEnd) return _rtc is not null && (address & 1) != 0 ? _rtc.ReadRegister((int)((address >> 2) & 0x0F)) : (byte)0xFF;
+        if (!IsCustomSpace(address)) return 0xFF;
+        ushort offset = (ushort)(address & 0x1FE);
+        if (offset is 0x00E or 0x018 or 0x01A) return 0xFF;
+        ushort value = Custom.ReadRegister(offset);
+        return (address & 1) == 0 ? (byte)(value >> 8) : (byte)value;
+    }
     public byte Read(uint address) => ReadByte(address & AddressMask, M68kFunctionCode.SupervisorData);
     public void Write(uint address, byte value) => WriteByte(address & AddressMask, value, M68kFunctionCode.SupervisorData);
     // perf-reviewed 2026-12-27: the two busy ranges (chip RAM, Kickstart) are tested first; Chip-bus contention counts transfers once per byte/word access (0 B allocated).
@@ -184,7 +218,7 @@ public sealed class AmigaBus : IM68kBus, ICpuStallSource
     {
         int accesses = _chipBusAccessCount;
         _chipBusAccessCount = 0;
-        return Custom.TakeChipBusStallCycles(accesses);
+        return Custom.TakeChipBusStallCycles(accesses, cpuCycles);
     }
     public byte AcknowledgeInterrupt(int level) => 0xFF; // Custom interrupt sources remain asserted until guest clears INTREQ/CIA ICR.
     public AmigaBusSnapshot Capture() => new((byte[])_chipRam.Clone(), (byte[])_slowRam.Clone(), CiaA.Capture(), CiaB.Capture(), Custom.Capture(), Keyboard.Capture(), _joystickPort1Fire, _joystickPort2Fire, _rtc?.Capture());

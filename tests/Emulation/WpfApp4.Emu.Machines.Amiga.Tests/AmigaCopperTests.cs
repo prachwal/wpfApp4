@@ -318,6 +318,164 @@ public sealed class AmigaCopperTests
         Assert.Equal(Red, Row(machine, 0x50 - 0x2C));
     }
 
+    [Fact]
+    public void MidLineSplitWithPreWindowDdfStrtPreservesLeftScrollWordAndPointerAdvance()
+    {
+        // DDFSTRT=$30 fetches one extra word before DIWSTRT=$81 (fetchStart = -32 dots, 21 words = 42 bytes/line).
+        // With BPLCON1 scroll=8, pixels 0..7 come from word 0 (bytes 0..1). A mid-line COLOR01 write must NOT skip
+        // word 0 or under-advance BPL1PT by 2 bytes.
+        const uint PlaneStart = 0x4000;
+        const int StartLine = 0x80;
+        const int Row0 = StartLine - 0x2C;
+        AmigaMachine machine = CreateWithDma(0x8380,
+            0x008E, 0x8081, // DIWSTRT ($80)
+            0x0090, 0x82C1, // DIWSTOP ($82 -> 2 lines: $80 and $81; bit 15=1 means V8=0)
+            0x0092, 0x0030, // DDFSTRT ($30 -> 21 words = 42 bytes/line)
+            0x0094, 0x00D0, // DDFSTOP
+            0x0100, 0x1200, // 1 plane LoRes
+            0x0102, 0x0008, // BPLCON1 PF1 scroll = 8 LoRes pixels
+            0x0108, 0x0000, // BPL1MOD = 0
+            0x00E0, 0x0000,
+            0x00E2, (ushort)PlaneStart,
+            0x0180, 0x0000, // COLOR00 = Black
+            0x0182, 0x0F00, // COLOR01 = Red
+            0x8091, 0xFFFE, // WAIT mid-line on row 0 ($80, H=$90)
+            0x0182, 0x00F0, // COLOR01 = Green
+            0xFFFF, 0xFFFE);
+
+        // Fill word 0..20 of line 0 (42 bytes) with 0xFF so scrolled pixels 0..7 from word 0 must be Red.
+        Array.Fill(machine.Bus.ChipRam, (byte)0xFF, (int)PlaneStart, 42);
+        // Line 1 (at PlaneStart + 42) is zero, so row 1 should be Black.
+        Array.Clear(machine.Bus.ChipRam, (int)PlaneStart + 42, 42);
+
+        RunFrames(machine, 1);
+
+        Assert.Equal(Red, Dot(machine, Row0, 0));     // word 0 shifted into x=0..7 must NOT be skipped
+        Assert.Equal(Red, Dot(machine, Row0, 14));    // still word 0 (LoRes pixel 7)
+        Assert.Equal(Green, Dot(machine, Row0, 400)); // right of mid-line COLOR01 split
+        Assert.Equal(Black, Dot(machine, Row0 + 1, 0));   // row 1 read cleanly from PlaneStart + 42
+        Assert.Equal(PlaneStart + 84u, machine.Bus.Custom.Denise.Capture().BitplanePointers[0]); // 2 lines * 42 bytes
+    }
+
+    [Fact]
+    public void MidLineBitplanePointerHighLowPairDoesNotRenderTornPointer()
+    {
+        // Initial BPL1PT = $004000 (0x00 -> Black). Torn pointer $014000 has 0xFF -> Red; target $015000 has 0xFF -> Red.
+        // Between BPL1PTH ($0001) at dot 358 and BPL1PTL ($5000) at dot 374, dots 358..373 must still render Black from $004000.
+        AmigaMachine machine = CreateWithDma(0x8380,
+            0x0E0, 0x0000, 0x0E2, 0x4000, 0x100, 0x1000, 0x108, 0,
+            Color0, 0x0000, 0x182, 0x0F00,
+            0x3091, 0xFFFE,
+            0x0E0, 0x0001, // completes at H=$9A -> dot 358
+            0x0E2, 0x5000, // completes at H=$9E -> dot 374, origin = 22 (dot 352)
+            0x3101, 0xFFFE, 0x100, 0x0000,
+            0xFFFF, 0xFFFE);
+        Array.Fill(machine.Bus.ChipRam, (byte)0x00, 0x004000, 40);
+        Array.Fill(machine.Bus.ChipRam, (byte)0xFF, 0x014000, 40);
+        Array.Fill(machine.Bus.ChipRam, (byte)0xFF, 0x015000, 40);
+
+        machine.Machine.Run((long)AmigaProfile.CpuCyclesPerLine * (0x30 + 1), CancellationToken.None);
+
+        int row30 = 0x30 - 0x2C;
+        Assert.Equal(Black, Dot(machine, row30, 0));
+        Assert.Equal(Black, Dot(machine, row30, 358));
+        Assert.Equal(Black, Dot(machine, row30, 372));
+        Assert.Equal(Red, Dot(machine, row30, 384));
+        Assert.Equal(Red, Dot(machine, row30, 639));
+        Assert.Equal(0x015000u + 18u, machine.Bus.Custom.Denise.Capture().BitplanePointers[0]);
+    }
+
+    [Fact]
+    public void MidLineBplcon0OffThenOnResumesFromAdvancedBitplanePointer()
+    {
+        // Bytes 0..9 ($4000..$4009) = 0xAA (even Red, odd Black). Bytes 10..39 ($400A..$4027) = 0xFF (all Red).
+        // Plane 0 turns OFF at dot 166 (origin = 10 -> advances BPL1PT to $400A) and back ON at dot 358 (origin = 22).
+        AmigaMachine machine = CreateWithDma(0x8380,
+            0x08E, 0x3081,
+            0x0E0, 0x0000, 0x0E2, 0x4000, 0x100, 0x1000, 0x108, 0,
+            Color0, 0x0000, 0x182, 0x0F00,
+            0x3061, 0xFFFE, 0x100, 0x0000, // H=$6A -> dot 166, origin 10
+            0x3091, 0xFFFE, 0x100, 0x1000, // H=$9A -> dot 358, origin 22
+            0x3101, 0xFFFE, 0x100, 0x0000,
+            0xFFFF, 0xFFFE);
+        Array.Fill(machine.Bus.ChipRam, (byte)0xAA, 0x4000, 10);
+        Array.Fill(machine.Bus.ChipRam, (byte)0xFF, 0x400A, 30);
+
+        machine.Machine.Run((long)AmigaProfile.CpuCyclesPerLine * (0x30 + 1), CancellationToken.None);
+
+        int row30 = 0x30 - 0x2C;
+        Assert.Equal(Red, Dot(machine, row30, 0));
+        Assert.Equal(Black, Dot(machine, row30, 2));
+        Assert.Equal(Black, Dot(machine, row30, 200));
+        Assert.Equal(Red, Dot(machine, row30, 368));
+        Assert.Equal(Red, Dot(machine, row30, 370));
+        Assert.Equal(0x4000u + 28u, machine.Bus.Custom.Denise.Capture().BitplanePointers[0]);
+    }
+
+    [Fact]
+    public void EarlyHamColor00BeforeDotZeroUpdatesInitialHamHeldColor()
+    {
+        // Wait $2C35 wakes at H=$34 -> $3A; MOVE COLOR00=Red completes at H=$3E (targetDot <= 0).
+        // A later split at H=$9A forces segmented rendering from dot 0, which must pick up Red as initial HAM held color.
+        AmigaMachine machine = CreateWithDma(0x8380,
+            0x0E0, 0, 0x0E2, 0x4000, 0x0E4, 0, 0x0E6, 0x4100, 0x0E8, 0, 0x0EA, 0x4200,
+            0x0EC, 0, 0x0EE, 0x4300, 0x0F0, 0, 0x0F2, 0x4400, 0x0F4, 0, 0x0F6, 0x4500,
+            0x100, 0x6800, Color0, 0x0000,
+            0x2C35, 0xFFFE, Color0, 0x0F00,
+            0x2C91, 0xFFFE, 0x182, 0x0000,
+            0x2D01, 0xFFFE, 0x100, 0x0000,
+            0xFFFF, 0xFFFE);
+        SetHamPixel(machine.Bus.ChipRam, 0, 0x1F); // modify Blue = 15, keeping Red = 15 from COLOR00
+
+        RunFrames(machine, 1);
+
+        Assert.Equal(0xFFFF00FFu, Dot(machine, 0, 0));
+    }
+
+    [Fact]
+    public void EarlyDiwStopBeforeDotZeroClosesVerticalWindowForCurrentLine()
+    {
+        AmigaMachine machine = CreateWithDma(0x8380,
+            0x08E, 0x8081, 0x090, 0xF4C1,
+            0x0E0, 0, 0x0E2, 0x4000, 0x100, 0x1000, 0x108, 0,
+            Color0, 0x0000, 0x182, 0x0F00,
+            0x8035, 0xFFFE, 0x090, 0x80C1, // H=$3E (targetDot <= 0): DIWSTOP V=$80 closes DIW on beam $80
+            0x8091, 0xFFFE, 0x182, 0x00F0,
+            0xFFFF, 0xFFFE);
+        Array.Fill(machine.Bus.ChipRam, (byte)0xFF, 0x4000, 40);
+
+        machine.Machine.Run((long)AmigaProfile.CpuCyclesPerLine * (0x80 + 1), CancellationToken.None);
+
+        int row80 = 0x80 - 0x2C;
+        Assert.Equal(Black, Dot(machine, row80, 0));
+        Assert.Equal(Black, Dot(machine, row80, 400));
+        Assert.Equal(0x4000u, machine.Bus.Custom.Denise.Capture().BitplanePointers[0]);
+    }
+
+    [Fact]
+    public void MidLineHiresSwitchCommitsLoresBytesAndUpdatesPlaneOrigin()
+    {
+        // LoRes (40 bytes/line) until dot 358 (origin 22 -> BPL1PT advances to $4016), then HiRes (80 bytes/line,
+        // fetchStart = -16, origin at dot 358 = 46 -> remaining = 80 - 46 = 34 bytes -> final BPL1PT = $4038).
+        // Dot 384 is HiRes column 50 (relCol = 4 -> reads $401A).
+        AmigaMachine machine = CreateWithDma(0x8380,
+            0x08E, 0x3081,
+            0x0E0, 0, 0x0E2, 0x4000, 0x100, 0x1000, 0x108, 0,
+            Color0, 0x0000, 0x182, 0x0F00,
+            0x3091, 0xFFFE, 0x100, 0x9000, // switch to HiRes 1 plane at dot 358
+            0x3101, 0xFFFE, 0x100, 0x0000,
+            0xFFFF, 0xFFFE);
+        Array.Fill(machine.Bus.ChipRam, (byte)0xFF, 0x4000, 22);
+        machine.Bus.ChipRam[0x401A] = 0xFF;
+
+        machine.Machine.Run((long)AmigaProfile.CpuCyclesPerLine * (0x30 + 1), CancellationToken.None);
+
+        int row30 = 0x30 - 0x2C;
+        Assert.Equal(Red, Dot(machine, row30, 0));
+        Assert.Equal(Red, Dot(machine, row30, 384));
+        Assert.Equal(0x4038u, machine.Bus.Custom.Denise.Capture().BitplanePointers[0]);
+    }
+
     private static void SetHamPixel(byte[] chipRam, int x, int value)
     {
         byte mask = (byte)(0x80 >> (x & 7));

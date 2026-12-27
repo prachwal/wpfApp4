@@ -318,7 +318,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
                     if (disks[drive] is not { } disk) { next[drive] = new DiskSlot(); continue; }
                     next[drive] = keep[drive] ? replaced[drive] : SlotFromState(disk, writable[drive], replaced);
                     // Unsaved writes of the held disk stay unsaved; a file that differs from the saved image gets the image written on eject.
-                    dirty[drive] = (keep[drive] && heldDirty[drive]) || disk.Dirty || FileDiffers(next[drive].Path!, disk.Contents);
+                    dirty[drive] = writable[drive] && ((keep[drive] && heldDirty[drive]) || disk.Dirty || FileDiffers(next[drive].Path!, disk.Contents));
                 }
 
                 AmigaMachine machine = AmigaMachine.Create(profile, rom);
@@ -351,9 +351,9 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
         }
     }
     public byte[] ReadMemory(uint address, int length)
-    { ArgumentOutOfRangeException.ThrowIfNegative(length); lock (_sync) { byte[] result = new byte[length]; for (int i=0;i<length;i++) result[i]=_machine.Bus.ReadByte(address + (uint)i, M68kFunctionCode.SupervisorData); return result; } }
+    { ArgumentOutOfRangeException.ThrowIfNegative(length); lock (_sync) { byte[] result = new byte[length]; for (int i=0;i<length;i++) result[i]=_machine.Bus.PeekByte(address + (uint)i); return result; } }
     public string DisassembleAt(uint address, int instructionCount)
-    { lock (_sync) return Disassembler68000.Disassemble(address, instructionCount, a => _machine.Bus.ReadByte(a, M68kFunctionCode.SupervisorProgram), _machine.Machine.Cpu.ProgramCounter, _breakpoints); }
+    { lock (_sync) return Disassembler68000.Disassemble(address, instructionCount, _machine.Bus.PeekByte, _machine.Machine.Cpu.ProgramCounter, _breakpoints); }
     public bool ToggleBreakpoint(uint address) { lock (_sync) { if (_breakpoints.Add(address)) return true; _breakpoints.Remove(address); return false; } }
     public void ClearBreakpoints() { lock (_sync) _breakpoints.Clear(); }
     public IReadOnlyList<uint> GetBreakpoints() { lock (_sync) return [.. _breakpoints.Order()]; }
@@ -386,6 +386,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
                     imageBytes = File.ReadAllBytes(full);
                     isExtended = AmigaFloppy.IsExtendedAdf(imageBytes);
                     if (!isExtended && imageBytes.Length != AmigaFloppy.ImageBytes) { LastError = _localization.Format(ErrorAdfSizeKey, AmigaFloppy.ImageBytes); return false; }
+                    if (isExtended && !IsValidExtendedAdf(imageBytes)) { LastError = _localization.GetString(ErrorNotAdfKey); return false; }
                     writable = !isExtended && !info.IsReadOnly;
                 }
                 else
@@ -559,7 +560,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     private static DiskSlot SlotFromState(AmigaDiskSave disk, bool writable, DiskSlot[] replaced)
     {
         string full = Path.GetFullPath(disk.Path);
-        bool trusted = File.Exists(full) && (MatchesSavedHash(full, disk.FileHash) || MatchesSavedBytes(full, disk.Contents)
+        bool trusted = writable && File.Exists(full) && (MatchesSavedHash(full, disk.FileHash) || MatchesSavedBytes(full, disk.Contents)
             || replaced.Any(slot => SameInsertion(slot, disk.InsertId, full)));
         return new DiskSlot
         {
@@ -591,9 +592,22 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
             return disk.Contents.Length == AmigaFloppy.ImageBytes && !disk.Writable && !disk.Dirty;
         if (!string.Equals(ext, ".adf", StringComparison.OrdinalIgnoreCase)) return false;
         if (AmigaFloppy.IsExtendedAdf(disk.Contents))
-            return !disk.Writable && !disk.Dirty;
+            return !disk.Writable && !disk.Dirty && IsValidExtendedAdf(disk.Contents);
         return disk.Contents.Length == AmigaFloppy.ImageBytes
             && (!File.Exists(disk.Path) || new FileInfo(disk.Path).Length == AmigaFloppy.ImageBytes);
+    }
+
+    private static bool IsValidExtendedAdf(byte[] data)
+    {
+        try
+        {
+            new AmigaFloppy().InsertExtendedAdf(0, data, writeProtected: true);
+            return true;
+        }
+        catch (Exception exception) when (exception is InvalidDataException or NotSupportedException or ArgumentException)
+        {
+            return false;
+        }
     }
 
     private static bool WritableNow(AmigaDiskSave disk) =>

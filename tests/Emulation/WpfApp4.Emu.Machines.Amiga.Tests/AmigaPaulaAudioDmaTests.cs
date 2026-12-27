@@ -154,4 +154,91 @@ public sealed class AmigaPaulaAudioDmaTests
         Assert.Equal(countOrig, countRest);
         Assert.Equal(pcmOrig.AsSpan(0, countOrig * 2).ToArray(), pcmRest.AsSpan(0, countRest * 2).ToArray());
     }
+
+    [Fact]
+    public void AudDatWriteWhileDmaEnabledDoesNotKillDmaOrLeakCpuActive()
+    {
+        byte[] ram = [0x7F, 0x01, 0x40, 0x80];
+        AmigaPaulaAudio paula = new();
+        paula.Attach(addr => ram[addr & 3], (_, _) => { });
+        paula.WriteRegister(0x0A0, 0);
+        paula.WriteRegister(0x0A2, 0);
+        paula.WriteRegister(0x0A4, 2);
+        paula.WriteRegister(0x0A6, 150);
+        paula.WriteRegister(0x0A8, 64);
+        paula.SetControl(0x0201, 0);
+
+        // Advance into PlayHigh.
+        paula.Advance(30 + AmigaProfile.CpuCyclesPerLine);
+        Assert.Equal(AmigaPaulaAudio.StatePlayHigh, paula.Capture().Channels[0].DmaState);
+
+        // Writing AUD0DAT while DMA is enabled updates Data/modulation without disabling DMA or setting CpuActive.
+        paula.WriteRegister(0x0AA, 0x1234);
+        AmigaPaulaChannelSnapshot ch = paula.Capture().Channels[0];
+        Assert.True(ch.DmaActive);
+        Assert.False(ch.CpuActive);
+        Assert.Equal(AmigaPaulaAudio.StatePlayHigh, ch.DmaState);
+        Assert.Equal((ushort)0x1234, ch.Data);
+
+        // Turning off DMA afterward leaves the channel completely idle.
+        paula.SetControl(0x0200, 0);
+        ch = paula.Capture().Channels[0];
+        Assert.False(ch.DmaActive);
+        Assert.False(ch.CpuActive);
+        Assert.Equal(AmigaPaulaAudio.StateIdle, ch.DmaState);
+        Assert.Equal((short)0, ch.Sample);
+    }
+
+    [Fact]
+    public void FastPathAdvanceProducesBitIdenticalPcmToSingleCycleStepping()
+    {
+        byte[] ram = [0x7F, 0xD0, 0x40, 0x90, 0x20, 0xE0, 0x10, 0xF0];
+
+        static AmigaPaulaAudio CreateConfigured(byte[] ram)
+        {
+            AmigaPaulaAudio paula = new();
+            paula.Attach(addr => ram[addr & 7], (_, _) => { });
+            paula.SetAnalogFilterEnabled(true);
+            paula.WriteRegister(0x0A2, 0);
+            paula.WriteRegister(0x0A4, 4);
+            paula.WriteRegister(0x0A6, 160);
+            paula.WriteRegister(0x0A8, 64);
+            paula.WriteRegister(0x0B2, 2);
+            paula.WriteRegister(0x0B4, 2);
+            paula.WriteRegister(0x0B6, 210);
+            paula.WriteRegister(0x0B8, 48);
+            paula.SetControl(0x0203, 0);
+            // Also drive channel 2 in CPU AUDxDAT mode.
+            paula.WriteRegister(0x0C6, 180);
+            paula.WriteRegister(0x0C8, 32);
+            paula.WriteRegister(0x0CA, 0x55AA);
+            return paula;
+        }
+
+        AmigaPaulaAudio singleCycle = CreateConfigured(ram);
+        AmigaPaulaAudio fastPath = CreateConfigured(ram);
+
+        const int totalCycles = 5000;
+        for (int i = 0; i < totalCycles; i++)
+            singleCycle.Advance(1);
+
+        // Step with small instruction-sized chunks to exercise the _cyclesUntilNextEvent fast path repeatedly.
+        int[] chunks = [4, 8, 12, 6, 10, 16, 4, 20];
+        int elapsed = 0;
+        int idx = 0;
+        while (elapsed < totalCycles)
+        {
+            int step = Math.Min(chunks[idx++ % chunks.Length], totalCycles - elapsed);
+            fastPath.Advance(step);
+            elapsed += step;
+        }
+
+        short[] pcmSingle = new short[4096];
+        short[] pcmFast = new short[4096];
+        int nSingle = singleCycle.ReadStereoSamples(pcmSingle);
+        int nFast = fastPath.ReadStereoSamples(pcmFast);
+        Assert.True(nSingle > 0);
+        Assert.Equal(nSingle, nFast);
+        Assert.Equal(pcmSingle.AsSpan(0, nSingle * 2).ToArray(), pcmFast.AsSpan(0, nFast * 2).ToArray());
+    }
 }

@@ -92,11 +92,41 @@ public sealed partial class AmigaDenise
         if (offset >= 0x180 && offset <= 0x1BE && (offset & 1) == 0) { SetPalette((offset - 0x180) >> 1, (ushort)(value & 0x0FFF)); return; }
         switch (offset)
         {
-            case 0x08E: _diwStrt = value; return;
-            case 0x090: _diwStop = value; return;
-            case 0x092: _ddfStrt = value; UpdateFetchWords(); return;
-            case 0x094: _ddfStop = value; UpdateFetchWords(); return;
-            case 0x100: _bplcon0 = value; return;
+            case 0x08E:
+                _diwStrt = value;
+                if (_inScanline && _lineDrawnDot == 0) _lineInWindow = EvaluateVerticalWindow(_lineBeam);
+                return;
+            case 0x090:
+                _diwStop = value;
+                if (_inScanline && _lineDrawnDot == 0) _lineInWindow = EvaluateVerticalWindow(_lineBeam);
+                return;
+            case 0x092:
+                {
+                    bool refresh = CommitActivePlanesForTimingChange();
+                    _ddfStrt = value;
+                    UpdateFetchWords();
+                    if (refresh) RefreshActivePlaneOrigins();
+                    return;
+                }
+            case 0x094:
+                {
+                    bool refresh = CommitActivePlanesForTimingChange();
+                    _ddfStop = value;
+                    UpdateFetchWords();
+                    if (refresh) RefreshActivePlaneOrigins();
+                    return;
+                }
+            case 0x100:
+                if (((_bplcon0 ^ value) & HiresBit) != 0 && CommitActivePlanesForTimingChange())
+                {
+                    _bplcon0 = value;
+                    RefreshActivePlaneOrigins();
+                }
+                else
+                {
+                    _bplcon0 = value;
+                }
+                return;
             case 0x102: _bplcon1 = value; return;
             case 0x104: _bplcon2 = value; return;
             case 0x108: _bpl1Mod = (short)(value & 0xFFFE); return;
@@ -110,19 +140,20 @@ public sealed partial class AmigaDenise
             bool high = ((offset - 0x0E0) & 2) == 0;
             if (plane < 6)
             {
-                if (_inScanline && !_linePointersAdvanced && _linePointersCaptured)
+                if (high)
                 {
-                    bool hires = (_bplcon0 & HiresBit) != 0;
-                    int origin = CurrentSegmentOriginCol(hires, FetchWords(hires) * 2, _lineDrawnDot);
-                    if (((_lineActivePlanesMask >> plane) & 1) != 0)
-                        _bitplanePointers[plane] = unchecked(_bitplanePointers[plane] + (uint)(origin - _linePlaneOriginCol[plane]));
-                    _linePlaneOriginCol[plane] = origin;
+                    _bitplanePointers[plane] = (_bitplanePointers[plane] & 0x0000FFFF) | ((uint)value << 16);
                 }
-                _bitplanePointers[plane] = high
-                    ? (_bitplanePointers[plane] & 0x0000FFFF) | ((uint)value << 16)
-                    : (_bitplanePointers[plane] & 0xFFFF0000) | (uint)(value & 0xFFFE);
-                if (_inScanline && !_linePointersAdvanced && _linePointersCaptured)
-                    _lineRenderPointers[plane] = _bitplanePointers[plane];
+                else
+                {
+                    _bitplanePointers[plane] = (_bitplanePointers[plane] & 0xFFFF0000) | (uint)(value & 0xFFFE);
+                    if (_inScanline && !_linePointersAdvanced && _linePointersCaptured)
+                    {
+                        bool hires = (_bplcon0 & HiresBit) != 0;
+                        _linePlaneOriginCol[plane] = CurrentSegmentOriginCol(hires, FetchWords(hires) * 2, _lineDrawnDot);
+                        _lineRenderPointers[plane] = _bitplanePointers[plane];
+                    }
+                }
             }
         }
     }
@@ -224,16 +255,47 @@ public sealed partial class AmigaDenise
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private bool UpdateVerticalWindowAndSprites(ReadOnlySpan<byte> chipRam, int beam, bool spriteDma)
+    private bool EvaluateVerticalWindow(int beam)
     {
-        LastLineSpriteDmaSlots = 0;
         int verticalStart = (_diwStrt >> 8) & 0xFF;
         int verticalStop = ((_diwStop >> 8) & 0xFF) | ((_diwStop & 0x8000) == 0 ? 0x100 : 0); // V8 is not V7
         // The OCS stop and vertical blank start take priority over a simultaneous start match.
         if (beam == 0 || beam == verticalStop) _verticalWindowOpen = false;
         else if (beam == verticalStart) _verticalWindowOpen = true;
         // A legacy save or a standalone render may begin without the earlier raster lines.
-        bool inWindow = _verticalWindowOpen ??= beam >= verticalStart && (beam < verticalStop || verticalStop < verticalStart);
+        return _verticalWindowOpen ??= beam >= verticalStart && (beam < verticalStop || verticalStop < verticalStart);
+    }
+
+    private bool CommitActivePlanesForTimingChange()
+    {
+        if (!_inScanline || _linePointersAdvanced || !_linePointersCaptured) return false;
+        bool oldHires = (_bplcon0 & HiresBit) != 0;
+        int oldOrigin = CurrentSegmentOriginCol(oldHires, FetchWords(oldHires) * 2, _lineDrawnDot);
+        for (int plane = 0; plane < 6; plane++)
+        {
+            if (((_lineActivePlanesMask >> plane) & 1) == 0) continue;
+            _bitplanePointers[plane] = unchecked(_bitplanePointers[plane] + (uint)(oldOrigin - _linePlaneOriginCol[plane]));
+            _lineRenderPointers[plane] = _bitplanePointers[plane];
+        }
+        return true;
+    }
+
+    private void RefreshActivePlaneOrigins()
+    {
+        bool newHires = (_bplcon0 & HiresBit) != 0;
+        int newOrigin = CurrentSegmentOriginCol(newHires, FetchWords(newHires) * 2, _lineDrawnDot);
+        for (int plane = 0; plane < 6; plane++)
+        {
+            if (((_lineActivePlanesMask >> plane) & 1) != 0)
+                _linePlaneOriginCol[plane] = newOrigin;
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool UpdateVerticalWindowAndSprites(ReadOnlySpan<byte> chipRam, int beam, bool spriteDma)
+    {
+        LastLineSpriteDmaSlots = 0;
+        bool inWindow = EvaluateVerticalWindow(beam);
         // perf-reviewed 2026-12-08: the sprite list is only visited when it starts (line 25) or has entries; otherwise one compare.
         if (beam == SpriteListStartLine || (beam > SpriteListStartLine && spriteDma && _listMask != 0)) SpriteListLine(chipRam, beam, spriteDma);
         return inWindow;
@@ -257,6 +319,7 @@ public sealed partial class AmigaDenise
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private int CurrentSegmentOriginCol(bool hires, int bytes, int dot)
     {
+        if (dot <= 0) return 0;
         int unit = hires ? 1 : 2;
         int fetchStart = (_fetchStartReg * 2 + (hires ? 9 : 17) - 0x81) * 2;
         int delta = dot - fetchStart;
@@ -387,6 +450,7 @@ public sealed partial class AmigaDenise
                 else if (!shouldBeActive && wasActive)
                 {
                     _bitplanePointers[plane] = unchecked(_bitplanePointers[plane] + (uint)(origin - _linePlaneOriginCol[plane]));
+                    _lineRenderPointers[plane] = _bitplanePointers[plane];
                     _lineActivePlanesMask &= (byte)~(1 << plane);
                 }
             }
@@ -398,6 +462,7 @@ public sealed partial class AmigaDenise
         Span<uint> output = _frame.AsSpan(_lineOutputStart, Width);
         if (fetching)
         {
+            if (startDot == 0) _lineHamHeld = _argb[0];
             DrawLineSegment(chipRam, output, hires, mode, planes, words, startDot, endDot, _lineRenderPointers, _linePlaneOriginCol, ref _lineHamHeld);
             if (mode != Mode.Ham) _lineHamHeld = output[endDot - 1];
         }

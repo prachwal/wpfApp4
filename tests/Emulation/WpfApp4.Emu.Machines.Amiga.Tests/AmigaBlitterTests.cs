@@ -665,6 +665,47 @@ public sealed class AmigaBlitterTests
         Assert.True(stallsPri1 > stallsPri0, $"Expected BLTPRI=1 stalls ({stallsPri1}) > BLTPRI=0 stalls ({stallsPri0}).");
     }
 
+    [Fact]
+    public void BltsizeWriteUnderBltpriDoesNotSelfStallTheWritingInstruction()
+    {
+        AmigaMachine machine = Create(dmacon: 0x8640); // DMAEN | BLTEN | BLTPRI
+        machine.Bus.WriteByte(0xBFE201, 1, M68kFunctionCode.SupervisorData);
+        machine.Bus.WriteByte(0xBFE001, 0, M68kFunctionCode.SupervisorData); // clear OVL so SrcA is Chip RAM
+        machine.Clock.Advance(16); // move past Refresh slots 1,3,5,7
+        Write(machine, 0x040, 0x0900 | 0xF0);
+        SetPointer(machine, 0x050, SrcA);
+        SetPointer(machine, 0x054, Dst);
+        machine.Bus.TakeStallCycles(0);
+
+        // Writing BLTSIZE starts a long blit; the instruction writing BLTSIZE must not stall itself.
+        Write(machine, 0x058, 0x8040); // 512 * 64 words
+        Assert.True(machine.Bus.Custom.Blitter.Busy);
+        Assert.Equal(0, machine.Bus.TakeStallCycles(12));
+
+        // A subsequent Chip-bus access while the blit is active under BLTPRI=1 does incur wait-states.
+        _ = machine.Bus.ReadWordBigEndian(SrcA, M68kFunctionCode.SupervisorData);
+        Assert.True(machine.Bus.TakeStallCycles(8) > 0);
+    }
+
+    [Fact]
+    public void BlitterStallCalculationConsumesOddAndEvenSlots()
+    {
+        // Starting at cycle 16 (slot 8, past Refresh 1,3,5,7), a 16-cycle blit (4 words * 4 cycles = 8 DMA slots)
+        // consumes slots 8,9,10,11,12,13,14,15 (4 even slots = 16 CPU cycles of stall), not 8 even slots.
+        AmigaMachine machine = Create(dmacon: 0x8640); // DMAEN | BLTEN | BLTPRI
+        machine.Bus.WriteByte(0xBFE201, 1, M68kFunctionCode.SupervisorData);
+        machine.Bus.WriteByte(0xBFE001, 0, M68kFunctionCode.SupervisorData); // clear OVL so SrcA is Chip RAM
+        machine.Clock.Advance(16);
+        Write(machine, 0x040, 0x0900 | 0xF0);
+        SetPointer(machine, 0x050, SrcA);
+        SetPointer(machine, 0x054, Dst);
+        Write(machine, 0x058, 0x0044); // 1 * 4 words = 16 cycles
+        machine.Bus.TakeStallCycles(0);
+
+        _ = machine.Bus.ReadWordBigEndian(SrcA, M68kFunctionCode.SupervisorData);
+        Assert.Equal(16, machine.Bus.TakeStallCycles(4));
+    }
+
     private static AmigaMachine Create(ushort dmacon = 0x8240)
     {
         byte[] rom = new byte[256 * 1024];
