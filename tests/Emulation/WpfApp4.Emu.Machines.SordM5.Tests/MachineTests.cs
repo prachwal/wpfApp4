@@ -15,7 +15,6 @@ public sealed class MachineTests
     [InlineData(PcKey.OemQuotes, 0x36, 0x40)]
     [InlineData(PcKey.OemPlus, 0x35, 0x08)]
     [InlineData(PcKey.OemTilde, 0x35, 0x40)]
-    [InlineData(PcKey.Backspace, 0x35, 0x80)]
     [InlineData(PcKey.OemOpenBrackets, 0x36, 0x04)]
     [InlineData(PcKey.OemCloseBrackets, 0x36, 0x08)]
     [InlineData(PcKey.OemPipe, 0x36, 0x80)]
@@ -26,6 +25,55 @@ public sealed class MachineTests
         Assert.Equal(mask, bus.In(port));
         bus.SetPcKey(key, PcKeyModifiers.None, false);
         Assert.Equal(0, bus.In(port));
+    }
+
+    [Theory]
+    [InlineData(PcKey.Backspace, 0x33, 0x20)]
+    [InlineData(PcKey.Delete, 0x33, 0x20)]
+    [InlineData(PcKey.Left, 0x36, 0x20)]
+    [InlineData(PcKey.Right, 0x36, 0x40)]
+    [InlineData(PcKey.Up, 0x36, 0x04)]
+    [InlineData(PcKey.Down, 0x35, 0x20)]
+    public void EditingKeysHoldControlUntilReleased(PcKey key, ushort port, byte mask)
+    {
+        var bus = new SordM5Bus();
+        bus.SetPcKey(PcKey.LeftCtrl, PcKeyModifiers.Control, true);
+        Assert.True(bus.SetPcKey(key, PcKeyModifiers.None, true));
+        Assert.Equal(1, bus.In(0x30));
+        Assert.Equal(mask, bus.In(port));
+        bus.SetPcKey(key, PcKeyModifiers.None, false);
+        Assert.Equal(0, bus.In(port));
+        Assert.Equal(1, bus.In(0x30));
+        bus.ReleaseAllKeys();
+        Assert.Equal(0, bus.In(0x30));
+    }
+
+    [Fact]
+    public void ExplicitModifiersAreHeldAndReleasedWithTheKey()
+    {
+        var bus = new SordM5Bus();
+        Assert.True(bus.SetPcKey(PcKey.D2, PcKeyModifiers.Shift, true));
+        Assert.Equal(0x04, bus.In(0x30));
+        Assert.Equal(0x02, bus.In(0x31));
+        bus.SetPcKey(PcKey.D2, PcKeyModifiers.None, false);
+        Assert.Equal(0, bus.In(0x30));
+        Assert.Equal(0, bus.In(0x31));
+        bus.SetPcKey(PcKey.H, PcKeyModifiers.Control, true);
+        Assert.Equal(1, bus.In(0x30));
+        Assert.Equal(0x20, bus.In(0x33));
+        bus.ReleaseAllKeys();
+        Assert.Equal(0, bus.In(0x30));
+        Assert.Equal(0, bus.In(0x33));
+    }
+
+    [Fact]
+    public void PhysicalBackslashPositionRemainsAccessible()
+    {
+        var bus = new SordM5Bus();
+        bus.SetPcKey(PcKey.OemPipe, PcKeyModifiers.Alt, true);
+        Assert.Equal(0x80, bus.In(0x35));
+        bus.SetPcKey(PcKey.OemPipe, PcKeyModifiers.None, false);
+        Assert.Equal(0, bus.In(0x35));
     }
 
     [Fact]

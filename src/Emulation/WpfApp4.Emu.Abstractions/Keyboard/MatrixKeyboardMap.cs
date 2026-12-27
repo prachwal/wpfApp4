@@ -53,6 +53,16 @@ public sealed class MatrixKeyboardMap
     public bool IsPressed(int row, int column) =>
         (uint)row < (uint)_rows && (uint)column < (uint)_columns && _pressCounts[row, column] > 0;
 
+    public MatrixKeyboardMap MapModifier(PcKeyModifiers modifiers, MatrixKeyPosition modifier, params PcKey[] keys)
+    {
+        ValidateCell(modifier.Row, modifier.Column);
+        foreach (PcKey key in keys)
+        {
+            _chords[(key, modifiers)] = new MatrixKeyChord(_baseKeys[key].Primary, modifier);
+        }
+        return this;
+    }
+
     public bool SetPcKey(PcKey key, PcKeyModifiers modifiers, bool pressed)
     {
         if (key == PcKey.None)

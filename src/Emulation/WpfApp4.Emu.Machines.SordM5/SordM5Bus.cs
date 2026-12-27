@@ -631,9 +631,10 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
         _keyboardMap.ReleaseAll();
     }
 
-    private MatrixKeyboardMap BuildKeyboardMap() =>
+    private MatrixKeyboardMap BuildKeyboardMap()
+    {
         // Sord M5 7x8 keyboard matrix (ports 0x30..0x36, active-high bits 0..7)
-        new MatrixKeyboardMap(7, 8, (r, c, down) => _keyMatrix[r, c] = down)
+        MatrixKeyboardMap map = new MatrixKeyboardMap(7, 8, (r, c, down) => _keyMatrix[r, c] = down)
             .Map(PcKey.LeftCtrl, 0, 0).Map(PcKey.RightCtrl, 0, 0)
             .Map(PcKey.LeftAlt, 0, 1).Map(PcKey.RightAlt, 0, 1).Map(PcKey.F1, 0, 1).Map(PcKey.Tab, 0, 1)
             .Map(PcKey.LeftShift, 0, 2).Map(PcKey.RightShift, 0, 3)
@@ -648,10 +649,28 @@ public sealed class SordM5Bus : IBus, IPortBus, IDevice, IMachineFrameDisplay, I
             .Map(PcKey.B, 4, 4).Map(PcKey.N, 4, 5).Map(PcKey.M, 4, 6).Map(PcKey.OemComma, 4, 7)
             .Map(PcKey.D9, 5, 0).Map(PcKey.D0, 5, 1).Map(PcKey.OemMinus, 5, 2)
             .Map(PcKey.OemPlus, 5, 3).Map(PcKey.OemPeriod, 5, 4).Map(PcKey.OemQuestion, 5, 5)
-            .Map(PcKey.OemTilde, 5, 6).Map(PcKey.Backspace, 5, 7)
+            .Map(PcKey.OemTilde, 5, 6)
             .Map(PcKey.O, 6, 0).Map(PcKey.P, 6, 1).Map(PcKey.OemOpenBrackets, 6, 2)
             .Map(PcKey.OemCloseBrackets, 6, 3).Map(PcKey.L, 6, 4)
-            .Map(PcKey.OemSemicolon, 6, 5).Map(PcKey.OemQuotes, 6, 6).Map(PcKey.OemPipe, 6, 7);
+            .Map(PcKey.OemSemicolon, 6, 5).Map(PcKey.OemQuotes, 6, 6).Map(PcKey.OemPipe, 6, 7)
+            .MapChord(PcKey.OemPipe, PcKeyModifiers.Alt, 5, 7)
+            // M5 uses CTRL+H for backspace. Cursor codes use CTRL with the indicated keys.
+            .Map(PcKey.Backspace, 3, 5, new(0, 0))
+            .Map(PcKey.Delete, 3, 5, new(0, 0))
+            .Map(PcKey.Left, 6, 5, new(0, 0)).Map(PcKey.Right, 6, 6, new(0, 0))
+            .Map(PcKey.Up, 6, 2, new(0, 0)).Map(PcKey.Down, 5, 5, new(0, 0));
+        for (PcKey key = PcKey.A; key <= PcKey.D9; key++)
+        {
+            map.MapModifier(PcKeyModifiers.Shift, new(0, 2), key);
+            map.MapModifier(PcKeyModifiers.Control, new(0, 0), key);
+        }
+        for (PcKey key = PcKey.OemMinus; key <= PcKey.OemTilde; key++)
+        {
+            map.MapModifier(PcKeyModifiers.Shift, new(0, 2), key);
+            map.MapModifier(PcKeyModifiers.Control, new(0, 0), key);
+        }
+        return map;
+    }
 
     public int ReadAudioStream(Span<float> buffer)
     {

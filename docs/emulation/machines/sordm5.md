@@ -16,7 +16,7 @@ Obowiązuje. Opcjonalny SI-5 udostępnia port szeregowy przez 8251.
 - Model podstawowy ma 4 KB RAM pod `0x7000–0x7FFF`. Profil 32 KB udostępnia dodatkowe `0x8000–0xFFFF`.
 - Kaseta CAS z nagłówkiem `SORDM5` jest odtwarzana jako przebieg modulowany. Bit 0 odczytu portu `0x50` udostępnia wejście kasety, a bit 1 zapisu steruje silnikiem. Stan kasety zachowuje pozycję i poziom sygnału.
   - Bit 7 odczytu `0x50` odpowiada klawiszowi RESET. Klawisz Escape udostępnia to wejście zgodnie z mapowaniem MAME.
-  - Klawisze OEM i Backspace odpowiadają pozycjom w macierzy MAME, w tym polom `35h` i `36h`.
+  - Klawisze OEM odpowiadają pozycjom w macierzy MAME, w tym polom `35h` i `36h`. Alt+OemPipe udostępnia pozycję backslash/¥ z `35h`. Delete i Backspace wysyłają CTRL+H i cofają znak w BASIC zgodnie z [instrukcją M5](https://www.manualslib.com/manual/1934230/Sord-M5.html?page=12). CTRL+X pozostaje dostępne do kasowania tekstu do końca wiersza.
   - Każdy bit CAS jest jednym okresem 1575 lub 3150 Hz. Test z lokalnym MONITOR ROM ładuje i wykonuje wygenerowany program; CTC jest zachowywany również bez SI-5. Start bez kartridża odpowiada wariantowi z obejściem blokady złącza opisanemu w MAME.
 - Centronics przyjmuje dane przez zapis `0x40`. Bit 0 zapisu `0x50` steruje strobe, a bit 1 odczytu `0x50` udostępnia READY drukarki. Wydruk odbiera `PrinterHost`. Profil Sord PT-5 udostępnia przybliżony podgląd tekstu i kolumn ESC K z BASIC-F. Mechanizm i czasowanie BUSY pozostają niezweryfikowane.
 - SI-5 udostępnia dane i sterowanie 8251 na portach `0x60/0x61`, z lustrami do `0x6F`. CTC 2 dostarcza zegar, a odwrócone RxRDY trafia do CTC 0 przez EXINT. Rozszerzenie włącza się w panelu maszyny lub przez MCP.
