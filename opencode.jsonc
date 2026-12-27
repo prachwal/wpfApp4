@@ -1,0 +1,43 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  // Project instructions loaded alongside the discovered AGENTS.md files.
+  "instructions": [".agents/rules/*.md"],
+  "mcp": {
+    "servers": {
+      "wpfapp4-runtime": {
+        "type": "remote",
+        "url": "http://127.0.0.1:51923/mcp",
+        "oauth": false
+      },
+      "wpfapp4-import": {
+        "type": "local",
+        "command": ["python", "tools/import-mcp/server.py"],
+        "cwd": "."
+      }
+    }
+  },
+  // Appended after the global rules (last match wins): the routine build/test/search
+  // commands from AGENTS.md run without a prompt; anything else stays "ask", and the
+  // global `git push` / `rm` denies still apply.
+  "permissions": [
+    { "action": "shell", "resource": "dotnet build *", "effect": "allow" },
+    { "action": "shell", "resource": "dotnet test *", "effect": "allow" },
+    { "action": "shell", "resource": "dotnet restore *", "effect": "allow" },
+    { "action": "shell", "resource": "dotnet run *", "effect": "allow" },
+    { "action": "shell", "resource": "dotnet clean *", "effect": "allow" },
+    { "action": "shell", "resource": "pwsh *", "effect": "allow" },
+    { "action": "shell", "resource": "powershell *", "effect": "allow" },
+    { "action": "shell", "resource": "python scripts/*", "effect": "allow" },
+    { "action": "shell", "resource": "python tools/*", "effect": "allow" },
+    { "action": "shell", "resource": "python -u scripts/*", "effect": "allow" },
+    { "action": "shell", "resource": "python -u tools/*", "effect": "allow" },
+    { "action": "shell", "resource": "git status *", "effect": "allow" },
+    { "action": "shell", "resource": "git diff *", "effect": "allow" },
+    { "action": "shell", "resource": "git log *", "effect": "allow" },
+    { "action": "shell", "resource": "git show *", "effect": "allow" },
+    { "action": "shell", "resource": "git blame *", "effect": "allow" },
+    { "action": "shell", "resource": "git grep *", "effect": "allow" },
+    { "action": "shell", "resource": "git ls-files *", "effect": "allow" },
+    { "action": "shell", "resource": "git rev-parse *", "effect": "allow" }
+  ]
+}
