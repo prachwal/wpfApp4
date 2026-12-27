@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace WpfApp4.Emu.Machines.Amiga;
 
-public sealed record AmigaCustomSnapshot(ushort Dmacon, ushort Intena, ushort Intreq, ushort Adkcon, AmigaCopperSnapshot? Copper = null, ushort Mouse = 0, ushort PotGo = 0, AmigaBlitterSnapshot? Blitter = null, AmigaFloppySnapshot? Floppy = null, AmigaPaulaSnapshot? Paula = null, AmigaPaulaSerialSnapshot? PaulaSerial = null, bool JoystickPort1Active = false, ushort JoystickPort1 = 0, ushort JoystickPort2 = 0, int CurrentLineFreeBlitterSlots = AmigaDmaScheduler.SlotsPerLine - AmigaDmaScheduler.RefreshSlotCount, int BlitterSlotRemainder = 0, long PendingCpuStallCycles = 0, ushort Pot0Dat = 0, ushort Pot1Dat = 0, int LastLineBitplaneDmaSlots = 0, int LastLineSpriteDmaSlots = 0, int LastLineCopperDmaSlots = 0, int LastLineDiskDmaSlots = 0, int LastLineAudioDmaSlots = 0);
+public sealed record AmigaCustomSnapshot(ushort Dmacon, ushort Intena, ushort Intreq, ushort Adkcon, AmigaCopperSnapshot? Copper = null, ushort Mouse = 0, ushort PotGo = 0, AmigaBlitterSnapshot? Blitter = null, AmigaFloppySnapshot? Floppy = null, AmigaPaulaSnapshot? Paula = null, AmigaPaulaSerialSnapshot? PaulaSerial = null, bool JoystickPort1Active = false, ushort JoystickPort1 = 0, ushort JoystickPort2 = 0, int CurrentLineFreeBlitterSlots = AmigaDmaScheduler.SlotsPerLine - AmigaDmaScheduler.RefreshSlotCount, int BlitterSlotRemainder = 0, long PendingCpuStallCycles = 0, ushort Pot0Dat = 0, ushort Pot1Dat = 0, int LastLineBitplaneDmaSlots = 0, int LastLineSpriteDmaSlots = 0, int LastLineCopperDmaSlots = 0, int LastLineDiskDmaSlots = 0, int LastLineAudioDmaSlots = 0, bool IsEcs = false, ushort Beamcon0 = 0, byte JoystickPort1Buttons = 0, byte JoystickPort2Buttons = 0);
 
 /// <summary>Partial OCS custom register block: interrupt/DMA control, Copper, Denise and DMA slot arbitration.</summary>
 public sealed class AmigaCustomChips(AmigaDenise denise)
@@ -15,8 +15,9 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
     public const ushort AdkconOffset = 0x09E;
     private ushort _dmacon, _intena, _intreq, _adkcon;
     private byte _mouseX, _mouseY;
-    private bool _joystickPort1Active;
-    private ushort _joystickPort1, _joystickPort2;
+    private bool _joystickPort1Active, _isEcs;
+    private ushort _joystickPort1, _joystickPort2, _beamcon0;
+    private byte _joystickPort1Buttons, _joystickPort2Buttons; // bit 0 = fire2 (pin 9), bit 1 = fire3 (pin 5)
     private ushort _potgo, _pot0dat, _pot1dat; // output enable/data bits and pot counters
     private int _currentLineFreeBlitterSlots = DmaSlotsPerLine - AmigaDmaScheduler.RefreshSlotCount;
     private int _blitterSlotRemainder;
@@ -53,6 +54,12 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
     public AmigaDmaSlotOwner GetDmaSlotOwner(int slot) => DmaScheduler.GetSlotOwner(slot);
     /// <summary>The beam for VPOSR and VHPOSR; null (no clock) reads as the top left corner.</summary>
     internal AmigaMachineClock? Beam { get; set; }
+    public bool IsEcs
+    {
+        get => _isEcs;
+        internal set { _isEcs = value; Blitter.IsEcs = value; }
+    }
+    public ushort Beamcon0 => _beamcon0;
     /// <summary>Port 1 pin 9, read through POTGOR.</summary>
     public bool RightMouseButton { get; set; }
     /// <summary>The quadrature counters of the port 1 mouse; software takes the difference between two reads.</summary>
@@ -62,27 +69,36 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
     {
         ushort data = (ushort)((right ? 0x0002 : 0) | (down ^ right ? 0x0001 : 0)
             | (left ? 0x0200 : 0) | (up ^ left ? 0x0100 : 0));
-        if (port == 1) { _joystickPort1 = data; _joystickPort1Active = up || down || left || right; }
+        if (port == 1) { _joystickPort1 = data; _joystickPort1Active = up || down || left || right || _joystickPort1Buttons != 0; }
         else if (port == 2) _joystickPort2 = data;
+        else throw new ArgumentOutOfRangeException(nameof(port));
+    }
+
+    public void SetJoystickExtraButtons(int port, bool fire2, bool fire3)
+    {
+        byte mask = (byte)((fire2 ? 1 : 0) | (fire3 ? 2 : 0));
+        if (port == 1) { _joystickPort1Buttons = mask; if (mask != 0) _joystickPort1Active = true; }
+        else if (port == 2) _joystickPort2Buttons = mask;
         else throw new ArgumentOutOfRangeException(nameof(port));
     }
 
     public ushort ReadRegister(ushort offset) => offset switch
     {
         0x002 => (ushort)(_dmacon | (Blitter.Busy ? 0x4000 : 0) | (Blitter.Zero ? 0x2000 : 0)), // DMACONR: BBUSY, BZERO
-        0x004 => (ushort)(((Beam?.Line ?? 0) >> 8) | ((Beam?.LongFrame ?? true) ? 0x8000 : 0)), // VPOSR: LOF, V8; PAL OCS Agnus id 0
+        0x004 => (ushort)(((Beam?.Line ?? 0) >> 8) | ((Beam?.LongFrame ?? true) ? 0x8000 : 0) | (_isEcs ? 0x2000 : 0)), // VPOSR: LOF, Agnus ID (0x20 = ECS PAL 8375), V8
         0x006 => (ushort)(((Beam?.Line ?? 0) << 8) | ((Beam?.LineCycleRemainder ?? 0) >> 1)), // VHPOSR: V7-V0, colour clock
         0x00A => _joystickPort1Active ? _joystickPort1 : (ushort)((_mouseY << 8) | _mouseX), // JOY0DAT
         0x00C => _joystickPort2,                                       // JOY1DAT
         0x012 => _pot0dat,                                              // POT0DAT
         0x014 => _pot1dat,                                              // POT1DAT
-        0x016 => (ushort)((_potgo & 0xAA00) | (RightMouseButton ? 0x5100 : 0x5500)), // POTGOR: pins pulled up, low byte zero
+        0x016 => ReadPotGor(),                                          // POTGOR: pins pulled up unless pulled low by button/mouse/POTGO
         0x018 => PaulaSerial.ReadDataRegister(), // SERDATR
         0x01A => Floppy.ReadByteRegister(_dmacon), // DSKBYTR
         0x01C => _intena,
         0x01E => _intreq,
         0x010 => _adkcon,
         0x00E => Denise.ReadClxdat(),                                   // CLXDAT: collisions, cleared on read
+        0x07C => _isEcs ? (ushort)0x00FC : (ushort)0xFFFF,              // DENISEID: 0xFC = Super Denise ECS 8373
         _ => 0xFFFF
     };
     public void WriteRegister(ushort offset, ushort value)
@@ -100,9 +116,10 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
                 break; // POTGO
             case 0x030: PaulaSerial.WriteData(value); break; // SERDAT
             case 0x032: PaulaSerial.WritePeriod(value); break; // SERPER
+            case 0x1DC: if (_isEcs) _beamcon0 = value; break; // BEAMCON0 (ECS)
             default:
                 if (!Copper.WriteRegister(offset, value) && !Blitter.WriteRegister(offset, value, _dmacon) && !Floppy.WriteRegister(offset, value)) { Paula.WriteRegister(offset, value); Denise.WriteRegister(offset, value); }
-                else if (offset == 0x058) _blitterStartedThisStep = true;
+                else if (offset is 0x058 or 0x05E) _blitterStartedThisStep = true;
                 break;
         }
     }
@@ -218,12 +235,14 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
         return applied;
     }
 
-    public AmigaCustomSnapshot Capture() => new(_dmacon, _intena, _intreq, _adkcon, Copper.Capture(), (ushort)((_mouseY << 8) | _mouseX), _potgo, Blitter.Capture(), Floppy.Capture(), Paula.Capture(), PaulaSerial.Capture(), _joystickPort1Active, _joystickPort1, _joystickPort2, _currentLineFreeBlitterSlots, _blitterSlotRemainder, _pendingCpuStallCycles, _pot0dat, _pot1dat, LastLineBitplaneDmaSlots, LastLineSpriteDmaSlots, LastLineCopperDmaSlots, LastLineDiskDmaSlots, LastLineAudioDmaSlots);
+    public AmigaCustomSnapshot Capture() => new(_dmacon, _intena, _intreq, _adkcon, Copper.Capture(), (ushort)((_mouseY << 8) | _mouseX), _potgo, Blitter.Capture(), Floppy.Capture(), Paula.Capture(), PaulaSerial.Capture(), _joystickPort1Active, _joystickPort1, _joystickPort2, _currentLineFreeBlitterSlots, _blitterSlotRemainder, _pendingCpuStallCycles, _pot0dat, _pot1dat, LastLineBitplaneDmaSlots, LastLineSpriteDmaSlots, LastLineCopperDmaSlots, LastLineDiskDmaSlots, LastLineAudioDmaSlots, _isEcs, _beamcon0, _joystickPort1Buttons, _joystickPort2Buttons);
     public void Restore(AmigaCustomSnapshot s)
     {
         _dmacon = s.Dmacon; _intena = s.Intena; _intreq = s.Intreq; _adkcon = s.Adkcon;
         _mouseX = (byte)s.Mouse; _mouseY = (byte)(s.Mouse >> 8); _potgo = s.PotGo; _pot0dat = s.Pot0Dat; _pot1dat = s.Pot1Dat;
         _joystickPort1Active = s.JoystickPort1Active; _joystickPort1 = s.JoystickPort1; _joystickPort2 = s.JoystickPort2;
+        _joystickPort1Buttons = s.JoystickPort1Buttons; _joystickPort2Buttons = s.JoystickPort2Buttons;
+        _beamcon0 = s.Beamcon0; IsEcs = s.IsEcs;
         _currentLineFreeBlitterSlots = Math.Clamp(s.CurrentLineFreeBlitterSlots, 0, DmaSlotsPerLine);
         _blitterSlotRemainder = Math.Clamp(s.BlitterSlotRemainder, 0, DmaSlotsPerLine - 1);
         _pendingCpuStallCycles = s.PendingCpuStallCycles;
@@ -248,7 +267,22 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
             _currentLineFreeBlitterSlots = DmaScheduler.FreeSlots;
         UpdateInterrupt();
     }
-    public void Reset() { _dmacon=_intena=_intreq=_adkcon=0; InterruptLevel=0; _mouseX=_mouseY=0; _potgo=0; _pot0dat=0; _pot1dat=0; RightMouseButton=false; DmaScheduler.Reset(); _currentLineFreeBlitterSlots=DmaScheduler.FreeSlots; _blitterSlotRemainder=0; _lineBlitterCyclesConsumed=0; _pendingCpuStallCycles=0; _lineCpuStallUsed=0; _blitterStartedThisStep=false; LastLineRefreshDmaSlots=AmigaDmaScheduler.RefreshSlotCount; LastLineDiskDmaSlots=0; LastLineAudioDmaSlots=0; LastLineBitplaneDmaSlots=0; LastLineSpriteDmaSlots=0; LastLineCopperDmaSlots=0; LastLineBlitterDmaSlots=0; LastLineDmaSlots=0; FrameDmaSlots=0; LastFrameDmaSlots=0; FrameCpuStallCycles=0; LastFrameCpuStallCycles=0; Copper.Reset(); Blitter.Reset(); Floppy.Reset(); Paula.Reset(); PaulaSerial.Reset(); }
+    public void Reset() { _dmacon=_intena=_intreq=_adkcon=0; InterruptLevel=0; _mouseX=_mouseY=0; _potgo=0; _pot0dat=0; _pot1dat=0; _beamcon0=_isEcs ? (ushort)0x0020 : (ushort)0; _joystickPort1Buttons=_joystickPort2Buttons=0; RightMouseButton=false; DmaScheduler.Reset(); _currentLineFreeBlitterSlots=DmaScheduler.FreeSlots; _blitterSlotRemainder=0; _lineBlitterCyclesConsumed=0; _pendingCpuStallCycles=0; _lineCpuStallUsed=0; _blitterStartedThisStep=false; LastLineRefreshDmaSlots=AmigaDmaScheduler.RefreshSlotCount; LastLineDiskDmaSlots=0; LastLineAudioDmaSlots=0; LastLineBitplaneDmaSlots=0; LastLineSpriteDmaSlots=0; LastLineCopperDmaSlots=0; LastLineBlitterDmaSlots=0; LastLineDmaSlots=0; FrameDmaSlots=0; LastFrameDmaSlots=0; FrameCpuStallCycles=0; LastFrameCpuStallCycles=0; Copper.Reset(); Blitter.Reset(); Floppy.Reset(); Paula.Reset(); PaulaSerial.Reset(); }
+    // POTGOR bits: 14=DATRY (P2 pin9/fire2), 12=DATRX (P2 pin5/fire3), 10=DATLY (P1 pin9/RMB/fire2), 8=DATLX (P1 pin5/fire3).
+    // Even bits (15,13,11,9) in POTGO are output enables; when enabled, POTGOR mirrors POTGO's corresponding data bit.
+    private ushort ReadPotGor()
+    {
+        ushort inputs = 0x5500;
+        if ((_joystickPort1Buttons & 2) != 0) inputs &= 0xFEFF; // bit 8: Port 1 pin 5 (Fire3)
+        if (RightMouseButton || (_joystickPort1Buttons & 1) != 0) inputs &= 0xFBFF; // bit 10: Port 1 pin 9 (RMB / Fire2)
+        if ((_joystickPort2Buttons & 2) != 0) inputs &= 0xEFFF; // bit 12: Port 2 pin 5 (Fire3)
+        if ((_joystickPort2Buttons & 1) != 0) inputs &= 0xBFFF; // bit 14: Port 2 pin 9 (Fire2)
+
+        ushort outMask = (ushort)((_potgo & 0xAA00) >> 1);
+        ushort outVals = (ushort)(_potgo & 0x5500);
+        ushort driven = (ushort)((inputs & ~outMask) | (outVals & outMask));
+        return (ushort)((_potgo & 0xAA00) | (driven & inputs));
+    }
     private static ushort SetClear(ushort current, ushort value) => (value & 0x8000) != 0
         ? (ushort)(current | (value & 0x7FFF)) : (ushort)(current & ~(value & 0x7FFF));
     private void UpdateInterrupt()

@@ -30,7 +30,7 @@ public sealed class AmigaFloppy
     private const byte SelectDf0 = 0x08, SelectDf1 = 0x10, Step = 0x01, Direction = 0x02, Side = 0x04, Motor = 0x80;
     private const byte Ready = 0x20, Track0 = 0x10, WriteProtect = 0x08, Changed = 0x04;
     private const int MaxCylinder = 79, Tracks = 2 * (MaxCylinder + 1);
-    private const uint EvenChipMask = AmigaProfile.ChipRamBytes - 2;
+    private uint _evenChipMask = AmigaProfile.ChipRamBytes - 2;
 
     private readonly byte[]?[] _images = new byte[2][];
     private readonly AmigaExtendedDisk?[] _extended = new AmigaExtendedDisk?[2];
@@ -57,7 +57,11 @@ public sealed class AmigaFloppy
     /// <summary>Raised when <see cref="CiaAPins"/> changes; the bus merges the mouse button into PA6 and sets CIA-A.</summary>
     public Action? PinsChanged { get; set; }
 
-    internal void Attach(byte[] chipRam) => _chipRam = chipRam;
+    internal void Attach(byte[] chipRam)
+    {
+        _chipRam = chipRam;
+        _evenChipMask = chipRam.Length >= 2 ? (uint)(chipRam.Length - 2) : 0;
+    }
 
     public bool HasDisk(int drive) { int d = CheckDrive(drive); return _images[d] is not null || _extended[d] is not null; }
     public bool IsExtendedImage(int drive) => _extended[CheckDrive(drive)] is not null;
@@ -490,13 +494,13 @@ public sealed class AmigaFloppy
 
     private ushort ReadChipWord(uint address)
     {
-        int i = (int)(address & EvenChipMask);
+        int i = (int)(address & _evenChipMask);
         return (ushort)((_chipRam[i] << 8) | _chipRam[i + 1]);
     }
 
     private void WriteChipWord(uint address, ushort value)
     {
-        int i = (int)(address & EvenChipMask);
+        int i = (int)(address & _evenChipMask);
         _chipRam[i] = (byte)(value >> 8);
         _chipRam[i + 1] = (byte)value;
     }

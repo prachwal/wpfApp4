@@ -208,6 +208,76 @@ public sealed class AmigaInputTests
         Assert.Equal(0xFB00, Word(machine, 0x016));
     }
 
+    [Fact]
+    public void JoystickPortsSupportThreeButtonsOnCiaAndPotgor()
+    {
+        AmigaMachine machine = Create();
+
+        // Port 1: Fire1 -> CIA-A PA6 (bit 6), Fire2 -> POTGOR bit 10, Fire3 -> POTGOR bit 8.
+        machine.Bus.SetJoystick(1, up: true, down: false, left: false, right: true, fire: true, fire2: true, fire3: true);
+        Assert.Equal(0, machine.Bus.CiaA.ReadRegister(0) & 0x40);
+        Assert.Equal(0x5000, Word(machine, 0x016) & 0x5500);
+        Assert.Equal(0x0103, Word(machine, 0x00A)); // up (0x0100) + right (0x0002) + (down^right = 0x0001)
+
+        // Port 2: Fire1 -> CIA-A PA7 (bit 7), Fire2 -> POTGOR bit 14, Fire3 -> POTGOR bit 12.
+        machine.Bus.SetJoystick(1, false, false, false, false, false, false, false);
+        machine.Bus.SetJoystick(2, up: false, down: true, left: true, right: false, fire: true, fire2: true, fire3: true);
+        Assert.Equal(0, machine.Bus.CiaA.ReadRegister(0) & 0x80);
+        Assert.Equal(0x0500, Word(machine, 0x016) & 0x5500);
+        Assert.Equal(0x0301, Word(machine, 0x00C)); // down (0x0001) + left (0x0200) + (up^left = 0x0100)
+
+        // POTGO can drive output pins low independently.
+        machine.Bus.SetJoystick(2, false, false, false, false, false, false, false);
+        Assert.Equal(0x5500, Word(machine, 0x016) & 0x5500);
+        machine.Bus.WriteWordBigEndian(AmigaBus.CustomStart + 0x034, 0xAA00, M68kFunctionCode.SupervisorData);
+        Assert.Equal(0xAA00, Word(machine, 0x016));
+    }
+
+    [Theory]
+    [InlineData("a500plus-pal-1m", 1024 * 1024)]
+    [InlineData("a500plus-pal-2m", 2048 * 1024)]
+    public void A500PlusProfilesExposeEcsChipsetFullChipRamAndRtc(string profileId, int expectedChipBytes)
+    {
+        AmigaProfile profile = AmigaProfile.All.First(p => p.Id == profileId);
+        byte[] rom = new byte[512 * 1024];
+        rom[1] = 7; rom[2] = 0xF0; rom[6] = 1;
+        rom[0x100] = 0x60; rom[0x101] = 0xFE;
+        AmigaMachine machine = AmigaMachine.Create(profile, rom);
+        machine.Reset();
+        // Disable ROM overlay (OVL=0) so low Chip RAM is visible.
+        machine.Bus.WriteByte(0xBFE201, 1, M68kFunctionCode.SupervisorData);
+        machine.Bus.WriteByte(0xBFE001, 0, M68kFunctionCode.SupervisorData);
+
+        Assert.Equal(expectedChipBytes, machine.Bus.ChipRam.Length);
+        Assert.Empty(machine.Bus.SlowRam);
+        Assert.NotNull(machine.Bus.Rtc);
+        Assert.True(machine.Bus.Custom.IsEcs);
+
+        // ECS Fat Agnus 8375 PAL ID (0x20 in VPOSR bits 14..8) and Super Denise 8373 ID (0xFC).
+        Assert.Equal(0x20, (Word(machine, 0x004) >> 8) & 0x7F);
+        Assert.Equal(0x00FC, Word(machine, 0x07C));
+
+        // Verify Chip RAM above 512 KiB is independent (not mirrored back to 0).
+        machine.Bus.WriteByte(0x000000, 0x11, M68kFunctionCode.SupervisorData);
+        machine.Bus.WriteByte(0x080000, 0x99, M68kFunctionCode.SupervisorData);
+        Assert.Equal(0x11, machine.Bus.ReadByte(0x000000, M68kFunctionCode.SupervisorData));
+        Assert.Equal(0x99, machine.Bus.ReadByte(0x080000, M68kFunctionCode.SupervisorData));
+
+        // Verify BEAMCON0 is stored on ECS.
+        machine.Bus.WriteWordBigEndian(AmigaBus.CustomStart + 0x1DC, 0x0020, M68kFunctionCode.SupervisorData);
+        Assert.Equal(0x0020, machine.Bus.Custom.Beamcon0);
+
+        // Verify ECS BLTSIZV/BLTSIZH large blit register pair starts a blit.
+        machine.Bus.WriteWordBigEndian(AmigaBus.CustomStart + 0x096, 0x8240, M68kFunctionCode.SupervisorData); // DMAEN | BLTEN
+        machine.Bus.WriteWordBigEndian(AmigaBus.CustomStart + 0x040, 0x0100, M68kFunctionCode.SupervisorData); // D-only clear
+        machine.Bus.WriteWordBigEndian(AmigaBus.CustomStart + 0x054, 0x0008, M68kFunctionCode.SupervisorData); // BLTDPTH
+        machine.Bus.WriteWordBigEndian(AmigaBus.CustomStart + 0x056, 0x0000, M68kFunctionCode.SupervisorData); // BLTDPTL
+        machine.Bus.WriteWordBigEndian(AmigaBus.CustomStart + 0x05C, 2, M68kFunctionCode.SupervisorData);      // BLTSIZV = 2 lines
+        machine.Bus.WriteWordBigEndian(AmigaBus.CustomStart + 0x05E, 4, M68kFunctionCode.SupervisorData);      // BLTSIZH = 4 words
+        Assert.True(machine.Bus.Custom.Blitter.Busy);
+        Assert.Equal(2 * 4 * 4L, machine.Bus.Custom.Blitter.Capture().Remaining);
+    }
+
     // A machine whose keyboard has been acknowledged and has sent its power-up stream.
     private static AmigaMachine Create()
     {

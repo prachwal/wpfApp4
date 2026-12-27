@@ -3585,6 +3585,8 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Amiga_Limitations" xml:space="preserve"><value>PAL OCS baseline: no ECS; the blitter and sprite DMA have no DMA slot arbitration. DF0 and DF1 floppy drives use .adf images. Paula audio and digital joysticks are supported. Sprites are rendered and collisions are detected at line granularity, without cycle-exact timing. Amiga keys: PageUp and PageDown, Help: Insert. Reset: Ctrl and both Amiga keys.</value></data>
   <data name="Amiga_ProfileA500_512K" xml:space="preserve"><value>A500 PAL OCS (512 KiB Chip RAM)</value></data>
   <data name="Amiga_ProfileA500_1M" xml:space="preserve"><value>A500 PAL OCS (512 KiB Chip + 512 KiB Slow RAM)</value></data>
+  <data name="Amiga_ProfileA500Plus_1M" xml:space="preserve"><value>A500+ PAL ECS (1 MiB Chip RAM + RTC)</value></data>
+  <data name="Amiga_ProfileA500Plus_2M" xml:space="preserve"><value>A500+ PAL ECS (2 MiB Chip RAM + RTC)</value></data>
   <data name="Amiga_MediaHeader" xml:space="preserve"><value>Floppy disks</value></data>
   <data name="Amiga_NoDisk" xml:space="preserve"><value>No disk inserted</value></data>
   <data name="Amiga_DriveLabel" xml:space="preserve"><value>DF{0}: {1}</value></data>

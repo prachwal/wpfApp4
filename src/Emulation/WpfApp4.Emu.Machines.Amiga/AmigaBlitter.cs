@@ -14,7 +14,11 @@ public sealed record AmigaBlitterSnapshot(ushort Con0, ushort Con1, ushort Afwm,
 public sealed class AmigaBlitter
 {
     // Pointers address chip RAM words: bit 0 ignored, the rest wraps at the chip RAM size.
-    private const uint EvenChipMask = AmigaProfile.ChipRamBytes - 2;
+    private uint _evenChipMask = AmigaProfile.ChipRamBytes - 2;
+    private int _ecsHeight;
+    private bool _ecsOverrideSize;
+    private int _ecsWidth;
+    internal bool IsEcs { get; set; }
 
     private byte[] _chipRam = [];
     private ushort _con0, _con1, _afwm = 0xFFFF, _alwm = 0xFFFF;
@@ -36,7 +40,11 @@ public sealed class AmigaBlitter
     /// <summary>True for line mode and single-channel area blits (e.g. D-only clear), which leave ~50% idle DMA cycles for the CPU even under BLTPRI=1.</summary>
     internal bool UsesHalfBusBandwidth => _lineMode || ((_con0 & 0x0F00) is 0x0100 or 0x0200 or 0x0400 or 0x0800);
 
-    internal void Attach(byte[] chipRam) => _chipRam = chipRam;
+    internal void Attach(byte[] chipRam)
+    {
+        _chipRam = chipRam;
+        _evenChipMask = chipRam.Length >= 2 ? (uint)(chipRam.Length - 2) : 0;
+    }
 
     /// <summary>Handles the blitter registers; false for any other offset. A BLTSIZE write starts the blit when DMA allows.</summary>
     public bool WriteRegister(ushort offset, ushort value, ushort dmacon)
@@ -55,7 +63,19 @@ public sealed class AmigaBlitter
             case 0x052: _ptA = (_ptA & 0xFFFF0000) | value; return true;
             case 0x054: _ptD = (_ptD & 0xFFFF) | ((uint)value << 16); return true;
             case 0x056: _ptD = (_ptD & 0xFFFF0000) | value; return true;
-            case 0x058: _size = value; _busy = true; _pending = true; DmaChanged(dmacon); return true;
+            case 0x058: _size = value; _ecsOverrideSize = false; _busy = true; _pending = true; DmaChanged(dmacon); return true;
+            case 0x05C:
+                if (!IsEcs) return false;
+                _ecsHeight = value & 0x7FFF;
+                return true;
+            case 0x05E:
+                if (!IsEcs) return false;
+                _ecsWidth = value & 0x07FF;
+                _ecsOverrideSize = true;
+                _busy = true;
+                _pending = true;
+                DmaChanged(dmacon);
+                return true;
             case 0x060: _modC = (short)(value & 0xFFFE); return true;
             case 0x062: _modB = (short)(value & 0xFFFE); return true;
             case 0x064: _modA = (short)(value & 0xFFFE); return true;
@@ -101,8 +121,8 @@ public sealed class AmigaBlitter
         _ptC = _ptB = _ptA = _ptD = 0;
         _modC = _modB = _modA = _modD = 0;
         _pending = _busy = false; _zero = true; _remaining = _stepCycles = 0;
-        _lineMode = _carry = _pendingD = _lineBlocked = false;
-        _height = _width = _row = _col = _cyclesPerStep = 0;
+        _lineMode = _carry = _pendingD = _lineBlocked = _ecsOverrideSize = false;
+        _height = _width = _row = _col = _cyclesPerStep = _ecsHeight = _ecsWidth = 0;
         _aPrev = _bPrev = _dValue = 0;
         _dAddr = 0;
     }
@@ -127,8 +147,10 @@ public sealed class AmigaBlitter
     private void Start()
     {
         _pending = false; _zero = true;
-        int height = (_size >> 6) & 0x3FF;
-        if (height == 0) height = 1024;
+        int height = _ecsOverrideSize
+            ? (_ecsHeight == 0 ? 32768 : _ecsHeight)
+            : ((_size >> 6) & 0x3FF);
+        if (!_ecsOverrideSize && height == 0) height = 1024;
         _row = 0;
         _col = 0;
         _pendingD = false;
@@ -146,8 +168,11 @@ public sealed class AmigaBlitter
         }
         else
         {
-            int width = _size & 0x3F;
-            if (width == 0) width = 64;
+            int width = _ecsOverrideSize
+                ? (_ecsWidth == 0 ? 2048 : _ecsWidth)
+                : (_size & 0x3F);
+            if (!_ecsOverrideSize && width == 0) width = 64;
+            _ecsOverrideSize = false;
             _lineMode = false;
             _height = height;
             _width = width;
@@ -281,18 +306,18 @@ public sealed class AmigaBlitter
 
     private ushort ReadWord(uint address)
     {
-        int i = (int)(address & EvenChipMask);
+        int i = (int)(address & _evenChipMask);
         return (ushort)((_chipRam[i] << 8) | _chipRam[i + 1]);
     }
 
     private void WriteWord(uint address, ushort value)
     {
-        int i = (int)(address & EvenChipMask);
+        int i = (int)(address & _evenChipMask);
         _chipRam[i] = (byte)(value >> 8);
         _chipRam[i + 1] = (byte)value;
     }
 
-    private static uint Advance(uint pointer, uint delta) => (pointer + delta) & EvenChipMask;
+    private uint Advance(uint pointer, uint delta) => (pointer + delta) & _evenChipMask;
 
     private static uint Modulo(short modulo, bool desc) => desc ? 0u - (uint)(int)modulo : (uint)(int)modulo;
 

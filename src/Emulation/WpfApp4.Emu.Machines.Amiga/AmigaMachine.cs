@@ -27,7 +27,8 @@ public sealed class AmigaMachine : IMachineFrameDisplay
         AmigaBus bus = new(rom, profile, custom, ciaA, ciaB); Cpu68000 cpu = new(bus);
         AmigaMachineClock clock = new(bus, cpu);
         custom.Beam = clock;
-        custom.Paula.Attach(address => bus.ChipRam[(int)(address & (AmigaProfile.ChipRamBytes - 1))], (bit, active) => custom.SetInterruptSource(bit, active), bit => (custom.Intreq & (1 << bit)) != 0);
+        uint chipMask = (uint)(bus.ChipRam.Length - 1);
+        custom.Paula.Attach(address => bus.ChipRam[(int)(address & chipMask)], (bit, active) => custom.SetInterruptSource(bit, active), bit => (custom.Intreq & (1 << bit)) != 0);
         custom.Paula.SetAnalogFilterEnabled(true); // A500 fixed 4.42 kHz RC filter (360 ohm + 0.1 uF)
         custom.PaulaSerial.AttachInterrupt((bit, active) => custom.SetInterruptSource(bit, active));
         custom.Paula.Serial = custom.PaulaSerial;

@@ -896,7 +896,7 @@ public sealed class AmigaModuleTests
         }
     }
 
-    private static readonly string[] ProfileIds = ["a500-pal-512k", "a500-pal-1m"];
+    private static readonly string[] ProfileIds = ["a500-pal-512k", "a500-pal-1m", "a500plus-pal-1m", "a500plus-pal-2m"];
 
     private sealed class StubLocalization : ILocalizationService
     {

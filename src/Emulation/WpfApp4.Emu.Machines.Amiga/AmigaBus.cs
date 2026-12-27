@@ -27,7 +27,8 @@ public sealed class AmigaBus : IM68kBus, ICpuStallSource
     private bool _leftButton;
     private bool _joystickPort1Fire, _joystickPort2Fire;
     private readonly byte[] _rom;
-    private readonly byte[] _chipRam = new byte[AmigaProfile.ChipRamBytes];
+    private readonly byte[] _chipRam;
+    private readonly uint _chipRamMask;
     private readonly byte[] _slowRam;
     private readonly AmigaRtc? _rtc;
     private bool _busError;
@@ -38,9 +39,14 @@ public sealed class AmigaBus : IM68kBus, ICpuStallSource
         ArgumentNullException.ThrowIfNull(rom); ArgumentNullException.ThrowIfNull(profile);
         Custom = custom ?? throw new ArgumentNullException(nameof(custom)); CiaA = ciaA ?? throw new ArgumentNullException(nameof(ciaA)); CiaB = ciaB ?? throw new ArgumentNullException(nameof(ciaB));
         if (rom.Length is not (256 * 1024 or 512 * 1024)) throw new ArgumentException("Kickstart ROM must be 256 or 512 KiB.", nameof(rom));
+        if (profile.ChipRamSize is not (512 * 1024 or 1024 * 1024 or 2048 * 1024)) throw new ArgumentOutOfRangeException(nameof(profile));
         if (profile.SlowRamBytes is not (0 or 512 * 1024)) throw new ArgumentOutOfRangeException(nameof(profile));
-        _rom = rom.ToArray(); _slowRam = new byte[profile.SlowRamBytes];
-        _rtc = profile.SlowRamBytes > 0 ? new AmigaRtc() : null;
+        _rom = rom.ToArray();
+        _chipRam = new byte[profile.ChipRamSize];
+        _chipRamMask = (uint)(_chipRam.Length - 1);
+        _slowRam = new byte[profile.SlowRamBytes];
+        _rtc = profile.HasRtc || profile.SlowRamBytes > 0 ? new AmigaRtc() : null;
+        Custom.IsEcs = profile.Chipset == AmigaChipset.Ecs;
         Custom.Blitter.Attach(_chipRam);
         Custom.Floppy.Attach(_chipRam);
         CiaA.IrqChanged = active => Custom.SetInterruptSource(3, active);
@@ -60,8 +66,12 @@ public sealed class AmigaBus : IM68kBus, ICpuStallSource
     public AmigaFloppy Floppy => Custom.Floppy;
     /// <summary>Left button on CIA-A PA6 (port 1 fire), right on POTGOR; both read low while pressed.</summary>
     public void SetMouseButtons(bool left, bool right) { _leftButton = left; UpdateCiaAInputs(); Custom.RightMouseButton = right; }
-    public void SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire)
+    public void SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire) =>
+        SetJoystick(port, up, down, left, right, fire, fire2: false, fire3: false);
+
+    public void SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire, bool fire2, bool fire3 = false)
     {
+        Custom.SetJoystickExtraButtons(port, fire2, fire3);
         Custom.SetJoystickDirections(port, up, down, left, right);
         if (port == 1) _joystickPort1Fire = fire;
         else if (port == 2) _joystickPort2Fire = fire;
@@ -113,7 +123,7 @@ public sealed class AmigaBus : IM68kBus, ICpuStallSource
         if (address < ChipSpaceEnd)
             return OverlayEnabled
                 ? _rom[(int)(address % (uint)_rom.Length)]
-                : _chipRam[(int)(address & (AmigaProfile.ChipRamBytes - 1))];
+                : _chipRam[(int)(address & _chipRamMask)];
         if (address >= RomStart) return _rom[(int)((address - RomStart) % (uint)_rom.Length)];
         if (address < CiaSpaceStart || address >= ChipsetEnd) return 0xFF;
         if (address < SlowRamStart)
@@ -161,7 +171,7 @@ public sealed class AmigaBus : IM68kBus, ICpuStallSource
         {
             if (OverlayEnabled) { isChipBus = false; return _rom[(int)(address % (uint)_rom.Length)]; }
             isChipBus = true;
-            return _chipRam[(int)(address & (AmigaProfile.ChipRamBytes - 1))];
+            return _chipRam[(int)(address & _chipRamMask)];
         }
         if (address >= RomStart) { isChipBus = false; return _rom[(int)((address - RomStart) % (uint)_rom.Length)]; }
         if (address < CiaSpaceStart || address >= ChipsetEnd) { isChipBus = false; return 0xFF; }
@@ -180,7 +190,7 @@ public sealed class AmigaBus : IM68kBus, ICpuStallSource
         {
             if (OverlayEnabled) { isChipBus = false; return; }
             isChipBus = true;
-            _chipRam[(int)(address & (AmigaProfile.ChipRamBytes - 1))] = value;
+            _chipRam[(int)(address & _chipRamMask)] = value;
             return;
         }
         if (address < CiaSpaceStart || address >= ChipsetEnd) { isChipBus = false; return; }
