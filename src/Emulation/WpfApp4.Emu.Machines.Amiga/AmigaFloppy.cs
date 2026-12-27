@@ -9,7 +9,9 @@ public sealed record AmigaFloppySnapshot(byte Control, bool MotorDf0, bool Motor
     bool ChangedDf0, bool ChangedDf1, int Position, uint DmaAddress, ushort Length, bool Armed, bool Writing,
     bool AwaitingSync, byte LengthWrites, ushort Sync, ushort LastWord, bool ByteReady, bool WordEqual,
     bool WriteStarted = false, int WriteStart = 0, int WriteDrive = -1, int WriteTrack = 0, ulong WriteHash = 0,
-    byte[]? Track = null, uint WeakPrng = 0x9E3779B9u);
+    byte[]? Track = null, uint WeakPrng = 0x9E3779B9u,
+    bool MotorDf2 = false, bool MotorDf3 = false, int CylinderDf2 = 0, int CylinderDf3 = 0,
+    bool ChangedDf2 = true, bool ChangedDf3 = true);
 
 /// <summary>
 /// Internal drive DF0 and external DF1 of the Amiga (Hardware Reference Manual, chapter 5): the CIA-B drive lines, the
@@ -27,16 +29,17 @@ public sealed class AmigaFloppy
     public const int SyncFlag = 2;
     /// <summary>Returned by <see cref="ScanlineTick"/>: the disk DMA ended (DSKBLK).</summary>
     public const int BlockFlag = 4;
-    private const byte SelectDf0 = 0x08, SelectDf1 = 0x10, Step = 0x01, Direction = 0x02, Side = 0x04, Motor = 0x80;
+    public const int DriveCount = 4;
+    private const byte SelectDf0 = 0x08, Step = 0x01, Direction = 0x02, Side = 0x04, Motor = 0x80;
     private const byte Ready = 0x20, Track0 = 0x10, WriteProtect = 0x08, Changed = 0x04;
     private const int MaxCylinder = 79, Tracks = 2 * (MaxCylinder + 1);
     private uint _evenChipMask = AmigaProfile.ChipRamBytes - 2;
 
-    private readonly byte[]?[] _images = new byte[2][];
-    private readonly AmigaExtendedDisk?[] _extended = new AmigaExtendedDisk?[2];
-    private readonly byte[]?[]?[] _weakMasks = [null, null];
-    private readonly bool[] _writeProtected = new bool[2], _dirty = new bool[2], _motor = new bool[2], _changed = [true, true], _wroteSincePoll = new bool[2];
-    private readonly int[] _cylinder = new int[2], _mediumId = new int[2];
+    private readonly byte[]?[] _images = new byte[DriveCount][];
+    private readonly AmigaExtendedDisk?[] _extended = new AmigaExtendedDisk?[DriveCount];
+    private readonly byte[]?[]?[] _weakMasks = new byte[DriveCount][][];
+    private readonly bool[] _writeProtected = new bool[DriveCount], _dirty = new bool[DriveCount], _motor = new bool[DriveCount], _changed = [true, true, true, true], _wroteSincePoll = new bool[DriveCount];
+    private readonly int[] _cylinder = new int[DriveCount], _mediumId = new int[DriveCount];
     private byte[] _track = new byte[AmigaMfm.TrackBytes];
     private byte[]? _activeWeakMask;
     private byte[] _chipRam = [];
@@ -166,7 +169,7 @@ public sealed class AmigaFloppy
         byte previous = _control;
         _control = pins;
         int selected = SelectedDrive(pins);
-        for (int drive = 0; drive < 2; drive++)
+        for (int drive = 0; drive < DriveCount; drive++)
         {
             // The motor state is latched from /MTR when the drive's /SEL falls; changes of /MTR while selected do nothing.
             if ((previous & SelectBit(drive)) != 0 && (pins & SelectBit(drive)) == 0) _motor[drive] = (pins & Motor) == 0;
@@ -220,7 +223,7 @@ public sealed class AmigaFloppy
     {
         _lengthWrites = 0; _pointer = 0; _length = 0;
         _armed = _writing = _awaitingSync = _byteReady = _wordEqual = false;
-        _wroteSincePoll[0] = _wroteSincePoll[1] = false;
+        _wroteSincePoll[0] = _wroteSincePoll[1] = _wroteSincePoll[2] = _wroteSincePoll[3] = false;
         DropWrite();
         _sync = 0; _lastWord = 0;
         RecomputePins();
@@ -235,7 +238,8 @@ public sealed class AmigaFloppy
         return new(_control, _motor[0], _motor[1], _cylinder[0], _cylinder[1], _changed[0], _changed[1],
             _position, _pointer, _length, _armed, _writing, _awaitingSync, _lengthWrites, _sync, _lastWord, _byteReady, _wordEqual,
             _writeStarted, _writeStart, bound ? _writeDrive : -1, bound ? _writeTrack : 0, bound ? _writeHash : 0UL,
-            bound ? _track.AsSpan(0, _trackWords * 2).ToArray() : null, _weakPrng);
+            bound ? _track.AsSpan(0, _trackWords * 2).ToArray() : null, _weakPrng,
+            _motor[2], _motor[3], _cylinder[2], _cylinder[3], _changed[2], _changed[3]);
     }
 
     /// <summary>Restores the drive mechanics and DMA; media are not part of the state and stay as inserted.</summary>
@@ -244,19 +248,22 @@ public sealed class AmigaFloppy
         ArgumentNullException.ThrowIfNull(s);
         int selected = SelectedDrive(s.Control);
         int maxWords = AmigaMfm.TrackWords;
-        for (int drive = 0; drive < 2; drive++)
+        for (int drive = 0; drive < DriveCount; drive++)
         {
             if (_extended[drive] is { } ext)
                 maxWords = Math.Max(maxWords, ext.MaxTrackBytes / 2);
         }
         if ((uint)s.Position >= (uint)maxWords || (s.WriteStarted && (uint)s.WriteStart >= (uint)maxWords)
-            || (uint)s.CylinderDf0 > MaxCylinder || (uint)s.CylinderDf1 > MaxCylinder
-            || (uint)s.WriteTrack >= Tracks || s.WriteDrive < -1 || s.WriteDrive > 1
+            || (uint)s.CylinderDf0 > MaxCylinder || (uint)s.CylinderDf1 > MaxCylinder || (uint)s.CylinderDf2 > MaxCylinder || (uint)s.CylinderDf3 > MaxCylinder
+            || (uint)s.WriteTrack >= Tracks || s.WriteDrive < -1 || s.WriteDrive >= DriveCount
             || (s.Track is not null && (s.Track.Length != AmigaMfm.TrackBytes || s.WriteDrive < 0))
             || (s.Armed && (s.Length == 0 || s.Length > 0x3FFF)))
             throw new ArgumentException("Invalid Amiga floppy snapshot.", nameof(s));
-        _control = s.Control; _motor[0] = s.MotorDf0; _motor[1] = s.MotorDf1; _cylinder[0] = s.CylinderDf0; _cylinder[1] = s.CylinderDf1;
-        _changed[0] = s.ChangedDf0; _changed[1] = s.ChangedDf1; _position = s.Position; _pointer = s.DmaAddress; _length = s.Length;
+        _control = s.Control;
+        _motor[0] = s.MotorDf0; _motor[1] = s.MotorDf1; _motor[2] = s.MotorDf2; _motor[3] = s.MotorDf3;
+        _cylinder[0] = s.CylinderDf0; _cylinder[1] = s.CylinderDf1; _cylinder[2] = s.CylinderDf2; _cylinder[3] = s.CylinderDf3;
+        _changed[0] = s.ChangedDf0; _changed[1] = s.ChangedDf1; _changed[2] = s.ChangedDf2; _changed[3] = s.ChangedDf3;
+        _position = s.Position; _pointer = s.DmaAddress; _length = s.Length;
         _armed = s.Armed; _writing = s.Writing; _awaitingSync = s.AwaitingSync; _lengthWrites = s.LengthWrites; _sync = s.Sync;
         _lastWord = s.LastWord; _byteReady = s.ByteReady; _wordEqual = s.WordEqual;
         _weakPrng = s.WeakPrng == 0 ? 0x9E3779B9u : s.WeakPrng;
@@ -279,15 +286,15 @@ public sealed class AmigaFloppy
         RecomputePins();
     }
 
-    private static int CheckDrive(int drive) => (uint)drive <= 1 ? drive : throw new ArgumentOutOfRangeException(nameof(drive), "Only DF0 and DF1 are fitted.");
+    private static int CheckDrive(int drive) => (uint)drive < DriveCount ? drive : throw new ArgumentOutOfRangeException(nameof(drive), "Only DF0 through DF3 are fitted.");
 
-    private static byte SelectBit(int drive) => drive == 0 ? SelectDf0 : SelectDf1;
+    private static byte SelectBit(int drive) => (byte)(SelectDf0 << drive);
 
-    // ponytail: when both /SEL lines are low the lowest drive is the selected one; the real pair is not defined here.
+    // ponytail: when multiple /SEL lines are low the lowest drive is the selected one; the real combination is not defined here.
     private static int SelectedDrive(byte pins)
     {
         int selected = -1;
-        for (int drive = 1; drive >= 0; drive--) if ((pins & SelectBit(drive)) == 0) selected = drive;
+        for (int drive = DriveCount - 1; drive >= 0; drive--) if ((pins & SelectBit(drive)) == 0) selected = drive;
         return selected;
     }
 
@@ -355,8 +362,8 @@ public sealed class AmigaFloppy
         if (_selected >= 0)
         {
             int drive = _selected;
-            // The motor-off RDY is pulled low by the external drive only; the internal one leaves it high.
-            if (_motor[drive] || drive == 1) pins = (byte)(pins & ~Ready);
+            // The motor-off RDY is pulled low by external drives (DF1-DF3) only; the internal one leaves it high.
+            if (_motor[drive] || drive >= 1) pins = (byte)(pins & ~Ready);
             if (_cylinder[drive] == 0) pins = (byte)(pins & ~Track0);
             if (HasDisk(drive) && _writeProtected[drive]) pins = (byte)(pins & ~WriteProtect);
             if (_changed[drive]) pins = (byte)(pins & ~Changed);

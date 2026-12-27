@@ -214,7 +214,7 @@ public sealed class AmigaFloppyTests
     {
         AmigaFloppy floppy = Create().Bus.Floppy;
         Assert.Throws<ArgumentException>(() => floppy.Insert(0, new byte[901119], false));
-        Assert.Throws<ArgumentOutOfRangeException>(() => floppy.Insert(2, new byte[AmigaFloppy.ImageBytes], false));
+        Assert.Throws<ArgumentOutOfRangeException>(() => floppy.Insert(4, new byte[AmigaFloppy.ImageBytes], false));
     }
 
     [Fact]
