@@ -18,6 +18,7 @@ Indeks planów implementacji. Opis stanu działających funkcji znajduje się w 
 - [Plan nadrzędny uzupełnienia luk maszyn](2026-12-14-machine-gaps-implementation-plan.md) — priorytety dla całego katalogu 26 emulatorów, bramki uruchomienia i przekazania implementacji
 - [Zaległości z roadmapy emulacji](2026-12-17-emulation-roadmap-remaining.md) — otwarte zadania z etapów 0–3 i weryfikacja MCP UI
 - [Rodzina PC](pc/README.md)
+- [Klawiatura matrycowa — mapa klawiszy PC na maszyny emulowane](2026-12-21-klawiatury-macierze-design.md)
 
 ## Plany maszyn
 
