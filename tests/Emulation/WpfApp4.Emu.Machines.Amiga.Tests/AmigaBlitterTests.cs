@@ -706,6 +706,51 @@ public sealed class AmigaBlitterTests
         Assert.Equal(16, machine.Bus.TakeStallCycles(4));
     }
 
+    [Fact]
+    public void HalfBandwidthBlitUnderBltPri0RunsAtFullSpeed()
+    {
+        // D-only clear (CON0=0x01F0) uses only every second DMA slot (- D), so under BLTPRI=0
+        // Agnus never hits 3 consecutive Blitter bus cycles and does not throttle it to 3/4 speed.
+        AmigaMachine pri0 = Create(dmacon: 0x8240); // BLTPRI=0
+        AmigaMachine pri1 = Create(dmacon: 0x8640); // BLTPRI=1
+        Blit(pri0, con0: 0x01F0, con1: 0, size: (16 << 6) | 32); // 16 * 32 * 4 = 2048 cycles
+        Blit(pri1, con0: 0x01F0, con1: 0, size: (16 << 6) | 32);
+
+        pri0.Clock.Advance(AmigaProfile.CpuCyclesPerLine * 2);
+        pri1.Clock.Advance(AmigaProfile.CpuCyclesPerLine * 2);
+        Assert.Equal(pri1.Bus.Custom.Blitter.Capture().Remaining, pri0.Bus.Custom.Blitter.Capture().Remaining);
+        Assert.Equal(pri1.Bus.Custom.LastLineBlitterDmaSlots, pri0.Bus.Custom.LastLineBlitterDmaSlots);
+    }
+
+    [Fact]
+    public void AudioDmaSlotsOnlyCountLinesWithActualPaulaFetches()
+    {
+        // With AUD0..AUD3 enabled at period=1000 (one word fetch every ~4.4 scanlines),
+        // scanlines without a Paula DMA fetch should reserve 0 audio DMA slots instead of 4.
+        AmigaMachine machine = Create(dmacon: 0x820F); // DMAEN | AUD0..AUD3
+        for (int ch = 0; ch < 4; ch++)
+        {
+            ushort baseReg = (ushort)(0x0A0 + ch * 0x10);
+            SetPointer(machine, baseReg, 0x1000);
+            Write(machine, (ushort)(baseReg + 4), 100);  // AUDxLEN
+            Write(machine, (ushort)(baseReg + 6), 1000); // AUDxPER (~2000 CPU cycles/word = ~4.4 lines)
+            Write(machine, (ushort)(baseReg + 8), 64);   // AUDxVOL
+        }
+
+        int linesWithZeroAudio = 0;
+        int linesWithNonZeroAudio = 0;
+        for (int line = 0; line < 20; line++)
+        {
+            machine.Machine.Run(AmigaProfile.CpuCyclesPerLine, CancellationToken.None);
+            int slots = machine.Bus.Custom.LastLineAudioDmaSlots;
+            if (slots == 0) linesWithZeroAudio++;
+            else linesWithNonZeroAudio++;
+        }
+
+        Assert.True(linesWithZeroAudio > 0, "Expected scanlines without Paula fetches to report 0 audio DMA slots.");
+        Assert.True(linesWithNonZeroAudio > 0, "Expected scanlines with Paula fetches to report non-zero audio DMA slots.");
+    }
+
     private static AmigaMachine Create(ushort dmacon = 0x8240)
     {
         byte[] rom = new byte[256 * 1024];

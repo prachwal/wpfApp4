@@ -117,8 +117,10 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
     {
         if (cycles <= 0 || maxBlitterCycles <= 0) return 0;
         int endTick = (int)Math.Min(AmigaProfile.CpuCyclesPerLine, lineStartTick + cycles);
-        bool bltPri = (_dmacon & 0x0400) != 0;
-        long available = DmaScheduler.CountAvailableBlitterCycles(lineStartTick, endTick, bltPri);
+        // Under BLTPRI=0 Agnus only yields every 4th slot after 3 consecutive Blitter bus cycles;
+        // half-bandwidth blits (D-only, single-channel, line mode) naturally leave idle slots and never hit 3 consecutive bus cycles.
+        bool fullBlitterRate = (_dmacon & 0x0400) != 0 || Blitter.UsesHalfBusBandwidth;
+        long available = DmaScheduler.CountAvailableBlitterCycles(lineStartTick, endTick, fullBlitterRate);
         long consumed = Math.Min(available, maxBlitterCycles);
         _lineBlitterCyclesConsumed += consumed;
         return consumed;
@@ -140,10 +142,11 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
 
     internal void AccountScanlineDma(int bitplaneSlots, int spriteSlots, int copperSlots, bool endOfFrame)
     {
-        DmaScheduler.UpdateSchedule(_dmacon, Floppy.DmaActive, spriteSlots, bitplaneSlots, copperSlots, Denise.FetchStartSlot, Denise.FetchWordsLores);
-        bool bltPri = (_dmacon & 0x0400) != 0;
+        byte activeAudioMask = Paula.TryConsumeLineAudioDmaMask(out byte paulaMask) ? paulaMask : (byte)0x0F;
+        DmaScheduler.UpdateSchedule(_dmacon, Floppy.DmaActive, spriteSlots, bitplaneSlots, copperSlots, Denise.FetchStartSlot, Denise.FetchWordsLores, activeAudioMask);
+        bool fullBlitterRate = (_dmacon & 0x0400) != 0 || Blitter.UsesHalfBusBandwidth;
         int freeForBlitter = DmaScheduler.FreeSlots;
-        int maxBlitterSlots = bltPri ? freeForBlitter : DmaScheduler.MaxBlitterSlotsPriority0;
+        int maxBlitterSlots = fullBlitterRate ? freeForBlitter : DmaScheduler.MaxBlitterSlotsPriority0;
         int blitterSlots = _lineBlitterCyclesConsumed > 0
             ? Math.Min(maxBlitterSlots, (int)((_lineBlitterCyclesConsumed + 1) / 2))
             : 0;

@@ -64,10 +64,10 @@ internal sealed class AmigaDmaScheduler
     public AmigaDmaSlotOwner GetSlotOwner(int slot) => (uint)slot < SlotsPerLine ? (AmigaDmaSlotOwner)_slots[slot] : AmigaDmaSlotOwner.Free;
 
     // perf-reviewed 2026-12-27: 0 B allocation; caches the base 227-slot schedule across identical scanlines.
-    public void UpdateSchedule(ushort dmacon, bool floppyDmaActive, int spriteSlots, int bitplaneSlots, int copperSlots, int ddfStart, int fetchWordsLores)
+    public void UpdateSchedule(ushort dmacon, bool floppyDmaActive, int spriteSlots, int bitplaneSlots, int copperSlots, int ddfStart, int fetchWordsLores, byte activeAudioMask = 0x0F)
     {
         int diskTarget = (dmacon & 0x0210) == 0x0210 && floppyDmaActive ? MaxDiskSlots : 0;
-        byte audioMask = (dmacon & 0x0200) != 0 ? (byte)(dmacon & 0x000F) : (byte)0;
+        byte audioMask = (dmacon & 0x0200) != 0 ? (byte)((dmacon & 0x000F) & activeAudioMask) : (byte)0;
         int spriteTarget = (dmacon & 0x0220) == 0x0220 ? Math.Clamp(spriteSlots, 0, MaxSpriteSlots) : 0;
         int bitplaneTarget = (dmacon & 0x0300) == 0x0300 ? Math.Max(0, bitplaneSlots) : 0;
         int copperTarget = (dmacon & 0x0280) == 0x0280 ? Math.Max(0, copperSlots) : 0;

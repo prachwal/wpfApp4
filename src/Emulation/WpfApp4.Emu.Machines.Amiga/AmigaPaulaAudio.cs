@@ -29,6 +29,8 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
     private long _cyclesUntilNextEvent;
     private double _clockRemainder;
     private ushort _dmacon, _adkcon;
+    private byte _lineAudioDmaMask;
+    private bool _clockedSinceLineEnd;
     private bool _filterEnabled, _analogFilterEnabled, _anyChannelActive;
     public AmigaPaulaSerial? Serial { get; set; }
     private double _analogLeft, _analogRight, _filteredLeft, _filteredRight;
@@ -65,6 +67,8 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
             if (c.DmaState != StateIdle || c.CpuActive) anyActive = true;
         }
         _anyChannelActive = anyActive;
+        _lineAudioDmaMask = 0;
+        _clockedSinceLineEnd = false;
         _cyclesUntilNextEvent = 0;
     }
     public void WriteRegister(ushort offset, ushort value)
@@ -93,12 +97,15 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
                 }
                 break;
         }
+        _lineAudioDmaMask = 0;
+        _clockedSinceLineEnd = false;
         _cyclesUntilNextEvent = 0;
     }
     // perf-reviewed 2026-12-27: idle channels take O(1) _anyChannelActive fast path with branch-avoided _lineCycleRemainder (0 B allocated); active channels step chronologically across scanline audio DMA slots and latched periods.
     public void Advance(long cycles)
     {
         if (cycles <= 0) return;
+        _clockedSinceLineEnd = true;
         if (Serial is { NeedsAdvance: true } serial) serial.Advance(cycles);
 
         if (!_anyChannelActive)
@@ -203,7 +210,9 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
 
         if (!_anyChannelActive)
         {
-            _cyclesUntilNextEvent = 0;
+            _lineAudioDmaMask = 0;
+        _clockedSinceLineEnd = false;
+        _cyclesUntilNextEvent = 0;
         }
         else
         {
@@ -266,6 +275,7 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
     {
         if (c.DmaState == StateDmaReq1)
         {
+            _lineAudioDmaMask |= (byte)(1 << index);
             c.NextWord = ReadChipWord(c.CurrentAddress);
             c.CurrentAddress += 2;
             c.WordsLeft--;
@@ -278,6 +288,7 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
 
         if (c.DmaState == StateDmaReq2)
         {
+            _lineAudioDmaMask |= (byte)(1 << index);
             c.Data = c.NextWord;
             FetchNextWord(c, index);
             c.ActivePeriod = c.Period;
@@ -292,6 +303,7 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
 
         if (c.DmaState is StatePlayHigh or StatePlayLow && c.DmaFetchRequested)
         {
+            _lineAudioDmaMask |= (byte)(1 << index);
             FetchNextWord(c, index);
         }
     }
@@ -460,6 +472,15 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
         _queueCount -= frames;
         return frames;
     }
+    internal bool TryConsumeLineAudioDmaMask(out byte mask)
+    {
+        if (!_clockedSinceLineEnd) { mask = 0; return false; }
+        mask = _lineAudioDmaMask;
+        _lineAudioDmaMask = 0;
+        _clockedSinceLineEnd = false;
+        return true;
+    }
+
     public ushort Dmacon => _dmacon;
     public bool FilterEnabled => _filterEnabled;
     public bool AnalogFilterEnabled => _analogFilterEnabled;
@@ -472,7 +493,7 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
             c.ModulatedVolume = 0; c.ModulatedPeriod = 0; c.ModulatePeriodTurn = false; c.ModulatedVolumeReady = false; c.ModulatedPeriodReady = false;
             c.DmaState = StateIdle; c.NextWord = 0; c.NextWordReady = false; c.DmaFetchRequested = false; c.ActivePeriod = 0; c.ActivePeriodCycles = 0;
         }
-        _queueRead = _queueWrite = _queueCount = 0; _lineCycleRemainder = 0; _cyclesUntilNextEvent = 0; _clockRemainder = 0; _analogLeft = _analogRight = _filteredLeft = _filteredRight = 0; _dmacon = _adkcon = 0; _anyChannelActive = false;
+        _queueRead = _queueWrite = _queueCount = 0; _lineCycleRemainder = 0; _cyclesUntilNextEvent = 0; _clockRemainder = 0; _analogLeft = _analogRight = _filteredLeft = _filteredRight = 0; _dmacon = _adkcon = 0; _lineAudioDmaMask = 0; _clockedSinceLineEnd = false; _anyChannelActive = false;
     }
     public void SetFilterEnabled(bool enabled) => _filterEnabled = enabled;
     public void SetAnalogFilterEnabled(bool enabled) => _analogFilterEnabled = enabled;
@@ -509,6 +530,8 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
             || _channels[1].DmaState != StateIdle || _channels[1].CpuActive
             || _channels[2].DmaState != StateIdle || _channels[2].CpuActive
             || _channels[3].DmaState != StateIdle || _channels[3].CpuActive;
+        _lineAudioDmaMask = 0;
+        _clockedSinceLineEnd = false;
         _cyclesUntilNextEvent = 0;
     }
 }
