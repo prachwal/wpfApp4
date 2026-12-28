@@ -17,7 +17,10 @@ public sealed partial class Cpu68000
             size = sizeCode switch { 0 => 1, 1 => 2, _ => 4 };
             var immediate = size switch { 1 => ReadImmediateByte(), 2 => FetchExtensionWord(), _ => FetchExtensionLong() };
             var mode = (opcode >> 3) & 7; var register = opcode & 7;
-            var destination = ReadEaOnce(mode, register, size, out var destinationAddress);
+            uint destinationAddress = uint.MaxValue;
+            var destination = Is68020 && operation == 6 && mode == 7 && register is 2 or 3
+                ? ReadEffectiveAddress(mode, register, size)
+                : ReadEaOnce(mode, register, size, out destinationAddress);
             if (_exceptionCycles != exceptionCyclesAtEntry) { cycles = 8 + EffectiveAddressCycles(mode, register, size); return true; }
             var result = operation switch
             {

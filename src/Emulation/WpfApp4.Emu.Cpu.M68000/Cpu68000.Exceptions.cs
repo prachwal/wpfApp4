@@ -113,6 +113,30 @@ public sealed partial class Cpu68000
                 var status = (ushort)((stackedInstruction & 0xFFE0) | (readCycle ? 0x10 : 0) | (byte)accessFunctionCode);
                 WriteWord(frame, status, M68kFunctionCode.SupervisorData);
             }
+            else if (Is68020)
+            {
+                var stackedPc = vector is 4 or 8 or 10 or 11 ? _instructionPc : _pc;
+                var vectorOffset = (ushort)(vector * 4);
+                if (vector is 5 or 6 or 7 or 9)
+                {
+                    // Format $2 (12 bytes): SR, PC, format/vector offset, instruction address
+                    _dataAddress[15] = unchecked(_dataAddress[15] - 12);
+                    var frame = _dataAddress[15];
+                    WriteWord(frame, oldSr, M68kFunctionCode.SupervisorData);
+                    WriteLong(frame + 2, stackedPc, M68kFunctionCode.SupervisorData);
+                    WriteWord(frame + 6, (ushort)(0x2000 | vectorOffset), M68kFunctionCode.SupervisorData);
+                    WriteLong(frame + 8, _instructionPc, M68kFunctionCode.SupervisorData);
+                }
+                else
+                {
+                    // Format $0 (8 bytes): SR, PC, format/vector offset
+                    _dataAddress[15] = unchecked(_dataAddress[15] - 8);
+                    var frame = _dataAddress[15];
+                    WriteWord(frame, oldSr, M68kFunctionCode.SupervisorData);
+                    WriteLong(frame + 2, stackedPc, M68kFunctionCode.SupervisorData);
+                    WriteWord(frame + 6, vectorOffset, M68kFunctionCode.SupervisorData);
+                }
+            }
             else
             {
                 _dataAddress[15] = unchecked(_dataAddress[15] - 4);
@@ -121,12 +145,13 @@ public sealed partial class Cpu68000
                 _dataAddress[15] = unchecked(_dataAddress[15] - 2);
                 WriteWord(_dataAddress[15], oldSr, M68kFunctionCode.SupervisorData);
             }
-            _ssp = _dataAddress[15];
+            SyncStackPointer();
             if (!_shutdown)
             {
-                _pc = ReadLong((uint)(vector * 4), M68kFunctionCode.SupervisorProgram) & 0x00FF_FFFF;
-                _ird = ReadWord(_pc, M68kFunctionCode.SupervisorProgram);
-                _irc = ReadWord((_pc + 2) & 0x00FF_FFFF, M68kFunctionCode.SupervisorProgram);
+                var vectorAddress = Is68020 ? (_vbr + (uint)(vector * 4)) & 0x00FF_FFFF : (uint)(vector * 4);
+                _pc = ReadLong(vectorAddress, M68kFunctionCode.SupervisorProgram) & 0x00FF_FFFF;
+                _ird = ReadProgramWord(_pc);
+                _irc = ReadProgramWord((_pc + 2) & 0x00FF_FFFF);
                 _prefetchValid = !_shutdown;
             }
         }

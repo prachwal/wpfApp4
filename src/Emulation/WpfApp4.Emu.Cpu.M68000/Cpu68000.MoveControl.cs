@@ -84,6 +84,7 @@ public sealed partial class Cpu68000
             var displacement = (int)(sbyte)opcode;
             var branchBase = _pc;
             if ((byte)opcode == 0) displacement = (short)FetchExtensionWord();
+            else if (Is68020 && (byte)opcode == 0xFF) displacement = (int)FetchExtensionLong();
             if (condition == 1)
             {
                 PushLong(_pc);
@@ -157,11 +158,11 @@ public sealed partial class Cpu68000
     {
         _pc = address;
         var exceptionCycles = _exceptionCycles;
-        var instruction = ReadWord(_pc, CurrentProgramFunctionCode);
+        var instruction = ReadProgramWord(_pc);
         if (_exceptionCycles != exceptionCycles) return;
         _pc &= 0x00FF_FFFF;
         _ird = instruction;
-        var prefetched = ReadWord((_pc + 2) & 0x00FF_FFFF, CurrentProgramFunctionCode);
+        var prefetched = ReadProgramWord((_pc + 2) & 0x00FF_FFFF);
         if (_exceptionCycles != exceptionCycles) return;
         _irc = prefetched;
         _prefetchValid = true;
@@ -170,10 +171,10 @@ public sealed partial class Cpu68000
     private void RefillPrefetch()
     {
         var exceptionCycles = _exceptionCycles;
-        var instruction = ReadWord(_pc, CurrentProgramFunctionCode);
+        var instruction = ReadProgramWord(_pc);
         if (_exceptionCycles != exceptionCycles) return;
         _ird = instruction;
-        var prefetched = ReadWord((_pc + 2) & 0x00FF_FFFF, CurrentProgramFunctionCode);
+        var prefetched = ReadProgramWord((_pc + 2) & 0x00FF_FFFF);
         if (_exceptionCycles != exceptionCycles) return;
         _irc = prefetched;
         _prefetchValid = true;

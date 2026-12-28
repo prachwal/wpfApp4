@@ -145,7 +145,7 @@ public sealed partial class Cpu68000
             var sourceAddressBefore = _dataAddress[sourceAddressRegister];
             var exceptionCyclesAtEntry = _exceptionCycles;
             var sourceAddress = DecodeEffectiveAddress(4, sourceRegister, size);
-            if (size == 4 && (sourceAddress & 1) != 0)
+            if (size == 4 && (sourceAddress & 1) != 0 && !Is68020)
             {
                 RaiseAddressError(unchecked(sourceAddress + 2), false, CurrentDataFunctionCode);
                 source = 0;
@@ -165,7 +165,7 @@ public sealed partial class Cpu68000
             var destinationAddressBefore = _dataAddress[destinationAddressRegister];
             exceptionCyclesAtEntry = _exceptionCycles;
             var destinationAddress = DecodeEffectiveAddress(4, destinationRegister, size);
-            if (size == 4 && (destinationAddress & 1) != 0)
+            if (size == 4 && (destinationAddress & 1) != 0 && !Is68020)
             {
                 RaiseAddressError(unchecked(destinationAddress + 2), false, CurrentDataFunctionCode);
                 destination = 0;
@@ -304,17 +304,22 @@ public sealed partial class Cpu68000
             return true;
         }
 
-        if (size == 0 || !IsDataAlterable(mode, register)) { cycles = 0; return false; }
+        var isTst = operation == 0x4A00;
+        var validEa = IsDataAlterable(mode, register)
+            || (Is68020 && isTst && (mode == 1 && size != 1 || mode == 7 && register <= 4));
+        if (size == 0 || !validEa) { cycles = 0; return false; }
         var isClr = operation == 0x4200;
         var isNeg = operation == 0x4400;
         var isNegx = operation == 0x4000;
         var isNot = operation == 0x4600;
-        var isTst = operation == 0x4A00;
         if (!isClr && !isNeg && !isNegx && !isNot && !isTst) { cycles = 0; return false; }
 
         var previousZero = (_sr & ZeroFlag) != 0;
         var exceptionCyclesAtEntry = _exceptionCycles;
-        var operand = ReadEaOnce(mode, register, size, out var eaAddress);
+        uint eaAddress = uint.MaxValue;
+        var operand = Is68020 && isTst && mode == 7 && register is 2 or 3
+            ? ReadEffectiveAddress(mode, register, size)
+            : ReadEaOnce(mode, register, size, out eaAddress);
         if (_exceptionCycles != exceptionCyclesAtEntry)
         {
             cycles = (size == 4 ? 0 : 4) + EffectiveAddressCycles(mode, register, size);

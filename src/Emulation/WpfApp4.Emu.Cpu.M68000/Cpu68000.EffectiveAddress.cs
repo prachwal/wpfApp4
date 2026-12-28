@@ -17,7 +17,7 @@ public sealed partial class Cpu68000
             7 when register == 0 => (uint)(int)(short)FetchExtensionWord(),
             7 when register == 1 => FetchExtensionLong(),
             7 when register == 2 => PcDisplacement(),
-            7 when register == 3 => IndexedAddress(_pc),
+            7 when register == 3 => IndexedAddress(_pc, CurrentProgramFunctionCode),
             _ => throw new ArgumentOutOfRangeException(nameof(mode), "EA mode does not address memory.")
         };
     }
@@ -54,7 +54,7 @@ public sealed partial class Cpu68000
         {
             case 1: WriteByte(address, (byte)value); break;
             case 2: WriteWord(address, (ushort)value); break;
-            case 4 when mode == 4 && _moveDestinationWrite && (address & 1) != 0:
+            case 4 when mode == 4 && _moveDestinationWrite && (address & 1) != 0 && !Is68020:
                 RaiseAddressError(unchecked(address + 2), true, CurrentDataFunctionCode);
                 break;
             case 4 when mode == 4: WriteLongPreDecrement(address, value); break;
@@ -90,12 +90,48 @@ public sealed partial class Cpu68000
         return _dataAddress[index];
     }
     private uint PcDisplacement() => unchecked(_pc + (uint)(int)(short)FetchExtensionWord());
-    private uint IndexedAddress(uint baseAddress)
+    private uint IndexedAddress(uint baseAddress, M68kFunctionCode? indirectFunctionCode = null)
     {
         var extension = FetchExtensionWord();
         var index = _dataAddress[((extension >> 12) & 7) + ((extension & 0x8000) != 0 ? 8 : 0)];
         if ((extension & 0x0800) == 0) index = (uint)(int)(short)index;
-        return unchecked(baseAddress + (uint)(int)(sbyte)extension + index);
+        if (!Is68020)
+        {
+            return unchecked(baseAddress + (uint)(int)(sbyte)extension + index);
+        }
+        var scale = (extension >> 9) & 3;
+        if ((extension & 0x0100) == 0)
+        {
+            return unchecked(baseAddress + (uint)(int)(sbyte)extension + (index << scale));
+        }
+        // Full format extension word (MC68EC020)
+        var baseSuppress = (extension & 0x0080) != 0;
+        var indexSuppress = (extension & 0x0040) != 0;
+        var bdSize = (extension >> 4) & 3;
+        var iis = extension & 7;
+        var bd = bdSize switch
+        {
+            2 => (uint)(int)(short)FetchExtensionWord(),
+            3 => FetchExtensionLong(),
+            _ => 0u
+        };
+        var baseValue = baseSuppress ? 0u : baseAddress;
+        var indexValue = indexSuppress ? 0u : (index << scale);
+        if (iis == 0)
+        {
+            return unchecked(baseValue + bd + indexValue);
+        }
+        var postIndexed = iis >= 5;
+        var odSize = postIndexed ? iis - 4 : iis;
+        var od = odSize switch
+        {
+            2 => (uint)(int)(short)FetchExtensionWord(),
+            3 => FetchExtensionLong(),
+            _ => 0u
+        };
+        var pointerAddress = postIndexed ? unchecked(baseValue + bd) : unchecked(baseValue + bd + indexValue);
+        var pointer = ReadLong(pointerAddress, indirectFunctionCode);
+        return postIndexed ? unchecked(pointer + indexValue + od) : unchecked(pointer + od);
     }
     private static uint SizeMask(int size) => size switch { 1 => 0xFF, 2 => 0xFFFF, _ => uint.MaxValue };
 }

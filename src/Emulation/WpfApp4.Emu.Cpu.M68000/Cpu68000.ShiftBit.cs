@@ -6,6 +6,10 @@ public sealed partial class Cpu68000
     {
         if ((opcode & 0xF000) == 0xE000)
         {
+            if (Is68020 && (opcode & 0xF8C0) == 0xE8C0)
+            {
+                return ExecuteBitfield(opcode, out cycles);
+            }
             var sizeCode = (opcode >> 6) & 3;
             if (sizeCode == 3)
             {

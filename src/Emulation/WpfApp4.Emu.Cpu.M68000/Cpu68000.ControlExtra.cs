@@ -174,6 +174,10 @@ public sealed partial class Cpu68000
                 RaiseException(8);
                 cycles = 34;
             }
+            else if (Is68020)
+            {
+                cycles = ExecuteRte68020();
+            }
             else
             {
                 var stack = _dataAddress[15];

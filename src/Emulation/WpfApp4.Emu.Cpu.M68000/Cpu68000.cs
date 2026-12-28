@@ -5,17 +5,35 @@ using WpfApp4.Emu.Abstractions.Debugging;
 
 namespace WpfApp4.Emu.Cpu.M68000;
 
-/// <summary>Instruction-level Motorola MC68000 core foundation.</summary>
+/// <summary>Motorola M68k CPU model selector.</summary>
+public enum M68kCpuModel
+{
+    Mc68000 = 0,
+    Mc68ec020 = 1
+}
+
+/// <summary>Instruction-level Motorola MC68000 / MC68EC020 core.</summary>
 public sealed partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatchRunner, ICpuShutdownState
 {
     private const ushort SupervisorBit = 0x2000;
+    private const ushort MasterBit = 0x1000;
+    private const ushort SrMask68000 = 0xA71F;
+    private const ushort SrMask68020 = 0xF71F;
     private readonly IBus _bus;
     private readonly IM68kBus? _m68kBus;
-    private readonly RegisterValue[] _registers = CreateRegisters();
+    private readonly M68kCpuModel _model;
+    private readonly RegisterValue[] _registers;
     private readonly uint[] _dataAddress = new uint[16];
     private uint _pc;
     private uint _usp;
     private uint _ssp;
+    private uint _isp;
+    private uint _msp;
+    private uint _vbr;
+    private uint _cacr;
+    private uint _caar;
+    private byte _sfc;
+    private byte _dfc;
     private ushort _sr;
     private ushort _ird;
     private ushort _irc;
@@ -32,15 +50,19 @@ public sealed partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatch
     private int _interruptLevel;
     private bool _interruptPending;
 
-    public Cpu68000(IBus bus)
+    public Cpu68000(IBus bus, M68kCpuModel model = M68kCpuModel.Mc68000)
     {
         ArgumentNullException.ThrowIfNull(bus);
         _bus = bus;
         _m68kBus = bus as IM68kBus;
+        _model = model;
+        _registers = CreateRegisters(model);
         Reset();
     }
 
-    public string Name => "Motorola 68000";
+    public M68kCpuModel Model => _model;
+    private bool Is68020 => _model == M68kCpuModel.Mc68ec020;
+    public string Name => Is68020 ? "Motorola 68EC020" : "Motorola 68000";
     public long TotalCycles => _totalCycles;
     public bool Halted => _halted;
     public bool Shutdown => _shutdown;
@@ -50,7 +72,9 @@ public sealed partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatch
     public void Reset()
     {
         Array.Clear(_dataAddress);
-        _usp = _ssp = 0;
+        _usp = _ssp = _isp = _msp = 0;
+        _vbr = _cacr = _caar = 0;
+        _sfc = _dfc = 0;
         _sr = 0x2700;
         _pc = 0;
         _totalCycles = 0;
@@ -61,11 +85,11 @@ public sealed partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatch
         _interruptPending = false;
         try
         {
-            _ssp = ReadLong(0, M68kFunctionCode.SupervisorProgram);
+            _isp = _ssp = ReadLong(0, M68kFunctionCode.SupervisorProgram);
             _dataAddress[15] = _ssp;
             _pc = ReadLong(4, M68kFunctionCode.SupervisorProgram) & 0x00FF_FFFF;
-            _ird = ReadWord(_pc, M68kFunctionCode.SupervisorProgram);
-            _irc = ReadWord((_pc + 2) & 0x00FF_FFFF, M68kFunctionCode.SupervisorProgram);
+            _ird = ReadProgramWord(_pc);
+            _irc = ReadProgramWord((_pc + 2) & 0x00FF_FFFF);
             _prefetchValid = true;
         }
         catch (IndexOutOfRangeException)
@@ -116,7 +140,7 @@ public sealed partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatch
             _ird = _irc;
             _pc = (_pc + 2) & 0x00FF_FFFF;
             _exceptionReturnPc = _pc;
-            _irc = ReadWord((_pc + 2) & 0x00FF_FFFF, CurrentProgramFunctionCode);
+            _irc = ReadProgramWord((_pc + 2) & 0x00FF_FFFF);
             if (_exceptionCycles != 0)
             {
                 _totalCycles += _exceptionCycles;
@@ -161,8 +185,40 @@ public sealed partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatch
         var vector = _m68kBus?.AcknowledgeInterrupt(level) ?? 0xFF;
         if (vector == 0xFF) vector = (byte)(24 + level);
         _halted = false;
-        RaiseExceptionFrame(vector, false, 0, false);
-        _sr = (ushort)((_sr & ~0x0700) | (level << 8));
+        if (Is68020 && Master)
+        {
+            var oldSr = _sr;
+            var vectorOffset = (ushort)(vector * 4);
+            // Push Format $0 frame on MSP (currently active A7)
+            _dataAddress[15] = unchecked(_dataAddress[15] - 8);
+            var mspFrame = _dataAddress[15];
+            WriteWord(mspFrame + 6, vectorOffset, M68kFunctionCode.SupervisorData);
+            WriteLong(mspFrame + 2, _pc, M68kFunctionCode.SupervisorData);
+            WriteWord(mspFrame, oldSr, M68kFunctionCode.SupervisorData);
+            _msp = _dataAddress[15];
+            // Clear M bit (switching active A7 to ISP) and update interrupt mask / clear trace
+            _sr = (ushort)((_sr & ~(0x8000 | MasterBit | 0x0700)) | (level << 8));
+            _dataAddress[15] = _isp;
+            // Push Format $1 throwaway frame on ISP
+            _dataAddress[15] = unchecked(_dataAddress[15] - 8);
+            var ispFrame = _dataAddress[15];
+            WriteWord(ispFrame + 6, (ushort)(0x1000 | vectorOffset), M68kFunctionCode.SupervisorData);
+            WriteLong(ispFrame + 2, _pc, M68kFunctionCode.SupervisorData);
+            WriteWord(ispFrame, oldSr, M68kFunctionCode.SupervisorData);
+            _isp = _ssp = _dataAddress[15];
+            if (!_shutdown)
+            {
+                _pc = ReadLong((_vbr + vectorOffset) & 0x00FF_FFFF, M68kFunctionCode.SupervisorProgram) & 0x00FF_FFFF;
+                _ird = ReadProgramWord(_pc);
+                _irc = ReadProgramWord((_pc + 2) & 0x00FF_FFFF);
+                _prefetchValid = !_shutdown;
+            }
+        }
+        else
+        {
+            RaiseExceptionFrame(vector, false, 0, false);
+            _sr = (ushort)((_sr & ~0x0700) | (level << 8));
+        }
         _interruptLevel = 0;
         _irq = false;
         _interruptPending = false;
@@ -174,6 +230,13 @@ public sealed partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatch
     {
         "PC" => _pc, "SR" => _sr, "CCR" => _sr & 0x1F, "USP" => _usp, "SSP" => _ssp,
         "SP" => _dataAddress[15],
+        "VBR" when Is68020 => _vbr,
+        "CACR" when Is68020 => _cacr,
+        "CAAR" when Is68020 => _caar,
+        "SFC" when Is68020 => _sfc,
+        "DFC" when Is68020 => _dfc,
+        "MSP" when Is68020 => _msp,
+        "ISP" when Is68020 => _isp,
         _ when TryRegister(name, out var index) => _dataAddress[index],
         _ => throw new ArgumentException($"Unknown register: {name}.", nameof(name))
     };
@@ -190,8 +253,15 @@ public sealed partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatch
             case "SR": SetStatusRegister((ushort)value); break;
             case "CCR": _sr = (ushort)((_sr & 0xFFE0) | ((ushort)value & 0x1F)); break;
             case "USP": _usp = (uint)value; if (!Supervisor) _dataAddress[15] = _usp; break;
-            case "SSP": _ssp = (uint)value; if (Supervisor) _dataAddress[15] = _ssp; break;
+            case "SSP": _ssp = _isp = (uint)value; if (Supervisor && !Master) _dataAddress[15] = _ssp; break;
             case "SP": _dataAddress[15] = (uint)value; SyncStackPointer(); break;
+            case "VBR" when Is68020: _vbr = (uint)value; break;
+            case "CACR" when Is68020: _cacr = (uint)value & 0x0003; break;
+            case "CAAR" when Is68020: _caar = (uint)value; break;
+            case "SFC" when Is68020: _sfc = (byte)(value & 7); break;
+            case "DFC" when Is68020: _dfc = (byte)(value & 7); break;
+            case "MSP" when Is68020: _msp = (uint)value; if (Supervisor && Master) _dataAddress[15] = _msp; break;
+            case "ISP" when Is68020: _isp = _ssp = (uint)value; if (Supervisor && !Master) _dataAddress[15] = _isp; break;
             default:
                 if (!TryRegister(key, out var index)) throw new ArgumentException($"Unknown register: {name}.", nameof(name));
                 _dataAddress[index] = (uint)value;
@@ -202,13 +272,23 @@ public sealed partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatch
 
     public CpuSnapshot Capture()
     {
-        using var stream = new MemoryStream(96);
+        using var stream = new MemoryStream(Is68020 ? 128 : 96);
         using var writer = new BinaryWriter(stream, Encoding.UTF8, true);
         foreach (var value in _dataAddress) writer.Write(value);
         writer.Write(_pc); writer.Write(_usp); writer.Write(_ssp); writer.Write(_sr);
         writer.Write(_ird); writer.Write(_irc); writer.Write(_totalCycles);
         writer.Write(_halted); writer.Write(_shutdown); writer.Write(_irq); writer.Write(_interruptLevel);
         writer.Write(_prefetchValid);
+        if (Is68020)
+        {
+            writer.Write(_vbr);
+            writer.Write(_cacr);
+            writer.Write(_caar);
+            writer.Write(_msp);
+            writer.Write(_isp);
+            writer.Write(_sfc);
+            writer.Write(_dfc);
+        }
         return new CpuSnapshot(Name, 1, stream.ToArray());
     }
 
@@ -224,30 +304,70 @@ public sealed partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatch
         _totalCycles = reader.ReadInt64(); _halted = reader.ReadBoolean(); _shutdown = reader.ReadBoolean();
         _irq = reader.ReadBoolean(); _interruptLevel = reader.ReadInt32(); _interruptPending = _irq || _interruptLevel != 0;
         _prefetchValid = stream.Position < stream.Length && reader.ReadBoolean();
+        if (Is68020 && stream.Position < stream.Length)
+        {
+            _vbr = reader.ReadUInt32();
+            _cacr = reader.ReadUInt32();
+            _caar = reader.ReadUInt32();
+            _msp = reader.ReadUInt32();
+            _isp = reader.ReadUInt32();
+            _sfc = reader.ReadByte();
+            _dfc = reader.ReadByte();
+        }
+        else
+        {
+            _vbr = _cacr = _caar = _msp = 0;
+            _isp = _ssp;
+            _sfc = _dfc = 0;
+        }
         UpdateRegisters();
     }
 
     private bool Supervisor => (_sr & SupervisorBit) != 0;
+    private bool Master => Is68020 && (_sr & MasterBit) != 0;
     private M68kFunctionCode CurrentProgramFunctionCode => Supervisor ? M68kFunctionCode.SupervisorProgram : M68kFunctionCode.UserProgram;
     private M68kFunctionCode CurrentDataFunctionCode => Supervisor ? M68kFunctionCode.SupervisorData : M68kFunctionCode.UserData;
 
     private void SetStatusRegister(ushort value)
     {
         var wasSupervisor = Supervisor;
-        _sr = (ushort)(value & 0xA71F);
-        if (wasSupervisor == Supervisor) return;
-        if (wasSupervisor) { _ssp = _dataAddress[15]; _dataAddress[15] = _usp; }
-        else { _usp = _dataAddress[15]; _dataAddress[15] = _ssp; }
+        var wasMaster = Master;
+        _sr = (ushort)(value & (Is68020 ? SrMask68020 : SrMask68000));
+        var nowSupervisor = Supervisor;
+        var nowMaster = Master;
+        if (wasSupervisor == nowSupervisor && wasMaster == nowMaster) return;
+        if (!wasSupervisor) _usp = _dataAddress[15];
+        else if (wasMaster) _msp = _dataAddress[15];
+        else _isp = _ssp = _dataAddress[15];
+        if (!nowSupervisor) _dataAddress[15] = _usp;
+        else if (nowMaster) _dataAddress[15] = _msp;
+        else _dataAddress[15] = _isp;
     }
 
-    private void SyncStackPointer() { if (Supervisor) _ssp = _dataAddress[15]; else _usp = _dataAddress[15]; }
-
-    private static RegisterValue[] CreateRegisters()
+    private void SyncStackPointer()
     {
-        var result = new RegisterValue[19];
+        if (!Supervisor) _usp = _dataAddress[15];
+        else if (Master) _msp = _dataAddress[15];
+        else _isp = _ssp = _dataAddress[15];
+    }
+
+    private static RegisterValue[] CreateRegisters(M68kCpuModel model)
+    {
+        var is68020 = model == M68kCpuModel.Mc68ec020;
+        var result = new RegisterValue[is68020 ? 26 : 19];
         for (var i = 0; i < 8; i++) result[i] = new RegisterValue($"D{i}", 0, 32);
         for (var i = 0; i < 8; i++) result[8 + i] = new RegisterValue($"A{i}", 0, 32);
         result[16] = new RegisterValue("PC", 0, 24); result[17] = new RegisterValue("SR", 0, 16); result[18] = new RegisterValue("CCR", 0, 5);
+        if (is68020)
+        {
+            result[19] = new RegisterValue("VBR", 0, 32);
+            result[20] = new RegisterValue("CACR", 0, 32);
+            result[21] = new RegisterValue("CAAR", 0, 32);
+            result[22] = new RegisterValue("SFC", 0, 3);
+            result[23] = new RegisterValue("DFC", 0, 3);
+            result[24] = new RegisterValue("MSP", 0, 32);
+            result[25] = new RegisterValue("ISP", 0, 32);
+        }
         return result;
     }
 
@@ -257,6 +377,16 @@ public sealed partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatch
         _registers[16] = _registers[16] with { Value = _pc };
         _registers[17] = _registers[17] with { Value = _sr };
         _registers[18] = _registers[18] with { Value = _sr & 0x1F };
+        if (Is68020)
+        {
+            _registers[19] = _registers[19] with { Value = _vbr };
+            _registers[20] = _registers[20] with { Value = _cacr };
+            _registers[21] = _registers[21] with { Value = _caar };
+            _registers[22] = _registers[22] with { Value = _sfc };
+            _registers[23] = _registers[23] with { Value = _dfc };
+            _registers[24] = _registers[24] with { Value = _msp };
+            _registers[25] = _registers[25] with { Value = _isp };
+        }
     }
 
     private static bool TryRegister(string name, out int index)

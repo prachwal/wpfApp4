@@ -26,12 +26,18 @@ public static class Disassembler68000
         {
             var condition = (op >> 8) & 15;
             var displacement = (int)(sbyte)op;
-            if ((byte)op == 0) displacement = (short)Fetch16();
+            var branchBase = cursor;
+            if ((byte)op == 0)
+            {
+                displacement = (short)Fetch16();
+                branchBase = cursor;
+            }
             else if ((byte)op == 0xFF) displacement = (int)Fetch32();
             mnemonic = condition == 0 ? "BRA" : condition == 1 ? "BSR" : "B" + Conditions[condition];
-            operands = $"${(cursor + displacement) & 0x00FF_FFFF:X6}";
-            if ((byte)op != 0) mnemonic += ".S";
-            else mnemonic += ".W";
+            operands = $"${(branchBase + displacement) & 0x00FF_FFFF:X6}";
+            if ((byte)op == 0) mnemonic += ".W";
+            else if ((byte)op == 0xFF) mnemonic += ".L";
+            else mnemonic += ".S";
         }
         else if ((op & 0xF100) == 0x7000)
         {
@@ -61,9 +67,95 @@ public static class Disassembler68000
         }
         else if ((op & 0xFFF0) == 0x4E40) { mnemonic = "TRAP"; operands = $"#${op & 15:X1}"; }
         else if ((op & 0xFFF8) == 0x4E50) { mnemonic = "LINK"; operands = $"A{op & 7},#${Fetch16():X4}"; }
+        else if ((op & 0xFFF8) == 0x4808) { mnemonic = "LINK.L"; operands = $"A{op & 7},#${Fetch32():X8}"; }
         else if ((op & 0xFFF8) == 0x4E58) { mnemonic = "UNLK"; operands = $"A{op & 7}"; }
         else if ((op & 0xFFF8) == 0x4E60) { mnemonic = "MOVE"; operands = $"A{op & 7},USP"; }
         else if ((op & 0xFFF8) == 0x4E68) { mnemonic = "MOVE"; operands = $"USP,A{op & 7}"; }
+        else if (op == 0x4E74) { mnemonic = "RTD"; operands = $"#${Fetch16():X4}"; }
+        else if (op is 0x4E7A or 0x4E7B)
+        {
+            var ext = Fetch16();
+            var reg = ((ext >> 12) & 0xF) is var r && r < 8 ? $"D{r}" : $"A{r - 8}";
+            var rc = (ext & 0x0FFF) switch
+            {
+                0x000 => "SFC", 0x001 => "DFC", 0x002 => "CACR",
+                0x800 => "USP", 0x801 => "VBR", 0x802 => "CAAR",
+                0x803 => "MSP", 0x804 => "ISP",
+                var code => $"#${code:X3}"
+            };
+            mnemonic = "MOVEC";
+            operands = op == 0x4E7A ? $"{rc},{reg}" : $"{reg},{rc}";
+        }
+        else if ((op & 0xFFF8) == 0x49C0) { mnemonic = "EXTB.L"; operands = $"D{op & 7}"; }
+        else if ((op & 0xFFC0) == 0x42C0) { mnemonic = "MOVE"; operands = $"CCR,{EffectiveAddress(op & 0x3F, 2, ref cursor, readByte)}"; }
+        else if ((op & 0xFFC0) == 0x4C00)
+        {
+            var ext = Fetch16();
+            var signed = (ext & 0x0800) != 0;
+            var size64 = (ext & 0x0400) != 0;
+            var dl = (ext >> 12) & 7;
+            var dh = ext & 7;
+            var ea = EffectiveAddress(op & 0x3F, 4, ref cursor, readByte);
+            mnemonic = signed ? "MULS.L" : "MULU.L";
+            operands = size64 ? $"{ea},D{dh}:D{dl}" : $"{ea},D{dl}";
+        }
+        else if ((op & 0xFFC0) == 0x4C40)
+        {
+            var ext = Fetch16();
+            var signed = (ext & 0x0800) != 0;
+            var size64 = (ext & 0x0400) != 0;
+            var dq = (ext >> 12) & 7;
+            var dr = ext & 7;
+            var ea = EffectiveAddress(op & 0x3F, 4, ref cursor, readByte);
+            if (!size64 && dr != dq)
+            {
+                mnemonic = signed ? "DIVSL.L" : "DIVUL.L";
+                operands = $"{ea},D{dr}:D{dq}";
+            }
+            else
+            {
+                mnemonic = signed ? "DIVS.L" : "DIVU.L";
+                operands = size64 ? $"{ea},D{dr}:D{dq}" : $"{ea},D{dq}";
+            }
+        }
+        else if ((op & 0xF8C0) == 0xE8C0)
+        {
+            var ext = Fetch16();
+            var bfOp = (op >> 8) & 7;
+            mnemonic = bfOp switch
+            {
+                0 => "BFTST", 1 => "BFEXTU", 2 => "BFCHG", 3 => "BFEXTS",
+                4 => "BFCLR", 5 => "BFFFO", 6 => "BFSET", _ => "BFINS"
+            };
+            var ea = EffectiveAddress(op & 0x3F, 1, ref cursor, readByte);
+            var off = (ext & 0x0800) != 0 ? $"D{(ext >> 6) & 7}" : $"{(ext >> 6) & 31}";
+            var wid = (ext & 0x0020) != 0 ? $"D{ext & 7}" : $"{ext & 31}";
+            var field = $"{ea}{{{off}:{wid}}}";
+            var reg = $"D{(ext >> 12) & 7}";
+            operands = bfOp switch
+            {
+                1 or 3 or 5 => $"{field},{reg}",
+                7 => $"{reg},{field}",
+                _ => field
+            };
+        }
+        else if ((op & 0xF0F8) == 0x50F8 && (op & 7) is 2 or 3 or 4)
+        {
+            var cond = Conditions[(op >> 8) & 15];
+            var opmode = op & 7;
+            mnemonic = opmode switch
+            {
+                2 => $"TRAP{cond}.W",
+                3 => $"TRAP{cond}.L",
+                _ => $"TRAP{cond}"
+            };
+            operands = opmode switch
+            {
+                2 => $"#${Fetch16():X4}",
+                3 => $"#${Fetch32():X8}",
+                _ => string.Empty
+            };
+        }
         else
         {
             (mnemonic, operands, size) = DecodeSimple(op, size, ref cursor, readByte, Fetch8, Fetch16);

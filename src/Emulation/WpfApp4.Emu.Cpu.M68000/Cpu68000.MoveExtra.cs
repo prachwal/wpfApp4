@@ -69,13 +69,31 @@ public sealed partial class Cpu68000
             return true;
         }
 
-        if ((opcode & 0xFFC0) == 0x40C0) // MOVE SR,<ea>; unprivileged on MC68000
+        if ((opcode & 0xFFC0) == 0x40C0) // MOVE SR,<ea>; unprivileged on MC68000, privileged on MC68EC020
         {
+            if (Is68020 && !Supervisor)
+            {
+                RaiseException(8);
+                cycles = 34;
+                return true;
+            }
             var mode = (opcode >> 3) & 7;
             var register = opcode & 7;
             if (!IsDataAlterable(mode, register)) return Unhandled(out cycles);
             var exceptionCyclesAtEntry = _exceptionCycles;
             WriteEffectiveAddress(mode, register, 2, _sr);
+            var effectiveAddressCycles = EffectiveAddressCycles(mode, register, 2);
+            cycles = (_exceptionCycles != exceptionCyclesAtEntry ? 4 : mode == 0 ? 6 : 8) + effectiveAddressCycles;
+            return true;
+        }
+
+        if (Is68020 && (opcode & 0xFFC0) == 0x42C0) // MOVE CCR,<ea>; unprivileged on MC68EC020
+        {
+            var mode = (opcode >> 3) & 7;
+            var register = opcode & 7;
+            if (!IsDataAlterable(mode, register)) return Unhandled(out cycles);
+            var exceptionCyclesAtEntry = _exceptionCycles;
+            WriteEffectiveAddress(mode, register, 2, (ushort)(_sr & 0x1F));
             var effectiveAddressCycles = EffectiveAddressCycles(mode, register, 2);
             cycles = (_exceptionCycles != exceptionCyclesAtEntry ? 4 : mode == 0 ? 6 : 8) + effectiveAddressCycles;
             return true;
