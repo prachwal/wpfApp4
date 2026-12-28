@@ -947,10 +947,19 @@ public sealed partial class AmigaDenise
         if (stop < start) stop = 0xD8;
         _fetchStartReg = start;
         int mult = BplFetchMultiplier;
-        int loresStep = 8 * mult;
-        int hiresStep = 4 * mult;
-        _fetchWordsLores = ((stop - start + loresStep - 1) / loresStep + 1) * mult;
-        _fetchWordsHires = ((stop - start + hiresStep - 1) / hiresStep + 1) * mult;
+        int gap = stop - start;
+        if (mult == 1)
+        {
+            _fetchWordsLores = (gap + 7) / 8 + 1;
+            _fetchWordsHires = 2 * _fetchWordsLores;
+        }
+        else
+        {
+            int loresStep = 8 * mult;
+            int hiresStep = 4 * mult;
+            _fetchWordsLores = ((gap + loresStep - 1) / loresStep + 1) * mult;
+            _fetchWordsHires = ((gap + hiresStep - 1) / hiresStep + 1) * mult;
+        }
     }
 
     private int FetchWords(bool hires) => hires ? _fetchWordsHires : _fetchWordsLores;
