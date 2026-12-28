@@ -19,11 +19,19 @@ public sealed partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatch
     private const ushort MasterBit = 0x1000;
     private const ushort SrMask68000 = 0xA71F;
     private const ushort SrMask68020 = 0xF71F;
+    private const int ICacheLineCount = 64;
+    private const uint ICacheInvalid = 0xFFFF_FFFFu;
+    private const uint CacrEnable = 0x0001u;
+    private const uint CacrFreeze = 0x0002u;
+    private const uint CacrClearEntry = 0x0004u;
+    private const uint CacrClearCache = 0x0008u;
     private readonly IBus _bus;
     private readonly IM68kBus? _m68kBus;
     private readonly M68kCpuModel _model;
     private readonly RegisterValue[] _registers;
     private readonly uint[] _dataAddress = new uint[16];
+    private readonly uint[]? _icacheTags;
+    private readonly ushort[]? _icacheData;
     private uint _pc;
     private uint _usp;
     private uint _ssp;
@@ -57,6 +65,11 @@ public sealed partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatch
         _m68kBus = bus as IM68kBus;
         _model = model;
         _registers = CreateRegisters(model);
+        if (model == M68kCpuModel.Mc68ec020)
+        {
+            _icacheTags = new uint[ICacheLineCount];
+            _icacheData = new ushort[ICacheLineCount * 2];
+        }
         Reset();
     }
 
@@ -75,6 +88,7 @@ public sealed partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatch
         _usp = _ssp = _isp = _msp = 0;
         _vbr = _cacr = _caar = 0;
         _sfc = _dfc = 0;
+        InvalidateInstructionCache();
         _sr = 0x2700;
         _pc = 0;
         _totalCycles = 0;
@@ -256,7 +270,7 @@ public sealed partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatch
             case "SSP": _ssp = _isp = (uint)value; if (Supervisor && !Master) _dataAddress[15] = _ssp; break;
             case "SP": _dataAddress[15] = (uint)value; SyncStackPointer(); break;
             case "VBR" when Is68020: _vbr = (uint)value; break;
-            case "CACR" when Is68020: _cacr = (uint)value & 0x0003; break;
+            case "CACR" when Is68020: WriteCacr((uint)value); break;
             case "CAAR" when Is68020: _caar = (uint)value; break;
             case "SFC" when Is68020: _sfc = (byte)(value & 7); break;
             case "DFC" when Is68020: _dfc = (byte)(value & 7); break;
@@ -320,6 +334,7 @@ public sealed partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatch
             _isp = _ssp;
             _sfc = _dfc = 0;
         }
+        InvalidateInstructionCache();
         UpdateRegisters();
     }
 

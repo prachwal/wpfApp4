@@ -550,11 +550,102 @@ public sealed class Cpu68020Tests
         Assert.Equal("MOVE CCR,D0", Dis(0x42C0).Text);
     }
 
+    [Fact]
+    public void InstructionCacheCachesProgramWordsAndRespectsClearAndFreeze()
+    {
+        // Program at 0x1000:
+        //   0x1000: MOVEQ #1,D0 (7001)  -- target of self-modifying check
+        //   0x1002: MOVEQ #2,D1 (7202)  -- shares 4-byte line with 0x1000
+        //   0x1004: RTS (4E75)
+        var (cpu, bus) = CreateCpu(0x7001, 0x7202, 0x4E75);
+        bus.WriteLong(0x0000_7FF8, 0x0000_1000); // not used directly; set SP for RTS loop via JMP/SUB
+        // Instead use a small loop at 0x2000 that jumps to 0x1000
+        cpu.SetRegister("CACR", 0x0001); // Enable cache (E=1, F=0)
+
+        // First run populates line 0x1000 (0x1000 and 0x1002)
+        cpu.SetRegister("PC", 0x1000);
+        cpu.Step();
+        cpu.Step();
+        Assert.Equal(1, cpu.GetRegister("D0"));
+        Assert.Equal(2, cpu.GetRegister("D1"));
+
+        var readsAfterFill = bus.ProgramWordReadCount;
+        // Overwrite RAM at 0x1000 and 0x1002; cache must still serve stale MOVEQ #1,D0 / MOVEQ #2,D1
+        bus.WriteWord(0x1000, 0x7009); // MOVEQ #9,D0
+        bus.WriteWord(0x1002, 0x7208); // MOVEQ #8,D1
+        cpu.SetRegister("D0", 0);
+        cpu.SetRegister("D1", 0);
+        cpu.SetRegister("PC", 0x1000);
+        cpu.Step();
+        cpu.Step();
+        Assert.Equal(1, cpu.GetRegister("D0"));
+        Assert.Equal(2, cpu.GetRegister("D1"));
+        Assert.Equal(readsAfterFill, bus.ProgramWordReadCount); // cache hits did not touch the bus
+
+        // Clear Entry (CE) for 0x1000 via CAAR + CACR=0x0005 (E=1, CE=1)
+        cpu.SetRegister("CAAR", 0x1000);
+        cpu.SetRegister("CACR", 0x0005);
+        Assert.Equal(0x0001, cpu.GetRegister("CACR")); // CE strobe is not latched
+        cpu.SetRegister("PC", 0x1000);
+        cpu.Step();
+        cpu.Step();
+        Assert.Equal(9, cpu.GetRegister("D0"));
+        Assert.Equal(8, cpu.GetRegister("D1"));
+
+        // Clear Cache (CI) via MOVEC D0,CACR with D0=0x0009 (E=1, CI=1)
+        bus.WriteWord(0x1000, 0x7007); // MOVEQ #7,D0
+        bus.WriteWord(0x1002, 0x7206); // MOVEQ #6,D1
+        bus.WriteWord(0x1004, 0x4E7B); // MOVEC D2,CACR
+        bus.WriteWord(0x1006, 0x2002);
+        bus.WriteWord(0x1008, 0x4E71); // NOP
+        cpu.SetRegister("D2", 0x0009); // E=1, CI=1
+        cpu.SetRegister("PC", 0x1004);
+        cpu.Step();
+        Assert.Equal(0x0001, cpu.GetRegister("CACR")); // CI strobe is not latched
+        cpu.SetRegister("PC", 0x1000);
+        cpu.Step();
+        cpu.Step();
+        Assert.Equal(7, cpu.GetRegister("D0"));
+        Assert.Equal(6, cpu.GetRegister("D1"));
+
+        // Freeze Cache (F=1, E=1 => CACR=0x0003): uncached line at 0x1100 must NOT be cached
+        bus.WriteWord(0x1100, 0x7003); // MOVEQ #3,D0
+        bus.WriteWord(0x1102, 0x7204); // MOVEQ #4,D1
+        cpu.SetRegister("CACR", 0x0003);
+        cpu.SetRegister("PC", 0x1100);
+        cpu.Step();
+        cpu.Step();
+        Assert.Equal(3, cpu.GetRegister("D0"));
+        Assert.Equal(4, cpu.GetRegister("D1"));
+
+        bus.WriteWord(0x1100, 0x7005); // MOVEQ #5,D0
+        bus.WriteWord(0x1102, 0x720A); // MOVEQ #10,D1
+        cpu.SetRegister("PC", 0x1100);
+        cpu.Step();
+        cpu.Step();
+        Assert.Equal(5, cpu.GetRegister("D0"));
+        Assert.Equal(10, cpu.GetRegister("D1"));
+
+        // Verify MC68000 ignores cache and always sees RAM writes
+        var bus00 = new TestBus();
+        bus00.WriteLong(0, InitialIsp);
+        bus00.WriteLong(4, ProgramBase);
+        bus00.WriteWord(ProgramBase, 0x7001);
+        var cpu00 = new Cpu68000(bus00, M68kCpuModel.Mc68000);
+        cpu00.Step();
+        Assert.Equal(1, cpu00.GetRegister("D0"));
+        bus00.WriteWord(ProgramBase, 0x7005);
+        cpu00.SetRegister("PC", ProgramBase);
+        cpu00.Step();
+        Assert.Equal(5, cpu00.GetRegister("D0"));
+    }
+
     private sealed class TestBus : IM68kBus
     {
         private readonly byte[] _memory = new byte[0x10000];
         public bool FaultOnOddWordAccess { get; set; }
         public int OddWordAccessCount { get; private set; }
+        public int ProgramWordReadCount { get; private set; }
 
         public byte Read(uint address) => _memory[address & 0xFFFF];
         public void Write(uint address, byte value) => _memory[address & 0xFFFF] = value;
@@ -563,6 +654,8 @@ public sealed class Cpu68020Tests
 
         public ushort ReadWordBigEndian(uint address, M68kFunctionCode functionCode)
         {
+            if (functionCode is M68kFunctionCode.SupervisorProgram or M68kFunctionCode.UserProgram)
+                ProgramWordReadCount++;
             if ((address & 1) != 0)
             {
                 OddWordAccessCount++;

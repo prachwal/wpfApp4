@@ -22,6 +22,37 @@ public sealed partial class Cpu68000
         address &= 0x00FF_FFFF;
         var fc = CurrentProgramFunctionCode;
         if ((address & 1) != 0) { RaiseAddressError(logicalAddress, false, fc); return 0; }
+        var icacheTags = _icacheTags;
+        if (icacheTags is not null && (_cacr & CacrEnable) != 0)
+        {
+            var index = (int)((address >> 2) & 0x3Fu);
+            var tag = address & 0x00FF_FFFCu;
+            var wordSlot = (index << 1) | (int)((address >> 1) & 1u);
+            if (icacheTags[index] == tag)
+            {
+                return _icacheData![wordSlot];
+            }
+            var exceptionCyclesAtEntry = _exceptionCycles;
+            var value = ReadProgramWordFromBus(address, fc);
+            if ((_cacr & CacrFreeze) == 0 && !_shutdown && _exceptionCycles == exceptionCyclesAtEntry)
+            {
+                var companionAddress = address ^ 2u;
+                var companion = ReadProgramWordFromBus(companionAddress, fc);
+                if (!_shutdown && _exceptionCycles == exceptionCyclesAtEntry)
+                {
+                    var icacheData = _icacheData!;
+                    icacheData[wordSlot] = value;
+                    icacheData[wordSlot ^ 1] = companion;
+                    icacheTags[index] = tag;
+                }
+            }
+            return value;
+        }
+        return ReadProgramWordFromBus(address, fc);
+    }
+
+    private ushort ReadProgramWordFromBus(uint address, M68kFunctionCode fc)
+    {
         ushort value;
         if (_bus is IDirectBigEndianRamBus direct && address + 1 < direct.DirectRamEnd && address + 1 < direct.DirectRam.Length)
             value = BinaryPrimitives.ReadUInt16BigEndian(direct.DirectRam.AsSpan((int)address, 2));

@@ -128,7 +128,7 @@ public sealed partial class Cpu68000
             {
                 case 0x000: _sfc = (byte)(value & 7); break;
                 case 0x001: _dfc = (byte)(value & 7); break;
-                case 0x002: _cacr = value & 0x0003; break; // clear strobe bits
+                case 0x002: WriteCacr(value); break; // EI/FI latched, CE/CI strobed
                 case 0x800: _usp = value; break;
                 case 0x801: _vbr = value; break;
                 case 0x802: _caar = value; break;
@@ -169,6 +169,27 @@ public sealed partial class Cpu68000
         }
         cycles = 12;
         return true;
+    }
+
+    private void WriteCacr(uint value)
+    {
+        if ((value & CacrClearCache) != 0)
+        {
+            InvalidateInstructionCache();
+        }
+        else if ((value & CacrClearEntry) != 0 && _icacheTags is not null)
+        {
+            _icacheTags[(int)((_caar >> 2) & 0x3Fu)] = ICacheInvalid;
+        }
+        _cacr = value & (CacrEnable | CacrFreeze);
+    }
+
+    private void InvalidateInstructionCache()
+    {
+        if (_icacheTags is not null)
+        {
+            Array.Fill(_icacheTags, ICacheInvalid);
+        }
     }
 
     private int ExecuteRte68020()
