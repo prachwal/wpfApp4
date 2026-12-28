@@ -276,10 +276,9 @@ public sealed class AmigaFloppyRawMfmTests
         badDataCrc[^1] ^= 0x01;
         Assert.Throws<InvalidDataException>(() => AmigaDmsDecoder.DecodeToAdf(badDataCrc));
 
-        // Heavy1 (mode 5) throws NotSupportedException with mode name
-        byte[] heavy1 = BuildDms((0, 5, (ushort)cyl0.Length, (ushort)cyl0.Length, cyl0));
-        NotSupportedException ex = Assert.Throws<NotSupportedException>(() => AmigaDmsDecoder.DecodeToAdf(heavy1));
-        Assert.Contains("HEAVY1", ex.Message);
+        // Unsupported compression mode throws InvalidDataException
+        byte[] unsupportedMode = BuildDms((0, 7, (ushort)cyl0.Length, (ushort)cyl0.Length, cyl0));
+        Assert.Throws<InvalidDataException>(() => AmigaDmsDecoder.DecodeToAdf(unsupportedMode));
 
         // Encrypted DMS throws NotSupportedException
         byte[] encrypted = (byte[])valid.Clone();

@@ -4,7 +4,7 @@ namespace WpfApp4.Emu.Machines.Amiga;
 
 /// <summary>
 /// Decodes Amiga Disk Masher System (.dms) archives into standard 901,120-byte ADF images.
-/// Supports compression modes 0 (NOCOMP), 1 (SIMPLE / RLE), 2 (QUICK), 3 (MEDIUM), and 4 (DEEP).
+/// Supports compression modes 0 (NOCOMP), 1 (SIMPLE / RLE), 2 (QUICK), 3 (MEDIUM), 4 (DEEP), 5 (HEAVY1), and 6 (HEAVY2).
 /// </summary>
 public static class AmigaDmsDecoder
 {
@@ -45,7 +45,10 @@ public static class AmigaDmsDecoder
         int quickLoc = 251;
         int mediumLoc = 0x3FBE;
         int deepLoc = 0x3FC4;
+        int heavyLoc = 0;
+        int heavyLastOffset = 0;
         DeepHuffman? deepHuffman = null;
+        HeavyHuffman? heavyHuffman = null;
 
         int offset = FileHeaderBytes;
         int trackBlocks = 0;
@@ -98,6 +101,8 @@ public static class AmigaDmsDecoder
                 mediumLoc = 0x3FBE;
                 deepLoc = 0x3FC4;
                 deepHuffman?.Reset();
+                heavyLoc = 0;
+                heavyLastOffset = 0;
             }
 
             Span<byte> dest = unpacked.AsSpan(0, unpkLen);
@@ -125,9 +130,15 @@ public static class AmigaDmsDecoder
                     FinishRle(tmp.AsSpan(0, rleLen), dest, rleLen != unpkLen);
                     break;
                 case 5:
-                    throw new NotSupportedException("DMS compression mode 5 (HEAVY1) is not supported.");
+                    heavyHuffman ??= new HeavyHuffman();
+                    UnpackHeavy(packed, tmp.AsSpan(0, rleLen), text, ref heavyLoc, ref heavyLastOffset, heavyHuffman, flags, isHeavy2: false);
+                    FinishRle(tmp.AsSpan(0, rleLen), dest, rleLen != unpkLen);
+                    break;
                 case 6:
-                    throw new NotSupportedException("DMS compression mode 6 (HEAVY2) is not supported.");
+                    heavyHuffman ??= new HeavyHuffman();
+                    UnpackHeavy(packed, tmp.AsSpan(0, rleLen), text, ref heavyLoc, ref heavyLastOffset, heavyHuffman, flags, isHeavy2: true);
+                    FinishRle(tmp.AsSpan(0, rleLen), dest, rleLen != unpkLen);
+                    break;
                 default:
                     throw new InvalidDataException($"Unsupported DMS compression mode {cmode}.");
             }
@@ -298,6 +309,52 @@ public static class AmigaDmsDecoder
         loc = (loc + 60) & TextMask;
     }
 
+    private static void UnpackHeavy(
+        ReadOnlySpan<byte> source,
+        Span<byte> destination,
+        byte[] text,
+        ref int loc,
+        ref int lastOffset,
+        HeavyHuffman huff,
+        byte flags,
+        bool isHeavy2)
+    {
+        int np = isHeavy2 ? 15 : 14;
+        int mask = isHeavy2 ? 0x1FFF : 0x0FFF;
+        BitReader bits = new(source);
+
+        if ((flags & 0x02) != 0)
+        {
+            huff.ReadCharTree(ref bits);
+            huff.ReadPosTree(ref bits, np);
+        }
+
+        int outPos = 0;
+        while (outPos < destination.Length)
+        {
+            int c = huff.DecodeChar(ref bits);
+            if (c < 256)
+            {
+                byte literal = (byte)c;
+                text[loc++ & mask] = literal;
+                destination[outPos++] = literal;
+            }
+            else
+            {
+                int len = c - 253;
+                int dist = huff.DecodePosition(ref bits, np, ref lastOffset);
+                int src = loc - dist - 1;
+                while (len-- > 0 && outPos < destination.Length)
+                {
+                    byte b = text[src++ & mask];
+                    text[loc++ & mask] = b;
+                    destination[outPos++] = b;
+                }
+            }
+        }
+        loc &= mask;
+    }
+
     private ref struct BitReader(ReadOnlySpan<byte> source)
     {
         private readonly ReadOnlySpan<byte> _source = source;
@@ -450,6 +507,138 @@ public static class AmigaDmsDecoder
             {
                 if ((k = _son[i]) >= TreeSize) _prnt[k] = i;
                 else _prnt[k] = _prnt[k + 1] = i;
+            }
+        }
+    }
+
+    // Static canonical Huffman decoder for DMS HEAVY1 (np=14, 4 KiB window) and HEAVY2 (np=15, 8 KiB window).
+    // Position symbol (np - 1) reuses the previous match offset without reading extra bits.
+    private sealed class HeavyHuffman
+    {
+        private const int CharCount = 510;
+        private const int MaxPosCount = 15;
+        private const int MaxBits = 16;
+
+        private readonly byte[] _charLens = new byte[CharCount];
+        private readonly byte[] _posLens = new byte[MaxPosCount];
+        private readonly CanonicalTable _charTable = new(CharCount);
+        private readonly CanonicalTable _posTable = new(MaxPosCount);
+
+        public void ReadCharTree(ref BitReader bits)
+        {
+            int n = bits.ReadBits(9);
+            if (n == 0)
+            {
+                _charTable.SetSingle(bits.ReadBits(9));
+                return;
+            }
+            if (n > CharCount)
+                throw new InvalidDataException($"Invalid DMS HEAVY character table size {n}.");
+            for (int i = 0; i < n; i++) _charLens[i] = (byte)bits.ReadBits(5);
+            Array.Clear(_charLens, n, CharCount - n);
+            _charTable.Build(_charLens, CharCount);
+        }
+
+        public void ReadPosTree(ref BitReader bits, int np)
+        {
+            int n = bits.ReadBits(5);
+            if (n == 0)
+            {
+                _posTable.SetSingle(bits.ReadBits(5));
+                return;
+            }
+            if (n > np)
+                throw new InvalidDataException($"Invalid DMS HEAVY position table size {n}.");
+            for (int i = 0; i < n; i++) _posLens[i] = (byte)bits.ReadBits(4);
+            Array.Clear(_posLens, n, MaxPosCount - n);
+            _posTable.Build(_posLens, np);
+        }
+
+        public int DecodeChar(ref BitReader bits) => _charTable.Decode(ref bits);
+
+        public int DecodePosition(ref BitReader bits, int np, ref int lastOffset)
+        {
+            int j = _posTable.Decode(ref bits);
+            if (j == np - 1)
+                return lastOffset;
+            int dist = j == 0 ? 0 : (1 << (j - 1)) | bits.ReadBits(j - 1);
+            lastOffset = dist;
+            return dist;
+        }
+
+        private sealed class CanonicalTable(int maxSymbols)
+        {
+            private readonly int[] _count = new int[MaxBits + 1];
+            private readonly int[] _firstCode = new int[MaxBits + 1];
+            private readonly int[] _firstSym = new int[MaxBits + 1];
+            private readonly int[] _symbols = new int[maxSymbols];
+            private int _maxLen;
+            private bool _isSingle;
+            private int _singleSymbol;
+
+            public void SetSingle(int symbol)
+            {
+                _isSingle = true;
+                _singleSymbol = symbol;
+                _maxLen = 0;
+            }
+
+            public void Build(ReadOnlySpan<byte> lengths, int symbolCount)
+            {
+                _isSingle = false;
+                Array.Clear(_count);
+                int maxLen = 0;
+                for (int i = 0; i < symbolCount; i++)
+                {
+                    int len = lengths[i];
+                    if (len > MaxBits)
+                        throw new InvalidDataException($"Invalid DMS HEAVY Huffman code length {len}.");
+                    if (len > 0)
+                    {
+                        _count[len]++;
+                        if (len > maxLen) maxLen = len;
+                    }
+                }
+                _maxLen = maxLen;
+                if (maxLen == 0)
+                {
+                    _isSingle = true;
+                    _singleSymbol = 0;
+                    return;
+                }
+
+                int code = 0;
+                int offset = 0;
+                for (int len = 1; len <= maxLen; len++)
+                {
+                    _firstCode[len] = code;
+                    _firstSym[len] = offset;
+                    offset += _count[len];
+                    code = (code + _count[len]) << 1;
+                }
+
+                Span<int> nextSym = stackalloc int[MaxBits + 1];
+                _firstSym.AsSpan().CopyTo(nextSym);
+                for (int sym = 0; sym < symbolCount; sym++)
+                {
+                    int len = lengths[sym];
+                    if (len > 0)
+                        _symbols[nextSym[len]++] = sym;
+                }
+            }
+
+            public int Decode(ref BitReader bits)
+            {
+                if (_isSingle) return _singleSymbol;
+                int code = 0;
+                for (int len = 1; len <= _maxLen; len++)
+                {
+                    code = (code << 1) | bits.ReadBits(1);
+                    int index = code - _firstCode[len];
+                    if (index >= 0 && index < _count[len])
+                        return _symbols[_firstSym[len] + index];
+                }
+                throw new InvalidDataException("Invalid DMS HEAVY Huffman code.");
             }
         }
     }
