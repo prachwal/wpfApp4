@@ -911,7 +911,7 @@ public sealed class AmigaModuleTests
         Assert.Equal(AmigaProfile.FrameCycles * 2, session.CurrentProfile.ProfileFrameCycles);
         Assert.Equal("Motorola 68EC020 + AGA custom chips", session.CpuArchitecture);
         Assert.InRange(1.0 / ((double)session.CurrentProfile.ProfileFrameCycles / session.ClockHz), 50.0, 50.2);
-        Assert.Equal([AmigaTrapdoorModule.None], Enum.GetValues<AmigaTrapdoorModule>().Where(session.CurrentProfile.IsTrapdoorModuleAllowed));
+        Assert.Equal(A1200TrapdoorModules, Enum.GetValues<AmigaTrapdoorModule>().Where(session.CurrentProfile.IsTrapdoorModuleAllowed));
 
         IReadOnlyList<CpuRegisterSnapshot> regs = session.ReadRegisters();
         Assert.Contains(regs, r => r.Name == "VBR" && r.BitWidth == 32);
@@ -921,6 +921,70 @@ public sealed class AmigaModuleTests
         Assert.InRange(expectedPeriod, 0.01996, 0.01998);
     }
 
+    [Fact]
+    public void A1200ViewModelExposesTrapdoorAndPcmciaOptionsAndPersistsInSaveState()
+    {
+        StubLocalization localization = new();
+        using AmigaEmulatorSession session = new(localization, () => null);
+        using AmigaViewModel viewModel = new(session, new StubSettings(), localization);
+
+        Assert.False(viewModel.IsPcmciaSupported);
+        Assert.True(viewModel.IsSideFastRamVisible);
+
+        Assert.True(session.SelectProfile("a1200-pal-2m"));
+        viewModel.SelectedTrapdoorModule = AmigaTrapdoorModule.None;
+        Assert.True(viewModel.IsPcmciaSupported);
+        Assert.False(viewModel.IsSideFastRamVisible);
+        Assert.Equal(A1200TrapdoorModules, viewModel.TrapdoorOptions);
+        Assert.Equal(A1200PcmciaOptions, viewModel.PcmciaOptions);
+
+        viewModel.SelectedTrapdoorModule = AmigaTrapdoorModule.Fast4MWithRtc;
+        viewModel.SelectedPcmciaCard = AmigaPcmciaCard.Sram2M;
+        Assert.Equal(4096, session.FastRamKiB);
+        Assert.Equal(2048, session.PcmciaRamKiB);
+        Assert.False(viewModel.IsPcmciaDisabledByFastRam);
+        Assert.Equal("Amiga_PcmciaSramReady", viewModel.PcmciaStatus);
+        Assert.Equal("Amiga_MemorySummaryWithPcmcia", viewModel.MemorySummary);
+
+        // Write sentinel byte into PCMCIA SRAM at $600000 and persist state.
+        AmigaMachine? machineBeforeSave = typeof(AmigaEmulatorSession)
+            .GetField("_machine", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .GetValue(session) as AmigaMachine;
+        Assert.NotNull(machineBeforeSave?.Bus.Pcmcia);
+        machineBeforeSave.Bus.Pcmcia.WriteMemoryByte(AmigaPcmciaSlot.CommonMemoryStart, 0xA5);
+        byte[] savedState = session.SaveState();
+
+        // Fast8MWithRtc suppresses PCMCIA due to address overlap at $600000-$9FFFFF.
+        viewModel.SelectedTrapdoorModule = AmigaTrapdoorModule.Fast8MWithRtc;
+        Assert.Equal(8192, session.FastRamKiB);
+        Assert.Equal(0, session.PcmciaRamKiB);
+        Assert.True(viewModel.IsPcmciaDisabledByFastRam);
+        Assert.Equal("Amiga_PcmciaDisabledByFastRam", viewModel.PcmciaStatus);
+
+        // Loading saved state restores expansion config and SRAM bytes.
+        session.LoadState(savedState);
+        Assert.Equal("a1200-pal-2m", session.SelectedProfileId);
+        Assert.Equal(AmigaTrapdoorModule.Fast4MWithRtc, session.TrapdoorModule);
+        Assert.Equal(AmigaZorroFastRamSize.None, session.SideFastRam);
+        Assert.Equal(AmigaPcmciaCard.Sram2M, session.PcmciaCard);
+        Assert.Equal(4096, session.FastRamKiB);
+        Assert.Equal(2048, session.PcmciaRamKiB);
+        Assert.False(session.IsPcmciaDisabledByFastRam);
+        Assert.Equal(0xA5, session.ReadMemory(AmigaPcmciaSlot.CommonMemoryStart, 1)[0]);
+
+        // Switching back to A500 resets incompatible trapdoor and PCMCIA options cleanly.
+        Assert.True(session.SelectProfile("a500-pal-512k"));
+        Assert.Equal(AmigaTrapdoorModule.None, session.TrapdoorModule);
+        Assert.Equal(AmigaPcmciaCard.None, session.PcmciaCard);
+        Assert.False(session.IsPcmciaSupported);
+        Assert.True(session.IsSideFastRamSupported);
+        Assert.Equal(0, session.PcmciaRamKiB);
+    }
+
+    private static readonly AmigaTrapdoorModule[] A1200TrapdoorModules =
+        [AmigaTrapdoorModule.None, AmigaTrapdoorModule.RtcOnly, AmigaTrapdoorModule.Fast4MWithRtc, AmigaTrapdoorModule.Fast8MWithRtc];
+    private static readonly AmigaPcmciaCard[] A1200PcmciaOptions =
+        [AmigaPcmciaCard.None, AmigaPcmciaCard.Sram1M, AmigaPcmciaCard.Sram2M, AmigaPcmciaCard.Sram4M];
     private static readonly string[] ProfileIds = ["a500-pal-512k", "a500-pal-1m", "a1000-pal-512k", "a500plus-pal-1m", "a500plus-pal-2m", "a600-pal-2m", "a1200-pal-2m"];
 
     private sealed class StubLocalization : ILocalizationService

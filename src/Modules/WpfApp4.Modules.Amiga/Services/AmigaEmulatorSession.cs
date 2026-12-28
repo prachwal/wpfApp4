@@ -22,7 +22,7 @@ public sealed record AmigaDiskSave(string Path, bool Writable, bool Dirty, byte[
 
 public sealed record AmigaSaveState(int Version, string ProfileId, long TotalCycles, AmigaMachineSnapshot Machine,
     AmigaDiskSave? Df0 = null, AmigaDiskSave? Df1 = null, long QueuedMouseX = 0, long QueuedMouseY = 0,
-    AmigaTrapdoorModule? Trapdoor = null, AmigaZorroFastRamSize? SideFastRam = null);
+    AmigaTrapdoorModule? Trapdoor = null, AmigaZorroFastRamSize? SideFastRam = null, AmigaPcmciaCard? PcmciaCard = null);
 
 /// <summary>
 /// Scoped A500 session. Guest execution is disabled until a local Kickstart ROM is found. DF0 and DF1 hold ADF files; the
@@ -47,6 +47,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     private AmigaProfile _profile = AmigaProfile.All[0];
     private AmigaTrapdoorModule _trapdoor;
     private AmigaZorroFastRamSize _sideFastRam;
+    private AmigaPcmciaCard _pcmciaCard;
     private AmigaMachine _machine;
     private byte[] _rom;
     private bool _hasRom;
@@ -214,19 +215,28 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     public AmigaProfile CurrentProfile => _profile;
     public AmigaTrapdoorModule TrapdoorModule => _trapdoor;
     public AmigaZorroFastRamSize SideFastRam => _sideFastRam;
+    public AmigaPcmciaCard PcmciaCard => _pcmciaCard;
+    public bool IsPcmciaSupported => _profile.HasPcmcia;
+    public bool IsSideFastRamSupported => !_profile.HasPcmcia;
+    public bool IsPcmciaDisabledByFastRam { get { lock (_sync) return _machine.Bus.Pcmcia?.IsSuppressedByFastRam ?? false; } }
+    public int PcmciaRamKiB { get { lock (_sync) return _machine.Bus.Pcmcia is { IsCardActive: true } p ? p.SramBytes / 1024 : 0; } }
     public int ChipRamKiB { get { lock (_sync) return _machine.Bus.ChipRam.Length / 1024; } }
     public int SlowRamKiB { get { lock (_sync) return _machine.Bus.SlowRam.Length / 1024; } }
     public int FastRamKiB { get { lock (_sync) return _machine.Bus.FastRam.Length / 1024; } }
-    public bool SetMemoryConfiguration(AmigaTrapdoorModule trapdoor, AmigaZorroFastRamSize fastRam)
+    public bool SetMemoryConfiguration(AmigaTrapdoorModule trapdoor, AmigaZorroFastRamSize fastRam, AmigaPcmciaCard pcmciaCard = AmigaPcmciaCard.None)
     {
         lock (_sync)
         {
+            if (trapdoor is AmigaTrapdoorModule.Fast4MWithRtc or AmigaTrapdoorModule.Fast8MWithRtc)
+                fastRam = AmigaZorroFastRamSize.None;
             if (!_profile.IsTrapdoorModuleAllowed(trapdoor)) return false;
             if (fastRam is not (AmigaZorroFastRamSize.None or AmigaZorroFastRamSize.Fast2M or AmigaZorroFastRamSize.Fast4M or AmigaZorroFastRamSize.Fast8M))
                 return false;
-            if (_trapdoor == trapdoor && _sideFastRam == fastRam) return true;
+            if (!_profile.IsPcmciaCardAllowed(pcmciaCard)) return false;
+            if (_trapdoor == trapdoor && _sideFastRam == fastRam && _pcmciaCard == pcmciaCard) return true;
             _trapdoor = trapdoor;
             _sideFastRam = fastRam;
+            _pcmciaCard = pcmciaCard;
             Rebuild();
             return true;
         }
@@ -239,6 +249,9 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
         {
             _profile = profile;
             if (!_profile.IsTrapdoorModuleAllowed(_trapdoor)) _trapdoor = AmigaTrapdoorModule.None;
+            if (!_profile.IsPcmciaCardAllowed(_pcmciaCard)) _pcmciaCard = AmigaPcmciaCard.None;
+            if (_profile.HasPcmcia && _trapdoor is AmigaTrapdoorModule.Fast4MWithRtc or AmigaTrapdoorModule.Fast8MWithRtc)
+                _sideFastRam = AmigaZorroFastRamSize.None;
             Rebuild();
         }
         return true;
@@ -355,7 +368,8 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
                 _queuedMouseX,
                 _queuedMouseY,
                 _trapdoor,
-                _sideFastRam));
+                _sideFastRam,
+                _pcmciaCard));
     }
 
     /// <summary>
@@ -425,7 +439,24 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
                     dirty[drive] = writable[drive] && ((keep[drive] && heldDirty[drive]) || disk.Dirty || FileDiffers(next[drive].Path!, disk.Contents));
                 }
 
-                AmigaMachine machine = AmigaMachine.Create(profile, rom);
+                AmigaTrapdoorModule trapdoor = state.Trapdoor is { } savedTrapdoor && profile.IsTrapdoorModuleAllowed(savedTrapdoor)
+                    ? savedTrapdoor
+                    : AmigaTrapdoorModule.None;
+                AmigaZorroFastRamSize sideFastRam = state.SideFastRam is { } savedFastRam
+                    && savedFastRam is (AmigaZorroFastRamSize.None or AmigaZorroFastRamSize.Fast2M or AmigaZorroFastRamSize.Fast4M or AmigaZorroFastRamSize.Fast8M)
+                    ? savedFastRam
+                    : AmigaZorroFastRamSize.None;
+                if (trapdoor is AmigaTrapdoorModule.Fast4MWithRtc or AmigaTrapdoorModule.Fast8MWithRtc)
+                    sideFastRam = AmigaZorroFastRamSize.None;
+                AmigaPcmciaCard pcmciaCard = state.PcmciaCard is { } savedPcmcia && profile.IsPcmciaCardAllowed(savedPcmcia)
+                    ? savedPcmcia
+                    : AmigaPcmciaCard.None;
+                AmigaMemoryConfiguration? memory = trapdoor == AmigaTrapdoorModule.None
+                    && sideFastRam == AmigaZorroFastRamSize.None
+                    && pcmciaCard == AmigaPcmciaCard.None
+                    ? null
+                    : new AmigaMemoryConfiguration(trapdoor, sideFastRam, pcmciaCard);
+                AmigaMachine machine = AmigaMachine.Create(profile, rom, memory);
                 // The disks go in before Restore: a write in progress is bound to the track of the disk in the drive when it is restored.
                 for (int drive = 0; drive < Drives; drive++)
                     if (disks[drive] is { } disk) machine.Bus.Floppy.InsertImage(drive, disk.Contents, !writable[drive], dirty[drive]);
@@ -434,6 +465,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
                     if (changed[drive]) machine.Bus.Floppy.MarkChanged(drive); // the guest sees a disk change
 
                 _profile = profile; _rom = rom; _hasRom = hasRom; _machine = machine; _disks = next;
+                _trapdoor = trapdoor; _sideFastRam = sideFastRam; _pcmciaCard = pcmciaCard;
                 _queuedMouseX = state.QueuedMouseX; _queuedMouseY = state.QueuedMouseY;
                 TotalCycles = state.TotalCycles; BreakpointHit = false; _frameVersion++;
                 committed = true;
@@ -584,9 +616,11 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     private void Rebuild()
     {
         byte[] rom = LoadRom(out bool hasRom);
-        AmigaMemoryConfiguration? memory = _trapdoor == AmigaTrapdoorModule.None && _sideFastRam == AmigaZorroFastRamSize.None
+        AmigaMemoryConfiguration? memory = _trapdoor == AmigaTrapdoorModule.None
+            && _sideFastRam == AmigaZorroFastRamSize.None
+            && _pcmciaCard == AmigaPcmciaCard.None
             ? null
-            : new AmigaMemoryConfiguration(_trapdoor, _sideFastRam);
+            : new AmigaMemoryConfiguration(_trapdoor, _sideFastRam, _pcmciaCard);
         AmigaMachine machine = AmigaMachine.Create(_profile, rom, memory);
         if (_hdfImage is not null && machine.Bus.GayleIde is { } ide)
             ide.Disk.AttachImage(_hdfImage);

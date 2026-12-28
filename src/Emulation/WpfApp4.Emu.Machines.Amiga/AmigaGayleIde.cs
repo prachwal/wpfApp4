@@ -39,6 +39,9 @@ public sealed class AmigaGayleIde
     public AmigaHardDisk Disk { get; } = new();
     public Action<bool>? IrqChanged { get; set; }
     public bool IrqAsserted => (_gayleIntReq & _gayleIntEna & IntIdeBit) != 0;
+    public bool IdeIrqPending => (_gayleIntReq & IntIdeBit) != 0;
+    public byte GayleIntReq => _gayleIntReq;
+    public byte GayleIntEna => _gayleIntEna;
 
     public byte ReadGayleId()
     {
@@ -52,6 +55,7 @@ public sealed class AmigaGayleIde
     public byte ReadByte(uint address)
     {
         uint offset = address & 0xFFFF;
+        if (offset < 0x4000) offset &= 0x1FFF;
         return offset switch
         {
             0x0000 => (byte)(ReadDataWord() >> 8),
@@ -64,9 +68,10 @@ public sealed class AmigaGayleIde
             0x001A or 0x001B => _driveHead,
             0x001E or 0x001F => ReadStatus(clearIrq: true),
             0x101A or 0x101B => ReadStatus(clearIrq: false),
-            0x8000 => _gayleIntReq,
-            0x9000 => _gayleIntEna,
-            0xA000 => _gayleConfig,
+            0x8000 => (byte)(_gayleIntReq & IntIdeBit),
+            0x9000 => _gayleIntReq,
+            0xA000 => _gayleIntEna,
+            0xB000 => _gayleConfig,
             _ => 0xFF
         };
     }
@@ -74,6 +79,7 @@ public sealed class AmigaGayleIde
     public void WriteByte(uint address, byte value)
     {
         uint offset = address & 0xFFFF;
+        if (offset < 0x4000) offset &= 0x1FFF;
         switch (offset)
         {
             case 0x0006 or 0x0007: _features = value; break;
@@ -88,14 +94,16 @@ public sealed class AmigaGayleIde
                 _deviceControl = value;
                 break;
             case 0x8000:
+                break;
+            case 0x9000:
                 _gayleIntReq = (byte)(_gayleIntReq & value);
                 NotifyIrq();
                 break;
-            case 0x9000:
+            case 0xA000:
                 _gayleIntEna = value;
                 NotifyIrq();
                 break;
-            case 0xA000:
+            case 0xB000:
                 _gayleConfig = value;
                 break;
         }

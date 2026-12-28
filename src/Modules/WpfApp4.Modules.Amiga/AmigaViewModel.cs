@@ -48,17 +48,21 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
         Serial.Dispose();
     }
     public string FirmwareStatus => _session.HasRom ? Loc.GetString("Amiga_RomReady") : Loc.GetString("Amiga_RomMissing");
+    public bool IsSideFastRamVisible => _session.IsSideFastRamSupported;
+    public bool IsPcmciaSupported => _session.IsPcmciaSupported;
     public IReadOnlyList<AmigaTrapdoorModule> TrapdoorOptions =>
         [.. Enum.GetValues<AmigaTrapdoorModule>().Where(m => _session.CurrentProfile.IsTrapdoorModuleAllowed(m))];
     public IReadOnlyList<AmigaZorroFastRamSize> FastRamOptions { get; } =
         [AmigaZorroFastRamSize.None, AmigaZorroFastRamSize.Fast2M, AmigaZorroFastRamSize.Fast4M, AmigaZorroFastRamSize.Fast8M];
+    public IReadOnlyList<AmigaPcmciaCard> PcmciaOptions =>
+        [.. Enum.GetValues<AmigaPcmciaCard>().Where(c => _session.CurrentProfile.IsPcmciaCardAllowed(c))];
     public AmigaTrapdoorModule SelectedTrapdoorModule
     {
         get => _session.TrapdoorModule;
         set
         {
             if (_session.TrapdoorModule == value) return;
-            if (_session.SetMemoryConfiguration(value, _session.SideFastRam))
+            if (_session.SetMemoryConfiguration(value, _session.SideFastRam, _session.PcmciaCard))
                 NotifyMemory();
         }
     }
@@ -68,16 +72,40 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
         set
         {
             if (_session.SideFastRam == value) return;
-            if (_session.SetMemoryConfiguration(_session.TrapdoorModule, value))
+            if (_session.SetMemoryConfiguration(_session.TrapdoorModule, value, _session.PcmciaCard))
                 NotifyMemory();
         }
     }
-    public string MemorySummary => Loc.Format("Amiga_MemorySummary", _session.ChipRamKiB, _session.SlowRamKiB, _session.FastRamKiB);
+    public AmigaPcmciaCard SelectedPcmciaCard
+    {
+        get => _session.PcmciaCard;
+        set
+        {
+            if (_session.PcmciaCard == value) return;
+            if (_session.SetMemoryConfiguration(_session.TrapdoorModule, _session.SideFastRam, value))
+                NotifyMemory();
+        }
+    }
+    public bool IsPcmciaDisabledByFastRam => _session.IsPcmciaDisabledByFastRam;
+    public string PcmciaStatus => _session.IsPcmciaDisabledByFastRam
+        ? Loc.GetString("Amiga_PcmciaDisabledByFastRam")
+        : _session.PcmciaRamKiB > 0
+            ? Loc.Format("Amiga_PcmciaSramReady", _session.PcmciaRamKiB)
+            : Loc.GetString("Amiga_PcmciaEmpty");
+    public string MemorySummary => _session.PcmciaRamKiB > 0
+        ? Loc.Format("Amiga_MemorySummaryWithPcmcia", _session.ChipRamKiB, _session.SlowRamKiB, _session.FastRamKiB, _session.PcmciaRamKiB)
+        : Loc.Format("Amiga_MemorySummary", _session.ChipRamKiB, _session.SlowRamKiB, _session.FastRamKiB);
     private void NotifyMemory()
     {
+        OnPropertyChanged(nameof(IsSideFastRamVisible));
+        OnPropertyChanged(nameof(IsPcmciaSupported));
         OnPropertyChanged(nameof(TrapdoorOptions));
+        OnPropertyChanged(nameof(PcmciaOptions));
         OnPropertyChanged(nameof(SelectedTrapdoorModule));
         OnPropertyChanged(nameof(SelectedFastRamSize));
+        OnPropertyChanged(nameof(SelectedPcmciaCard));
+        OnPropertyChanged(nameof(IsPcmciaDisabledByFastRam));
+        OnPropertyChanged(nameof(PcmciaStatus));
         OnPropertyChanged(nameof(MemorySummary));
     }
     protected override bool CanStepFrame => _session.HasRom;

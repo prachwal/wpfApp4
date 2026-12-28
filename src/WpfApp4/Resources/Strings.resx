@@ -3594,6 +3594,11 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Amiga_TrapdoorLabel" xml:space="preserve"><value>Trapdoor slot</value></data>
   <data name="Amiga_FastRamLabel" xml:space="preserve"><value>Side expansion (Zorro II Fast RAM)</value></data>
   <data name="Amiga_MemorySummary" xml:space="preserve"><value>Chip: {0} KiB · Slow: {1} KiB · Fast: {2} KiB</value></data>
+  <data name="Amiga_MemorySummaryWithPcmcia" xml:space="preserve"><value>Chip: {0} KiB · Slow: {1} KiB · Fast: {2} KiB · PCMCIA: {3} KiB</value></data>
+  <data name="Amiga_PcmciaLabel" xml:space="preserve"><value>PCMCIA slot (Gayle)</value></data>
+  <data name="Amiga_PcmciaEmpty" xml:space="preserve"><value>Empty slot</value></data>
+  <data name="Amiga_PcmciaSramReady" xml:space="preserve"><value>SRAM active at $600000 ({0} KiB)</value></data>
+  <data name="Amiga_PcmciaDisabledByFastRam" xml:space="preserve"><value>Disabled: &gt;4 MiB Fast RAM overlaps $600000–$9FFFFF</value></data>
   <data name="Amiga_HdfTitle" xml:space="preserve"><value>Hard Disk (Gayle IDE .hdf)</value></data>
   <data name="Amiga_InsertHdf" xml:space="preserve"><value>Attach HDF...</value></data>
   <data name="Amiga_HdfBrowseTitle" xml:space="preserve"><value>Select Amiga Hard Disk Image (.hdf)</value></data>

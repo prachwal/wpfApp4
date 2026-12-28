@@ -17,8 +17,15 @@
           <TextBlock Text="{Binding Loc[Amiga_MemoryHeader]}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,8" />
           <TextBlock Text="{Binding Loc[Amiga_TrapdoorLabel]}" Margin="0,0,0,4" />
           <ComboBox ItemsSource="{Binding TrapdoorOptions}" SelectedItem="{Binding SelectedTrapdoorModule}" Margin="0,0,0,8" />
-          <TextBlock Text="{Binding Loc[Amiga_FastRamLabel]}" Margin="0,0,0,4" />
-          <ComboBox ItemsSource="{Binding FastRamOptions}" SelectedItem="{Binding SelectedFastRamSize}" Margin="0,0,0,8" />
+          <StackPanel Visibility="{Binding IsSideFastRamVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <TextBlock Text="{Binding Loc[Amiga_FastRamLabel]}" Margin="0,0,0,4" />
+            <ComboBox ItemsSource="{Binding FastRamOptions}" SelectedItem="{Binding SelectedFastRamSize}" Margin="0,0,0,8" />
+          </StackPanel>
+          <StackPanel Visibility="{Binding IsPcmciaSupported, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <TextBlock Text="{Binding Loc[Amiga_PcmciaLabel]}" Margin="0,0,0,4" />
+            <ComboBox ItemsSource="{Binding PcmciaOptions}" SelectedItem="{Binding SelectedPcmciaCard}" Margin="0,0,0,4" />
+            <TextBlock Text="{Binding PcmciaStatus}" TextWrapping="Wrap" Margin="0,0,0,8" />
+          </StackPanel>
           <TextBlock Text="{Binding MemorySummary}" TextWrapping="Wrap" />
         </StackPanel>
       </Border>

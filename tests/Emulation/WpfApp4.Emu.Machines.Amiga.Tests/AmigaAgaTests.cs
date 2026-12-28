@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Cpu.M68000;
 
 namespace WpfApp4.Emu.Machines.Amiga.Tests;
@@ -649,8 +650,12 @@ public sealed class AmigaAgaTests
         Assert.Equal(AmigaProfile.FrameCycles * 2, profile.ProfileFrameCycles);
         Assert.InRange(profile.FramesPerSecond, 50.0, 50.2);
         Assert.True(profile.HasIde);
+        Assert.True(profile.HasPcmcia);
         Assert.Equal(2048 * 1024, profile.ChipRamSize);
         Assert.True(profile.IsTrapdoorModuleAllowed(AmigaTrapdoorModule.None));
+        Assert.True(profile.IsTrapdoorModuleAllowed(AmigaTrapdoorModule.RtcOnly));
+        Assert.True(profile.IsTrapdoorModuleAllowed(AmigaTrapdoorModule.Fast4MWithRtc));
+        Assert.True(profile.IsTrapdoorModuleAllowed(AmigaTrapdoorModule.Fast8MWithRtc));
         Assert.False(profile.IsTrapdoorModuleAllowed(AmigaTrapdoorModule.Slow512K));
         Assert.False(profile.IsTrapdoorModuleAllowed(AmigaTrapdoorModule.Chip1M));
 
@@ -708,5 +713,51 @@ public sealed class AmigaAgaTests
         AmigaMachine restored = AmigaMachine.Create(profile, rom);
         restored.Restore(snap);
         Assert.Equal(1, restored.Clock.ChipCycleRemainder);
+    }
+
+    [Fact]
+    public void A1200GayleSharesIntReqAndIntEnaBetweenIdeAndPcmcia()
+    {
+        AmigaProfile profile = AmigaProfile.All.Single(p => p.Id == "a1200-pal-2m");
+        byte[] rom = new byte[512 * 1024];
+        rom[1] = 7; rom[2] = 0xF0; rom[6] = 1; rom[0x100] = 0x60; rom[0x101] = 0xFE;
+        AmigaMemoryConfiguration config = new(AmigaTrapdoorModule.None, AmigaZorroFastRamSize.None, AmigaPcmciaCard.Sram1M);
+        AmigaMachine machine = AmigaMachine.Create(profile, rom, config);
+        AmigaBus bus = machine.Bus;
+        AmigaGayleIde ide = bus.GayleIde!;
+        AmigaPcmciaSlot pcmcia = bus.Pcmcia!;
+
+        ide.Disk.AttachImage(new byte[AmigaHardDisk.SectorBytes * 64]);
+
+        // Enable both IDE (bit 7) and PCMCIA card IRQ (bit 3 / 0x08) via shared $DAA000 (GAYLE_INTENA).
+        bus.WriteByte(AmigaGayleIde.IdeStart + 0xA000, 0x88, M68kFunctionCode.SupervisorData);
+        Assert.Equal(0x88, bus.ReadByte(AmigaGayleIde.IdeStart + 0xA000, M68kFunctionCode.SupervisorData));
+        Assert.Equal(0x80, ide.GayleIntEna & 0x80);
+        Assert.Equal(0x08, pcmcia.IntEna);
+
+        // Raise IDE IRQ via canonical $DA201E (IDENTIFY DEVICE).
+        bus.WriteByte(AmigaGayleIde.IdeStart + 0x201A, 0xA0, M68kFunctionCode.SupervisorData);
+        bus.WriteByte(AmigaGayleIde.IdeStart + 0x201E, 0xEC, M68kFunctionCode.SupervisorData);
+        Assert.True(ide.IdeIrqPending);
+        Assert.Equal(0x80, bus.ReadByte(AmigaGayleIde.IdeStart + 0x9000, M68kFunctionCode.SupervisorData));
+        Assert.Equal(0x80, bus.ReadByte(AmigaGayleIde.IdeStart + 0x8000, M68kFunctionCode.SupervisorData) & 0x80);
+        Assert.NotEqual(0, bus.Custom.ReadRegister(0x01E) & (1 << 3));
+
+        // Also raise PCMCIA IRQ bit 3 -> both bits visible in $DA9000.
+        pcmcia.RaiseCardIrq(0x08);
+        Assert.Equal(0x88, bus.ReadByte(AmigaGayleIde.IdeStart + 0x9000, M68kFunctionCode.SupervisorData));
+
+        // Clear only IDE bit 7 (write 0x7F to $DA9000) -> PCMCIA IRQ remains asserted on INTREQ bit 3.
+        bus.WriteByte(AmigaGayleIde.IdeStart + 0x9000, 0x7F, M68kFunctionCode.SupervisorData);
+        Assert.False(ide.IdeIrqPending);
+        Assert.True(pcmcia.IrqAsserted);
+        Assert.Equal(0x08, bus.ReadByte(AmigaGayleIde.IdeStart + 0x9000, M68kFunctionCode.SupervisorData));
+        Assert.NotEqual(0, bus.Custom.ReadRegister(0x01E) & (1 << 3));
+
+        // Write PCMCIA Reset space ($A40000) -> clears card IRQ bits 5..2, releasing INTREQ bit 3.
+        bus.WriteByte(AmigaPcmciaSlot.ResetSpaceStart, 0x00, M68kFunctionCode.SupervisorData);
+        Assert.False(pcmcia.IrqAsserted);
+        Assert.Equal(0x00, bus.ReadByte(AmigaGayleIde.IdeStart + 0x9000, M68kFunctionCode.SupervisorData));
+        Assert.Equal(0, bus.Custom.ReadRegister(0x01E) & (1 << 3));
     }
 }

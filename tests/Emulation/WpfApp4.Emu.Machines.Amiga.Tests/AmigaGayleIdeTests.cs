@@ -23,7 +23,7 @@ public sealed class AmigaGayleIdeTests
         ide.Disk.AttachImage(hdf);
         bool irqFired = false;
         ide.IrqChanged = active => irqFired |= active;
-        ide.WriteByte(AmigaGayleIde.IdeStart + 0x9000, 0x80); // enable IDE IRQ
+        ide.WriteByte(AmigaGayleIde.IdeStart + 0xA000, 0x80); // enable IDE IRQ
 
         // IDENTIFY DEVICE
         ide.WriteByte(AmigaGayleIde.IdeStart + 0x001A, 0xA0); // master
