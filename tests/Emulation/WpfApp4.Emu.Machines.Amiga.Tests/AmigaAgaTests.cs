@@ -810,4 +810,29 @@ public sealed class AmigaAgaTests
         Assert.True(ocsStall >= 400, $"OCS 68000 should stall when Copper saturates all even slots, got {ocsStall}.");
         Assert.InRange(agaStall, 0, 8);
     }
+
+    [Fact]
+    public void AgaHiresFmode3FetchWindowAlignsAtDisplayStart()
+    {
+        AmigaDenise denise = CreateBus(AmigaChipset.Aga).Custom.Denise;
+        byte[] chipRam = new byte[512 * 1024];
+
+        // Color 1 = white; single HiRes plane with leftmost pixel (bit 7 of byte 0) set.
+        SetAgaColor(denise, 1, 0xFFFF_FFFFu);
+        SetPlanePointer(denise, 0, 0x1000);
+        chipRam[0x1000] = 0x80;
+
+        // Standard AGA HiRes FMODE=3 (64-bit fetch) window used by Cuzco: DDFSTRT=$2C, DDFSTOP=$B4, DIW=$2981..$29C1.
+        denise.WriteRegister(0x1FC, 0x0003); // FMODE = 4x
+        denise.WriteRegister(0x08E, 0x2981); // DIWSTRT
+        denise.WriteRegister(0x090, 0x29C1); // DIWSTOP
+        denise.WriteRegister(0x092, 0x002C); // DDFSTRT
+        denise.WriteRegister(0x094, 0x00B4); // DDFSTOP
+        denise.WriteRegister(0x100, 0x9200); // HiRes, 1 bitplane
+        denise.RenderScanline(chipRam, 0, bitplaneDma: true);
+
+        // Leftmost fetched pixel must appear at frame dot 0 (no 64-dot left shift).
+        Assert.Equal(0xFFFF_FFFFu, denise.Frame[0]);
+        Assert.Equal(0xFF00_0000u, denise.Frame[1]);
+    }
 }

@@ -446,7 +446,8 @@ public sealed partial class AmigaDenise
     {
         if (dot <= 0) return 0;
         int unit = hires ? 1 : 2;
-        int fetchStart = (_fetchStartReg * 2 + (hires ? 9 : 17) - 0x81) * 2;
+        int hiresFmodeOffset = hires && IsAga ? ((_fmode & 3) switch { 0 => 0, 3 => 32, _ => 16 }) : 0;
+        int fetchStart = (_fetchStartReg * 2 + (hires ? 9 + hiresFmodeOffset : 17) - 0x81) * 2;
         int delta = dot - fetchStart;
         if (delta <= 0) return 0;
         int col = (delta / (8 * unit)) & ~1;
@@ -647,7 +648,8 @@ public sealed partial class AmigaDenise
         int bytes = words * 2;
         int unit = hires ? 1 : 2; // frame dots per pixel: a HiRes pixel is one dot, a LoRes pixel two
         // Frame dot of the first fetched pixel. The beam position $81 is frame dot 0 and H counts two dots per position.
-        int fetchStart = (_fetchStartReg * 2 + (hires ? 9 : 17) - 0x81) * 2;
+        int hiresFmodeOffset = hires && IsAga ? ((_fmode & 3) switch { 0 => 0, 3 => 32, _ => 16 }) : 0;
+        int fetchStart = (_fetchStartReg * 2 + (hires ? 9 + hiresFmodeOffset : 17) - 0x81) * 2;
 
         DrawPlanes(chipRam, output, hires, mode, planes, bytes, fetchStart, unit, startDot, endDot, pointers, originCols, ref hamHeld);
         DisplayWindowDots(out int left, out int right);
