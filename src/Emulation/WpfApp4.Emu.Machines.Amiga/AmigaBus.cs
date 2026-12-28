@@ -321,7 +321,8 @@ public sealed class AmigaBus : IM68kBus, ICpuStallSource
     {
         int accesses = _chipBusAccessCount;
         _chipBusAccessCount = 0;
-        return Custom.TakeChipBusStallCycles(accesses, cpuCycles) * _clockMultiplier;
+        long chipCycles = _clockMultiplier > 1 && cpuCycles > 0 ? Math.Max(1, cpuCycles / _clockMultiplier) : cpuCycles;
+        return Custom.TakeChipBusStallCycles(accesses, chipCycles) * _clockMultiplier;
     }
     public byte AcknowledgeInterrupt(int level) => 0xFF; // Custom interrupt sources remain asserted until guest clears INTREQ/CIA ICR.
     public AmigaBusSnapshot Capture() => new((byte[])_chipRam.Clone(), (byte[])_slowRam.Clone(), CiaA.Capture(), CiaB.Capture(), Custom.Capture(), Keyboard.Capture(), _joystickPort1Fire, _joystickPort2Fire, _rtc?.Capture(), _fastRam.Length > 0 ? (byte[])_fastRam.Clone() : null, _autoconfig?.Capture(), _pcmcia?.Capture());

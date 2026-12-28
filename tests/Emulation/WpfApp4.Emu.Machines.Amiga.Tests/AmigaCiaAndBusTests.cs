@@ -127,7 +127,9 @@ public sealed class AmigaCiaAndBusTests
         Assert.Equal(3, custom.InterruptLevel);
         custom.WriteRegister(AmigaCustomChips.IntenaOffset, 0x0020); // clear VERTB enable
         Assert.Equal(2, custom.InterruptLevel);
-        custom.WriteRegister(AmigaCustomChips.IntreqOffset, 0x0008); // clear PORTS request
+        custom.WriteRegister(AmigaCustomChips.IntreqOffset, 0x0008); // level-sensitive PORTS re-latches while source stays active
+        Assert.Equal(2, custom.InterruptLevel);
+        custom.SetInterruptSource(3, false); // deassert /INT2 (e.g. CIA-A ICR read)
         Assert.Equal(0, custom.InterruptLevel);
         custom.WriteRegister(AmigaCustomChips.DmaconOffset, 0x8201);
         Assert.Equal(0x0201, custom.Dmacon);

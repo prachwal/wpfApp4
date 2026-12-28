@@ -13,7 +13,7 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
     public const ushort IntenaOffset = 0x09A;
     public const ushort IntreqOffset = 0x09C;
     public const ushort AdkconOffset = 0x09E;
-    private ushort _dmacon, _intena, _intreq, _adkcon;
+    private ushort _dmacon, _intena, _intreq, _adkcon, _externalIrqMask;
     private byte _mouseX, _mouseY;
     private bool _joystickPort1Active;
     private AmigaChipset _chipset;
@@ -114,7 +114,11 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
         {
             case DmaconOffset: _dmacon = SetClear(_dmacon, (ushort)(value & ~0x6000)); Blitter.DmaChanged(_dmacon); Paula.SetControl(_dmacon, _adkcon); break; // BBUSY and BZERO are read only
             case IntenaOffset: _intena = SetClear(_intena, value); UpdateInterrupt(); break;
-            case IntreqOffset: _intreq = SetClear(_intreq, value); if ((_intreq & 0x0800) == 0) PaulaSerial.AcknowledgeReceive(); UpdateInterrupt(); break;
+            case IntreqOffset:
+                _intreq = (ushort)(SetClear(_intreq, value) | _externalIrqMask);
+                if ((_intreq & 0x0800) == 0) PaulaSerial.AcknowledgeReceive();
+                UpdateInterrupt();
+                break;
             case AdkconOffset: _adkcon = SetClear(_adkcon, value); Paula.SetControl(_dmacon, _adkcon); PaulaSerial.SetBreakEnabled((_adkcon & 0x0800) != 0); break;
             case 0x02A: Beam?.SetLongFrame((value & 0x8000) != 0); break; // VPOSW: LOF
             case 0x034:
@@ -133,6 +137,8 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
     public void SetInterruptSource(int bit, bool active)
     {
         ushort mask = (ushort)(1 << bit);
+        if (bit is 3 or 13)
+            _externalIrqMask = active ? (ushort)(_externalIrqMask | mask) : (ushort)(_externalIrqMask & ~mask);
         _intreq = active ? (ushort)(_intreq | mask) : (ushort)(_intreq & ~mask);
         UpdateInterrupt();
     }
@@ -274,7 +280,7 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
             _currentLineFreeBlitterSlots = DmaScheduler.FreeSlots;
         UpdateInterrupt();
     }
-    public void Reset() { _dmacon=_intena=_intreq=_adkcon=0; InterruptLevel=0; _mouseX=_mouseY=0; _potgo=0; _pot0dat=0; _pot1dat=0; _beamcon0=IsEcs ? (ushort)0x0020 : (ushort)0; _joystickPort1Buttons=_joystickPort2Buttons=0; RightMouseButton=false; DmaScheduler.Reset(); _currentLineFreeBlitterSlots=DmaScheduler.FreeSlots; _blitterSlotRemainder=0; _lineBlitterCyclesConsumed=0; _pendingCpuStallCycles=0; _lineCpuStallUsed=0; _blitterStartedThisStep=false; LastLineRefreshDmaSlots=AmigaDmaScheduler.RefreshSlotCount; LastLineDiskDmaSlots=0; LastLineAudioDmaSlots=0; LastLineBitplaneDmaSlots=0; LastLineSpriteDmaSlots=0; LastLineCopperDmaSlots=0; LastLineBlitterDmaSlots=0; LastLineDmaSlots=0; FrameDmaSlots=0; LastFrameDmaSlots=0; FrameCpuStallCycles=0; LastFrameCpuStallCycles=0; Copper.Reset(); Blitter.Reset(); Floppy.Reset(); Paula.Reset(); PaulaSerial.Reset(); }
+    public void Reset() { _dmacon=_intena=_intreq=_adkcon=_externalIrqMask=0; InterruptLevel=0; _mouseX=_mouseY=0; _potgo=0; _pot0dat=0; _pot1dat=0; _beamcon0=IsEcs ? (ushort)0x0020 : (ushort)0; _joystickPort1Buttons=_joystickPort2Buttons=0; RightMouseButton=false; DmaScheduler.Reset(); _currentLineFreeBlitterSlots=DmaScheduler.FreeSlots; _blitterSlotRemainder=0; _lineBlitterCyclesConsumed=0; _pendingCpuStallCycles=0; _lineCpuStallUsed=0; _blitterStartedThisStep=false; LastLineRefreshDmaSlots=AmigaDmaScheduler.RefreshSlotCount; LastLineDiskDmaSlots=0; LastLineAudioDmaSlots=0; LastLineBitplaneDmaSlots=0; LastLineSpriteDmaSlots=0; LastLineCopperDmaSlots=0; LastLineBlitterDmaSlots=0; LastLineDmaSlots=0; FrameDmaSlots=0; LastFrameDmaSlots=0; FrameCpuStallCycles=0; LastFrameCpuStallCycles=0; Copper.Reset(); Blitter.Reset(); Floppy.Reset(); Paula.Reset(); PaulaSerial.Reset(); }
     // POTGOR bits: 14=DATRY (P2 pin9/fire2), 12=DATRX (P2 pin5/fire3), 10=DATLY (P1 pin9/RMB/fire2), 8=DATLX (P1 pin5/fire3).
     // Even bits (15,13,11,9) in POTGO are output enables; when enabled, POTGOR mirrors POTGO's corresponding data bit.
     private ushort ReadPotGor()
