@@ -5,7 +5,7 @@ using WpfApp4.Emu.Runtime;
 namespace WpfApp4.Emu.Machines.Amiga;
 
 public sealed record AmigaMachineSnapshot(CpuSnapshot Cpu, AmigaBusSnapshot Bus, AmigaDeniseSnapshot Denise,
-    int Line, int LineCycleRemainder, int EClockRemainder, long TotalFrames, bool LongFrame = true);
+    int Line, int LineCycleRemainder, int EClockRemainder, long TotalFrames, bool LongFrame = true, int ChipCycleRemainder = 0);
 
 public sealed class AmigaMachine : IMachineFrameDisplay
 {
@@ -24,10 +24,11 @@ public sealed class AmigaMachine : IMachineFrameDisplay
     {
         ArgumentNullException.ThrowIfNull(profile); ArgumentNullException.ThrowIfNull(rom);
         AmigaDenise denise = new(); AmigaCustomChips custom = new(denise); AmigaCia8520 ciaA = new(); AmigaCia8520 ciaB = new();
-        AmigaBus bus = new(rom, profile, custom, ciaA, ciaB, memory); Cpu68000 cpu = new(bus);
-        AmigaMachineClock clock = new(bus, cpu);
+        AmigaBus bus = new(rom, profile, custom, ciaA, ciaB, memory); Cpu68000 cpu = new(bus, profile.CpuModel);
+        AmigaMachineClock clock = new(bus, cpu, profile.ClockMultiplier);
         custom.Beam = clock;
         uint chipMask = (uint)(bus.ChipRam.Length - 1);
+        custom.Paula.ClockMultiplier = profile.ClockMultiplier;
         custom.Paula.Attach(address => bus.ChipRam[(int)(address & chipMask)], (bit, active) => custom.SetInterruptSource(bit, active), bit => (custom.Intreq & (1 << bit)) != 0);
         custom.Paula.SetAnalogFilterEnabled(true); // A500 fixed 4.42 kHz RC filter (360 ohm + 0.1 uF)
         custom.PaulaSerial.AttachInterrupt((bit, active) => custom.SetInterruptSource(bit, active));
@@ -40,11 +41,11 @@ public sealed class AmigaMachine : IMachineFrameDisplay
     }
     public void Reset() { Bus.ResetDevices(); Machine.Reset(); ((Cpu68000)Machine.Cpu).SetInterruptLevel(Bus.InterruptLevel); }
     public AmigaMachineSnapshot Capture() => new(Machine.Cpu.Capture(), Bus.Capture(), Bus.Custom.Denise.Capture(),
-        Clock.Line, Clock.LineCycleRemainder, Clock.EClockRemainder, Clock.TotalFrames, Clock.LongFrame);
+        Clock.Line, Clock.LineCycleRemainder, Clock.EClockRemainder, Clock.TotalFrames, Clock.LongFrame, Clock.ChipCycleRemainder);
     public void Restore(AmigaMachineSnapshot s)
     {
         ArgumentNullException.ThrowIfNull(s); Bus.Custom.Denise.Restore(s.Denise); Bus.Restore(s.Bus);
-        Clock.Restore(s.Line, s.LineCycleRemainder, s.EClockRemainder, s.TotalFrames, s.LongFrame); Machine.Cpu.Restore(s.Cpu);
+        Clock.Restore(s.Line, s.LineCycleRemainder, s.EClockRemainder, s.TotalFrames, s.LongFrame, s.ChipCycleRemainder); Machine.Cpu.Restore(s.Cpu);
         ((Cpu68000)Machine.Cpu).SetInterruptLevel(Bus.InterruptLevel);
     }
     public long CopyFrameTo(Span<uint> argb)
@@ -55,23 +56,32 @@ public sealed class AmigaMachine : IMachineFrameDisplay
 }
 
 /// <summary>PAL line clock: CIA timers use 68000/10 E-clock; raster timing is line-granular.</summary>
-public sealed class AmigaMachineClock(AmigaBus bus, Cpu68000 cpu) : IDevice
+public sealed class AmigaMachineClock(AmigaBus bus, Cpu68000 cpu, int clockMultiplier = 1) : IDevice
 {
+    private readonly int _clockMultiplier = Math.Max(1, clockMultiplier);
     public string Name => "Amiga OCS raster and CIA clocks";
     /// <summary>Ctrl and both Amiga keys: the keyboard pulls reset.</summary>
     internal Action? KeyboardReset { get; set; }
     public int Line { get; private set; }
     public int LineCycleRemainder { get; private set; }
     public int EClockRemainder { get; private set; }
+    public int ChipCycleRemainder { get; private set; }
     public long TotalFrames { get; private set; }
     /// <summary>Agnus LOF: the field of the frame. It flips every frame while LACE is set and stays set otherwise.</summary>
     public bool LongFrame { get; private set; } = true;
     internal void SetLongFrame(bool longFrame) => LongFrame = longFrame;
-    public void Reset() { Line=LineCycleRemainder=EClockRemainder=0; TotalFrames=0; LongFrame=true; bus.CiaA.Reset(); bus.CiaB.Reset(); cpu.SetInterruptLevel(bus.InterruptLevel); }
+    public void Reset() { Line=LineCycleRemainder=EClockRemainder=ChipCycleRemainder=0; TotalFrames=0; LongFrame=true; bus.CiaA.Reset(); bus.CiaB.Reset(); cpu.SetInterruptLevel(bus.InterruptLevel); }
     // perf-reviewed 2026-12-08: the blitter check is one field read per call while idle; clock benchmark min 6.74 -> 6.75 ms (same method, 100 frames, 0 B).
     public void Advance(long cycles)
     {
         if (cycles <= 0) return;
+        if (_clockMultiplier > 1)
+        {
+            long scaled = cycles + ChipCycleRemainder;
+            cycles = scaled / _clockMultiplier;
+            ChipCycleRemainder = (int)(scaled % _clockMultiplier);
+            if (cycles == 0) return;
+        }
         long eClocks = cycles + EClockRemainder;
         int ticks = (int)(eClocks / 10); EClockRemainder = (int)(eClocks % 10);
         bus.CiaA.AdvanceEClock(ticks); bus.CiaB.AdvanceEClock(ticks);
@@ -147,10 +157,10 @@ public sealed class AmigaMachineClock(AmigaBus bus, Cpu68000 cpu) : IDevice
         }
         custom.AccountScanlineDma(custom.Denise.LastLineBitplaneDmaSlots, custom.Denise.LastLineSpriteDmaSlots, copperDma ? copper.LastRunDmaSlots : 0, endOfFrame);
     }
-    internal void Restore(int line, int lineCycleRemainder, int eClockRemainder, long totalFrames, bool longFrame = true)
+    internal void Restore(int line, int lineCycleRemainder, int eClockRemainder, long totalFrames, bool longFrame = true, int chipCycleRemainder = 0)
     {
-        if ((uint)line >= AmigaProfile.LinesPerLongFrame || (uint)lineCycleRemainder >= AmigaProfile.CpuCyclesPerLine || (uint)eClockRemainder >= 10 || totalFrames < 0)
+        if ((uint)line >= AmigaProfile.LinesPerLongFrame || (uint)lineCycleRemainder >= AmigaProfile.CpuCyclesPerLine || (uint)eClockRemainder >= 10 || (uint)chipCycleRemainder >= (uint)_clockMultiplier || totalFrames < 0)
             throw new ArgumentException("Invalid Amiga clock snapshot.");
-        Line=line; LineCycleRemainder=lineCycleRemainder; EClockRemainder=eClockRemainder; TotalFrames=totalFrames; LongFrame=longFrame;
+        Line=line; LineCycleRemainder=lineCycleRemainder; EClockRemainder=eClockRemainder; ChipCycleRemainder=chipCycleRemainder; TotalFrames=totalFrames; LongFrame=longFrame;
     }
 }

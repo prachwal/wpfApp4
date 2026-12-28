@@ -896,7 +896,32 @@ public sealed class AmigaModuleTests
         }
     }
 
-    private static readonly string[] ProfileIds = ["a500-pal-512k", "a500-pal-1m", "a1000-pal-512k", "a500plus-pal-1m", "a500plus-pal-2m", "a600-pal-2m"];
+    [Fact]
+    public void SelectingA1200ProfileConfiguresAgaMemoryClockIdeAndRegisters()
+    {
+        using AmigaEmulatorSession session = new(new StubLocalization(), () => null);
+        Assert.True(session.SelectProfile("a1200-pal-2m"));
+
+        Assert.Equal("a1200-pal-2m", session.SelectedProfileId);
+        Assert.Equal(2048, session.ChipRamKiB);
+        Assert.True(session.IsHdfSupported);
+        Assert.Equal(14_187_580, session.ClockHz);
+        Assert.Equal(AmigaChipset.Aga, session.CurrentProfile.Chipset);
+        Assert.Equal(2, session.CurrentProfile.ClockMultiplier);
+        Assert.Equal(AmigaProfile.FrameCycles * 2, session.CurrentProfile.ProfileFrameCycles);
+        Assert.Equal("Motorola 68EC020 + AGA custom chips", session.CpuArchitecture);
+        Assert.InRange(1.0 / ((double)session.CurrentProfile.ProfileFrameCycles / session.ClockHz), 50.0, 50.2);
+        Assert.Equal([AmigaTrapdoorModule.None], Enum.GetValues<AmigaTrapdoorModule>().Where(session.CurrentProfile.IsTrapdoorModuleAllowed));
+
+        IReadOnlyList<CpuRegisterSnapshot> regs = session.ReadRegisters();
+        Assert.Contains(regs, r => r.Name == "VBR" && r.BitWidth == 32);
+        Assert.Contains(regs, r => r.Name == "CACR" && r.BitWidth == 32);
+
+        double expectedPeriod = (double)session.CurrentProfile.ProfileFrameCycles / session.ClockHz;
+        Assert.InRange(expectedPeriod, 0.01996, 0.01998);
+    }
+
+    private static readonly string[] ProfileIds = ["a500-pal-512k", "a500-pal-1m", "a1000-pal-512k", "a500plus-pal-1m", "a500plus-pal-2m", "a600-pal-2m", "a1200-pal-2m"];
 
     private sealed class StubLocalization : ILocalizationService
     {

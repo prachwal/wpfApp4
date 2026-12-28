@@ -37,6 +37,7 @@ public sealed class AmigaBus : IM68kBus, ICpuStallSource
     private readonly AmigaRtc? _rtc;
     private bool _busError;
     private int _chipBusAccessCount;
+    private readonly int _clockMultiplier;
 
     public AmigaBus(byte[] rom, AmigaProfile profile, AmigaCustomChips custom, AmigaCia8520 ciaA, AmigaCia8520 ciaB,
         AmigaMemoryConfiguration? memory = null)
@@ -55,7 +56,8 @@ public sealed class AmigaBus : IM68kBus, ICpuStallSource
         _autoconfig = fastRamSize == AmigaZorroFastRamSize.None ? null : new AmigaAutoconfig(fastRamSize);
         _ide = profile.HasIde ? new AmigaGayleIde() : null;
         _rtc = hasRtc ? new AmigaRtc() : null;
-        Custom.IsEcs = profile.Chipset == AmigaChipset.Ecs;
+        _clockMultiplier = profile.ClockMultiplier;
+        Custom.Chipset = profile.Chipset;
         Custom.Blitter.Attach(_chipRam);
         Custom.Floppy.Attach(_chipRam);
         CiaA.IrqChanged = _ => Custom.SetInterruptSource(3, CiaA.IrqAsserted || (_ide?.IrqAsserted ?? false));
@@ -284,7 +286,7 @@ public sealed class AmigaBus : IM68kBus, ICpuStallSource
     {
         int accesses = _chipBusAccessCount;
         _chipBusAccessCount = 0;
-        return Custom.TakeChipBusStallCycles(accesses, cpuCycles);
+        return Custom.TakeChipBusStallCycles(accesses, cpuCycles) * _clockMultiplier;
     }
     public byte AcknowledgeInterrupt(int level) => 0xFF; // Custom interrupt sources remain asserted until guest clears INTREQ/CIA ICR.
     public AmigaBusSnapshot Capture() => new((byte[])_chipRam.Clone(), (byte[])_slowRam.Clone(), CiaA.Capture(), CiaB.Capture(), Custom.Capture(), Keyboard.Capture(), _joystickPort1Fire, _joystickPort2Fire, _rtc?.Capture(), _fastRam.Length > 0 ? (byte[])_fastRam.Clone() : null, _autoconfig?.Capture());

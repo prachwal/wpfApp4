@@ -30,9 +30,9 @@ public sealed class AmigaCopper
         switch (offset)
         {
             case 0x02E: _danger = (value & 2) != 0; return true;
-            case 0x080: _list1 = (_list1 & 0xFFFF) | ((uint)(value & 7) << 16); return true;
+            case 0x080: _list1 = (_list1 & 0xFFFF) | ((uint)(value & 0x1F) << 16); return true;
             case 0x082: _list1 = (_list1 & 0xFFFF0000) | (uint)(value & 0xFFFE); return true;
-            case 0x084: _list2 = (_list2 & 0xFFFF) | ((uint)(value & 7) << 16); return true;
+            case 0x084: _list2 = (_list2 & 0xFFFF) | ((uint)(value & 0x1F) << 16); return true;
             case 0x086: _list2 = (_list2 & 0xFFFF0000) | (uint)(value & 0xFFFE); return true;
             case 0x088: _pc = _list1; _stopped = false; _waiting = false; return true;
             case 0x08A: _pc = _list2; _stopped = false; _waiting = false; return true;
@@ -135,8 +135,8 @@ public sealed class AmigaCopper
     {
         >= 0x180 and <= 0x1BE => true, // COLOR00-COLOR31
         >= 0x120 and <= 0x17E => true, // SPRxPT, SPRxPOS/CTL/DATA/DATB
-        >= 0x0E0 and <= 0x0F6 => true, // BPL1PT-BPL6PT
-        0x08E or 0x090 or 0x092 or 0x094 or 0x096 or 0x098 or 0x100 or 0x102 or 0x104 or 0x108 or 0x10A => true,
+        >= 0x0E0 and <= 0x0FE => true, // BPL1PT-BPL8PT
+        0x08E or 0x090 or 0x092 or 0x094 or 0x096 or 0x098 or 0x100 or 0x102 or 0x104 or 0x106 or 0x108 or 0x10A or 0x10C or 0x10E or 0x1E4 or 0x1FC => true,
         _ => false
     };
 }

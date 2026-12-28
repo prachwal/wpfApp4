@@ -26,6 +26,8 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
     private Func<int, bool>? _isInterruptPending;
     private int _queueRead, _queueWrite, _queueCount;
     private int _lineCycleRemainder;
+    private int _clockMultiplier = 1;
+    private int _cpuCycleRemainder;
     private long _cyclesUntilNextEvent;
     private double _clockRemainder;
     private ushort _dmacon, _adkcon;
@@ -33,6 +35,7 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
     private bool _clockedSinceLineEnd;
     private bool _filterEnabled, _analogFilterEnabled, _anyChannelActive;
     public AmigaPaulaSerial? Serial { get; set; }
+    internal int ClockMultiplier { get => _clockMultiplier; set => _clockMultiplier = Math.Max(1, value); }
     private double _analogLeft, _analogRight, _filteredLeft, _filteredRight;
     private sealed class Channel
     {
@@ -78,8 +81,8 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
         Channel c = _channels[channel];
         switch ((offset - 0x0A0) & 0x0F)
         {
-            case 0: c.Location = (c.Location & 0x0000_FFFF) | ((uint)(value & 7) << 16); break;
-            case 2: c.Location = (c.Location & 0x0007_0000) | value; break;
+            case 0: c.Location = (c.Location & 0x0000_FFFF) | ((uint)(value & 0x1F) << 16); break;
+            case 2: c.Location = (c.Location & 0x001F_0000) | value; break;
             case 4: c.Length = value; break;
             case 6: c.Period = value != 0 && value < 113 ? (ushort)113 : value; break;
             case 8: c.Volume = (byte)Math.Min(64, value & 0x7F); break;
@@ -105,6 +108,13 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
     public void Advance(long cycles)
     {
         if (cycles <= 0) return;
+        if (_clockMultiplier > 1)
+        {
+            long scaled = cycles + _cpuCycleRemainder;
+            cycles = scaled / _clockMultiplier;
+            _cpuCycleRemainder = (int)(scaled % _clockMultiplier);
+            if (cycles == 0) return;
+        }
         _clockedSinceLineEnd = true;
         if (Serial is { NeedsAdvance: true } serial) serial.Advance(cycles);
 
@@ -493,7 +503,7 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
             c.ModulatedVolume = 0; c.ModulatedPeriod = 0; c.ModulatePeriodTurn = false; c.ModulatedVolumeReady = false; c.ModulatedPeriodReady = false;
             c.DmaState = StateIdle; c.NextWord = 0; c.NextWordReady = false; c.DmaFetchRequested = false; c.ActivePeriod = 0; c.ActivePeriodCycles = 0;
         }
-        _queueRead = _queueWrite = _queueCount = 0; _lineCycleRemainder = 0; _cyclesUntilNextEvent = 0; _clockRemainder = 0; _analogLeft = _analogRight = _filteredLeft = _filteredRight = 0; _dmacon = _adkcon = 0; _lineAudioDmaMask = 0; _clockedSinceLineEnd = false; _anyChannelActive = false;
+        _queueRead = _queueWrite = _queueCount = 0; _lineCycleRemainder = 0; _cpuCycleRemainder = 0; _cyclesUntilNextEvent = 0; _clockRemainder = 0; _analogLeft = _analogRight = _filteredLeft = _filteredRight = 0; _dmacon = _adkcon = 0; _lineAudioDmaMask = 0; _clockedSinceLineEnd = false; _anyChannelActive = false;
     }
     public void SetFilterEnabled(bool enabled) => _filterEnabled = enabled;
     public void SetAnalogFilterEnabled(bool enabled) => _analogFilterEnabled = enabled;

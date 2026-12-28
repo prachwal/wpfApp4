@@ -11,7 +11,9 @@ namespace WpfApp4.Emu.Machines.Amiga;
 /// </summary>
 public sealed record AmigaDeniseSnapshot(ushort[] Colors, uint[] BitplanePointers, uint[] Frame, ushort Bplcon0, short Bpl1Mod, short Bpl2Mod,
     ushort DiwStrt = 0x2C81, ushort DiwStop = 0x2CC1, ushort DdfStrt = 0x38, ushort DdfStop = 0xD0, ushort Bplcon1 = 0, ushort Bplcon2 = 0,
-    AmigaSpriteSnapshot? Sprites = null, bool? VerticalWindowOpen = null);
+    AmigaSpriteSnapshot? Sprites = null, bool? VerticalWindowOpen = null,
+    uint[]? AgaPalette = null, ushort Bplcon3 = 0x0C00, bool IsAga = false,
+    uint[]? ExtraBitplanePointers = null, ushort Bplcon4 = 0x0011, ushort Fmode = 0, ushort DiwHigh = 0, ushort Clxcon2 = 0);
 
 /// <summary>
 /// OCS indexed-color bitplane renderer (Amiga Hardware Reference Manual, Denise and display windows). Raster-register changes take
@@ -24,19 +26,21 @@ public sealed partial class AmigaDenise
     private const int Width = AmigaProfile.Width;
     private const int PalVerticalBlankLines = 25; // Amiga Hardware Reference Manual, Vertical Blanking Interrupt
     private const ushort HiresBit = 0x8000, HomodBit = 0x0800, DblPlayfieldBit = 0x0400, LaceBit = 0x0004, Pf2PriorityBit = 0x0040;
-    private const ushort DefaultDiwStrt = 0x2C81, DefaultDiwStop = 0x2CC1, DefaultDdfStrt = 0x38, DefaultDdfStop = 0xD0;
+    private const ushort DefaultDiwStrt = 0x2C81, DefaultDiwStop = 0x2CC1, DefaultDdfStrt = 0x38, DefaultDdfStop = 0xD0, DefaultBplcon3 = 0x0C00, DefaultBplcon4 = 0x0011;
 
-    private enum Mode : byte { Plain, Dual, Ham, Ehb }
+    private enum Mode : byte { Plain, Dual, Ham, Ehb, Ham8 }
 
     private readonly ushort[] _colors = new ushort[32];
-    private readonly uint[] _argb = Black(); // 0-31 the palette; 32-63 the same entries at half brightness (EHB)
-    private readonly uint[] _bitplanePointers = new uint[6];
+    private readonly uint[] _argb = Black(256); // 0-255 the AGA palette (0-31 on OCS/ECS)
+    private readonly uint[] _ehbArgb = Black(64); // 0-31 mirrored; 32-63 half-brightness (EHB)
+    private readonly uint[] _bitplanePointers = new uint[8];
     private readonly uint[] _frame = new uint[AmigaProfile.Width * AmigaProfile.Height];
     private readonly bool[] _singleRow = new bool[AmigaProfile.PictureLines]; // drawn without LACE, odd row not copied yet
     // The plane bits of each pixel (not frame dot), with 8 spare bytes on both sides.
     private readonly byte[] _pixels = new byte[AmigaProfile.Width + 16];
-    private ushort _bplcon0, _bplcon1, _bplcon2;
+    private ushort _bplcon0, _bplcon1, _bplcon2, _bplcon3 = DefaultBplcon3, _bplcon4 = DefaultBplcon4, _fmode, _diwHigh;
     private ushort _diwStrt = DefaultDiwStrt, _diwStop = DefaultDiwStop, _ddfStrt = DefaultDdfStrt, _ddfStop = DefaultDdfStop;
+    private bool _diwHighStartValid, _diwHighStopValid;
     private bool? _verticalWindowOpen;
     // The fetch window as the hardware uses it: DDFSTRT/DDFSTOP bits 1-0 ignored, start in $18-$D8, stop at most $D8.
     private int _fetchStartReg = 0x38, _fetchWordsLores = 20, _fetchWordsHires = 40; // the defaults DDFSTRT $38, DDFSTOP $D0
@@ -46,13 +50,18 @@ public sealed partial class AmigaDenise
     private static readonly ulong[] Spread = SpreadBits();
     // Dual playfield: the palette index of each six-bit plane value, with PF1 in front and with PF2 in front.
     private static readonly byte[] DualPf1Front = DualIndices(false), DualPf2Front = DualIndices(true);
+    // AGA 8-plane dual playfield: PF2OF offset table (BPLCON3 bits 12..10) and 4-bit playfield extraction tables.
+    private static readonly byte[] Pf2Offsets = [0, 2, 4, 8, 16, 32, 64, 128];
+    private static readonly byte[] DualPf1_8 = BuildDualExtract(0), DualPf2_8 = BuildDualExtract(1);
     // HAM: the bits of the held colour that stay, by the two control bits (palette, blue, red, green).
     private static readonly uint[] HamKeep = [0, 0xFFFF_FF00, 0xFF00_FFFF, 0xFFFF_00FF];
-    private static readonly int[] ZeroOriginCols = new int[6];
+    // HAM8: the bits of the held colour that stay, keeping the two LSBs (palette, blue, red, green).
+    private static readonly uint[] Ham8Keep = [0, 0xFFFF_FF03, 0xFF03_FFFF, 0xFFFF_03FF];
+    private static readonly int[] ZeroOriginCols = new int[8];
 
     // Intra-scanline state used only while Copper is stepping through a visible line.
-    private readonly uint[] _lineRenderPointers = new uint[6];
-    private readonly int[] _linePlaneOriginCol = new int[6];
+    private readonly uint[] _lineRenderPointers = new uint[8];
+    private readonly int[] _linePlaneOriginCol = new int[8];
     private bool _inScanline;
     private int _lineRow;
     private int _lineBeam;
@@ -69,10 +78,18 @@ public sealed partial class AmigaDenise
     public ReadOnlySpan<uint> Frame { get { CompleteFrame(); return _frame; } }
 
     public ushort Bplcon0 => _bplcon0;
+    public ushort Bplcon3 => _bplcon3;
+    public ushort Bplcon4 => _bplcon4;
+    public ushort Fmode => _fmode;
+    public ushort DiwHigh => _diwHigh;
+    public ushort Clxcon2 => _clxcon2;
+    internal bool IsAga { get; set; }
     internal int FetchStartSlot => _fetchStartReg;
     internal int FetchWordsLores => _fetchWordsLores;
     internal int LastLineBitplaneDmaSlots { get; private set; }
     internal int LastLineSpriteDmaSlots { get; private set; }
+    private uint BorderColor => IsAga && (_bplcon3 & 0x0020) != 0 ? 0xFF00_0000u : _argb[0];
+    private int BplFetchMultiplier => IsAga ? ((_fmode & 3) switch { 0 => 1, 3 => 4, _ => 2 }) : 1;
 
     // A picture line is marked when it is drawn without LACE and cleared once its odd row is copied.
     private void CompleteFrame()
@@ -89,16 +106,27 @@ public sealed partial class AmigaDenise
 
     public void WriteRegister(ushort offset, ushort value)
     {
-        if (offset >= 0x180 && offset <= 0x1BE && (offset & 1) == 0) { SetPalette((offset - 0x180) >> 1, (ushort)(value & 0x0FFF)); return; }
+        if (offset >= 0x180 && offset <= 0x1BE && (offset & 1) == 0) { WritePaletteRegister((offset - 0x180) >> 1, (ushort)(value & 0x0FFF)); return; }
         switch (offset)
         {
             case 0x08E:
                 _diwStrt = value;
+                _diwHighStartValid = false;
                 if (_inScanline && _lineDrawnDot == 0) _lineInWindow = EvaluateVerticalWindow(_lineBeam);
                 return;
             case 0x090:
                 _diwStop = value;
+                _diwHighStopValid = false;
                 if (_inScanline && _lineDrawnDot == 0) _lineInWindow = EvaluateVerticalWindow(_lineBeam);
+                return;
+            case 0x1E4:
+                if (IsAga)
+                {
+                    _diwHigh = value;
+                    _diwHighStartValid = true;
+                    _diwHighStopValid = true;
+                    if (_inScanline && _lineDrawnDot == 0) _lineInWindow = EvaluateVerticalWindow(_lineBeam);
+                }
                 return;
             case 0x092:
                 {
@@ -129,16 +157,44 @@ public sealed partial class AmigaDenise
                 return;
             case 0x102: _bplcon1 = value; return;
             case 0x104: _bplcon2 = value; return;
+            case 0x106:
+                if (IsAga)
+                {
+                    if (((_bplcon3 ^ value) & 0x00C0) != 0) _spritesDirty = true;
+                    _bplcon3 = value;
+                }
+                return;
             case 0x108: _bpl1Mod = (short)(value & 0xFFFE); return;
             case 0x10A: _bpl2Mod = (short)(value & 0xFFFE); return;
+            case 0x10C:
+                if (IsAga)
+                {
+                    _bplcon4 = value;
+                    _spritesDirty = true;
+                }
+                return;
+            case 0x10E:
+                if (IsAga) WriteClxcon2(value);
+                return;
+            case 0x1FC:
+                if (IsAga)
+                {
+                    bool refresh = CommitActivePlanesForTimingChange();
+                    _fmode = value;
+                    _spritesDirty = true;
+                    UpdateFetchWords();
+                    if (refresh) RefreshActivePlaneOrigins();
+                }
+                return;
             case 0x098: WriteClxcon(value); return;
         }
         if (offset is >= 0x120 and <= 0x17E && (offset & 1) == 0) { WriteSpriteRegister(offset, value); return; }
-        if (offset is >= 0x0E0 and <= 0x0F6 && (offset & 1) == 0)
+        if (offset is >= 0x0E0 and <= 0x0FE && (offset & 1) == 0)
         {
             int plane = (offset - 0x0E0) >> 2;
             bool high = ((offset - 0x0E0) & 2) == 0;
-            if (plane < 6)
+            int maxPlanes = IsAga ? 8 : 6;
+            if (plane < maxPlanes)
             {
                 if (high)
                 {
@@ -173,7 +229,8 @@ public sealed partial class AmigaDenise
         DecodeControl(_bplcon0, bitplaneDma, out bool hires, out Mode mode, out int planes);
         int words = FetchWords(hires);
         bool fetching = inWindow && planes > 0 && beam >= PalVerticalBlankLines;
-        LastLineBitplaneDmaSlots = fetching ? planes * words : 0;
+        int mult = BplFetchMultiplier;
+        LastLineBitplaneDmaSlots = fetching ? planes * (words / mult) : 0;
         if ((uint)row < AmigaProfile.PictureLines) DrawPictureRow(chipRam, row, hires, mode, planes, words, fetching, longField, inWindow);
         if (fetching) AdvancePointers(planes, words * 2);
     }
@@ -229,14 +286,23 @@ public sealed partial class AmigaDenise
             return horizontal + (evenSlotsNeeded << 1);
 
         bool hires = (_bplcon0 & HiresBit) != 0;
-        int planes = (_bplcon0 >> 12) & 7;
-        if (planes > 6) planes = 6;
-        if (hires && planes > 4) planes = 4;
+        int planes = ((_bplcon0 >> 12) & 7) | (IsAga && (_bplcon0 & 0x0010) != 0 ? 8 : 0);
+        if (IsAga)
+        {
+            if (planes > 8) planes = 8;
+        }
+        else
+        {
+            if (planes > 6) planes = 6;
+            if (hires && planes > 4) planes = 4;
+        }
 
+        int mult = BplFetchMultiplier;
+        int load = mult > 1 ? (planes + mult - 1) / mult : planes;
         // Bitmask of which of the 4 even slots (0, 2, 4, 6) inside each 8-clock fetch block are claimed by bitplane DMA.
         int blockedMask = hires
-            ? planes switch { 3 => 0b0101, 4 => 0b1111, _ => 0 }
-            : planes switch { 5 => 0b0100, 6 => 0b1010, _ => 0 };
+            ? load switch { 3 => 0b0101, >= 4 => 0b1111, _ => 0 }
+            : load switch { 5 => 0b0100, >= 6 => 0b1010, _ => 0 };
         if (blockedMask == 0)
             return horizontal + (evenSlotsNeeded << 1);
 
@@ -274,7 +340,7 @@ public sealed partial class AmigaDenise
             DecodeControl(_bplcon0, bitplaneDma, out bool hires, out Mode mode, out int planes);
             int words = FetchWords(hires);
             bool fetching = _lineInWindow && planes > 0 && _lineBeam >= PalVerticalBlankLines;
-            LastLineBitplaneDmaSlots = fetching ? planes * words : 0;
+            LastLineBitplaneDmaSlots = fetching ? planes * (words / BplFetchMultiplier) : 0;
             if ((uint)_lineRow < AmigaProfile.PictureLines)
                 DrawFullLine(chipRam, _frame.AsSpan(_lineOutputStart, Width), hires, mode, planes, words, fetching, _lineInWindow);
             if (fetching) AdvancePointers(planes, words * 2);
@@ -305,7 +371,10 @@ public sealed partial class AmigaDenise
     private bool EvaluateVerticalWindow(int beam)
     {
         int verticalStart = (_diwStrt >> 8) & 0xFF;
-        int verticalStop = ((_diwStop >> 8) & 0xFF) | ((_diwStop & 0x8000) == 0 ? 0x100 : 0); // V8 is not V7
+        if (_diwHighStartValid) verticalStart |= (_diwHigh & 0x0007) << 8;
+        int verticalStop = (_diwStop >> 8) & 0xFF;
+        if (_diwHighStopValid) verticalStop |= _diwHigh & 0x0700;
+        else verticalStop |= (_diwStop & 0x8000) == 0 ? 0x100 : 0; // V8 is not V7
         // The OCS stop and vertical blank start take priority over a simultaneous start match.
         if (beam == 0 || beam == verticalStop) _verticalWindowOpen = false;
         else if (beam == verticalStart) _verticalWindowOpen = true;
@@ -318,7 +387,7 @@ public sealed partial class AmigaDenise
         if (!_inScanline || _linePointersAdvanced || !_linePointersCaptured) return false;
         bool oldHires = (_bplcon0 & HiresBit) != 0;
         int oldOrigin = CurrentSegmentOriginCol(oldHires, FetchWords(oldHires) * 2, _lineDrawnDot);
-        for (int plane = 0; plane < 6; plane++)
+        for (int plane = 0; plane < 8; plane++)
         {
             if (((_lineActivePlanesMask >> plane) & 1) == 0) continue;
             _bitplanePointers[plane] = unchecked(_bitplanePointers[plane] + (uint)(oldOrigin - _linePlaneOriginCol[plane]));
@@ -331,7 +400,7 @@ public sealed partial class AmigaDenise
     {
         bool newHires = (_bplcon0 & HiresBit) != 0;
         int newOrigin = CurrentSegmentOriginCol(newHires, FetchWords(newHires) * 2, _lineDrawnDot);
-        for (int plane = 0; plane < 6; plane++)
+        for (int plane = 0; plane < 8; plane++)
         {
             if (((_lineActivePlanesMask >> plane) & 1) != 0)
                 _linePlaneOriginCol[plane] = newOrigin;
@@ -349,16 +418,25 @@ public sealed partial class AmigaDenise
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void DecodeControl(ushort control, bool bitplaneDma, out bool hires, out Mode mode, out int planes)
+    private void DecodeControl(ushort control, bool bitplaneDma, out bool hires, out Mode mode, out int planes)
     {
         hires = (control & HiresBit) != 0;
-        planes = (control >> 12) & 7;
-        if (planes > 6) planes = 6;
-        if (hires && planes > 4) planes = 4;
+        planes = ((control >> 12) & 7) | (IsAga && (control & 0x0010) != 0 ? 8 : 0);
+        if (IsAga)
+        {
+            if (planes > 8) planes = 8;
+        }
+        else
+        {
+            if (planes > 6) planes = 6;
+            if (hires && planes > 4) planes = 4;
+        }
         bool dual = (control & DblPlayfieldBit) != 0, homod = (control & HomodBit) != 0;
+        bool killEhb = IsAga && (_bplcon2 & 0x0200) != 0;
         mode = dual ? Mode.Dual
+            : IsAga && homod && planes == 8 ? Mode.Ham8
             : !hires && homod && planes >= 5 ? Mode.Ham
-            : !hires && !homod && planes == 6 ? Mode.Ehb
+            : !hires && !homod && planes == 6 && !killEhb ? Mode.Ehb
             : Mode.Plain;
         if (!bitplaneDma) planes = 0;
     }
@@ -392,7 +470,7 @@ public sealed partial class AmigaDenise
                 int advance = totalBytes - origin;
                 _bitplanePointers[plane] = unchecked(_bitplanePointers[plane] + (uint)(advance + ((plane & 1) == 0 ? _bpl1Mod : _bpl2Mod)));
             }
-            _lineBitplaneSlots = Math.Max(_lineBitplaneSlots, planes * words);
+            _lineBitplaneSlots = Math.Max(_lineBitplaneSlots, planes * (words / BplFetchMultiplier));
         }
         _lineActivePlanesMask = 0;
     }
@@ -400,8 +478,13 @@ public sealed partial class AmigaDenise
     public AmigaDeniseSnapshot Capture()
     {
         CompleteFrame();
-        return new((ushort[])_colors.Clone(), (uint[])_bitplanePointers.Clone(), (uint[])_frame.Clone(), _bplcon0, _bpl1Mod, _bpl2Mod,
-            _diwStrt, _diwStop, _ddfStrt, _ddfStop, _bplcon1, _bplcon2, CaptureSprites(), _verticalWindowOpen);
+        uint[] basePointers = new uint[6];
+        Array.Copy(_bitplanePointers, basePointers, 6);
+        uint[]? extraPointers = IsAga ? [_bitplanePointers[6], _bitplanePointers[7]] : null;
+        return new((ushort[])_colors.Clone(), basePointers, (uint[])_frame.Clone(), _bplcon0, _bpl1Mod, _bpl2Mod,
+            _diwStrt, _diwStop, _ddfStrt, _ddfStop, _bplcon1, _bplcon2, CaptureSprites(), _verticalWindowOpen,
+            IsAga ? (uint[])_argb.Clone() : null, _bplcon3, IsAga,
+            extraPointers, _bplcon4, _fmode, _diwHigh, _clxcon2);
     }
 
     public void Restore(AmigaDeniseSnapshot s)
@@ -409,10 +492,38 @@ public sealed partial class AmigaDenise
         // A frame of picture lines only is the 640x256 frame from before interlace: each line is copied to both of its rows.
         bool wholeFrame = s.Frame.Length == _frame.Length;
         bool pictureOnly = s.Frame.Length == Width * AmigaProfile.PictureLines;
-        if (s.Colors.Length != _colors.Length || s.BitplanePointers.Length != _bitplanePointers.Length || (!wholeFrame && !pictureOnly))
+        if (s.Colors.Length != _colors.Length || s.BitplanePointers.Length != 6 || (!wholeFrame && !pictureOnly))
             throw new ArgumentException("Invalid Denise snapshot.", nameof(s));
+        IsAga = s.IsAga;
+        _bplcon3 = s.Bplcon3;
+        _bplcon4 = s.Bplcon4;
+        _fmode = s.Fmode;
+        _diwHigh = s.DiwHigh;
+        _diwHighStartValid = s.DiwHigh != 0;
+        _diwHighStopValid = s.DiwHigh != 0;
+        _clxcon2 = s.Clxcon2;
+        Array.Fill(_argb, 0xFF00_0000);
         for (int i = 0; i < _colors.Length; i++) SetPalette(i, s.Colors[i]);
+        if (s.AgaPalette is { Length: 256 } agaPalette)
+        {
+            agaPalette.CopyTo(_argb, 0);
+            for (int i = 0; i < 32; i++)
+            {
+                uint c = _argb[i];
+                _ehbArgb[i] = c;
+                _ehbArgb[i + 32] = 0xFF00_0000u | ((c >> 1) & 0x007F_7F7Fu);
+            }
+        }
         s.BitplanePointers.CopyTo(_bitplanePointers, 0);
+        if (s.ExtraBitplanePointers is { Length: 2 } extra)
+        {
+            extra.CopyTo(_bitplanePointers, 6);
+        }
+        else
+        {
+            _bitplanePointers[6] = 0;
+            _bitplanePointers[7] = 0;
+        }
         if (wholeFrame) s.Frame.CopyTo(_frame, 0);
         else
             for (int row = 0; row < AmigaProfile.PictureLines; row++)
@@ -427,6 +538,7 @@ public sealed partial class AmigaDenise
         _verticalWindowOpen = s.VerticalWindowOpen;
         _inScanline = false; _lineDrawnDot = 0; _linePointersCaptured = false; _linePointersAdvanced = false; _lineActivePlanesMask = 0;
         if (s.Sprites is null) ResetSprites(); else RestoreSprites(s.Sprites);
+        UpdateCollisionMasks();
         // A save state from before the fetch registers existed was a HiRes picture only with the HiRes fetch window, $3C/$D4.
         if (pictureOnly && (s.Bplcon0 & HiresBit) != 0) { _ddfStrt = 0x3C; _ddfStop = 0xD4; }
         UpdateFetchWords();
@@ -434,9 +546,10 @@ public sealed partial class AmigaDenise
 
     public void Reset()
     {
-        Array.Clear(_colors); Array.Fill(_argb, 0xFF00_0000); Array.Clear(_bitplanePointers); Array.Clear(_frame); Array.Clear(_singleRow);
-        _bplcon0 = _bplcon1 = _bplcon2 = 0; _bpl1Mod = _bpl2Mod = 0;
+        Array.Clear(_colors); Array.Fill(_argb, 0xFF00_0000); Array.Fill(_ehbArgb, 0xFF00_0000); Array.Clear(_bitplanePointers); Array.Clear(_frame); Array.Clear(_singleRow);
+        _bplcon0 = _bplcon1 = _bplcon2 = _fmode = _diwHigh = _clxcon2 = 0; _bplcon3 = DefaultBplcon3; _bplcon4 = DefaultBplcon4; _bpl1Mod = _bpl2Mod = 0;
         _diwStrt = DefaultDiwStrt; _diwStop = DefaultDiwStop; _ddfStrt = DefaultDdfStrt; _ddfStop = DefaultDdfStop;
+        _diwHighStartValid = _diwHighStopValid = false;
         _verticalWindowOpen = null;
         _inScanline = false; _lineDrawnDot = 0; _linePointersCaptured = false; _linePointersAdvanced = false; _lineActivePlanesMask = 0;
         LastLineBitplaneDmaSlots = 0;
@@ -465,7 +578,7 @@ public sealed partial class AmigaDenise
             uint hamHeld = _argb[0];
             DrawLineSegment(chipRam, output, hires, mode, planes, words, 0, Width, _bitplanePointers, ZeroOriginCols, ref hamHeld);
         }
-        else output.Fill(_argb[0]);
+        else output.Fill(BorderColor);
         // Sprites or a pending CLXDAT bit 0 only: with neither, the picture line costs these two field tests.
         if (inWindow && (_armedMask != 0 || (_clxdat & 1) == 0))
         {
@@ -485,7 +598,7 @@ public sealed partial class AmigaDenise
         if (!_linePointersAdvanced)
         {
             int origin = CurrentSegmentOriginCol(hires, bytes, startDot);
-            for (int plane = 0; plane < 6; plane++)
+            for (int plane = 0; plane < 8; plane++)
             {
                 bool shouldBeActive = plane < effectivePlanes;
                 bool wasActive = ((_lineActivePlanesMask >> plane) & 1) != 0;
@@ -501,7 +614,7 @@ public sealed partial class AmigaDenise
                     _lineActivePlanesMask &= (byte)~(1 << plane);
                 }
             }
-            if (fetching) _lineBitplaneSlots = Math.Max(_lineBitplaneSlots, planes * words);
+            if (fetching) _lineBitplaneSlots = Math.Max(_lineBitplaneSlots, planes * (words / BplFetchMultiplier));
         }
 
         if ((uint)_lineRow >= AmigaProfile.PictureLines) return;
@@ -511,11 +624,11 @@ public sealed partial class AmigaDenise
         {
             if (startDot == 0) _lineHamHeld = _argb[0];
             DrawLineSegment(chipRam, output, hires, mode, planes, words, startDot, endDot, _lineRenderPointers, _linePlaneOriginCol, ref _lineHamHeld);
-            if (mode != Mode.Ham) _lineHamHeld = output[endDot - 1];
+            if (mode != Mode.Ham && mode != Mode.Ham8) _lineHamHeld = output[endDot - 1];
         }
         else
         {
-            output[startDot..endDot].Fill(_argb[0]);
+            output[startDot..endDot].Fill(BorderColor);
             _lineHamHeld = _argb[0];
         }
 
@@ -541,34 +654,38 @@ public sealed partial class AmigaDenise
         if (startDot < left)
         {
             int clipEnd = Math.Min(endDot, left);
-            output[startDot..clipEnd].Fill(_argb[0]);
+            output[startDot..clipEnd].Fill(BorderColor);
         }
         if (endDot > right)
         {
             int clipStart = Math.Max(startDot, right);
-            output[clipStart..endDot].Fill(_argb[0]);
+            output[clipStart..endDot].Fill(BorderColor);
         }
     }
 
-    // Scroll (BPLCON1: planes 1, 3, 5 by the low nibble, planes 2, 4, 6 by the high one), any display window, dual playfield, HAM and EHB.
+    // Scroll (BPLCON1: odd planes by the low nibble + PF1H5..4 on AGA, even planes by the high nibble + PF2H5..4 on AGA),
+    // any display window, dual playfield (6/8-plane), HAM, HAM8, and EHB.
     // perf-reviewed 2026-12-27: unified single-pass and mid-scanline segmented DrawPlanes with 0 B heap allocations;
     // Release best-of-5 / 3 frames: LoRes 5p 0.709 -> 0.674 ms, HAM 6p 0.873 -> 0.784 ms, EHB 6p 0.752 -> 0.690 ms, Dual 4p 0.697 -> 0.636 ms, 0 B.
     private void DrawPlanes(ReadOnlySpan<byte> chipRam, Span<uint> output, bool hires, Mode mode, int planes, int bytes, int fetchStart, int unit,
         int startDot, int endDot, uint[] pointers, int[] originCols, ref uint hamHeld)
     {
-        int mask = chipRam.Length - 1, width = Width / unit;
+        int mask = chipRam.Length - 1;
         int startPixel = startDot / unit;
         int endPixel = (endDot + unit - 1) / unit;
         Span<byte> buffer = _pixels;
         if (startDot == 0 && endDot == Width) buffer.Clear();
         else buffer.Slice(8 + startPixel, endPixel - startPixel).Clear();
         // A scroll unit is 2 HiRes dots in both resolutions (Hardware Reference Manual: BPLCON1 scrolls in steps of 2 HiRes pixels).
-        // In HiRes only the low three bits of each nibble act (8-15 repeat 0-7); LoRes uses all four.
-        int scrollMask = hires ? 0x7 : 0xF;
-        for (int group = 0; group < 2; group++) // planes 1, 3, 5, then planes 2, 4, 6: each group has its own delay
+        // In HiRes on OCS/ECS only the low three bits of each nibble act (8-15 repeat 0-7); AGA adds PF1H5..4 (bits 11..10) and PF2H5..4 (bits 15..14).
+        int scroll0 = (_bplcon1 & 0xF) | (IsAga ? ((_bplcon1 >> 6) & 0x30) : 0);
+        int scroll1 = ((_bplcon1 >> 4) & 0xF) | (IsAga ? ((_bplcon1 >> 10) & 0x30) : 0);
+        if (!IsAga && hires) { scroll0 &= 0x7; scroll1 &= 0x7; }
+        for (int group = 0; group < 2; group++) // odd planes (1, 3, 5, 7), then even planes (2, 4, 6, 8)
         {
+            int delay = group == 0 ? scroll0 : scroll1;
             // The first fetched pixel. fetchStart is a multiple of 16 dots and the delay is even, so the division is exact.
-            int start = (fetchStart + ((_bplcon1 >> (group * 4)) & scrollMask) * 2) / unit;
+            int start = (fetchStart + delay * 2) / unit;
             // Only the bytes that touch the segment: their first pixel is in startPixel-7..endPixel-1.
             int first = Math.Max(0, (startPixel - start) >> 3), end = Math.Min(bytes, (endPixel - start + 7) >> 3);
             for (int column = first; column < end; column++)
@@ -588,8 +705,101 @@ public sealed partial class AmigaDenise
         ReadOnlySpan<byte> pixels = buffer.Slice(8 + startPixel, endPixel - startPixel);
         Span<ulong> pairs = MemoryMarshal.Cast<uint, ulong>(output); // a LoRes pixel is two equal frame dots
         bool alignedLores = ((startDot | endDot) & 1) == 0;
+        byte bplam = IsAga ? (byte)(_bplcon4 >> 8) : (byte)0;
         Span<uint> table = stackalloc uint[64];
-        scoped ReadOnlySpan<uint> colors = _argb; // plain and EHB: indexes 32-63 are the half-brightness copies
+        scoped ReadOnlySpan<uint> colors = mode == Mode.Ehb ? _ehbArgb : _argb; // EHB reads mirrored 0-31 and half-brightness 32-63
+        if (mode == Mode.Ham8)
+        {
+            uint held = hamHeld;
+            uint[] keep = Ham8Keep;
+            if (startDot == 0 && fetchStart < 0)
+            {
+                int firstGroupStart = (fetchStart + scroll0 * 2) / unit;
+                int secondGroupStart = (fetchStart + scroll1 * 2) / unit;
+                int prerollStart = Math.Min(firstGroupStart, secondGroupStart);
+                for (int x = prerollStart; x < 0; x++)
+                {
+                    int value = 0;
+                    for (int group = 0; group < 2; group++)
+                    {
+                        int start = group == 0 ? firstGroupStart : secondGroupStart;
+                        int sourceX = x - start;
+                        if ((uint)sourceX >= (uint)(bytes * 8)) continue;
+                        int column = sourceX >> 3, shift = 7 - (sourceX & 7);
+                        for (int plane = group; plane < planes; plane += 2)
+                        {
+                            int relCol = column - originCols[plane];
+                            if (relCol >= 0)
+                                value |= ((chipRam[(int)(pointers[plane] + (uint)relCol) & mask] >> shift) & 1) << plane;
+                        }
+                    }
+                    int ctrl = value >> 6;
+                    int data = value & 0x3F;
+                    held = ctrl switch
+                    {
+                        0 => _argb[data ^ bplam],
+                        1 => (held & keep[1]) | ((uint)data << 2),
+                        2 => (held & keep[2]) | ((uint)data << 18),
+                        _ => (held & keep[3]) | ((uint)data << 10)
+                    };
+                }
+            }
+            if (hires)
+            {
+                for (int x = 0; x < pixels.Length; x++)
+                {
+                    int value = pixels[x];
+                    int ctrl = value >> 6;
+                    int data = value & 0x3F;
+                    held = ctrl switch
+                    {
+                        0 => _argb[data ^ bplam],
+                        1 => (held & 0xFFFF_FF03u) | ((uint)data << 2),
+                        2 => (held & 0xFF03_FFFFu) | ((uint)data << 18),
+                        _ => (held & 0xFFFF_03FFu) | ((uint)data << 10)
+                    };
+                    output[startPixel + x] = held;
+                }
+            }
+            else if (alignedLores)
+            {
+                for (int x = 0; x < pixels.Length; x++)
+                {
+                    int value = pixels[x];
+                    int ctrl = value >> 6;
+                    int data = value & 0x3F;
+                    held = ctrl switch
+                    {
+                        0 => _argb[data ^ bplam],
+                        1 => (held & 0xFFFF_FF03u) | ((uint)data << 2),
+                        2 => (held & 0xFF03_FFFFu) | ((uint)data << 18),
+                        _ => (held & 0xFFFF_03FFu) | ((uint)data << 10)
+                    };
+                    pairs[startPixel + x] = held | ((ulong)held << 32);
+                }
+            }
+            else
+            {
+                for (int x = 0; x < pixels.Length; x++)
+                {
+                    int value = pixels[x];
+                    int ctrl = value >> 6;
+                    int data = value & 0x3F;
+                    held = ctrl switch
+                    {
+                        0 => _argb[data ^ bplam],
+                        1 => (held & 0xFFFF_FF03u) | ((uint)data << 2),
+                        2 => (held & 0xFF03_FFFFu) | ((uint)data << 18),
+                        _ => (held & 0xFFFF_03FFu) | ((uint)data << 10)
+                    };
+                    int dot = (startPixel + x) * 2;
+                    if (dot >= startDot && dot < endDot) output[dot] = held;
+                    if (dot + 1 >= startDot && dot + 1 < endDot) output[dot + 1] = held;
+                }
+            }
+            hamHeld = held;
+            return;
+        }
         if (mode == Mode.Ham)
         {
             // Hold-and-modify: bits 5-4 choose the palette entry or which component of the held colour the four data bits replace.
@@ -604,8 +814,8 @@ public sealed partial class AmigaDenise
             uint[] keep = HamKeep;
             if (startDot == 0 && fetchStart < 0)
             {
-                int firstGroupStart = fetchStart / unit + (_bplcon1 & scrollMask);
-                int secondGroupStart = fetchStart / unit + ((_bplcon1 >> 4) & scrollMask);
+                int firstGroupStart = (fetchStart + scroll0 * 2) / unit;
+                int secondGroupStart = (fetchStart + scroll1 * 2) / unit;
                 int prerollStart = Math.Min(firstGroupStart, secondGroupStart);
                 for (int x = prerollStart; x < 0; x++)
                 {
@@ -651,26 +861,80 @@ public sealed partial class AmigaDenise
         }
         if (mode == Mode.Dual)
         {
+            if (IsAga && (planes > 6 || ((_bplcon3 >> 10) & 7) != 3 || bplam != 0))
+            {
+                bool pf2Front = (_bplcon2 & Pf2PriorityBit) != 0;
+                int pf2Offset = Pf2Offsets[(_bplcon3 >> 10) & 7];
+                Span<uint> dualTable = stackalloc uint[256];
+                byte[] pf1Table = DualPf1_8, pf2Table = DualPf2_8;
+                int maxVal = planes > 6 ? 256 : 64;
+                for (int value = 0; value < maxVal; value++)
+                {
+                    int pf1 = pf1Table[value];
+                    int pf2 = pf2Table[value];
+                    int idx = pf2 != 0 && (pf2Front || pf1 == 0) ? (pf2Offset + pf2) & 0xFF : pf1;
+                    dualTable[value] = _argb[idx ^ bplam];
+                }
+                if (hires)
+                    for (int x = 0; x < pixels.Length; x++) output[startPixel + x] = dualTable[pixels[x]];
+                else if (alignedLores)
+                    for (int x = 0; x < pixels.Length; x++)
+                    {
+                        ulong color = dualTable[pixels[x]];
+                        pairs[startPixel + x] = color | (color << 32);
+                    }
+                else
+                    for (int x = 0; x < pixels.Length; x++)
+                    {
+                        uint color = dualTable[pixels[x]];
+                        int dot = (startPixel + x) * 2;
+                        if (dot >= startDot && dot < endDot) output[dot] = color;
+                        if (dot + 1 >= startDot && dot + 1 < endDot) output[dot + 1] = color;
+                    }
+                return;
+            }
             byte[] indices = (_bplcon2 & Pf2PriorityBit) != 0 ? DualPf2Front : DualPf1Front;
             for (int value = 0; value < 64; value++) table[value] = _argb[indices[value]];
             colors = table;
         }
-        if (hires)
-            for (int x = 0; x < pixels.Length; x++) output[startPixel + x] = colors[pixels[x]];
-        else if (alignedLores)
-            for (int x = 0; x < pixels.Length; x++)
-            {
-                ulong color = colors[pixels[x]];
-                pairs[startPixel + x] = color | (color << 32);
-            }
+        if (bplam == 0 || mode == Mode.Ehb)
+        {
+            if (hires)
+                for (int x = 0; x < pixels.Length; x++) output[startPixel + x] = colors[pixels[x]];
+            else if (alignedLores)
+                for (int x = 0; x < pixels.Length; x++)
+                {
+                    ulong color = colors[pixels[x]];
+                    pairs[startPixel + x] = color | (color << 32);
+                }
+            else
+                for (int x = 0; x < pixels.Length; x++)
+                {
+                    uint color = colors[pixels[x]];
+                    int dot = (startPixel + x) * 2;
+                    if (dot >= startDot && dot < endDot) output[dot] = color;
+                    if (dot + 1 >= startDot && dot + 1 < endDot) output[dot + 1] = color;
+                }
+        }
         else
-            for (int x = 0; x < pixels.Length; x++)
-            {
-                uint color = colors[pixels[x]];
-                int dot = (startPixel + x) * 2;
-                if (dot >= startDot && dot < endDot) output[dot] = color;
-                if (dot + 1 >= startDot && dot + 1 < endDot) output[dot + 1] = color;
-            }
+        {
+            if (hires)
+                for (int x = 0; x < pixels.Length; x++) output[startPixel + x] = colors[pixels[x] ^ bplam];
+            else if (alignedLores)
+                for (int x = 0; x < pixels.Length; x++)
+                {
+                    ulong color = colors[pixels[x] ^ bplam];
+                    pairs[startPixel + x] = color | (color << 32);
+                }
+            else
+                for (int x = 0; x < pixels.Length; x++)
+                {
+                    uint color = colors[pixels[x] ^ bplam];
+                    int dot = (startPixel + x) * 2;
+                    if (dot >= startDot && dot < endDot) output[dot] = color;
+                    if (dot + 1 >= startDot && dot + 1 < endDot) output[dot + 1] = color;
+                }
+        }
     }
 
     // The fetch works in whole 8-colour-clock units: DDFSTRT/DDFSTOP bits 1-0 are ignored, the start is kept in $18-$D8 and the stop
@@ -682,8 +946,11 @@ public sealed partial class AmigaDenise
         int stop = Math.Min(_ddfStop & 0xFC, 0xD8);
         if (stop < start) stop = 0xD8;
         _fetchStartReg = start;
-        _fetchWordsLores = (stop - start + 7) / 8 + 1;
-        _fetchWordsHires = 2 * _fetchWordsLores;
+        int mult = BplFetchMultiplier;
+        int loresStep = 8 * mult;
+        int hiresStep = 4 * mult;
+        _fetchWordsLores = ((stop - start + loresStep - 1) / loresStep + 1) * mult;
+        _fetchWordsHires = ((stop - start + hiresStep - 1) / hiresStep + 1) * mult;
     }
 
     private int FetchWords(bool hires) => hires ? _fetchWordsHires : _fetchWordsLores;
@@ -694,16 +961,48 @@ public sealed partial class AmigaDenise
             _bitplanePointers[plane] = unchecked(_bitplanePointers[plane] + (uint)(bytes + ((plane & 1) == 0 ? _bpl1Mod : _bpl2Mod)));
     }
 
+    private void WritePaletteRegister(int regIndex, ushort color)
+    {
+        if (!IsAga)
+        {
+            SetPalette(regIndex, color);
+            return;
+        }
+        int bank = (_bplcon3 >> 13) & 7;
+        int index = (bank << 5) | regIndex;
+        bool loct = (_bplcon3 & 0x0200) != 0;
+        if (!loct)
+        {
+            _argb[index] = ToArgb(color);
+            if (bank == 0) _colors[regIndex] = color;
+        }
+        else
+        {
+            uint r4 = (uint)((color >> 8) & 0xF);
+            uint g4 = (uint)((color >> 4) & 0xF);
+            uint b4 = (uint)(color & 0xF);
+            _argb[index] = (_argb[index] & 0xFFF0_F0F0u) | (r4 << 16) | (g4 << 8) | b4;
+        }
+        if (index < 32)
+        {
+            uint c = _argb[index];
+            _ehbArgb[index] = c;
+            _ehbArgb[index + 32] = 0xFF00_0000u | ((c >> 1) & 0x007F_7F7Fu);
+        }
+    }
+
     private void SetPalette(int index, ushort color)
     {
         _colors[index] = color;
-        _argb[index] = ToArgb(color);
-        _argb[index + 32] = ToArgbHalf(color);
+        uint argb = ToArgb(color);
+        _argb[index] = argb;
+        _ehbArgb[index] = argb;
+        _ehbArgb[index + 32] = ToArgbHalf(color);
     }
 
-    private static uint[] Black()
+    private static uint[] Black(int size)
     {
-        uint[] palette = new uint[64];
+        uint[] palette = new uint[size];
         Array.Fill(palette, 0xFF00_0000);
         return palette;
     }
@@ -727,6 +1026,19 @@ public sealed partial class AmigaDenise
             int pf1 = (value & 1) | ((value >> 1) & 2) | ((value >> 2) & 4);
             int pf2 = ((value >> 1) & 1) | ((value >> 2) & 2) | ((value >> 3) & 4);
             table[value] = (byte)(pf2 != 0 && (pf2Front || pf1 == 0) ? 8 + pf2 : pf1);
+        }
+        return table;
+    }
+
+    private static byte[] BuildDualExtract(int shift)
+    {
+        byte[] table = new byte[256];
+        for (int value = 0; value < 256; value++)
+        {
+            table[value] = (byte)(((value >> shift) & 1)
+                | (((value >> (shift + 2)) & 1) << 1)
+                | (((value >> (shift + 4)) & 1) << 2)
+                | (((value >> (shift + 6)) & 1) << 3));
         }
         return table;
     }

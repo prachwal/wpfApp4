@@ -298,6 +298,39 @@ public sealed class AmigaPerformanceTests(ITestOutputHelper output)
         output.WriteLine($"Release best-of-5: {Stopwatch.GetElapsedTime(0, best).TotalMilliseconds:F3} ms / 20 frames with 212 mid-line splits/frame, 0 B allocated.");
     }
 
+    [Theory]
+    [InlineData((ushort)0x0210, 8, "AGA 8-plane LoRes", (ushort)0x0003)]
+    [InlineData((ushort)0x8210, 8, "AGA 8-plane HiRes", (ushort)0x0003)]
+    [InlineData((ushort)0x0A10, 8, "AGA HAM8 LoRes", (ushort)0x0003)]
+    [InlineData((ushort)0x8A10, 8, "AGA HAM8 HiRes", (ushort)0x0003)]
+    [InlineData((ushort)0x0610, 8, "AGA 8-plane Dual Playfield", (ushort)0x0003)]
+    public void DeniseAgaEightPlaneAndHam8BestOfFiveAllocatesZeroBytes(ushort control, int planes, string label, ushort fmode)
+    {
+        byte[] rom = new byte[512 * 1024];
+        var profile = new AmigaProfile("amiga-aga-perf", "Perf_Aga", 0, 7_093_790, 2048 * 1024, AmigaChipset.Aga);
+        AmigaDenise denise = AmigaMachine.Create(profile, rom).Bus.Custom.Denise;
+        byte[] ram = new byte[AmigaProfile.ChipRamBytes];
+        denise.WriteRegister(0x100, control);
+        denise.WriteRegister(0x1FC, fmode);
+        if ((control & 0x8000) != 0) { denise.WriteRegister(0x092, 0x3C); denise.WriteRegister(0x094, 0xD4); }
+        for (int plane = 0; plane < planes; plane++)
+        {
+            denise.WriteRegister((ushort)(0x0E0 + plane * 4), 0);
+            denise.WriteRegister((ushort)(0x0E2 + plane * 4), (ushort)(0x1000 + plane * 0x100));
+        }
+        for (int i = 0; i < ram.Length; i++) ram[i] = (byte)(i * 37 + (i >> 8));
+        for (int warm = 0; warm < 3; warm++) RenderFrame(denise, ram);
+        long best = long.MaxValue;
+        for (int pass = 0; pass < 5; pass++)
+        {
+            long allocated = GC.GetAllocatedBytesForCurrentThread(); long start = Stopwatch.GetTimestamp();
+            for (int frame = 0; frame < 3; frame++) RenderFrame(denise, ram);
+            long elapsed = Stopwatch.GetTimestamp() - start;
+            Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - allocated); best = Math.Min(best, elapsed);
+        }
+        output.WriteLine($"Release best-of-5: {Stopwatch.GetElapsedTime(0, best).TotalMilliseconds:F3} ms / 3 rendered frames, {label}, 0 B allocated.");
+    }
+
     private static void WriteCopperWord(byte[] ram, ref int address, ushort value)
     {
         ram[address++] = (byte)(value >> 8);

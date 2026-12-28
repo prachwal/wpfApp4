@@ -33,7 +33,7 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
     }
     public override string StateFileExtension => ".amigastate";
     // Match the exact PAL frame period (141,648 / 7,093,790 s ~= 50.08 Hz) so Paula produces 44,100 Hz 1:1 with WinMM.
-    protected override double FramePeriodSeconds => (double)AmigaProfile.FrameCycles / _session.ClockHz;
+    protected override double FramePeriodSeconds => (double)_session.CurrentProfile.ProfileFrameCycles / _session.ClockHz;
     public override string InputLabel => Loc.GetString("Amiga_InputLabel");
     public override string DebuggerButtonText => Loc.GetString("Debugger_Debug68000");
     protected override IWavRecordingSession? WavSession => _session;

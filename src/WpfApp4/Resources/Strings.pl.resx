@@ -3578,13 +3578,14 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Amiga_FirmwareHeader" xml:space="preserve"><value>Lokalny ROM Kickstart</value></data>
   <data name="Amiga_RomReady" xml:space="preserve"><value>Lokalny ROM Kickstart został wczytany.</value></data>
   <data name="Amiga_RomMissing" xml:space="preserve"><value>Nie znaleziono ROM-u w roms/amiga. Uruchamianie kodu gościa jest wyłączone.</value></data>
-  <data name="Amiga_Limitations" xml:space="preserve"><value>Bazowy PAL OCS: brak ECS; blitter i DMA sprite&apos;ów nie mają arbitrażu slotów DMA. Napędy DF0 i DF1 używają obrazów .adf. Audio Pauli i cyfrowe joysticki są obsługiwane. Sprite&apos;y są rysowane, a kolizje wykrywane z dokładnością do linii, bez dokładnego timingu cyklowego. Klawisze Amiga: PageUp i PageDown, Help: Insert. Reset: Ctrl i oba klawisze Amiga.</value></data>
+  <data name="Amiga_Limitations" xml:space="preserve"><value>Bazowy PAL OCS/ECS/AGA; blitter i DMA sprite&apos;ów nie mają arbitrażu slotów DMA. Napędy DF0 i DF1 używają obrazów .adf. Audio Pauli i cyfrowe joysticki są obsługiwane. Sprite&apos;y są rysowane, a kolizje wykrywane z dokładnością do linii, bez dokładnego timingu cyklowego. Klawisze Amiga: PageUp i PageDown, Help: Insert. Reset: Ctrl i oba klawisze Amiga.</value></data>
   <data name="Amiga_ProfileA500_512K" xml:space="preserve"><value>A500 PAL OCS (512 KiB Chip RAM)</value></data>
   <data name="Amiga_ProfileA500_1M" xml:space="preserve"><value>A500 PAL OCS (512 KiB Chip + 512 KiB Slow RAM)</value></data>
   <data name="Amiga_ProfileA1000_512K" xml:space="preserve"><value>A1000 PAL OCS (512 KiB Chip RAM)</value></data>
   <data name="Amiga_ProfileA500Plus_1M" xml:space="preserve"><value>A500+ PAL ECS (1 MiB Chip RAM + RTC)</value></data>
   <data name="Amiga_ProfileA500Plus_2M" xml:space="preserve"><value>A500+ PAL ECS (2 MiB Chip RAM + RTC)</value></data>
   <data name="Amiga_ProfileA600_2M" xml:space="preserve"><value>A600 PAL ECS (2 MiB Chip RAM + Gayle IDE)</value></data>
+  <data name="Amiga_ProfileA1200_2M" xml:space="preserve"><value>A1200 PAL AGA (68EC020, 2 MiB Chip RAM + Gayle IDE)</value></data>
   <data name="Amiga_MemoryHeader" xml:space="preserve"><value>Sloty rozszerzeń pamięci</value></data>
   <data name="Amiga_TrapdoorLabel" xml:space="preserve"><value>Gniazdo Trapdoor (klapka dolna)</value></data>
   <data name="Amiga_FastRamLabel" xml:space="preserve"><value>Złącze boczne (Zorro II Fast RAM)</value></data>
@@ -3593,7 +3594,7 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Amiga_InsertHdf" xml:space="preserve"><value>Podłącz HDF...</value></data>
   <data name="Amiga_HdfBrowseTitle" xml:space="preserve"><value>Wybierz obraz dysku twardego Amigi (.hdf)</value></data>
   <data name="Amiga_HdfFilter" xml:space="preserve"><value>Dysk twardy Amigi (*.hdf)|*.hdf|Wszystkie pliki (*.*)|*.*</value></data>
-  <data name="Amiga_HdfRequiresA600" xml:space="preserve"><value>Przełącz profil na A600 PAL ECS, aby podłączyć dysk twardy Gayle IDE.</value></data>
+  <data name="Amiga_HdfRequiresA600" xml:space="preserve"><value>Przełącz profil na A600 / A1200, aby podłączyć dysk twardy Gayle IDE.</value></data>
   <data name="Amiga_MediaHeader" xml:space="preserve"><value>Dyskietki</value></data>
   <data name="Amiga_NoDisk" xml:space="preserve"><value>Brak włożonej dyskietki</value></data>
   <data name="Amiga_DriveLabel" xml:space="preserve"><value>DF{0}: {1}</value></data>

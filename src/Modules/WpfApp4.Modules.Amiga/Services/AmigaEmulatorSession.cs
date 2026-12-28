@@ -92,7 +92,12 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     public int FrameHeight => AmigaProfile.Height;
     public int FramesPerSecond => 50;
     public int ClockHz => _profile.CpuClockHz;
-    public string CpuArchitecture => "Motorola 68000 + OCS custom chips";
+    public string CpuArchitecture => _profile.Chipset switch
+    {
+        AmigaChipset.Aga => "Motorola 68EC020 + AGA custom chips",
+        AmigaChipset.Ecs => "Motorola 68000 + ECS custom chips",
+        _ => "Motorola 68000 + OCS custom chips"
+    };
     public uint MaximumDebugAddress => AmigaBus.AddressMask;
     public long TotalCycles { get; private set; }
     public bool BreakpointHit { get; private set; }
@@ -115,7 +120,9 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     public void StartWavRecording(string filePath) => _wavRecorder.Start(filePath, SampleRate, 2);
     public string? StopWavRecording() => _wavRecorder.Stop();
     public IReadOnlyList<WpfApp4.Emu.Abstractions.Configuration.Machines.RomFileSpec> SystemRomFiles(string profileId) =>
-        [new("kickstart", ["amiga/kick13.rom", "amiga/kick204.rom"])];
+        profileId == "a1200-pal-2m"
+            ? [new("kickstart", ["amiga/kick31.rom", "amiga/kick40068.A1200", "amiga/amiga-os-310-a1200.rom", "amiga/open-firmware/EmuTOS-1.4/contents/emutos-amiga-rom-1.4/emutos-amiga.rom"])]
+            : [new("kickstart", ["amiga/kick13.rom", "amiga/kick204.rom"])];
     public bool SystemRomExists(string path) => LocalRomFiles.ExistsInParents(path);
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
     public string SelectedProfileId => _profile.Id;
@@ -246,9 +253,10 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
             if (!_hasRom) return false;
             ApplyQueuedMouseMotionUnsafe();
             BreakpointHit = false; long cycles = 0;
-            while (cycles < AmigaProfile.FrameCycles)
+            int frameCycles = _profile.ProfileFrameCycles;
+            while (cycles < frameCycles)
             {
-                long step = _breakpoints.Count == 0 ? _machine.Machine.Run(AmigaProfile.FrameCycles - cycles, CancellationToken.None).CyclesExecuted : _machine.Machine.RunInstruction();
+                long step = _breakpoints.Count == 0 ? _machine.Machine.Run(frameCycles - cycles, CancellationToken.None).CyclesExecuted : _machine.Machine.RunInstruction();
                 if (step <= 0) break;
                 cycles += step; BreakpointHit = _breakpoints.Contains(_machine.Machine.Cpu.ProgramCounter);
                 if (BreakpointHit) break;
@@ -443,6 +451,11 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
             IDebuggableCpu cpu = (IDebuggableCpu)_machine.Machine.Cpu;
             List<CpuRegisterSnapshot> result = [new("PC", (uint)cpu.GetRegister("PC"), 24), new("SR", (uint)cpu.GetRegister("SR"), 16)];
             for (int i = 0; i < 8; i++) { result.Add(new($"D{i}", (uint)cpu.GetRegister($"D{i}"), 32)); result.Add(new($"A{i}", (uint)cpu.GetRegister($"A{i}"), 32)); }
+            if (_profile.CpuModel == M68kCpuModel.Mc68ec020)
+            {
+                result.Add(new("VBR", (uint)cpu.GetRegister("VBR"), 32));
+                result.Add(new("CACR", (uint)cpu.GetRegister("CACR"), 32));
+            }
             return result;
         }
     }
@@ -764,11 +777,13 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     }
     private static string? FindLocalRom(AmigaProfile profile)
     {
-        string[] candidates = profile.HasIde
-            ? ["archive-v39/kick37350.A600", "archive-v39/amiga-os-205.rom", "kick205.rom", "kick204.rom", "kick13.rom"]
-            : profile.Chipset == AmigaChipset.Ecs
-                ? ["kick204.rom", "archive-v39/amiga-os-204.rom", "kick13.rom"]
-                : ["kick13.rom", "kick204.rom"];
+        string[] candidates = profile.Chipset == AmigaChipset.Aga
+            ? ["kick31.rom", "kick40068.A1200", "amiga-os-310-a1200.rom", "archive-v39/kick40068.A1200", "archive-v39/amiga-os-310-a1200.rom", "open-firmware/EmuTOS-1.4/contents/emutos-amiga-rom-1.4/emutos-amiga.rom"]
+            : profile.HasIde
+                ? ["archive-v39/kick37350.A600", "archive-v39/amiga-os-205.rom", "kick205.rom", "kick204.rom", "kick13.rom"]
+                : profile.Chipset == AmigaChipset.Ecs
+                    ? ["kick204.rom", "archive-v39/amiga-os-204.rom", "kick13.rom"]
+                    : ["kick13.rom", "kick204.rom"];
         DirectoryInfo? directory = new(AppContext.BaseDirectory);
         while (directory is not null)
         {

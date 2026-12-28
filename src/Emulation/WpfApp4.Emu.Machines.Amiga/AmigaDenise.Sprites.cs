@@ -6,7 +6,8 @@ namespace WpfApp4.Emu.Machines.Amiga;
 /// the snapshot: a save state without it loads with the sprites off and CLXCON/CLXDAT cleared.
 /// </summary>
 public sealed record AmigaSpriteSnapshot(uint[] Pointers, ushort[] Pos, ushort[] Ctl, ushort[] DataA, ushort[] DataB,
-    bool[] Armed, byte[] State, ushort Clxcon, ushort Clxdat);
+    bool[] Armed, byte[] State, ushort Clxcon, ushort Clxdat,
+    ulong[]? DataA64 = null, ulong[]? DataB64 = null);
 
 // Sprites and collisions (Amiga Hardware Reference Manual, sprite and collision chapters). A sprite is LoRes: each pixel is two frame
 // dots and the sprite is 16 pixels wide. Sprites are composed on the index of each line (the playfield bits per pixel), not per dot
@@ -23,20 +24,26 @@ public sealed partial class AmigaDenise
 
     private readonly uint[] _spritePointers = new uint[SpriteCount];     // SPRxPT: written by the CPU, advanced by the sprite DMA
     private readonly ushort[] _spritePos = new ushort[SpriteCount], _spriteCtl = new ushort[SpriteCount];
-    private readonly ushort[] _spriteDataA = new ushort[SpriteCount], _spriteDataB = new ushort[SpriteCount];
+    private readonly ulong[] _spriteDataA = new ulong[SpriteCount], _spriteDataB = new ulong[SpriteCount];
     private readonly byte[] _spriteState = new byte[SpriteCount];
     private byte _armedMask, _listMask; // bit s: sprite s is armed; sprite s is in the DMA list (not idle)
     private byte _drawnMask;            // bit s: sprite s has been armed since the reset (the host hides its cursor for sprite 0)
     // POS/CTL of sprite 0 (the Workbench pointer) as last positioned. The DMA list ends each frame with POS=CTL=0, so the live words are
     // zero most of the frame; the host mouse needs the pointer position to home the guest pointer under the host one.
     private ushort _pointerPos, _pointerCtl;
-    private ushort _clxcon, _clxdat;
+    private ushort _clxcon, _clxcon2, _clxdat;
     // Bit v is set when the playfield value v (the plane bits of a pixel) matches the odd (even) planes; all set with no plane enabled.
     private ulong _oddHit = ulong.MaxValue, _evenHit = ulong.MaxValue;
-    // Per LoRes pixel of the line: colour index 16-31 (0 transparent), the pair in front, and the pairs that count for the collisions.
-    private readonly byte[] _spriteColour = new byte[LoresWidth + 16], _spritePair = new byte[LoresWidth + 16], _spritePresence = new byte[LoresWidth + 16];
-    private int _spanLo, _spanHi; // the LoRes pixels this line's sprites touch
+    private readonly ulong[] _oddHit256 = [ulong.MaxValue, ulong.MaxValue, ulong.MaxValue, ulong.MaxValue];
+    private readonly ulong[] _evenHit256 = [ulong.MaxValue, ulong.MaxValue, ulong.MaxValue, ulong.MaxValue];
+    // Per sprite pixel of the line (LoRes 0..319, or HiRes 0..639 when BPLCON3.SPRES==2): colour index (0 transparent), pair in front, and pairs for collisions.
+    private readonly byte[] _spriteColour = new byte[Width + 16], _spritePair = new byte[Width + 16], _spritePresence = new byte[Width + 16];
+    private int _spanLo, _spanHi; // the sprite pixels this line's sprites touch
     private bool _spritesDirty = true;
+    private bool _composedHires;
+
+    private int SpriteWidth => IsAga ? (((_fmode >> 2) & 3) switch { 0 => 16, 3 => 64, _ => 32 }) : 16;
+    private bool HiresSprites => IsAga && ((_bplcon3 >> 6) & 3) == 2;
 
     /// <summary>True once the sprite has been armed since the last reset (or restored armed). Sticky: a DMA-driven pointer is armed on its own lines only.</summary>
     public bool SpriteDrawn(int sprite) => ((_drawnMask >> sprite) & 1) != 0;
@@ -79,8 +86,8 @@ public sealed partial class AmigaDenise
         {
             case 0: _spritePos[index] = value; if (index == 0 && value != 0) _pointerPos = value; break;
             case 2: _spriteCtl[index] = value; if (index == 0 && value != 0) _pointerCtl = value; SetArmed(index, false); break;
-            case 4: _spriteDataA[index] = value; SetArmed(index, true); break;
-            case 6: _spriteDataB[index] = value; break;
+            case 4: _spriteDataA[index] = (ulong)value << 48; SetArmed(index, true); break;
+            case 6: _spriteDataB[index] = (ulong)value << 48; break;
         }
     }
 
@@ -92,18 +99,35 @@ public sealed partial class AmigaDenise
         _spritesDirty = true;
     }
 
-    // Planes 1-6 are pixel bits 0-5 of the index: CLXCON bits 11-6 enable them, bits 5-0 hold the match values. Odd planes are bits 0, 2, 4.
+    /// <summary>CLXCON2 (AGA): plane 7 and 8 enables (bits 7..6) and match values (bits 1..0).</summary>
+    private void WriteClxcon2(ushort value)
+    {
+        _clxcon2 = value;
+        UpdateCollisionMasks();
+        _spritesDirty = true;
+    }
+
+    // Planes 1-8 are pixel bits 0-7 of the index: CLXCON bits 11-6 enable planes 1-6, bits 5-0 hold their match values;
+    // CLXCON2 bits 7-6 enable planes 8-7, bits 1-0 hold their match values. Odd planes are bits 0, 2, 4, 6.
     private void UpdateCollisionMasks()
     {
-        int enable = (_clxcon >> 6) & 0x3F, match = _clxcon & 0x3F;
-        ulong odd = 0, even = 0;
-        for (int value = 0; value < 64; value++)
+        int enable = ((_clxcon >> 6) & 0x3F) | (IsAga ? (_clxcon2 & 0xC0) : 0);
+        int match = (_clxcon & 0x3F) | (IsAga ? ((_clxcon2 & 0x03) << 6) : 0);
+        for (int bank = 0; bank < 4; bank++)
         {
-            if (((value ^ match) & enable & 0x15) == 0) odd |= 1UL << value;
-            if (((value ^ match) & enable & 0x2A) == 0) even |= 1UL << value;
+            ulong odd = 0, even = 0;
+            int baseVal = bank << 6;
+            for (int i = 0; i < 64; i++)
+            {
+                int value = baseVal | i;
+                if (((value ^ match) & enable & 0x55) == 0) odd |= 1UL << i;
+                if (((value ^ match) & enable & 0xAA) == 0) even |= 1UL << i;
+            }
+            _oddHit256[bank] = odd;
+            _evenHit256[bank] = even;
         }
-        _oddHit = odd;
-        _evenHit = even;
+        _oddHit = _oddHit256[0];
+        _evenHit = _evenHit256[0];
     }
 
     /// <summary>Starts the sprite DMA list at the end of the vertical blank. Called on every line; does nothing but the check otherwise.</summary>
@@ -134,8 +158,10 @@ public sealed partial class AmigaDenise
     private void FetchControlWords(ReadOnlySpan<byte> chipRam, int sprite)
     {
         uint address = _spritePointers[sprite];
-        ushort pos = ReadChipWord(chipRam, address), ctl = ReadChipWord(chipRam, address + 2);
-        _spritePointers[sprite] = address + 4;
+        int width = SpriteWidth;
+        int stride = width == 16 ? 4 : width == 32 ? 8 : 16;
+        ushort pos = ReadChipWord(chipRam, address), ctl = ReadChipWord(chipRam, address + (uint)(stride >> 1));
+        _spritePointers[sprite] = address + (uint)stride;
         _spritePos[sprite] = pos;
         _spriteCtl[sprite] = ctl;
         if (sprite == 0 && (pos != 0 || ctl != 0)) { _pointerPos = pos; _pointerCtl = ctl; }
@@ -147,9 +173,25 @@ public sealed partial class AmigaDenise
     private void FetchData(ReadOnlySpan<byte> chipRam, int sprite)
     {
         uint address = _spritePointers[sprite];
-        _spriteDataA[sprite] = ReadChipWord(chipRam, address);
-        _spriteDataB[sprite] = ReadChipWord(chipRam, address + 2);
-        _spritePointers[sprite] = address + 4;
+        int width = SpriteWidth;
+        if (width == 16)
+        {
+            _spriteDataA[sprite] = (ulong)ReadChipWord(chipRam, address) << 48;
+            _spriteDataB[sprite] = (ulong)ReadChipWord(chipRam, address + 2) << 48;
+            _spritePointers[sprite] = address + 4;
+        }
+        else if (width == 32)
+        {
+            _spriteDataA[sprite] = (ulong)ReadChipLong(chipRam, address) << 32;
+            _spriteDataB[sprite] = (ulong)ReadChipLong(chipRam, address + 4) << 32;
+            _spritePointers[sprite] = address + 8;
+        }
+        else
+        {
+            _spriteDataA[sprite] = ReadChipQuad(chipRam, address);
+            _spriteDataB[sprite] = ReadChipQuad(chipRam, address + 8);
+            _spritePointers[sprite] = address + 16;
+        }
         SetArmed(sprite, true);
     }
 
@@ -158,6 +200,12 @@ public sealed partial class AmigaDenise
         uint mask = (uint)chipRam.Length - 1, at = address & mask & ~1u;
         return (ushort)((chipRam[(int)at] << 8) | chipRam[(int)((at + 1) & mask)]);
     }
+
+    private static uint ReadChipLong(ReadOnlySpan<byte> chipRam, uint address) =>
+        ((uint)ReadChipWord(chipRam, address) << 16) | ReadChipWord(chipRam, address + 2);
+
+    private static ulong ReadChipQuad(ReadOnlySpan<byte> chipRam, uint address) =>
+        ((ulong)ReadChipLong(chipRam, address) << 32) | ReadChipLong(chipRam, address + 4);
 
     private void SetSpriteState(int sprite, int state)
     {
@@ -178,72 +226,86 @@ public sealed partial class AmigaDenise
     private int VStart(int sprite) => VStartOf(_spritePos[sprite], _spriteCtl[sprite]);
     private int VStop(int sprite) => (_spriteCtl[sprite] >> 8) | ((_spriteCtl[sprite] & 2) << 7);
 
-    // Sprite pixel value of DATA/DATB bit (15 - k): DATB * 2 + DATA.
-    private static int PixelValue(ushort dataA, ushort dataB, int k) => (((dataB >> (15 - k)) & 1) << 1) | ((dataA >> (15 - k)) & 1);
-
-    // The value of an armed sprite at LoRes pixel x of the line; 0 outside its 16 pixels.
-    private int SpriteValue(int sprite, int x)
+    // Sprite pixel value of DATA/DATB bit (63 - k): DATB * 2 + DATA.
+    private static int PixelValue(ulong dataA, ulong dataB, int k)
     {
-        int k = x - (HStart(sprite) - SpriteHStartOffset);
-        return (uint)k < 16 && ((_armedMask >> sprite) & 1) != 0 ? PixelValue(_spriteDataA[sprite], _spriteDataB[sprite], k) : 0;
+        int shift = 63 - k;
+        return (int)((((dataB >> shift) & 1) << 1) | ((dataA >> shift) & 1));
+    }
+
+    // The value of an armed sprite at sprite coordinate x of the line; 0 outside its width.
+    private int SpriteValue(int sprite, int x, int width, bool hiresSprites)
+    {
+        int x0 = HStart(sprite) - SpriteHStartOffset;
+        if (hiresSprites) x0 <<= 1;
+        int k = x - x0;
+        return (uint)k < (uint)width && ((_armedMask >> sprite) & 1) != 0 ? PixelValue(_spriteDataA[sprite], _spriteDataB[sprite], k) : 0;
     }
 
     private bool IncludeOdd(int pair) => ((_clxcon >> (12 + pair)) & 1) != 0;
 
     // perf-reviewed 2026-12-08: no allocation. Composed from the lowest priority up, so a lower sprite number overwrites a higher one.
-    // Work is per sprite pixel (16 per armed sprite) and only on lines with an armed sprite; eight armed sprites measured 3.9 ms per
-    // 3 frames (about 4 us a line, AmigaPerformanceTests, Release).
-    // perf-todo: the compose loops per pixel; a word-wise compose of each sprite row is the upgrade path if eight sprites matter.
     private void ComposeSprites()
     {
         _drawnMask |= _armedMask;
-        Array.Clear(_spriteColour); Array.Clear(_spritePresence);
+        bool hiresSprites = HiresSprites;
+        int limit = hiresSprites ? Width : LoresWidth;
+        int width = SpriteWidth;
+        _composedHires = hiresSprites;
+        Array.Clear(_spriteColour, 0, limit);
+        Array.Clear(_spritePresence, 0, limit);
         _spanLo = int.MaxValue; _spanHi = 0;
         for (int pair = 3; pair >= 0; pair--)
         {
-            if (((_spriteCtl[2 * pair + 1] >> 7) & 1) != 0) { ComposeAttached(pair); continue; } // ATT on the odd sprite
-            if (((_armedMask >> (2 * pair + 1)) & 1) != 0) ComposeSingle(2 * pair + 1, pair, IncludeOdd(pair));
-            if (((_armedMask >> (2 * pair)) & 1) != 0) ComposeSingle(2 * pair, pair, true);
+            if (((_spriteCtl[2 * pair + 1] >> 7) & 1) != 0) { ComposeAttached(pair, width, limit, hiresSprites); continue; } // ATT on the odd sprite
+            if (((_armedMask >> (2 * pair + 1)) & 1) != 0) ComposeSingle(2 * pair + 1, pair, IncludeOdd(pair), width, limit, hiresSprites);
+            if (((_armedMask >> (2 * pair)) & 1) != 0) ComposeSingle(2 * pair, pair, true, width, limit, hiresSprites);
         }
         _spritesDirty = false;
     }
 
-    // Colours 16 + pair * 4 + value; a pixel of value 0 is transparent.
-    private void ComposeSingle(int sprite, int pair, bool counted)
+    // Colours bank + pair * 4 + value (bank is 16 on OCS/ECS, or BPLCON4 ESPRM/OSPRM << 4 on AGA); a pixel of value 0 is transparent.
+    private void ComposeSingle(int sprite, int pair, bool counted, int width, int limit, bool hiresSprites)
     {
         int x0 = HStart(sprite) - SpriteHStartOffset;
-        int lo = Math.Max(x0, 0), hi = Math.Min(x0 + 16, LoresWidth);
+        if (hiresSprites) x0 <<= 1;
+        int lo = Math.Max(x0, 0), hi = Math.Min(x0 + width, limit);
         if (lo >= hi) return;
         byte bit = (byte)(1 << pair);
-        ushort dataA = _spriteDataA[sprite], dataB = _spriteDataB[sprite];
+        int bank = IsAga ? (((sprite & 1) == 0 ? (_bplcon4 >> 4) : _bplcon4) & 0xF) << 4 : 16;
+        ulong dataA = _spriteDataA[sprite], dataB = _spriteDataB[sprite];
         for (int x = lo; x < hi; x++)
         {
             int value = PixelValue(dataA, dataB, x - x0);
             if (value == 0) continue;
-            _spriteColour[x] = (byte)(16 + 4 * pair + value);
+            _spriteColour[x] = (byte)(bank + 4 * pair + value);
             _spritePair[x] = (byte)pair;
             if (counted) _spritePresence[x] |= bit;
         }
         ExtendSpan(lo, hi);
     }
 
-    // One 4-bit value per pixel: the odd sprite's 2 bits above the even sprite's. Colours 16-31.
-    private void ComposeAttached(int pair)
+    // One 4-bit value per pixel: the odd sprite's 2 bits above the even sprite's. Colours bank + value (odd bank on AGA).
+    private void ComposeAttached(int pair, int width, int limit, bool hiresSprites)
     {
         int even = 2 * pair, odd = even + 1;
         if (((_armedMask >> even) & 1) == 0 && ((_armedMask >> odd) & 1) == 0) return;
-        int lo = Math.Max(Math.Min(HStart(even), HStart(odd)) - SpriteHStartOffset, 0);
-        int hi = Math.Min(Math.Max(HStart(even), HStart(odd)) - SpriteHStartOffset + 16, LoresWidth);
+        int evenX0 = HStart(even) - SpriteHStartOffset;
+        int oddX0 = HStart(odd) - SpriteHStartOffset;
+        if (hiresSprites) { evenX0 <<= 1; oddX0 <<= 1; }
+        int lo = Math.Max(Math.Min(evenX0, oddX0), 0);
+        int hi = Math.Min(Math.Max(evenX0, oddX0) + width, limit);
         byte bit = (byte)(1 << pair);
         bool counted = IncludeOdd(pair);
+        int bank = IsAga ? (_bplcon4 & 0xF) << 4 : 16;
         for (int x = lo; x < hi; x++)
         {
-            int evenValue = SpriteValue(even, x), oddValue = SpriteValue(odd, x);
+            int evenValue = SpriteValue(even, x, width, hiresSprites), oddValue = SpriteValue(odd, x, width, hiresSprites);
             if (evenValue != 0) _spritePresence[x] |= bit;
             if (oddValue != 0 && counted) _spritePresence[x] |= bit;
             int value = evenValue | (oddValue << 2);
             if (value == 0) continue;
-            _spriteColour[x] = (byte)(16 + value);
+            _spriteColour[x] = (byte)(bank + value);
             _spritePair[x] = (byte)pair;
         }
         ExtendSpan(lo, hi);
@@ -261,9 +323,29 @@ public sealed partial class AmigaDenise
 
     // The collisions: sprite pairs against the odd and even planes, and sprite pairs against each other. HiRes checks both dots under each sprite pixel.
     // perf-reviewed 2026-12-09: HiRes samples both dots; window clipping keeps the full-window LoRes fast path. Eight sprites / 3 frames: 3.934 -> 4.130 ms (CLXCON 0), 4.759 -> 4.785 ms (all planes), 0 B.
+    private bool AnyPlayfieldCollisionMask() =>
+        ((_oddHit256[0] & _evenHit256[0]) | (_oddHit256[1] & _evenHit256[1]) | (_oddHit256[2] & _evenHit256[2]) | (_oddHit256[3] & _evenHit256[3])) != 0;
+
     private void CollideSprites(bool hires, bool fetching, int left, int right)
     {
         ushort bits = _clxdat;
+        if (_composedHires)
+        {
+            int fromH = Math.Max(_spanLo, left);
+            int toH = Math.Min(_spanHi, right);
+            for (int dot = fromH; dot < toH; dot++)
+            {
+                int members = _spritePresence[dot];
+                if (members == 0) continue;
+                bits |= SpriteSpriteBits[members];
+                int value = PfValue(hires ? dot : (dot >> 1), fetching);
+                int bank = value >> 6;
+                if (((_oddHit256[bank] >> value) & 1) != 0) bits |= (ushort)(members << 1);
+                if (((_evenHit256[bank] >> value) & 1) != 0) bits |= (ushort)(members << 5);
+            }
+            _clxdat = bits;
+            return;
+        }
         bool clipped = left != 0 || right != Width;
         int from = clipped ? Math.Max(_spanLo, left >> 1) : _spanLo;
         int to = clipped ? Math.Min(_spanHi, (right + 1) >> 1) : _spanHi;
@@ -283,15 +365,17 @@ public sealed partial class AmigaDenise
                 for (int dot = firstDot; dot < pastDot; dot++)
                 {
                     int value = PfValue(dot, fetching);
-                    if (((_oddHit >> value) & 1) != 0) bits |= (ushort)(members << 1);
-                    if (((_evenHit >> value) & 1) != 0) bits |= (ushort)(members << 5);
+                    int bank = value >> 6;
+                    if (((_oddHit256[bank] >> value) & 1) != 0) bits |= (ushort)(members << 1);
+                    if (((_evenHit256[bank] >> value) & 1) != 0) bits |= (ushort)(members << 5);
                 }
             }
             else
             {
                 int value = PfValue(x, fetching);
-                if (((_oddHit >> value) & 1) != 0) bits |= (ushort)(members << 1);
-                if (((_evenHit >> value) & 1) != 0) bits |= (ushort)(members << 5);
+                int bank = value >> 6;
+                if (((_oddHit256[bank] >> value) & 1) != 0) bits |= (ushort)(members << 1);
+                if (((_evenHit256[bank] >> value) & 1) != 0) bits |= (ushort)(members << 5);
             }
         }
         _clxdat = bits;
@@ -302,8 +386,7 @@ public sealed partial class AmigaDenise
     private void PlayfieldCollision(bool fetching, int width, bool hires, int left, int right)
     {
         if (left >= right) return;
-        ulong both = _oddHit & _evenHit;
-        if (!fetching) { if ((both & 1) != 0) _clxdat |= 1; return; }
+        if (!fetching) { if (((_oddHit256[0] & _evenHit256[0]) & 1) != 0) _clxdat |= 1; return; }
         ReadOnlySpan<byte> pixels;
         if (left == 0 && right == Width) pixels = _pixels.AsSpan(8, width);
         else
@@ -314,7 +397,11 @@ public sealed partial class AmigaDenise
             pixels = _pixels.AsSpan(8 + from, to - from);
         }
         for (int i = 0; i < pixels.Length; i++)
-            if (((both >> pixels[i]) & 1) != 0) { _clxdat |= 1; return; }
+        {
+            int v = pixels[i];
+            int bank = v >> 6;
+            if ((((_oddHit256[bank] & _evenHit256[bank]) >> v) & 1) != 0) { _clxdat |= 1; return; }
+        }
     }
 
     // perf-reviewed 2026-12-08: called only for a picture line with an armed sprite or a pending CLXDAT bit 0 (see DrawPictureRow).
@@ -326,14 +413,27 @@ public sealed partial class AmigaDenise
             CollideSprites(hires, fetching, left, right);
             OverlaySprites(output, hires, mode, fetching, left, right);
         }
-        if ((_clxdat & 1) == 0 && (_oddHit & _evenHit) != 0) PlayfieldCollision(fetching, hires ? Width : Width / 2, hires, left, right);
+        if ((_clxdat & 1) == 0 && AnyPlayfieldCollisionMask()) PlayfieldCollision(fetching, hires ? Width : Width / 2, hires, left, right);
     }
 
     // Sprites are drawn in front of or behind the playfield by the PF1P/PF2P priorities: pairs below the value are in front.
-    // The background counts as value 8 (in front of everything). Clipped to the display window and segment, both dots of each LoRes pixel.
-    // perf-reviewed 2026-12-08: visits only the LoRes pixels a sprite touched on this line, within the display window.
+    // The background counts as value 8 (in front of everything). Clipped to the display window and segment.
+    // perf-reviewed 2026-12-08: visits only the pixels a sprite touched on this line, within the display window.
     private void OverlaySprites(Span<uint> output, bool hires, Mode mode, bool fetching, int left, int right)
     {
+        if (_composedHires)
+        {
+            int fromH = Math.Max(_spanLo, left), toH = Math.Min(_spanHi, right);
+            for (int dot = fromH; dot < toH; dot++)
+            {
+                byte colour = _spriteColour[dot];
+                if (colour == 0) continue;
+                int pair = _spritePair[dot];
+                int limit = fetching ? FrontLimit(PfValue(hires ? dot : (dot >> 1), true), mode) : 8;
+                if (pair < limit) output[dot] = _argb[colour];
+            }
+            return;
+        }
         int from = Math.Max(_spanLo, left >> 1), to = Math.Min(_spanHi, (right + 1) >> 1);
         for (int x = from; x < to; x++)
         {
@@ -356,6 +456,13 @@ public sealed partial class AmigaDenise
         int pf1 = _bplcon2 & 7, pf2 = (_bplcon2 >> 3) & 7;
         if (mode == Mode.Dual)
         {
+            if (IsAga)
+            {
+                int p1 = DualPf1_8[value], p2 = DualPf2_8[value];
+                if (p1 == 0 && p2 == 0) return 8;
+                bool pf2Front = (_bplcon2 & Pf2PriorityBit) != 0;
+                return p2 != 0 && (pf2Front || p1 == 0) ? pf2 : pf1;
+            }
             int index = (_bplcon2 & Pf2PriorityBit) != 0 ? DualPf2Front[value] : DualPf1Front[value];
             return index == 0 ? 8 : index >= 8 ? pf2 : pf1;
         }
@@ -364,7 +471,9 @@ public sealed partial class AmigaDenise
 
     private void DisplayWindowDots(out int left, out int right)
     {
-        int diwStart = ((_diwStrt & 0xFF) - 0x81) * 2, diwStop = ((_diwStop & 0xFF) + 0x100 - 0x81) * 2;
+        int hStart = (_diwStrt & 0xFF) | (_diwHighStartValid ? ((_diwHigh & 0x0020) << 3) : 0);
+        int hStop = (_diwStop & 0xFF) | (_diwHighStopValid ? ((_diwHigh & 0x2000) >> 5) : 0x100);
+        int diwStart = (hStart - 0x81) * 2, diwStop = (hStop - 0x81) * 2;
         left = Math.Clamp(diwStart, 0, Width);
         right = Math.Clamp(diwStop, left, Width);
     }
@@ -386,17 +495,26 @@ public sealed partial class AmigaDenise
         Array.Clear(_spriteDataA); Array.Clear(_spriteDataB); Array.Clear(_spriteState);
         _armedMask = _listMask = _drawnMask = 0;
         _pointerPos = _pointerCtl = 0;
-        _clxcon = _clxdat = 0;
+        _clxcon = _clxcon2 = _clxdat = 0;
         _spritesDirty = true;
+        _composedHires = false;
         UpdateCollisionMasks();
     }
 
     private AmigaSpriteSnapshot CaptureSprites()
     {
         bool[] armed = new bool[SpriteCount];
-        for (int sprite = 0; sprite < SpriteCount; sprite++) armed[sprite] = ((_armedMask >> sprite) & 1) != 0;
+        ushort[] dataA16 = new ushort[SpriteCount];
+        ushort[] dataB16 = new ushort[SpriteCount];
+        for (int sprite = 0; sprite < SpriteCount; sprite++)
+        {
+            armed[sprite] = ((_armedMask >> sprite) & 1) != 0;
+            dataA16[sprite] = (ushort)(_spriteDataA[sprite] >> 48);
+            dataB16[sprite] = (ushort)(_spriteDataB[sprite] >> 48);
+        }
         return new((uint[])_spritePointers.Clone(), (ushort[])_spritePos.Clone(), (ushort[])_spriteCtl.Clone(),
-            (ushort[])_spriteDataA.Clone(), (ushort[])_spriteDataB.Clone(), armed, (byte[])_spriteState.Clone(), _clxcon, _clxdat);
+            dataA16, dataB16, armed, (byte[])_spriteState.Clone(), _clxcon, _clxdat,
+            IsAga ? (ulong[])_spriteDataA.Clone() : null, IsAga ? (ulong[])_spriteDataB.Clone() : null);
     }
 
     private void RestoreSprites(AmigaSpriteSnapshot s)
@@ -405,7 +523,20 @@ public sealed partial class AmigaDenise
             || s.DataA.Length != SpriteCount || s.DataB.Length != SpriteCount || s.Armed.Length != SpriteCount || s.State.Length != SpriteCount)
             throw new ArgumentException("Invalid Amiga sprite snapshot.");
         s.Pointers.CopyTo(_spritePointers, 0);
-        s.Pos.CopyTo(_spritePos, 0); s.Ctl.CopyTo(_spriteCtl, 0); s.DataA.CopyTo(_spriteDataA, 0); s.DataB.CopyTo(_spriteDataB, 0);
+        s.Pos.CopyTo(_spritePos, 0); s.Ctl.CopyTo(_spriteCtl, 0);
+        if (s.DataA64 is { Length: SpriteCount } a64 && s.DataB64 is { Length: SpriteCount } b64)
+        {
+            a64.CopyTo(_spriteDataA, 0);
+            b64.CopyTo(_spriteDataB, 0);
+        }
+        else
+        {
+            for (int sprite = 0; sprite < SpriteCount; sprite++)
+            {
+                _spriteDataA[sprite] = (ulong)s.DataA[sprite] << 48;
+                _spriteDataB[sprite] = (ulong)s.DataB[sprite] << 48;
+            }
+        }
         _armedMask = _listMask = 0;
         for (int sprite = 0; sprite < SpriteCount; sprite++)
         {
