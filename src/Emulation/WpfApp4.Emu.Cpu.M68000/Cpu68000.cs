@@ -32,6 +32,7 @@ public sealed partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatch
     private readonly uint[] _dataAddress = new uint[16];
     private readonly uint[]? _icacheTags;
     private readonly ushort[]? _icacheData;
+    private bool _lastProgramFetchHitCache;
     private uint _pc;
     private uint _usp;
     private uint _ssp;
@@ -161,6 +162,8 @@ public sealed partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatch
                 return new CpuStepResult(_exceptionCycles, _halted);
             }
             cycles = Execute(opcode) + _exceptionCycles;
+            if (Is68020 && _lastProgramFetchHitCache && _exceptionCycles == 0)
+                cycles = Math.Max(2, cycles >> 1);
         }
         if (tracePending && !_suppressTrace && !_shutdown)
         {

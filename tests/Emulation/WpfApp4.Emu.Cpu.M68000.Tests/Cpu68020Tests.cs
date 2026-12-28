@@ -640,6 +640,45 @@ public sealed class Cpu68020Tests
         Assert.Equal(5, cpu00.GetRegister("D0"));
     }
 
+    [Fact]
+    public void Mc68ec020UsesBarrelShifterFastMulDivAndCacheHitTiming()
+    {
+        // ROR.L #8,D0 (E098); MULU.W D1,D0 (C0C1); DIVU.W D1,D0 (80C1)
+        var (cpu20, _) = CreateCpu(0xE098, 0xC0C1, 0x80C1);
+        cpu20.SetRegister("D0", 0x1234_5678);
+        cpu20.SetRegister("D1", 7);
+
+        var bus00 = new TestBus();
+        bus00.WriteLong(0, InitialIsp);
+        bus00.WriteLong(4, ProgramBase);
+        bus00.WriteWord(ProgramBase, 0xE098);
+        bus00.WriteWord(ProgramBase + 2, 0xC0C1);
+        bus00.WriteWord(ProgramBase + 4, 0x80C1);
+        var cpu00 = new Cpu68000(bus00, M68kCpuModel.Mc68000);
+        cpu00.SetRegister("D0", 0x1234_5678);
+        cpu00.SetRegister("D1", 7);
+
+        // Barrel shifter: 4 cycles on 68EC020 vs 24 cycles on 68000 (8 + 2*8)
+        Assert.Equal(4, cpu20.Step().Cycles);
+        Assert.Equal(24, cpu00.Step().Cycles);
+
+        // MULU.W: 28 cycles on 68EC020 vs 44 on 68000
+        Assert.Equal(28, cpu20.Step().Cycles);
+        Assert.Equal(44, cpu00.Step().Cycles);
+
+        // DIVU.W: 44 cycles on 68EC020 vs >100 on 68000
+        Assert.Equal(44, cpu20.Step().Cycles);
+        Assert.True(cpu00.Step().Cycles > 100);
+
+        // I-cache hit halves execution cycles (cache-case timing)
+        var (cachedCpu, _) = CreateCpu(0x7001, 0x7002, 0x60FA); // MOVEQ #1,D0; MOVEQ #2,D0; BRA.S -6
+        cachedCpu.SetRegister("CACR", 0x0001); // enable I-cache
+        cachedCpu.Step(); // warm line
+        cachedCpu.Step();
+        cachedCpu.Step(); // branch back to cached MOVEQ #1,D0
+        Assert.Equal(2, cachedCpu.Step().Cycles);
+    }
+
     private sealed class TestBus : IM68kBus
     {
         private readonly byte[] _memory = new byte[0x10000];

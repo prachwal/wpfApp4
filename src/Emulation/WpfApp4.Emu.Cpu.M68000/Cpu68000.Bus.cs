@@ -30,8 +30,10 @@ public sealed partial class Cpu68000
             var wordSlot = (index << 1) | (int)((address >> 1) & 1u);
             if (icacheTags[index] == tag)
             {
+                _lastProgramFetchHitCache = true;
                 return _icacheData![wordSlot];
             }
+            _lastProgramFetchHitCache = false;
             var exceptionCyclesAtEntry = _exceptionCycles;
             var value = ReadProgramWordFromBus(address, fc);
             if ((_cacr & CacrFreeze) == 0 && !_shutdown && _exceptionCycles == exceptionCyclesAtEntry)
@@ -48,6 +50,7 @@ public sealed partial class Cpu68000
             }
             return value;
         }
+        _lastProgramFetchHitCache = false;
         return ReadProgramWordFromBus(address, fc);
     }
 

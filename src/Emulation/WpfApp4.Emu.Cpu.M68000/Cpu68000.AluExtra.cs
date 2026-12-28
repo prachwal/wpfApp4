@@ -410,7 +410,7 @@ public sealed partial class Cpu68000
             _dataAddress[destinationReg] = result;
             SetLogicFlags(result, 4);
             var work = (uint)(signed ? (ushort)(source ^ (source << 1)) : source);
-            cycles = 38 + 2 * System.Numerics.BitOperations.PopCount(work) + EffectiveAddressCycles(eaMode, eaRegister, 2);
+            cycles = (Is68020 ? 28 : 38 + 2 * System.Numerics.BitOperations.PopCount(work)) + EffectiveAddressCycles(eaMode, eaRegister, 2);
             return true;
         }
 
@@ -458,9 +458,11 @@ public sealed partial class Cpu68000
                 SetLogicFlags((uint)quotient, 2);
             }
         }
-        cycles = (signedDivision
-            ? DivideSignedCycles((int)dividendValue, (short)source)
-            : DivideUnsignedCycles(dividendValue, source))
+        cycles = (Is68020
+            ? (signedDivision ? 56 : 44)
+            : (signedDivision
+                ? DivideSignedCycles((int)dividendValue, (short)source)
+                : DivideUnsignedCycles(dividendValue, source)))
             + EffectiveAddressCycles(eaMode, eaRegister, 2);
         return true;
     }

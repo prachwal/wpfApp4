@@ -29,7 +29,7 @@ public sealed partial class Cpu68000
             if ((opcode & 0x20) == 0 && count == 0) count = 8;
             var opType = (opcode >> 3) & 3; var isLeft = (opcode & 0x0100) != 0;
             _dataAddress[target] = (_dataAddress[target] & ~mask) | Shift(_dataAddress[target] & mask, size, opType, isLeft, count);
-            cycles = (sizeCode == 2 ? 8 : 6) + count * 2; return true;
+            cycles = Is68020 ? 4 : (sizeCode == 2 ? 8 : 6) + count * 2; return true;
         }
 
         if ((opcode & 0xF100) == 0x0100 || (opcode & 0xFF00) == 0x0800)
