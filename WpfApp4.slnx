@@ -7,6 +7,7 @@
     <Project Path="src/Emulation/WpfApp4.Emu.Abstractions/WpfApp4.Emu.Abstractions.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Cpu.M6809/WpfApp4.Emu.Cpu.M6809.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Cpu.M68000/WpfApp4.Emu.Cpu.M68000.csproj" />
+    <Project Path="src/Emulation/WpfApp4.Emu.Cpu.M68020/WpfApp4.Emu.Cpu.M68020.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Cpu.Mos6502/WpfApp4.Emu.Cpu.Mos6502.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Cpu.Lr35902/WpfApp4.Emu.Cpu.Lr35902.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Cbm.Hosting/WpfApp4.Emu.Cbm.Hosting.csproj" />
