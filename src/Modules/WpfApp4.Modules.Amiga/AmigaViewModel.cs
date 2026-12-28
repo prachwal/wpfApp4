@@ -145,6 +145,20 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
         return result;
     }
 
+    public bool IsHdfSupported => _session.IsHdfSupported;
+    public bool IsHdfInserted => _session.HdfPath is not null;
+    public string HdfLabel => _session.HdfPath is { } path ? Path.GetFileName(path) : Loc.GetString("Amiga_NoDisk");
+    [RelayCommand] private void InsertHdf()
+    {
+        OpenFileDialog dialog = new()
+        {
+            Title = _localization.GetString("Amiga_HdfBrowseTitle"),
+            Filter = _localization.GetString("Amiga_HdfFilter"),
+            CheckFileExists = true
+        };
+        if (FileDialogs.Show(dialog)) { _ = _session.AttachHdf(dialog.FileName); NotifyDisks(); }
+    }
+    [RelayCommand] private void EjectHdf() { _ = _session.EjectHdf(); NotifyDisks(); }
     [RelayCommand] private void InsertDf0() => BrowseAndInsert(0);
     [RelayCommand] private void InsertDf1() => BrowseAndInsert(1);
     [RelayCommand] private void EjectDf0() => EjectDisk(0);
@@ -175,6 +189,7 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
         OnPropertyChanged(nameof(IsDf0Unsaved)); OnPropertyChanged(nameof(IsDf1Unsaved));
         OnPropertyChanged(nameof(Df0Activity)); OnPropertyChanged(nameof(Df1Activity));
         OnPropertyChanged(nameof(Df0Label)); OnPropertyChanged(nameof(Df1Label));
+        OnPropertyChanged(nameof(IsHdfSupported)); OnPropertyChanged(nameof(IsHdfInserted)); OnPropertyChanged(nameof(HdfLabel));
         OnPropertyChanged(nameof(MediaError));
     }
 }

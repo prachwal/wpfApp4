@@ -7,7 +7,8 @@ public enum AmigaChipset
 }
 
 public sealed record AmigaProfile(string Id, string DisplayNameKey, int SlowRamBytes, int CpuClockHz,
-    int ChipRamSize = AmigaProfile.ChipRamBytes, AmigaChipset Chipset = AmigaChipset.Ocs, bool HasRtc = false)
+    int ChipRamSize = AmigaProfile.ChipRamBytes, AmigaChipset Chipset = AmigaChipset.Ocs, bool HasRtc = false,
+    bool HasIde = false)
 {
     public const int ChipRamBytes = 512 * 1024;
     public const int LinesPerFrame = 312;
@@ -27,8 +28,10 @@ public sealed record AmigaProfile(string Id, string DisplayNameKey, int SlowRamB
     [
         new("a500-pal-512k", "Amiga_ProfileA500_512K", 0, 7_093_790),
         new("a500-pal-1m", "Amiga_ProfileA500_1M", 512 * 1024, 7_093_790, HasRtc: true),
+        new("a1000-pal-512k", "Amiga_ProfileA1000_512K", 0, 7_093_790, 512 * 1024, AmigaChipset.Ocs, HasRtc: false, HasIde: false),
         new("a500plus-pal-1m", "Amiga_ProfileA500Plus_1M", 0, 7_093_790, 1024 * 1024, AmigaChipset.Ecs, HasRtc: true),
-        new("a500plus-pal-2m", "Amiga_ProfileA500Plus_2M", 0, 7_093_790, 2048 * 1024, AmigaChipset.Ecs, HasRtc: true)
+        new("a500plus-pal-2m", "Amiga_ProfileA500Plus_2M", 0, 7_093_790, 2048 * 1024, AmigaChipset.Ecs, HasRtc: true),
+        new("a600-pal-2m", "Amiga_ProfileA600_2M", 0, 7_093_790, 2048 * 1024, AmigaChipset.Ecs, HasRtc: false, HasIde: true)
     ];
     public double FramesPerSecond => (double)CpuClockHz / FrameCycles;
 

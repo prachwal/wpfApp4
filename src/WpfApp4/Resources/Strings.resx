@@ -3577,7 +3577,7 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="AppleLisa_HardDiskBrowseTitle" xml:space="preserve"><value>Attach Apple Lisa ProFile / Widget image</value></data>
   <data name="AppleLisa_HardDiskFilter" xml:space="preserve"><value>ProFile / Widget images (*.bin;*.img;*.image;*.dc42;*.profile;*.hd)|*.bin;*.img;*.image;*.dc42;*.profile;*.hd|All files (*.*)|*.*</value></data>
   <data name="AppleLisa_HardDiskOccupied" xml:space="preserve"><value>A hard disk image is already attached. Detach it first.</value></data>
-  <data name="Nav_Amiga" xml:space="preserve"><value>Commodore Amiga 500</value></data>
+  <data name="Nav_Amiga" xml:space="preserve"><value>Commodore Amiga</value></data>
   <data name="Amiga_InputLabel" xml:space="preserve"><value>Amiga keyboard text</value></data>
   <data name="Amiga_FirmwareHeader" xml:space="preserve"><value>Local Kickstart ROM</value></data>
   <data name="Amiga_RomReady" xml:space="preserve"><value>Local Kickstart ROM loaded.</value></data>
@@ -3585,12 +3585,19 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Amiga_Limitations" xml:space="preserve"><value>PAL OCS baseline: no ECS; the blitter and sprite DMA have no DMA slot arbitration. DF0 and DF1 floppy drives use .adf images. Paula audio and digital joysticks are supported. Sprites are rendered and collisions are detected at line granularity, without cycle-exact timing. Amiga keys: PageUp and PageDown, Help: Insert. Reset: Ctrl and both Amiga keys.</value></data>
   <data name="Amiga_ProfileA500_512K" xml:space="preserve"><value>A500 PAL OCS (512 KiB Chip RAM)</value></data>
   <data name="Amiga_ProfileA500_1M" xml:space="preserve"><value>A500 PAL OCS (512 KiB Chip + 512 KiB Slow RAM)</value></data>
+  <data name="Amiga_ProfileA1000_512K" xml:space="preserve"><value>A1000 PAL OCS (512 KiB Chip RAM)</value></data>
   <data name="Amiga_ProfileA500Plus_1M" xml:space="preserve"><value>A500+ PAL ECS (1 MiB Chip RAM + RTC)</value></data>
   <data name="Amiga_ProfileA500Plus_2M" xml:space="preserve"><value>A500+ PAL ECS (2 MiB Chip RAM + RTC)</value></data>
+  <data name="Amiga_ProfileA600_2M" xml:space="preserve"><value>A600 PAL ECS (2 MiB Chip RAM + Gayle IDE)</value></data>
   <data name="Amiga_MemoryHeader" xml:space="preserve"><value>Memory Expansion Slots</value></data>
   <data name="Amiga_TrapdoorLabel" xml:space="preserve"><value>Trapdoor slot</value></data>
   <data name="Amiga_FastRamLabel" xml:space="preserve"><value>Side expansion (Zorro II Fast RAM)</value></data>
   <data name="Amiga_MemorySummary" xml:space="preserve"><value>Chip: {0} KiB · Slow: {1} KiB · Fast: {2} KiB</value></data>
+  <data name="Amiga_HdfTitle" xml:space="preserve"><value>Hard Disk (Gayle IDE .hdf)</value></data>
+  <data name="Amiga_InsertHdf" xml:space="preserve"><value>Attach HDF...</value></data>
+  <data name="Amiga_HdfBrowseTitle" xml:space="preserve"><value>Select Amiga Hard Disk Image (.hdf)</value></data>
+  <data name="Amiga_HdfFilter" xml:space="preserve"><value>Amiga Hard Disk (*.hdf)|*.hdf|All files (*.*)|*.*</value></data>
+  <data name="Amiga_HdfRequiresA600" xml:space="preserve"><value>Switch profile to A600 PAL ECS to attach a Gayle IDE hard disk.</value></data>
   <data name="Amiga_MediaHeader" xml:space="preserve"><value>Floppy disks</value></data>
   <data name="Amiga_NoDisk" xml:space="preserve"><value>No disk inserted</value></data>
   <data name="Amiga_DriveLabel" xml:space="preserve"><value>DF{0}: {1}</value></data>

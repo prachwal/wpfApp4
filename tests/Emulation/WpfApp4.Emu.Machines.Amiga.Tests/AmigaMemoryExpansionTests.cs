@@ -113,6 +113,20 @@ public sealed class AmigaMemoryExpansionTests
         Assert.NotNull(expanded.Bus.Rtc);
     }
 
+    [Fact]
+    public void A1000ProfileUsesOcs512KChipWithoutRtcOrIde()
+    {
+        AmigaProfile a1000 = AmigaProfile.All.First(p => p.Id == "a1000-pal-512k");
+        AmigaMachine machine = AmigaMachine.Create(a1000, CreateRom());
+
+        Assert.Equal(512 * 1024, machine.Bus.ChipRam.Length);
+        Assert.Empty(machine.Bus.SlowRam);
+        Assert.Null(machine.Bus.Rtc);
+        Assert.Null(machine.Bus.GayleIde);
+        Assert.False(machine.Bus.Custom.IsEcs);
+        Assert.Equal(0xFFFF, machine.Bus.ReadWordBigEndian(AmigaBus.CustomStart + 0x07C, M68kFunctionCode.SupervisorData));
+    }
+
     private static byte[] CreateRom()
     {
         byte[] rom = new byte[256 * 1024];

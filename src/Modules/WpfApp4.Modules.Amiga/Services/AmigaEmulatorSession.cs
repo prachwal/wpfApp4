@@ -37,10 +37,13 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
         ErrorStateReadOnlyKey = "Amiga_ErrorStateDiskReadOnly", ErrorNotStateKey = "Amiga_ErrorNotState", ErrorStateTooLargeKey = "Amiga_ErrorStateTooLarge";
     private readonly Lock _sync = new();
     private readonly HashSet<uint> _breakpoints = [];
+    private readonly bool _useProfileRomLookup;
     private readonly Func<string?> _findRom;
     private readonly ILocalizationService _localization;
     private readonly ILogger _logger;
     private DiskSlot[] _disks = [new(), new()];
+    private string? _hdfPath;
+    private byte[]? _hdfImage;
     private AmigaProfile _profile = AmigaProfile.All[0];
     private AmigaTrapdoorModule _trapdoor;
     private AmigaZorroFastRamSize _sideFastRam;
@@ -64,7 +67,17 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
         public Guid InsertId;
     }
 
-    public AmigaEmulatorSession(ILocalizationService localization, ILogger<AmigaEmulatorSession> logger) : this(localization, FindLocalRom, logger) { }
+    public AmigaEmulatorSession(ILocalizationService localization, ILogger<AmigaEmulatorSession> logger)
+    {
+        ArgumentNullException.ThrowIfNull(localization);
+        _localization = localization;
+        _logger = logger;
+        _useProfileRomLookup = true;
+        _findRom = () => FindLocalRom(_profile);
+        _rom = LoadRom(out _hasRom); _machine = AmigaMachine.Create(_profile, _rom);
+        Profiles = [.. AmigaProfile.All.Select(profile => new EmulatorProfileInfo(profile.Id, localization.GetString(profile.DisplayNameKey)))];
+        MediaLocks.Register(this);
+    }
     internal AmigaEmulatorSession(ILocalizationService localization, Func<string?> findRom, ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(localization);
@@ -148,6 +161,49 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     public string? FormatRegisters(IReadOnlyList<CpuRegisterSnapshot> registers) =>
         string.Join("  ", registers.Where(register => register.Name is "PC" or "SR").Select(static register => $"{register.Name}={register.Value:X8}"));
 
+    public string? HdfPath { get { lock (_sync) return _hdfPath; } }
+    public bool IsHdfSupported { get { lock (_sync) return _machine.Bus.GayleIde is not null; } }
+    public bool AttachHdf(string filePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        lock (_sync)
+        {
+            if (_machine.Bus.GayleIde is not { } ide) { LastError = _localization.GetString("Amiga_HdfRequiresA600"); return false; }
+            try
+            {
+                string full = Path.GetFullPath(filePath);
+                byte[] image = File.ReadAllBytes(full);
+                ide.Disk.AttachImage(image);
+                _hdfPath = full;
+                _hdfImage = image;
+                LastError = null;
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+            { LastError = ex.Message; return false; }
+        }
+    }
+    public bool EjectHdf()
+    {
+        lock (_sync)
+        {
+            try
+            {
+                if (_hdfPath is not null && _hdfImage is not null && _machine.Bus.GayleIde is { Disk.IsDirty: true } ide)
+                {
+                    File.WriteAllBytes(_hdfPath, _hdfImage);
+                    ide.Disk.ClearDirty();
+                }
+                _machine.Bus.GayleIde?.Disk.EjectImage();
+                _hdfPath = null;
+                _hdfImage = null;
+                LastError = null;
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            { LastError = ex.Message; return false; }
+        }
+    }
     public AmigaProfile CurrentProfile => _profile;
     public AmigaTrapdoorModule TrapdoorModule => _trapdoor;
     public AmigaZorroFastRamSize SideFastRam => _sideFastRam;
@@ -519,6 +575,8 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
             ? null
             : new AmigaMemoryConfiguration(_trapdoor, _sideFastRam);
         AmigaMachine machine = AmigaMachine.Create(_profile, rom, memory);
+        if (_hdfImage is not null && machine.Bus.GayleIde is { } ide)
+            ide.Disk.AttachImage(_hdfImage);
         AmigaFloppy from = _machine.Bus.Floppy, to = machine.Bus.Floppy;
         for (int drive = 0; drive < Drives; drive++)
             if (_disks[drive].Path is not null && from.RawImage(drive) is { } raw)
@@ -696,7 +754,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
         available = false;
         try
         {
-            string? path = _findRom();
+            string? path = _useProfileRomLookup ? FindLocalRom(_profile) : _findRom();
             if (path is not null && new FileInfo(path).Length is 262144 or 524288)
             { byte[] image = File.ReadAllBytes(path); available=true; return image; }
         }
@@ -704,13 +762,21 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
         catch (UnauthorizedAccessException) { }
         return new byte[256 * 1024];
     }
-    private static string? FindLocalRom()
+    private static string? FindLocalRom(AmigaProfile profile)
     {
+        string[] candidates = profile.HasIde
+            ? ["archive-v39/kick37350.A600", "archive-v39/amiga-os-205.rom", "kick205.rom", "kick204.rom", "kick13.rom"]
+            : profile.Chipset == AmigaChipset.Ecs
+                ? ["kick204.rom", "archive-v39/amiga-os-204.rom", "kick13.rom"]
+                : ["kick13.rom", "kick204.rom"];
         DirectoryInfo? directory = new(AppContext.BaseDirectory);
         while (directory is not null)
         {
-            foreach (string file in new[] { "kick13.rom", "kick204.rom" })
-            { string path = Path.Combine(directory.FullName, "roms", "amiga", file); if (File.Exists(path)) return path; }
+            foreach (string file in candidates)
+            {
+                string path = Path.Combine(directory.FullName, "roms", "amiga", file.Replace('/', Path.DirectorySeparatorChar));
+                if (File.Exists(path)) return path;
+            }
             directory = directory.Parent;
         }
         return null;

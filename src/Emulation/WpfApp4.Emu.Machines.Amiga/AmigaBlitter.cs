@@ -64,6 +64,10 @@ public sealed class AmigaBlitter
             case 0x054: _ptD = (_ptD & 0xFFFF) | ((uint)value << 16); return true;
             case 0x056: _ptD = (_ptD & 0xFFFF0000) | value; return true;
             case 0x058: _size = value; _ecsOverrideSize = false; _busy = true; _pending = true; DmaChanged(dmacon); return true;
+            case 0x05A: // BLTCON0L (ECS): updates only low byte (LF minterms) of BLTCON0 without touching ASH/USEA..D
+                if (!IsEcs) return false;
+                _con0 = (ushort)((_con0 & 0xFF00) | (value & 0x00FF));
+                return true;
             case 0x05C:
                 if (!IsEcs) return false;
                 _ecsHeight = value & 0x7FFF;

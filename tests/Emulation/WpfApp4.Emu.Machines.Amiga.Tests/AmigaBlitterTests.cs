@@ -751,6 +751,24 @@ public sealed class AmigaBlitterTests
         Assert.True(linesWithNonZeroAudio > 0, "Expected scanlines with Paula fetches to report non-zero audio DMA slots.");
     }
 
+    [Fact]
+    public void EcsBltcon0lUpdatesOnlyLowByteMinterms()
+    {
+        byte[] rom = new byte[512 * 1024];
+        rom[1] = 7; rom[2] = 0xF0; rom[6] = 1;
+        rom[0x100] = 0x60; rom[0x101] = 0xFE;
+
+        AmigaMachine ecs = AmigaMachine.Create(AmigaProfile.All.First(p => p.Id == "a600-pal-2m"), rom);
+        ecs.Bus.WriteWordBigEndian(AmigaBus.CustomStart + 0x040, 0x070A, M68kFunctionCode.SupervisorData);
+        ecs.Bus.WriteByte(AmigaBus.CustomStart + 0x05B, 0xCA, M68kFunctionCode.SupervisorData);
+        Assert.Equal(0x07CA, ecs.Bus.Custom.Blitter.Capture().Con0);
+
+        AmigaMachine ocs = AmigaMachine.Create(AmigaProfile.All[0], rom);
+        ocs.Bus.WriteWordBigEndian(AmigaBus.CustomStart + 0x040, 0x070A, M68kFunctionCode.SupervisorData);
+        ocs.Bus.WriteByte(AmigaBus.CustomStart + 0x05B, 0xCA, M68kFunctionCode.SupervisorData);
+        Assert.Equal(0x070A, ocs.Bus.Custom.Blitter.Capture().Con0);
+    }
+
     private static AmigaMachine Create(ushort dmacon = 0x8240)
     {
         byte[] rom = new byte[256 * 1024];

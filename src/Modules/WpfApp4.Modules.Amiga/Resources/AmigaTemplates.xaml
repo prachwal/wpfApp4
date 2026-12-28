@@ -47,6 +47,12 @@
                         InsertButtonText="{Binding Loc[Amiga_InsertDisk]}"
                         EjectButtonText="{Binding Loc[Amiga_EjectDisk]}" />
           <Button Content="{Binding Loc[Amiga_SaveDisk]}" Command="{Binding SaveDf1Command}" IsEnabled="{Binding IsDf1Unsaved}" Margin="0,4,0,8" />
+          <TextBlock Text="{Binding Loc[Amiga_HdfTitle]}" FontWeight="SemiBold" Margin="0,6,0,4" />
+          <TextBlock Text="{Binding HdfLabel}" TextWrapping="Wrap" Margin="0,0,0,4" />
+          <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+            <Button Content="{Binding Loc[Amiga_InsertHdf]}" Command="{Binding InsertHdfCommand}" IsEnabled="{Binding IsHdfSupported}" Margin="0,0,6,0" />
+            <Button Content="{Binding Loc[Amiga_EjectDisk]}" Command="{Binding EjectHdfCommand}" IsEnabled="{Binding IsHdfInserted}" />
+          </StackPanel>
           <TextBlock Text="{Binding MediaError}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
         </StackPanel>
       </Border>
