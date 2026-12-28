@@ -2,7 +2,7 @@ using WpfApp4.Emu.Abstractions;
 
 namespace WpfApp4.Emu.Cpu.M68000;
 
-public sealed partial class Cpu68000
+public partial class Cpu68000
 {
     private bool TryExecuteMoveExtra(ushort opcode, out int cycles)
     {
@@ -263,7 +263,7 @@ public sealed partial class Cpu68000
     }
 
     private static bool IsControlAddressing(int mode, int register) => mode is 2 or 5 or 6 || mode == 7 && register <= 3;
-    private static int EffectiveAddressCycles(int mode, int register, int size) => mode switch
+    internal static int EffectiveAddressCycles(int mode, int register, int size) => mode switch
     {
         0 or 1 => 0,
         2 or 3 => size == 4 ? 8 : 4,

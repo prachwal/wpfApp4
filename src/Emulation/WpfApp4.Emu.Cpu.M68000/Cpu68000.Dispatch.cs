@@ -1,6 +1,6 @@
 namespace WpfApp4.Emu.Cpu.M68000;
 
-public sealed partial class Cpu68000
+public partial class Cpu68000
 {
     private static readonly byte[] OpcodeKind = BuildDispatchTable();
 
@@ -12,7 +12,7 @@ public sealed partial class Cpu68000
 
     private int ExecuteInstruction(ushort opcode)
     {
-        if (Is68020 && TryExecuteM68020(opcode, out var cycles20)) return cycles20;
+        if (Is68020 && TryExecuteExtended(opcode, out var cycles20)) return cycles20;
         if (TryExecuteMoveExtra(opcode, out var cycles)) return cycles;
         if (TryExecuteMoveControl(opcode, out cycles)) return cycles;
         if (TryExecuteControlExtra(opcode, out cycles)) return cycles;

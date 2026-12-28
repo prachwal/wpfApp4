@@ -1,6 +1,6 @@
 namespace WpfApp4.Emu.Cpu.M68000;
 
-public sealed partial class Cpu68000
+public partial class Cpu68000
 {
     private bool TryExecuteMoveControl(ushort opcode, out int cycles)
     {
@@ -129,7 +129,7 @@ public sealed partial class Cpu68000
         return false;
     }
 
-    private bool TestCondition(int condition)
+    internal bool TestCondition(int condition)
     {
         var c = (_sr & CarryFlag) != 0; var v = (_sr & OverflowFlag) != 0;
         var z = (_sr & ZeroFlag) != 0; var n = (_sr & NegativeFlag) != 0;
@@ -154,7 +154,7 @@ public sealed partial class Cpu68000
         _ => 0
     };
 
-    private void SetPcAndPrefetch(uint address)
+    internal void SetPcAndPrefetch(uint address)
     {
         _pc = address;
         var exceptionCycles = _exceptionCycles;
@@ -180,14 +180,14 @@ public sealed partial class Cpu68000
         _prefetchValid = true;
     }
 
-    private void PushLong(uint value)
+    internal void PushLong(uint value)
     {
         _dataAddress[15] = unchecked(_dataAddress[15] - 4);
         SyncStackPointer();
         WriteLong(_dataAddress[15], value);
     }
 
-    private uint PopLong()
+    internal uint PopLong()
     {
         var exceptionCyclesAtEntry = _exceptionCycles;
         var value = ReadLong(_dataAddress[15]);

@@ -1,8 +1,8 @@
 namespace WpfApp4.Emu.Cpu.M68000;
 
-public sealed partial class Cpu68000
+public partial class Cpu68000
 {
-    private const ushort ExtendFlag = 0x10, NegativeFlag = 0x08, ZeroFlag = 0x04, OverflowFlag = 0x02, CarryFlag = 0x01;
+    internal const ushort ExtendFlag = 0x10, NegativeFlag = 0x08, ZeroFlag = 0x04, OverflowFlag = 0x02, CarryFlag = 0x01;
 
     private bool TryExecuteAlu(ushort opcode, out int cycles)
     {
@@ -77,10 +77,10 @@ public sealed partial class Cpu68000
     }
 
     private byte ReadImmediateByte() => (byte)FetchExtensionWord();
-    private static uint Mask(int size) => size switch { 1 => 0xFF, 2 => 0xFFFF, _ => uint.MaxValue };
-    private static uint Merge(uint oldValue, uint value, int size) { var mask = Mask(size); return oldValue & ~mask | value & mask; }
-    private void SetFlag(ushort flag, bool set) => _sr = (ushort)(set ? _sr | flag : _sr & ~flag);
-    private void SetLogicFlags(uint value, int size)
+    internal static uint Mask(int size) => size switch { 1 => 0xFF, 2 => 0xFFFF, _ => uint.MaxValue };
+    internal static uint Merge(uint oldValue, uint value, int size) { var mask = Mask(size); return oldValue & ~mask | value & mask; }
+    internal void SetFlag(ushort flag, bool set) => _sr = (ushort)(set ? _sr | flag : _sr & ~flag);
+    internal void SetLogicFlags(uint value, int size)
     {
         var mask = Mask(size); var sign = 1u << (size * 8 - 1); value &= mask;
         _sr = (ushort)(_sr & ~(NegativeFlag | ZeroFlag | OverflowFlag | CarryFlag));
@@ -94,7 +94,7 @@ public sealed partial class Cpu68000
         SetLogicFlags(result, size); SetFlag(CarryFlag, carry); SetFlag(OverflowFlag, overflow); if (affectExtend) SetFlag(ExtendFlag, carry);
         return result;
     }
-    private uint Subtract(uint left, uint right, uint extend, int size, bool affectExtend)
+    internal uint Subtract(uint left, uint right, uint extend, int size, bool affectExtend)
     {
         var mask = Mask(size); var sign = 1u << (size * 8 - 1); var a = left & mask; var b = (right & mask) + extend; var result = (a - b) & mask;
         var borrow = (ulong)a < b; var overflow = ((a ^ right) & (a ^ result) & sign) != 0;

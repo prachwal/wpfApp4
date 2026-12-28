@@ -1,11 +1,14 @@
 using System.Numerics;
 using WpfApp4.Emu.Abstractions;
 
-namespace WpfApp4.Emu.Cpu.M68000;
+using WpfApp4.Emu.Cpu.M68000;
 
-public sealed partial class Cpu68000
+namespace WpfApp4.Emu.Cpu.M68020;
+
+/// <summary>Instruction-level Motorola MC68EC020 core extending <see cref="Cpu68000"/>.</summary>
+public sealed class Cpu68020(IBus bus) : Cpu68000(bus, M68kCpuModel.Mc68ec020)
 {
-    private bool TryExecuteM68020(ushort opcode, out int cycles)
+    protected override bool TryExecuteExtended(ushort opcode, out int cycles)
     {
         if ((opcode & 0xFFF8) == 0x49C0) // EXTB.L Dn
         {
@@ -130,7 +133,7 @@ public sealed partial class Cpu68000
 
     private bool ExecuteMovec(ushort opcode, out int cycles)
     {
-        if (!Supervisor)
+        if (!IsSupervisorMode)
         {
             RaiseException(8);
             cycles = 34;
@@ -154,11 +157,11 @@ public sealed partial class Cpu68000
                 case 0x802: _caar = value; break;
                 case 0x803:
                     _msp = value;
-                    if (Master) _dataAddress[15] = value;
+                    if (IsMasterMode) _dataAddress[15] = value;
                     break;
                 case 0x804:
                     _isp = _ssp = value;
-                    if (!Master) _dataAddress[15] = value;
+                    if (!IsMasterMode) _dataAddress[15] = value;
                     break;
                 default:
                     RaiseException(4);
@@ -177,8 +180,8 @@ public sealed partial class Cpu68000
                 case 0x800: value = _usp; break;
                 case 0x801: value = _vbr; break;
                 case 0x802: value = _caar; break;
-                case 0x803: value = Master ? _dataAddress[15] : _msp; break;
-                case 0x804: value = !Master ? _dataAddress[15] : _isp; break;
+                case 0x803: value = IsMasterMode ? _dataAddress[15] : _msp; break;
+                case 0x804: value = !IsMasterMode ? _dataAddress[15] : _isp; break;
                 default:
                     RaiseException(4);
                     cycles = 34;
@@ -191,7 +194,7 @@ public sealed partial class Cpu68000
         return true;
     }
 
-    private void WriteCacr(uint value)
+    protected override void WriteCacr(uint value)
     {
         if ((value & CacrClearCache) != 0)
         {
@@ -204,7 +207,7 @@ public sealed partial class Cpu68000
         _cacr = value & (CacrEnable | CacrFreeze);
     }
 
-    private void InvalidateInstructionCache()
+    protected override void InvalidateInstructionCache()
     {
         if (_icacheTags is not null)
         {
@@ -212,7 +215,7 @@ public sealed partial class Cpu68000
         }
     }
 
-    private int ExecuteRte68020()
+    protected override int ExecuteRte68020()
     {
         for (var iteration = 0; iteration < 8; iteration++)
         {
@@ -228,31 +231,31 @@ public sealed partial class Cpu68000
                 case 0:
                     _dataAddress[15] = unchecked(stack + 8);
                     SyncStackPointer();
-                    SetStatusRegister(status);
+                    ApplyStatusRegister(status);
                     SetPcAndPrefetch(pc);
                     return 20;
                 case 1:
                     // Throwaway frame: pop 8 bytes, restore SR (may switch ISP->MSP), and loop.
                     _dataAddress[15] = unchecked(stack + 8);
                     SyncStackPointer();
-                    SetStatusRegister(status);
+                    ApplyStatusRegister(status);
                     continue;
                 case 2:
                     _dataAddress[15] = unchecked(stack + 12);
                     SyncStackPointer();
-                    SetStatusRegister(status);
+                    ApplyStatusRegister(status);
                     SetPcAndPrefetch(pc);
                     return 24;
                 case 0xA:
                     _dataAddress[15] = unchecked(stack + 32);
                     SyncStackPointer();
-                    SetStatusRegister(status);
+                    ApplyStatusRegister(status);
                     SetPcAndPrefetch(pc);
                     return 36;
                 case 0xB:
                     _dataAddress[15] = unchecked(stack + 92);
                     SyncStackPointer();
-                    SetStatusRegister(status);
+                    ApplyStatusRegister(status);
                     SetPcAndPrefetch(pc);
                     return 64;
                 default:
@@ -425,7 +428,7 @@ public sealed partial class Cpu68000
         return true;
     }
 
-    private bool ExecuteBitfield(ushort opcode, out int cycles)
+    protected override bool ExecuteBitfield(ushort opcode, out int cycles)
     {
         var op = (opcode >> 8) & 7;
         var mode = (opcode >> 3) & 7;

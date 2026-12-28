@@ -3,7 +3,7 @@ using WpfApp4.Emu.Abstractions;
 
 namespace WpfApp4.Emu.Cpu.M68000;
 
-public sealed partial class Cpu68000
+public partial class Cpu68000
 {
     internal ushort FetchExtensionWord()
     {

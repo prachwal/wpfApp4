@@ -12,49 +12,49 @@ public enum M68kCpuModel
     Mc68ec020 = 1
 }
 
-/// <summary>Instruction-level Motorola MC68000 / MC68EC020 core.</summary>
-public sealed partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatchRunner, ICpuShutdownState
+/// <summary>Instruction-level Motorola MC68000 core (extended by Cpu68020).</summary>
+public partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatchRunner, ICpuShutdownState
 {
-    private const ushort SupervisorBit = 0x2000;
-    private const ushort MasterBit = 0x1000;
+    internal const ushort SupervisorBit = 0x2000;
+    internal const ushort MasterBit = 0x1000;
     private const ushort SrMask68000 = 0xA71F;
     private const ushort SrMask68020 = 0xF71F;
-    private const int ICacheLineCount = 64;
-    private const uint ICacheInvalid = 0xFFFF_FFFFu;
-    private const uint CacrEnable = 0x0001u;
-    private const uint CacrFreeze = 0x0002u;
-    private const uint CacrClearEntry = 0x0004u;
-    private const uint CacrClearCache = 0x0008u;
+    internal const int ICacheLineCount = 64;
+    internal const uint ICacheInvalid = 0xFFFF_FFFFu;
+    internal const uint CacrEnable = 0x0001u;
+    internal const uint CacrFreeze = 0x0002u;
+    internal const uint CacrClearEntry = 0x0004u;
+    internal const uint CacrClearCache = 0x0008u;
     private readonly IBus _bus;
     private readonly IM68kBus? _m68kBus;
     private readonly M68kCpuModel _model;
     private readonly RegisterValue[] _registers;
-    private readonly uint[] _dataAddress = new uint[16];
-    private readonly uint[]? _icacheTags;
-    private readonly ushort[]? _icacheData;
+    internal readonly uint[] _dataAddress = new uint[16];
+    internal readonly uint[]? _icacheTags;
+    internal readonly ushort[]? _icacheData;
     private bool _lastProgramFetchHitCache;
-    private uint _pc;
-    private uint _usp;
-    private uint _ssp;
-    private uint _isp;
-    private uint _msp;
-    private uint _vbr;
-    private uint _cacr;
-    private uint _caar;
-    private byte _sfc;
-    private byte _dfc;
-    private ushort _sr;
-    private ushort _ird;
-    private ushort _irc;
-    private bool _prefetchValid;
+    internal uint _pc;
+    internal uint _usp;
+    internal uint _ssp;
+    internal uint _isp;
+    internal uint _msp;
+    internal uint _vbr;
+    internal uint _cacr;
+    internal uint _caar;
+    internal byte _sfc;
+    internal byte _dfc;
+    internal ushort _sr;
+    internal ushort _ird;
+    internal ushort _irc;
+    internal bool _prefetchValid;
     private long _totalCycles;
-    private int _exceptionCycles;
-    private uint _exceptionReturnPc;
-    private uint _instructionPc;
+    internal int _exceptionCycles;
+    internal uint _exceptionReturnPc;
+    internal uint _instructionPc;
     private ushort _instructionIrc;
     private ushort _instructionOpcode;
-    private bool _halted;
-    private bool _shutdown;
+    internal bool _halted;
+    internal bool _shutdown;
     private bool _irq;
     private int _interruptLevel;
     private bool _interruptPending;
@@ -75,7 +75,7 @@ public sealed partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatch
     }
 
     public M68kCpuModel Model => _model;
-    private bool Is68020 => _model == M68kCpuModel.Mc68ec020;
+    internal bool Is68020 => _model == M68kCpuModel.Mc68ec020;
     public string Name => Is68020 ? "Motorola 68EC020" : "Motorola 68000";
     public long TotalCycles => _totalCycles;
     public bool Halted => _halted;
@@ -341,9 +341,19 @@ public sealed partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatch
         UpdateRegisters();
     }
 
+    protected virtual bool TryExecuteExtended(ushort opcode, out int cycles) { cycles = 0; return false; }
+    protected virtual bool ExecuteBitfield(ushort opcode, out int cycles) { cycles = 0; return false; }
+    protected virtual int ExecuteRte68020() => 20;
+    protected virtual void WriteCacr(uint value) { }
+    protected virtual void InvalidateInstructionCache() { }
+
+    internal void ApplyStatusRegister(ushort value) => SetStatusRegister(value);
+    internal bool IsSupervisorMode => Supervisor;
+    internal bool IsMasterMode => Master;
+
     private bool Supervisor => (_sr & SupervisorBit) != 0;
     private bool Master => Is68020 && (_sr & MasterBit) != 0;
-    private M68kFunctionCode CurrentProgramFunctionCode => Supervisor ? M68kFunctionCode.SupervisorProgram : M68kFunctionCode.UserProgram;
+    internal M68kFunctionCode CurrentProgramFunctionCode => Supervisor ? M68kFunctionCode.SupervisorProgram : M68kFunctionCode.UserProgram;
     private M68kFunctionCode CurrentDataFunctionCode => Supervisor ? M68kFunctionCode.SupervisorData : M68kFunctionCode.UserData;
 
     private void SetStatusRegister(ushort value)
@@ -362,7 +372,7 @@ public sealed partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatch
         else _dataAddress[15] = _isp;
     }
 
-    private void SyncStackPointer()
+    internal void SyncStackPointer()
     {
         if (!Supervisor) _usp = _dataAddress[15];
         else if (Master) _msp = _dataAddress[15];

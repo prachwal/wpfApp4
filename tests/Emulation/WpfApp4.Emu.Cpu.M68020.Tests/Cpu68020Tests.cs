@@ -1,14 +1,16 @@
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Cpu.M68000;
 
-namespace WpfApp4.Emu.Cpu.M68000.Tests;
+using WpfApp4.Emu.Cpu.M68020;
+
+namespace WpfApp4.Emu.Cpu.M68020.Tests;
 
 public sealed class Cpu68020Tests
 {
     private const uint ProgramBase = 0x0000_1000;
     private const uint InitialIsp = 0x0000_8000;
 
-    private static (Cpu68000 Cpu, TestBus Bus) CreateCpu(params ushort[] program)
+    private static (Cpu68020 Cpu, TestBus Bus) CreateCpu(params ushort[] program)
     {
         var bus = new TestBus();
         bus.WriteLong(0, InitialIsp);
@@ -17,7 +19,7 @@ public sealed class Cpu68020Tests
         {
             bus.WriteWord(ProgramBase + (uint)(i * 2), program[i]);
         }
-        var cpu = new Cpu68000(bus, M68kCpuModel.Mc68ec020);
+        var cpu = new Cpu68020(bus);
         return (cpu, bus);
     }
 
@@ -89,7 +91,7 @@ public sealed class Cpu68020Tests
         var cpu68000 = new Cpu68000(bus, M68kCpuModel.Mc68000);
         Assert.Equal("Motorola 68000", cpu68000.Name);
         Assert.Equal(19, cpu68000.Registers.Count);
-        var cpu68020 = new Cpu68000(bus, M68kCpuModel.Mc68ec020);
+        var cpu68020 = new Cpu68020(bus);
         Assert.Equal(26, cpu68020.Registers.Count);
         // Same-model snapshot size differs by 22 bytes (5*4 + 2*1)
         var s00 = cpu68000.Capture();

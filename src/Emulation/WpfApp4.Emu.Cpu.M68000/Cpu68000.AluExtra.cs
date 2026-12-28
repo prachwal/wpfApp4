@@ -1,6 +1,6 @@
 namespace WpfApp4.Emu.Cpu.M68000;
 
-public sealed partial class Cpu68000
+public partial class Cpu68000
 {
     private bool TryExecuteAluExtra(ushort opcode, out int cycles)
     {
@@ -508,7 +508,7 @@ public sealed partial class Cpu68000
         return microcycles * 2;
     }
 
-    private uint ReadEaOnce(int mode, int register, int size, out uint address)
+    internal uint ReadEaOnce(int mode, int register, int size, out uint address)
     {
         if (mode == 0) { address = uint.MaxValue; return _dataAddress[register] & SizeMask(size); }
         if (mode == 1) { address = uint.MaxValue; return _dataAddress[8 + register] & SizeMask(size); }
@@ -529,7 +529,7 @@ public sealed partial class Cpu68000
         return value;
     }
 
-    private void WriteEaOnce(int mode, int register, int size, uint value, uint address)
+    internal void WriteEaOnce(int mode, int register, int size, uint value, uint address)
     {
         if (mode == 0) { _dataAddress[register] = (_dataAddress[register] & ~SizeMask(size)) | (value & SizeMask(size)); return; }
         if (mode == 1) { _dataAddress[8 + register] = value; return; }
@@ -542,8 +542,8 @@ public sealed partial class Cpu68000
         }
     }
 
-    private static bool IsDataAlterable(int mode, int register) => mode is 0 or 2 or 3 or 4 or 5 or 6 || (mode == 7 && register <= 1);
-    private static bool IsDataSource(int mode, int register) => mode != 1 && (mode is >= 0 and <= 6 || (mode == 7 && register <= 4));
+    internal static bool IsDataAlterable(int mode, int register) => mode is 0 or 2 or 3 or 4 or 5 or 6 || (mode == 7 && register <= 1);
+    internal static bool IsDataSource(int mode, int register) => mode != 1 && (mode is >= 0 and <= 6 || (mode == 7 && register <= 4));
 
     private static byte BcdSub(byte destination, byte source, int extend, out bool borrow, out bool overflow)
     {
