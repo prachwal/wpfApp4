@@ -228,11 +228,14 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
         _pendingCpuStallCycles = 0;
         if (chipBusAccessCount <= 0) return 0;
         bool blitterActive = !startedThisStep && Blitter.Busy && (_dmacon & 0x0240) == 0x0240;
-        if (!DmaScheduler.HasEvenSlotContention && !blitterActive) return 0;
+        if (!IsAga && !DmaScheduler.HasEvenSlotContention && !blitterActive) return 0;
+        if (IsAga && DmaScheduler.NonBlitterDmaSlots == 0 && !blitterActive) return 0;
         bool bltPri = (_dmacon & 0x0400) != 0;
         bool bltHalf = Blitter.UsesHalfBusBandwidth;
-        // Cap per-scanline CPU stalls to the physical DMA contention budget of the scanline (4 CPU cycles per contested even slot).
-        int lineBudget = DmaScheduler.ContestedEvenSlots * 4;
+        // Cap per-scanline CPU stalls to the physical DMA contention budget of the scanline.
+        int lineBudget = IsAga
+            ? DmaScheduler.NonBlitterDmaSlots * 2
+            : DmaScheduler.ContestedEvenSlots * 4;
         if (blitterActive)
         {
             int blitSlots = (int)Math.Min(DmaScheduler.FreeSlots, (Blitter.Remaining + 1) >> 1);
@@ -242,7 +245,7 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
         int remainingBudget = lineBudget - _lineCpuStallUsed;
         if (remainingBudget <= 0) return 0;
         int startLineCycle = Beam?.LineCycleRemainder ?? 0;
-        int stall = DmaScheduler.CalculateCpuChipBusStallCycles(startLineCycle, cpuCycles, chipBusAccessCount, blitterActive, bltPri, Blitter.Remaining, bltHalf);
+        int stall = DmaScheduler.CalculateCpuChipBusStallCycles(startLineCycle, cpuCycles, chipBusAccessCount, blitterActive, bltPri, Blitter.Remaining, bltHalf, anyFreeSlot: IsAga);
         int applied = Math.Min(stall, remainingBudget);
         _lineCpuStallUsed += applied;
         return applied;

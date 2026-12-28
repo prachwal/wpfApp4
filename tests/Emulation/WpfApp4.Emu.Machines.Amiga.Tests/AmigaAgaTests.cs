@@ -760,4 +760,54 @@ public sealed class AmigaAgaTests
         Assert.Equal(0x00, bus.ReadByte(AmigaGayleIde.IdeStart + 0x9000, M68kFunctionCode.SupervisorData));
         Assert.Equal(0, bus.Custom.ReadRegister(0x01E) & (1 << 3));
     }
+
+    [Fact]
+    public void AgaCpuUsesFreeOddSlotsWhenCopperSaturatesEvenSlots()
+    {
+        static long MeasureStallDuringCopperBurst(string profileId)
+        {
+            AmigaProfile profile = AmigaProfile.All.First(p => p.Id == profileId);
+            byte[] rom = new byte[profile.Id.StartsWith("a1200", StringComparison.Ordinal) ? 512 * 1024 : 256 * 1024];
+            rom[0] = 0x00; rom[1] = 0x00; rom[2] = 0x10; rom[3] = 0x00; // SSP
+            rom[4] = 0x00; rom[5] = 0xF8; rom[6] = 0x00; rom[7] = 0x10; // PC
+            AmigaMachine machine = AmigaMachine.Create(profile, rom);
+            AmigaBus bus = machine.Bus;
+
+            // Build a Copper list of 120 back-to-back MOVEs to COLOR01 ($0182) at $002000 so Copper saturates all 114 even slots.
+            for (int i = 0; i < 120; i++)
+            {
+                int off = 0x2000 + i * 4;
+                bus.ChipRam[off] = 0x01; bus.ChipRam[off + 1] = 0x82;
+                bus.ChipRam[off + 2] = 0x00; bus.ChipRam[off + 3] = 0x00;
+            }
+            int endOff = 0x2000 + 120 * 4;
+            bus.ChipRam[endOff] = 0xFF; bus.ChipRam[endOff + 1] = 0xFF;
+            bus.ChipRam[endOff + 2] = 0xFF; bus.ChipRam[endOff + 3] = 0xFE;
+
+            bus.Custom.WriteRegister(0x096, 0x8280); // DMAEN + COPEN
+            bus.Custom.WriteRegister(0x080, 0x0000);
+            bus.Custom.WriteRegister(0x082, 0x2000);
+            bus.Custom.WriteRegister(0x088, 0x0000); // COPJMP1
+
+            // Disable Kickstart ROM overlay (OVL=0) so $000100 reads Chip RAM instead of ROM.
+            bus.CiaA.WriteRegister(2, 0x01);
+            bus.CiaA.WriteRegister(0, 0x00);
+
+            // Advance one full scanline + 64 cycles (past the $01..$07 refresh slots) so DrawLine + AccountScanlineDma runs.
+            int lineCycles = AmigaProfile.CpuCyclesPerLine * Math.Max(1, (int)Math.Round(profile.CpuClockHz / 7_093_790.0));
+            machine.Clock.Advance(lineCycles + 64);
+            Assert.True(bus.Custom.LastLineCopperDmaSlots >= 112, $"Expected saturated Copper line, got {bus.Custom.LastLineCopperDmaSlots} slots.");
+            _ = bus.TakeStallCycles(12); // clear any prior access count
+
+            // Perform a single Chip RAM word read and measure CPU stall cycles.
+            _ = bus.ReadWordBigEndian(0x000100, M68kFunctionCode.SupervisorData);
+            return bus.TakeStallCycles(12);
+        }
+
+        long ocsStall = MeasureStallDuringCopperBurst("a500-pal-512k");
+        long agaStall = MeasureStallDuringCopperBurst("a1200-pal-2m");
+
+        Assert.True(ocsStall >= 400, $"OCS 68000 should stall when Copper saturates all even slots, got {ocsStall}.");
+        Assert.InRange(agaStall, 0, 8);
+    }
 }

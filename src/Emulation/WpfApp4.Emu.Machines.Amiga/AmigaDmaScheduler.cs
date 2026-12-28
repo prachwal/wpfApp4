@@ -253,9 +253,14 @@ internal sealed class AmigaDmaScheduler
         return cycles;
     }
 
-    // Aligns CPU Chip-bus accesses to free even colour-clock slots (4 CPU cycles per contested even slot).
-    public int CalculateCpuChipBusStallCycles(int startLineCycle, long cpuCycles, int accessCount, bool blitterActive, bool blitterPriority, long blitterRemainingCycles, bool blitterHalfBandwidth = false)
+    // Aligns CPU Chip-bus accesses to free colour-clock slots.
+    // OCS/ECS 68000 is phase-locked to even slots (4 Chip cycles per contested even slot).
+    // AGA Alice/Budgie decouples the 68EC020 so it can use any free odd or even slot (2 Chip cycles per slot).
+    public int CalculateCpuChipBusStallCycles(int startLineCycle, long cpuCycles, int accessCount, bool blitterActive, bool blitterPriority, long blitterRemainingCycles, bool blitterHalfBandwidth = false, bool anyFreeSlot = false)
     {
+        if (anyFreeSlot)
+            return CalculateAgaCpuChipBusStallCycles(startLineCycle, cpuCycles, accessCount, blitterActive, blitterPriority, blitterRemainingCycles, blitterHalfBandwidth);
+
         if (accessCount <= 0 || (!HasEvenSlotContention && !blitterActive)) return 0;
 
         int slot = ((startLineCycle + 1) >> 1) & ~1;
@@ -327,5 +332,68 @@ internal sealed class AmigaDmaScheduler
         }
 
         return waitedEvenSlots << 2;
+    }
+
+    private int CalculateAgaCpuChipBusStallCycles(int startLineCycle, long cpuCycles, int accessCount, bool blitterActive, bool blitterPriority, long blitterRemainingCycles, bool blitterHalfBandwidth)
+    {
+        if (accessCount <= 0 || (NonBlitterDmaSlots == 0 && !blitterActive)) return 0;
+
+        int slot = (startLineCycle + 1) >> 1;
+        if (slot >= SlotsPerLine) slot = 0;
+
+        const int maxWaitSlots = SlotsPerLine;
+        int strideSlots = (int)Math.Clamp(cpuCycles / (2L * accessCount), 1L, maxWaitSlots - 1L);
+        long blitterSlotsLeft = blitterActive ? Math.Max(1, (blitterRemainingCycles + 1) >> 1) : 0;
+        byte[] blitterPrefix = blitterPriority ? _prefixPriority1 : _prefixPriority0;
+        int waitedSlots = 0;
+
+        for (int access = 0; access < accessCount; access++)
+        {
+            int consecutiveBlitterWaits = 0;
+            while (waitedSlots < maxWaitSlots)
+            {
+                bool slotBusy = _slots[slot] != (byte)AmigaDmaSlotOwner.Free;
+                if (!slotBusy && blitterSlotsLeft > 0)
+                {
+                    bool blitterTakesSlot = blitterHalfBandwidth
+                        ? ((slot >> 1) & 1) == 0 && (blitterPriority || consecutiveBlitterWaits < 3)
+                        : (blitterPriority || consecutiveBlitterWaits < 3);
+                    if (blitterTakesSlot)
+                    {
+                        slotBusy = true;
+                        blitterSlotsLeft--;
+                        consecutiveBlitterWaits++;
+                    }
+                }
+
+                if (!slotBusy)
+                {
+                    if (access + 1 < accessCount)
+                    {
+                        int nextSlot = (slot + strideSlots) % SlotsPerLine;
+                        if (blitterSlotsLeft > 0)
+                        {
+                            int stepSlot = slot + 1;
+                            if (stepSlot >= SlotsPerLine) stepSlot = 0;
+                            while (stepSlot != nextSlot && blitterSlotsLeft > 0)
+                            {
+                                if (blitterPrefix[stepSlot + 1] > blitterPrefix[stepSlot])
+                                    blitterSlotsLeft--;
+                                stepSlot++;
+                                if (stepSlot >= SlotsPerLine) stepSlot = 0;
+                            }
+                        }
+                        slot = nextSlot;
+                    }
+                    break;
+                }
+
+                slot++;
+                if (slot >= SlotsPerLine) slot = 0;
+                waitedSlots++;
+            }
+        }
+
+        return waitedSlots << 1;
     }
 }
