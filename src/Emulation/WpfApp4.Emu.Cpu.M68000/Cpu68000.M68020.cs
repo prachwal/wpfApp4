@@ -104,6 +104,26 @@ public sealed partial class Cpu68000
             return ExecuteDivLong(opcode, out cycles);
         }
 
+        if ((opcode & 0xF9C0) == 0x00C0 && ((opcode >> 9) & 3) is 0 or 1 or 2) // CHK2 / CMP2
+        {
+            return ExecuteChk2Cmp2(opcode, out cycles);
+        }
+
+        if ((opcode & 0xF9C0) == 0x08C0 && ((opcode >> 9) & 3) is 1 or 2 or 3) // CAS
+        {
+            return ExecuteCas(opcode, out cycles);
+        }
+
+        if ((opcode & 0xF1F0) == 0x8140) // PACK
+        {
+            return ExecutePackUnpk(opcode, isPack: true, out cycles);
+        }
+
+        if ((opcode & 0xF1F0) == 0x8180) // UNPK
+        {
+            return ExecutePackUnpk(opcode, isPack: false, out cycles);
+        }
+
         cycles = 0;
         return false;
     }
@@ -511,6 +531,191 @@ public sealed partial class Cpu68000
                     _dataAddress[reg] = unchecked((uint)(offset + leading));
                 }
                 break;
+        }
+        return true;
+    }
+
+    private bool ExecuteChk2Cmp2(ushort opcode, out int cycles)
+    {
+        var sizeCode = (opcode >> 9) & 3;
+        var size = sizeCode == 0 ? 1 : sizeCode == 1 ? 2 : 4;
+        var mode = (opcode >> 3) & 7;
+        var reg = opcode & 7;
+        // Control addressing modes only: (An), (d16,An), (d8,An,Xn), (xxx).W, (xxx).L, (d16,PC), (d8,PC,Xn)
+        if (!(mode is 2 or 5 or 6 || (mode == 7 && reg is 0 or 1 or 2 or 3)))
+        {
+            cycles = 0;
+            return false;
+        }
+
+        var ext = FetchExtensionWord();
+        var isAddress = (ext & 0x8000) != 0;
+        var rn = (ext >> 12) & 7;
+        var isChk2 = (ext & 0x0800) != 0;
+        var exceptionCyclesAtEntry = _exceptionCycles;
+        var address = DecodeEffectiveAddress(mode, reg, size);
+        if (_exceptionCycles != exceptionCyclesAtEntry)
+        {
+            cycles = 12 + EffectiveAddressCycles(mode, reg, size);
+            return true;
+        }
+
+        uint ReadSized(uint addr) => size switch
+        {
+            1 => ReadByte(addr),
+            2 => ReadWord(addr),
+            _ => ReadLong(addr)
+        };
+
+        var lowRaw = ReadSized(address);
+        var highRaw = ReadSized((address + (uint)size) & 0x00FF_FFFF);
+        if (_exceptionCycles != exceptionCyclesAtEntry)
+        {
+            cycles = 12 + EffectiveAddressCycles(mode, reg, size);
+            return true;
+        }
+
+        uint value, low, high;
+        if (isAddress)
+        {
+            value = _dataAddress[8 + rn];
+            low = size switch { 1 => (uint)(int)(sbyte)lowRaw, 2 => (uint)(int)(short)lowRaw, _ => lowRaw };
+            high = size switch { 1 => (uint)(int)(sbyte)highRaw, 2 => (uint)(int)(short)highRaw, _ => highRaw };
+        }
+        else
+        {
+            var mask = Mask(size);
+            value = _dataAddress[rn] & mask;
+            low = lowRaw & mask;
+            high = highRaw & mask;
+        }
+
+        var zero = value == low || value == high;
+        var outOfBounds = low <= high
+            ? (value < low || value > high)
+            : (value > high && value < low);
+
+        // X unaffected; Z=1 if equal to either bound; C=1 if out of bounds; V/N cleared (undefined on 68020).
+        _sr = (ushort)(_sr & ~(NegativeFlag | ZeroFlag | OverflowFlag | CarryFlag));
+        if (zero) _sr |= ZeroFlag;
+        if (outOfBounds) _sr |= CarryFlag;
+
+        if (isChk2 && outOfBounds)
+        {
+            RaiseException(6);
+            cycles = 40 + EffectiveAddressCycles(mode, reg, size);
+        }
+        else
+        {
+            cycles = (isChk2 ? 16 : 14) + EffectiveAddressCycles(mode, reg, size);
+        }
+        return true;
+    }
+
+    private bool ExecuteCas(ushort opcode, out int cycles)
+    {
+        var sizeCode = (opcode >> 9) & 3;
+        var size = sizeCode == 1 ? 1 : sizeCode == 2 ? 2 : 4;
+        var mode = (opcode >> 3) & 7;
+        var reg = opcode & 7;
+        // Memory alterable addressing modes only
+        if (!(mode is >= 2 and <= 6 || (mode == 7 && reg is 0 or 1)))
+        {
+            cycles = 0;
+            return false;
+        }
+
+        var ext = FetchExtensionWord();
+        var du = (ext >> 6) & 7;
+        var dc = ext & 7;
+        var exceptionCyclesAtEntry = _exceptionCycles;
+        var mem = ReadEaOnce(mode, reg, size, out var address);
+        if (_exceptionCycles != exceptionCyclesAtEntry)
+        {
+            cycles = 12 + EffectiveAddressCycles(mode, reg, size);
+            return true;
+        }
+
+        var mask = Mask(size);
+        var compare = _dataAddress[dc] & mask;
+        Subtract(mem & mask, compare, 0, size, affectExtend: false);
+        if ((mem & mask) == compare)
+        {
+            WriteEaOnce(mode, reg, size, _dataAddress[du] & mask, address);
+        }
+        else
+        {
+            _dataAddress[dc] = Merge(_dataAddress[dc], mem, size);
+        }
+        cycles = 16 + EffectiveAddressCycles(mode, reg, size);
+        return true;
+    }
+
+    private bool ExecutePackUnpk(ushort opcode, bool isPack, out int cycles)
+    {
+        var regX = (opcode >> 9) & 7;
+        var regY = opcode & 7;
+        var memMode = (opcode & 0x0008) != 0;
+        var adj = FetchExtensionWord();
+        var exceptionCyclesAtEntry = _exceptionCycles;
+
+        if (isPack)
+        {
+            ushort src;
+            if (!memMode)
+            {
+                src = (ushort)_dataAddress[regY];
+                var sum = (ushort)(src + adj);
+                var packed = (byte)(((sum >> 4) & 0xF0) | (sum & 0x0F));
+                _dataAddress[regX] = (_dataAddress[regX] & 0xFFFF_FF00u) | packed;
+                cycles = 6;
+            }
+            else
+            {
+                var addrY = unchecked(_dataAddress[8 + regY] - 1u);
+                var lo = ReadByte(addrY);
+                addrY = unchecked(addrY - 1u);
+                var hi = ReadByte(addrY);
+                if (_exceptionCycles != exceptionCyclesAtEntry) { cycles = 13; return true; }
+                _dataAddress[8 + regY] = addrY;
+                src = (ushort)((hi << 8) | lo);
+                var sum = (ushort)(src + adj);
+                var packed = (byte)(((sum >> 4) & 0xF0) | (sum & 0x0F));
+                var stepX = regX == 7 ? 2u : 1u;
+                var addrX = unchecked(_dataAddress[8 + regX] - stepX);
+                WriteByte(addrX, packed);
+                if (_exceptionCycles != exceptionCyclesAtEntry) { cycles = 13; return true; }
+                _dataAddress[8 + regX] = addrX;
+                cycles = 13;
+            }
+        }
+        else
+        {
+            byte src;
+            if (!memMode)
+            {
+                src = (byte)_dataAddress[regY];
+                var unpacked = (ushort)((((src & 0xF0) << 4) | (src & 0x0F)) + adj);
+                _dataAddress[regX] = (_dataAddress[regX] & 0xFFFF_0000u) | unpacked;
+                cycles = 8;
+            }
+            else
+            {
+                var stepY = regY == 7 ? 2u : 1u;
+                var addrY = unchecked(_dataAddress[8 + regY] - stepY);
+                src = ReadByte(addrY);
+                if (_exceptionCycles != exceptionCyclesAtEntry) { cycles = 13; return true; }
+                _dataAddress[8 + regY] = addrY;
+                var unpacked = (ushort)((((src & 0xF0) << 4) | (src & 0x0F)) + adj);
+                var stepX = regX == 7 ? 2u : 1u;
+                var addrX = unchecked(_dataAddress[8 + regX] - 1u);
+                WriteByte(addrX, (byte)unpacked);
+                addrX = unchecked(addrX - stepX);
+                WriteByte(addrX, (byte)(unpacked >> 8));
+                if (_exceptionCycles != exceptionCyclesAtEntry) { cycles = 13; return true; }
+                _dataAddress[8 + regX] = addrX;
+                cycles = 13;
+            }
         }
         return true;
     }

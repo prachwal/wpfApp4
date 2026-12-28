@@ -679,6 +679,48 @@ public sealed class Cpu68020Tests
         Assert.Equal(2, cachedCpu.Step().Cycles);
     }
 
+    [Fact]
+    public void Chk2Cmp2CasPackAndUnpkWorkOnMc68ec020()
+    {
+        // CMP2.W (A0),D0 (02D0 0000); CHK2.W (A0),D1 (02D0 1800)
+        // Bounds at 0x2000: low=10, high=20
+        var (chkCpu, chkBus) = CreateCpu(0x02D0, 0x0000, 0x02D0, 0x1800);
+        WriteVector(chkBus, 0, 6, 0x0000_4000);
+        chkBus.WriteWord(0x4000, 0x4E71);
+        chkBus.WriteWord(0x2000, 10);
+        chkBus.WriteWord(0x2002, 20);
+        chkCpu.SetRegister("A0", 0x2000);
+        chkCpu.SetRegister("D0", 10); // equal to lower bound -> Z=1, C=0
+        chkCpu.SetRegister("D1", 25); // out of bounds -> C=1, exception 6
+
+        chkCpu.Step();
+        Assert.True((chkCpu.GetRegister("SR") & 0x04) != 0); // Z=1
+        Assert.True((chkCpu.GetRegister("SR") & 0x01) == 0); // C=0
+
+        chkCpu.Step();
+        Assert.Equal(0x0000_4000u, chkCpu.ProgramCounter);
+
+        // CAS.L D0,D1,(A0): 0ED0 0040 (Du=1, Dc=0)
+        var (casCpu, casBus) = CreateCpu(0x0ED0, 0x0040, 0x0ED0, 0x0040);
+        casBus.WriteLong(0x2000, 0x1122_3344);
+        casCpu.SetRegister("A0", 0x2000);
+        casCpu.SetRegister("D0", 0x1122_3344);
+        casCpu.SetRegister("D1", 0xAABB_CCDD);
+        casCpu.Step(); // match -> write D1 to memory
+        Assert.Equal(0xAABB_CCDDu, casBus.ReadLong(0x2000));
+        casCpu.SetRegister("D0", 0x0000_0000);
+        casCpu.Step(); // mismatch -> load memory into D0
+        Assert.Equal(0xAABB_CCDDu, (uint)casCpu.GetRegister("D0"));
+
+        // PACK D0,D1,#0x0000 (8340 0000) and UNPK D1,D2,#0x3030 (8581 3030)
+        var (bcdCpu, _) = CreateCpu(0x8340, 0x0000, 0x8581, 0x3030);
+        bcdCpu.SetRegister("D0", 0x3437); // ASCII "47"
+        bcdCpu.Step();
+        Assert.Equal(0x47u, (uint)bcdCpu.GetRegister("D1") & 0xFF);
+        bcdCpu.Step();
+        Assert.Equal(0x3437u, (uint)bcdCpu.GetRegister("D2") & 0xFFFF);
+    }
+
     private sealed class TestBus : IM68kBus
     {
         private readonly byte[] _memory = new byte[0x10000];
