@@ -814,26 +814,83 @@ public sealed class AmigaAgaTests
     [Fact]
     public void AgaHiresFmode3FetchWindowAlignsAtDisplayStart()
     {
-        AmigaDenise denise = CreateBus(AmigaChipset.Aga).Custom.Denise;
         byte[] chipRam = new byte[512 * 1024];
-
-        // Color 1 = white; single HiRes plane with leftmost pixel (bit 7 of byte 0) set.
-        SetAgaColor(denise, 1, 0xFFFF_FFFFu);
-        SetPlanePointer(denise, 0, 0x1000);
+        // Mark pixel 0 (bit 7 of byte 0) and pixel 639 (bit 0 of byte 79) in plane 0.
         chipRam[0x1000] = 0x80;
+        chipRam[0x1000 + 79] = 0x01;
 
-        // Standard AGA HiRes FMODE=3 (64-bit fetch) window used by Cuzco: DDFSTRT=$2C, DDFSTOP=$B4, DIW=$2981..$29C1.
-        denise.WriteRegister(0x1FC, 0x0003); // FMODE = 4x
-        denise.WriteRegister(0x08E, 0x2981); // DIWSTRT
-        denise.WriteRegister(0x090, 0x29C1); // DIWSTOP
-        denise.WriteRegister(0x092, 0x002C); // DDFSTRT
-        denise.WriteRegister(0x094, 0x00B4); // DDFSTOP
-        denise.WriteRegister(0x100, 0x9200); // HiRes, 1 bitplane
-        denise.RenderScanline(chipRam, 0, bitplaneDma: true);
+        // 1. Workbench 3.1: FMODE=3, BPLCON0=$A302, DDF=$38..$D8, DIW=$2C81..$2CC1, DIWHIGH=$2100, MOD=+72, BPLCON1=0.
+        AmigaDenise wb = CreateBus(AmigaChipset.Aga).Custom.Denise;
+        SetAgaColor(wb, 1, 0xFFFF_FFFFu);
+        SetPlanePointer(wb, 0, 0x1000);
+        wb.WriteRegister(0x1FC, 0x0003); // FMODE = 4x
+        wb.WriteRegister(0x08E, 0x2C81); // DIWSTRT
+        wb.WriteRegister(0x090, 0x2CC1); // DIWSTOP
+        wb.WriteRegister(0x1E4, 0x2100); // DIWHIGH
+        wb.WriteRegister(0x092, 0x0038); // DDFSTRT
+        wb.WriteRegister(0x094, 0x00D8); // DDFSTOP
+        wb.WriteRegister(0x108, 72);     // BPL1MOD = +72
+        wb.WriteRegister(0x10A, 72);     // BPL2MOD = +72
+        wb.WriteRegister(0x102, 0x0000); // BPLCON1 = 0
+        wb.WriteRegister(0x100, 0xA302); // HiRes, 2 bitplanes
+        wb.RenderScanline(chipRam, 0, bitplaneDma: true);
+        Assert.Equal(0xFFFF_FFFFu, wb.Frame[0]);
+        Assert.Equal(0xFF00_0000u, wb.Frame[1]);
+        Assert.Equal(0xFF00_0000u, wb.Frame[638]);
+        Assert.Equal(0xFFFF_FFFFu, wb.Frame[639]);
 
-        // Leftmost fetched pixel must appear at frame dot 0 (no 64-dot left shift).
-        Assert.Equal(0xFFFF_FFFFu, denise.Frame[0]);
-        Assert.Equal(0xFF00_0000u, denise.Frame[1]);
+        // 2. Cuzco: FMODE=3, BPLCON0=$F200, DDF=$2C..$B4, DIW=$2981..$29C1, MOD=0, BPLCON1=0.
+        AmigaDenise cuzco = CreateBus(AmigaChipset.Aga).Custom.Denise;
+        SetAgaColor(cuzco, 1, 0xFFFF_FFFFu);
+        SetPlanePointer(cuzco, 0, 0x1000);
+        cuzco.WriteRegister(0x1FC, 0x0003); // FMODE = 4x
+        cuzco.WriteRegister(0x08E, 0x2981); // DIWSTRT
+        cuzco.WriteRegister(0x090, 0x29C1); // DIWSTOP
+        cuzco.WriteRegister(0x092, 0x002C); // DDFSTRT
+        cuzco.WriteRegister(0x094, 0x00B4); // DDFSTOP
+        cuzco.WriteRegister(0x108, 0);      // BPL1MOD = 0
+        cuzco.WriteRegister(0x10A, 0);      // BPL2MOD = 0
+        cuzco.WriteRegister(0x102, 0x0000); // BPLCON1 = 0
+        cuzco.WriteRegister(0x100, 0xF200); // HiRes, 7 bitplanes
+        cuzco.RenderScanline(chipRam, 0, bitplaneDma: true);
+        Assert.Equal(0xFFFF_FFFFu, cuzco.Frame[0]);
+        Assert.Equal(0xFF00_0000u, cuzco.Frame[1]);
+        Assert.Equal(0xFF00_0000u, cuzco.Frame[638]);
+        Assert.Equal(0xFFFF_FFFFu, cuzco.Frame[639]);
+
+        // 3a. Phase wrap / scroll: DDFSTRT=$2C, FMODE=3, BPLCON1=$0088 -> delayDots=16, startDot=-48 (pixel 48 at dot 0).
+        Array.Clear(chipRam, 0x1000, 80);
+        chipRam[0x1000 + 6] = 0x80; // pixel 48
+        AmigaDenise wrap = CreateBus(AmigaChipset.Aga).Custom.Denise;
+        SetAgaColor(wrap, 1, 0xFFFF_FFFFu);
+        SetPlanePointer(wrap, 0, 0x1000);
+        wrap.WriteRegister(0x1FC, 0x0003); // FMODE = 4x
+        wrap.WriteRegister(0x08E, 0x2C81);
+        wrap.WriteRegister(0x090, 0x2CC1);
+        wrap.WriteRegister(0x092, 0x002C);
+        wrap.WriteRegister(0x094, 0x00B4);
+        wrap.WriteRegister(0x102, 0x0088); // delayDots = 16 -> startDot = -48
+        wrap.WriteRegister(0x100, 0x9200); // HiRes, 1 bitplane
+        wrap.RenderScanline(chipRam, 0, bitplaneDma: true);
+        Assert.Equal(0xFFFF_FFFFu, wrap.Frame[0]);
+        Assert.Equal(0xFF00_0000u, wrap.Frame[1]);
+
+        // 3b. DDFSTRT=$28, FMODE=3, BPLCON1=0 -> startDot=-64 (pixel 64 at dot 0).
+        Array.Clear(chipRam, 0x1000, 80);
+        chipRam[0x1000 + 8] = 0x80; // pixel 64
+        AmigaDenise ddf28 = CreateBus(AmigaChipset.Aga).Custom.Denise;
+        SetAgaColor(ddf28, 1, 0xFFFF_FFFFu);
+        SetPlanePointer(ddf28, 0, 0x1000);
+        ddf28.WriteRegister(0x1FC, 0x0003); // FMODE = 4x
+        ddf28.WriteRegister(0x08E, 0x2C81);
+        ddf28.WriteRegister(0x090, 0x2CC1);
+        ddf28.WriteRegister(0x092, 0x0028);
+        ddf28.WriteRegister(0x094, 0x00B4);
+        ddf28.WriteRegister(0x102, 0x0000);
+        ddf28.WriteRegister(0x100, 0x9200); // HiRes, 1 bitplane
+        ddf28.RenderScanline(chipRam, 0, bitplaneDma: true);
+        Assert.Equal(0xFFFF_FFFFu, ddf28.Frame[0]);
+        Assert.Equal(0xFF00_0000u, ddf28.Frame[1]);
     }
 
     [Fact]

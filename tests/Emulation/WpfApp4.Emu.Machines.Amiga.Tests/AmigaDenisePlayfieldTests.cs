@@ -508,6 +508,39 @@ public sealed class AmigaDenisePlayfieldTests
     }
 
     [Fact]
+    public void OcsLoresUnalignedDdfStrtAppliesHardwareDelayOffset()
+    {
+        byte[] chip = new byte[AmigaProfile.ChipRamBytes];
+
+        // DDFSTRT=$34, FMODE=0, LoRes, BPLCON1=0 -> raw=-16, block=32, effective=0 (pixel 0 at dot 0).
+        AmigaDenise noScroll = new();
+        Color(noScroll, 0, 0x0F0); Color(noScroll, 1, 0xF00);
+        noScroll.WriteRegister(0x100, 0x1000);
+        noScroll.WriteRegister(0x092, 0x0034);
+        noScroll.WriteRegister(0x102, 0x0000);
+        Plane(noScroll, 0, 0x1000);
+        chip[0x1000] = 0x80; // LoRes pixel 0
+        noScroll.RenderScanline(chip, 0);
+        Assert.Equal(Red, noScroll.Frame[0]);
+        Assert.Equal(Red, noScroll.Frame[1]);
+        Assert.Equal(Green, noScroll.Frame[2]);
+
+        // DDFSTRT=$34, FMODE=0, LoRes, BPLCON1=$0088 -> delayDots=16, effective=-16 (LoRes pixel 8 at dot 0).
+        AmigaDenise scrolled = new();
+        Color(scrolled, 0, 0x0F0); Color(scrolled, 1, 0xF00);
+        scrolled.WriteRegister(0x100, 0x1000);
+        scrolled.WriteRegister(0x092, 0x0034);
+        scrolled.WriteRegister(0x102, 0x0088);
+        Plane(scrolled, 0, 0x1000);
+        chip[0x1000] = 0x00;
+        chip[0x1001] = 0x80; // LoRes pixel 8
+        scrolled.RenderScanline(chip, 0);
+        Assert.Equal(Red, scrolled.Frame[0]);
+        Assert.Equal(Red, scrolled.Frame[1]);
+        Assert.Equal(Green, scrolled.Frame[2]);
+    }
+
+    [Fact]
     public void LoresScrollUsesAllFourBits()
     {
         AmigaDenise denise = new(); byte[] chip = new byte[AmigaProfile.ChipRamBytes];

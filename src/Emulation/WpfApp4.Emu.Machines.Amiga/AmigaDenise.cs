@@ -442,15 +442,30 @@ public sealed partial class AmigaDenise
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private int RawFetchStartDot(bool hires)
+    {
+        int leadLoresPixels = hires && BplFetchMultiplier == 1 ? 9 : 17;
+        return (_fetchStartReg * 2 + leadLoresPixels - 0x81) * 2;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private int FetchBlockDots(bool hires) => 16 * BplFetchMultiplier * (hires ? 1 : 2);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private int EffectiveFetchStartDot(bool hires, int delayDots)
+    {
+        int raw = RawFetchStartDot(hires);
+        return raw + ((delayDots - raw) & (FetchBlockDots(hires) - 1));
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private int CurrentSegmentOriginCol(bool hires, int bytes, int dot)
     {
         if (dot <= 0) return 0;
-        int unit = hires ? 1 : 2;
-        int hiresFmodeOffset = hires && IsAga ? ((_fmode & 3) switch { 0 => 0, 3 => 32, _ => 16 }) : 0;
-        int fetchStart = (_fetchStartReg * 2 + (hires ? 9 + hiresFmodeOffset : 17) - 0x81) * 2;
-        int delta = dot - fetchStart;
+        int delta = dot - RawFetchStartDot(hires);
         if (delta <= 0) return 0;
-        int col = (delta / (8 * unit)) & ~1;
+        int blockDots = FetchBlockDots(hires);
+        int col = (delta / blockDots) * (2 * BplFetchMultiplier);
         return Math.Min(col, bytes);
     }
 
@@ -647,11 +662,8 @@ public sealed partial class AmigaDenise
     {
         int bytes = words * 2;
         int unit = hires ? 1 : 2; // frame dots per pixel: a HiRes pixel is one dot, a LoRes pixel two
-        // Frame dot of the first fetched pixel. The beam position $81 is frame dot 0 and H counts two dots per position.
-        int hiresFmodeOffset = hires && IsAga ? ((_fmode & 3) switch { 0 => 0, 3 => 32, _ => 16 }) : 0;
-        int fetchStart = (_fetchStartReg * 2 + (hires ? 9 + hiresFmodeOffset : 17) - 0x81) * 2;
 
-        DrawPlanes(chipRam, output, hires, mode, planes, bytes, fetchStart, unit, startDot, endDot, pointers, originCols, ref hamHeld);
+        DrawPlanes(chipRam, output, hires, mode, planes, bytes, unit, startDot, endDot, pointers, originCols, ref hamHeld);
         DisplayWindowDots(out int left, out int right);
         if (startDot < left)
         {
@@ -669,7 +681,7 @@ public sealed partial class AmigaDenise
     // any display window, dual playfield (6/8-plane), HAM, HAM8, and EHB.
     // perf-reviewed 2026-12-27: unified single-pass and mid-scanline segmented DrawPlanes with 0 B heap allocations;
     // Release best-of-5 / 3 frames: LoRes 5p 0.709 -> 0.674 ms, HAM 6p 0.873 -> 0.784 ms, EHB 6p 0.752 -> 0.690 ms, Dual 4p 0.697 -> 0.636 ms, 0 B.
-    private void DrawPlanes(ReadOnlySpan<byte> chipRam, Span<uint> output, bool hires, Mode mode, int planes, int bytes, int fetchStart, int unit,
+    private void DrawPlanes(ReadOnlySpan<byte> chipRam, Span<uint> output, bool hires, Mode mode, int planes, int bytes, int unit,
         int startDot, int endDot, uint[] pointers, int[] originCols, ref uint hamHeld)
     {
         int mask = chipRam.Length - 1;
@@ -683,11 +695,13 @@ public sealed partial class AmigaDenise
         int scroll0 = (_bplcon1 & 0xF) | (IsAga ? ((_bplcon1 >> 6) & 0x30) : 0);
         int scroll1 = ((_bplcon1 >> 4) & 0xF) | (IsAga ? ((_bplcon1 >> 10) & 0x30) : 0);
         if (!IsAga && hires) { scroll0 &= 0x7; scroll1 &= 0x7; }
+        int delayDots0 = (scroll0 << 1) | (IsAga && hires ? ((_bplcon1 >> 9) & 1) : 0);
+        int delayDots1 = (scroll1 << 1) | (IsAga && hires ? ((_bplcon1 >> 13) & 1) : 0);
+        int firstGroupStart = EffectiveFetchStartDot(hires, delayDots0) / unit;
+        int secondGroupStart = EffectiveFetchStartDot(hires, delayDots1) / unit;
         for (int group = 0; group < 2; group++) // odd planes (1, 3, 5, 7), then even planes (2, 4, 6, 8)
         {
-            int delay = group == 0 ? scroll0 : scroll1;
-            // The first fetched pixel. fetchStart is a multiple of 16 dots and the delay is even, so the division is exact.
-            int start = (fetchStart + delay * 2) / unit;
+            int start = group == 0 ? firstGroupStart : secondGroupStart;
             // Only the bytes that touch the segment: their first pixel is in startPixel-7..endPixel-1.
             int first = Math.Max(0, (startPixel - start) >> 3), end = Math.Min(bytes, (endPixel - start + 7) >> 3);
             for (int column = first; column < end; column++)
@@ -714,10 +728,8 @@ public sealed partial class AmigaDenise
         {
             uint held = hamHeld;
             uint[] keep = Ham8Keep;
-            if (startDot == 0 && fetchStart < 0)
+            if (startDot == 0 && Math.Min(firstGroupStart, secondGroupStart) < 0)
             {
-                int firstGroupStart = (fetchStart + scroll0 * 2) / unit;
-                int secondGroupStart = (fetchStart + scroll1 * 2) / unit;
                 int prerollStart = Math.Min(firstGroupStart, secondGroupStart);
                 for (int x = prerollStart; x < 0; x++)
                 {
@@ -814,10 +826,8 @@ public sealed partial class AmigaDenise
             }
             uint held = hamHeld;
             uint[] keep = HamKeep;
-            if (startDot == 0 && fetchStart < 0)
+            if (startDot == 0 && Math.Min(firstGroupStart, secondGroupStart) < 0)
             {
-                int firstGroupStart = (fetchStart + scroll0 * 2) / unit;
-                int secondGroupStart = (fetchStart + scroll1 * 2) / unit;
                 int prerollStart = Math.Min(firstGroupStart, secondGroupStart);
                 for (int x = prerollStart; x < 0; x++)
                 {
