@@ -137,7 +137,7 @@ public partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatchRunner,
     // perf-reviewed 2026-12-08: moved UpdateRegisters() to lazy Registers getter and added SR.T trace check; measured 6.637 -> 1.008 ms / 25k NOPs (Release, best of 5), 0 B.
     public CpuStepResult Step()
     {
-        if (_shutdown) return new CpuStepResult(0, _halted);
+        if (_shutdown) { _totalCycles += 4; return new CpuStepResult(4, _halted); }
         _exceptionCycles = 0;
         _suppressTrace = false;
         if (_interruptPending && TryAcceptInterrupt(out var interruptCycles))

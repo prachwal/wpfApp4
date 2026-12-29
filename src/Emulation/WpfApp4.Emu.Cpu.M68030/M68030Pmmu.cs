@@ -234,20 +234,32 @@ public sealed class M68030Pmmu
         _ti[2] = (int)((Tc >> 4) & 0x0Fu);
         _ti[3] = (int)(Tc & 0x0Fu);
 
+        var fclEnabled = (Tc & TcFclBit) != 0;
         var currentDt = rootDt;
         var wpAccum = false;
         var supAccum = false;
+        var startLevel = fclEnabled ? -1 : 0;
 
-        for (var level = 0; level < 4; level++)
+        for (var level = startLevel; level < 4; level++)
         {
-            var bits = _ti[level];
-            if (bits == 0) break;
-            levelCount++;
+            uint index;
+            if (level == -1)
+            {
+                // MC68030 Function Code Lookup (TC.FCL=1): first level is indexed by 3-bit FC.
+                index = (uint)((byte)fc & 7);
+                levelCount++;
+            }
+            else
+            {
+                var bits = _ti[level];
+                if (bits == 0) break;
+                levelCount++;
 
-            var index = bits >= 32 ? 0u : (logicalAddress << shift) >> (32 - bits);
-            shift += bits;
+                index = bits >= 32 ? 0u : (logicalAddress << shift) >> (32 - bits);
+                shift += bits;
+            }
 
-            if (level == 0 && (rootDt is 2 or 3))
+            if (level == startLevel && (rootDt is 2 or 3))
             {
                 if ((!lowerLimit && index > limit) || (lowerLimit && index < limit))
                 {
@@ -308,7 +320,25 @@ public sealed class M68030Pmmu
 
                 IsLastWalkWriteProtected = wpAccum;
                 var pageMask = ~((1u << ps) - 1u);
-                var physPage = lo & pageMask;
+                // Early termination (including FCL level -1) passes untranslated lower logical address bits through.
+                uint physPage;
+                if (level == -1)
+                {
+                    physPage = logicalAddress & pageMask;
+                }
+                else
+                {
+                    var untranslatedBits = 32 - shift;
+                    if (untranslatedBits > ps && untranslatedBits < 32)
+                    {
+                        var lowMask = (1u << untranslatedBits) - 1u;
+                        physPage = ((lo & ~lowMask) | (logicalAddress & lowMask)) & pageMask;
+                    }
+                    else
+                    {
+                        physPage = lo & pageMask;
+                    }
+                }
                 status = (ushort)((wpAccum ? MmusrWriteProtected : 0) | (modified || isWrite ? MmusrModified : 0) | (supAccum ? MmusrSupervisorOnly : 0) | levelCount);
                 return physPage;
             }
