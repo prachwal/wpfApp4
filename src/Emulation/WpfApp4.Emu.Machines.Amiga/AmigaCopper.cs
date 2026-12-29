@@ -111,8 +111,8 @@ public sealed class AmigaCopper
         if (position > LastWaitPosition) return false; // not on this line
         if (position >= untilHorizontal) return false; // later on this line
         if ((second & 0x8000) == 0 && custom.Blitter.Busy) return false; // BFD = 0: the wait also needs an idle blitter; retried later
-        // Waking and fetching again takes long enough that a wait at the end of line 255 resumes on line 256.
-        _horizontal = position + 6;
+        // Mid-line WAIT wakes in 2 colour clocks (exact for multiplexed sprites); end-of-line $DE+ keeps the 6-clock wrap into line 256.
+        _horizontal = position >= 0xDE ? position + 6 : position + 2;
         return true;
     }
 

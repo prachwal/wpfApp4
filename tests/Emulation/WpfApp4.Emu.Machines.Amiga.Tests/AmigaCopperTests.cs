@@ -149,7 +149,7 @@ public sealed class AmigaCopperTests
     [Fact]
     public void MidLineColor00WaitSplitsScanlineHorizontally()
     {
-        // WAIT at line $30, H=$90 wakes at H=$96; MOVE COLOR00 completes at H=$9A -> dot = 0x9A * 4 - 258 = 358.
+        // WAIT at line $30, H=$90 wakes at H=$92; MOVE COLOR00 completes at H=$96 -> dot = 0x96 * 4 - 258 = 342.
         AmigaMachine machine = Create(
             Color0, 0x0F00,
             0x3091, 0xFFFE, Color0, 0x00F0,
@@ -161,8 +161,8 @@ public sealed class AmigaCopperTests
         int row30 = 0x30 - 0x2C;
         Assert.Equal(Red, Row(machine, row30 - 1));
         Assert.Equal(Red, Dot(machine, row30, 0));
-        Assert.Equal(Red, Dot(machine, row30, 357));
-        Assert.Equal(Green, Dot(machine, row30, 358));
+        Assert.Equal(Red, Dot(machine, row30, 341));
+        Assert.Equal(Green, Dot(machine, row30, 342));
         Assert.Equal(Green, Dot(machine, row30, AmigaProfile.Width - 1));
         Assert.Equal(Blue, Row(machine, row30 + 1));
     }
@@ -175,9 +175,9 @@ public sealed class AmigaCopperTests
             0x0E0, 0, 0x0E2, 0x4000,
             bplcon0, 0x1000, bplcon1, 0x0000,
             Color0, 0x0000, color1, 0x0F00,
-            0x4071, 0xFFFE, color1, 0x00F0,  // H=$7A -> dot 230: COLOR01 = Green
-            0x40A1, 0xFFFE, bplcon1, 0x0001, // H=$AA -> dot 422: BPLCON1 = 1 LoRes pixel delay (2 dots)
-            0x40C1, 0xFFFE, bplcon0, 0x0000, // H=$CA -> dot 550: 0 planes
+            0x4071, 0xFFFE, color1, 0x00F0,  // H=$76 -> dot 214: COLOR01 = Green
+            0x40A1, 0xFFFE, bplcon1, 0x0001, // H=$A6 -> dot 406: BPLCON1 = 1 LoRes pixel delay (2 dots)
+            0x40C1, 0xFFFE, bplcon0, 0x0000, // H=$C6 -> dot 534: 0 planes
             0xFFFF, 0xFFFE);
         Array.Fill(machine.Bus.ChipRam, (byte)0xAA, 0x4000, 40 * 256);
 
@@ -186,12 +186,12 @@ public sealed class AmigaCopperTests
         int row40 = 0x40 - 0x2C;
         Assert.Equal(Red, Dot(machine, row40, 0));      // pixel 0 (bit 7 = 1)
         Assert.Equal(Black, Dot(machine, row40, 2));    // pixel 1 (bit 6 = 0)
-        Assert.Equal(Red, Dot(machine, row40, 228));    // pixel 114 (even)
-        Assert.Equal(Black, Dot(machine, row40, 230));  // pixel 115 (odd)
-        Assert.Equal(Green, Dot(machine, row40, 232));  // pixel 116 (even) with new COLOR01
-        Assert.Equal(Black, Dot(machine, row40, 424));  // pixel 212 shifted by 1 LoRes pixel (sees pixel 211 = 0)
-        Assert.Equal(Green, Dot(machine, row40, 426));  // pixel 213 shifted by 1 LoRes pixel (sees pixel 212 = 1)
-        Assert.Equal(Black, Dot(machine, row40, 550));  // 0 planes -> COLOR00
+        Assert.Equal(Red, Dot(machine, row40, 212));    // pixel 106 (even)
+        Assert.Equal(Black, Dot(machine, row40, 214));  // pixel 107 (odd)
+        Assert.Equal(Green, Dot(machine, row40, 216));  // pixel 108 (even) with new COLOR01
+        Assert.Equal(Black, Dot(machine, row40, 408));  // pixel 204 shifted by 1 LoRes pixel (sees pixel 203 = 0)
+        Assert.Equal(Green, Dot(machine, row40, 410));  // pixel 205 shifted by 1 LoRes pixel (sees pixel 204 = 1)
+        Assert.Equal(Black, Dot(machine, row40, 534));  // 0 planes -> COLOR00
         Assert.Equal(Black, Dot(machine, row40, 639));
     }
 
@@ -257,7 +257,7 @@ public sealed class AmigaCopperTests
         AmigaMachine machine = CreateWithDma(0x8380,
             0x0E0, 0, 0x0E2, 0x4000, 0x100, 0x1000, 0x108, 0,
             Color0, 0x0000, 0x182, 0x0F00,
-            0x3091, 0xFFFE, 0x0E2, 0x5000, // H=$9A -> dot 358, originCol = ((358 / 16) & ~1) = 22
+            0x3091, 0xFFFE, 0x0E2, 0x5000, // H=$96 -> dot 342, originCol = 20 (dot 320)
             0x3101, 0xFFFE, 0x100, 0x0000,
             0xFFFF, 0xFFFE);
         Array.Fill(machine.Bus.ChipRam, (byte)0x00, 0x4000, 40);
@@ -267,10 +267,10 @@ public sealed class AmigaCopperTests
 
         int row30 = 0x30 - 0x2C;
         Assert.Equal(Black, Dot(machine, row30, 0));
-        Assert.Equal(Black, Dot(machine, row30, 350));
-        Assert.Equal(Red, Dot(machine, row30, 368));
+        Assert.Equal(Black, Dot(machine, row30, 334));
+        Assert.Equal(Red, Dot(machine, row30, 352));
         Assert.Equal(Red, Dot(machine, row30, 639));
-        Assert.Equal(0x5000u + 18u, machine.Bus.Custom.Denise.Capture().BitplanePointers[0]);
+        Assert.Equal(0x5000u + 20u, machine.Bus.Custom.Denise.Capture().BitplanePointers[0]);
     }
 
     [Fact]
@@ -367,7 +367,7 @@ public sealed class AmigaCopperTests
             Color0, 0x0000, 0x182, 0x0F00,
             0x3091, 0xFFFE,
             0x0E0, 0x0001, // completes at H=$9A -> dot 358
-            0x0E2, 0x5000, // completes at H=$9E -> dot 374, origin = 22 (dot 352)
+            0x0E2, 0x5000, // completes at H=$9A -> dot 358, origin = 20 (dot 320)
             0x3101, 0xFFFE, 0x100, 0x0000,
             0xFFFF, 0xFFFE);
         Array.Fill(machine.Bus.ChipRam, (byte)0x00, 0x004000, 40);
@@ -378,9 +378,9 @@ public sealed class AmigaCopperTests
 
         int row30 = 0x30 - 0x2C;
         Assert.Equal(Black, Dot(machine, row30, 0));
-        Assert.Equal(Black, Dot(machine, row30, 358));
-        Assert.Equal(Black, Dot(machine, row30, 372));
-        Assert.Equal(Red, Dot(machine, row30, 384));
+        Assert.Equal(Black, Dot(machine, row30, 342));
+        Assert.Equal(Black, Dot(machine, row30, 356));
+        Assert.Equal(Red, Dot(machine, row30, 368));
         Assert.Equal(Red, Dot(machine, row30, 639));
         Assert.Equal(0x015000u + 18u, machine.Bus.Custom.Denise.Capture().BitplanePointers[0]);
     }
