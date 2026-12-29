@@ -31,6 +31,7 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
     private string? _uiStatusCultureName;
     private AmigaUiStatusSnapshot UiStatus => _uiStatus ??= _session.GetUiStatusSnapshot();
     private IReadOnlyList<AmigaPortDisplayItem> _rearPanelPorts = [];
+    private IReadOnlyList<AmigaPortDisplayItem> _expansionSlots = [];
     private readonly WinMmPcmPlayer _audioPlayer;
     public SerialPortViewModel Serial { get; }
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
@@ -427,6 +428,7 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
         }
     }
     public IReadOnlyList<AmigaPortDisplayItem> RearPanelPorts => _rearPanelPorts;
+    public IReadOnlyList<AmigaPortDisplayItem> ExpansionSlots => _expansionSlots;
     protected override bool CanStepFrame => _session.HasRom;
     public IReadOnlyList<EmulatorDiskDriveStatus> DiskDrives => _session.DiskDrives;
     public IReadOnlyList<int> ExternalFloppyDriveOptions => [.. Enumerable.Range(0, _session.MaxExternalFloppyDrives + 1)];
@@ -619,7 +621,20 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
                     p.DetailKey is { } d ? _localization.GetString(d) : string.Empty,
                     p.IsAvailable))
         ];
+        _expansionSlots =
+        [
+            .. _session.CurrentProfile.GetExpansionSlots().Select(s =>
+            {
+                string label = _localization.GetString(s.LabelKey);
+                if (s.Count > 1) label = $"{s.Count}× {label}";
+                return new AmigaPortDisplayItem(
+                    label,
+                    s.DetailKey is { } d ? _localization.GetString(d) : string.Empty,
+                    true);
+            })
+        ];
         OnPropertyChanged(nameof(RearPanelPorts));
+        OnPropertyChanged(nameof(ExpansionSlots));
         OnPropertyChanged(nameof(ParallelDeviceChoices));
         OnPropertyChanged(nameof(VideoOutputChoices));
         OnPropertyChanged(nameof(TrapdoorChoices));

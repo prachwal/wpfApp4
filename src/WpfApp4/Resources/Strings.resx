@@ -3670,6 +3670,42 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Amiga_Port_Detail_IntegratedKeyboard" xml:space="preserve"><value>Built-in</value></data>
   <data name="Amiga_Port_Detail_Ide44" xml:space="preserve"><value>44-pin</value></data>
   <data name="Amiga_Port_Detail_Pcmcia" xml:space="preserve"><value>Gayle 16-bit</value></data>
+  <data name="Amiga_Port_Power" xml:space="preserve"><value>Power</value></data>
+  <data name="Amiga_Port_Detail_PowerDin5" xml:space="preserve"><value>5-pin square DIN (PSU)</value></data>
+  <data name="Amiga_Port_Detail_PowerIec" xml:space="preserve"><value>IEC C14 (internal PSU)</value></data>
+  <data name="Amiga_Port_VgaVideo" xml:space="preserve"><value>VGA 31 kHz</value></data>
+  <data name="Amiga_Port_Detail_Db15Vga" xml:space="preserve"><value>DB-15 HD (Amber deinterlacer)</value></data>
+  <data name="Amiga_Port_RfVideo" xml:space="preserve"><value>TV / RF</value></data>
+  <data name="Amiga_Port_Detail_RfRca" xml:space="preserve"><value>RCA (RF modulator)</value></data>
+  <data name="Amiga_Port_Detail_RfAdapter" xml:space="preserve"><value>RF adapter port</value></data>
+  <data name="Amiga_Port_ScsiInternal" xml:space="preserve"><value>Internal SCSI</value></data>
+  <data name="Amiga_Port_Detail_Scsi50" xml:space="preserve"><value>50-pin IDC (WD33C93A)</value></data>
+  <data name="Amiga_Port_Detail_Rj11Keyboard" xml:space="preserve"><value>RJ-11 (4P4C)</value></data>
+  <data name="Amiga_Port_Detail_Din5Keyboard" xml:space="preserve"><value>5-pin DIN</value></data>
+  <data name="Amiga_ExpansionSlotsLabel" xml:space="preserve"><value>Expansion slots</value></data>
+  <data name="Amiga_Slot_SideExpansion" xml:space="preserve"><value>Side Expansion</value></data>
+  <data name="Amiga_Slot_Detail_Side86" xml:space="preserve"><value>86-pin edge connector</value></data>
+  <data name="Amiga_Slot_Trapdoor" xml:space="preserve"><value>Trapdoor</value></data>
+  <data name="Amiga_Slot_Detail_Trapdoor56" xml:space="preserve"><value>56-pin RAM / RTC</value></data>
+  <data name="Amiga_Slot_Detail_TrapdoorChip" xml:space="preserve"><value>Chip RAM expansion</value></data>
+  <data name="Amiga_Slot_Detail_Trapdoor150" xml:space="preserve"><value>150-pin turbo / Fast RAM</value></data>
+  <data name="Amiga_Slot_Clockport" xml:space="preserve"><value>Clockport</value></data>
+  <data name="Amiga_Slot_Detail_Clockport" xml:space="preserve"><value>22-pin expansion header</value></data>
+  <data name="Amiga_Slot_Zorro2" xml:space="preserve"><value>Zorro II</value></data>
+  <data name="Amiga_Slot_Detail_Zorro2" xml:space="preserve"><value>100-pin 16-bit Autoconfig</value></data>
+  <data name="Amiga_Slot_Zorro3" xml:space="preserve"><value>Zorro III</value></data>
+  <data name="Amiga_Slot_Detail_Zorro3" xml:space="preserve"><value>100-pin 32-bit Autoconfig (Zorro II compatible)</value></data>
+  <data name="Amiga_Slot_Video" xml:space="preserve"><value>Video Slot</value></data>
+  <data name="Amiga_Slot_Detail_VideoOcsEcs" xml:space="preserve"><value>OCS/ECS genlock slot</value></data>
+  <data name="Amiga_Slot_Detail_VideoEcsAmber" xml:space="preserve"><value>Extended ECS/Amber video slot</value></data>
+  <data name="Amiga_Slot_Cpu" xml:space="preserve"><value>CPU Slot</value></data>
+  <data name="Amiga_Slot_Detail_Cpu86" xml:space="preserve"><value>86-pin processor slot</value></data>
+  <data name="Amiga_Slot_Detail_Cpu200" xml:space="preserve"><value>200-pin processor slot</value></data>
+  <data name="Amiga_Slot_Isa16" xml:space="preserve"><value>ISA 16-bit</value></data>
+  <data name="Amiga_Slot_Detail_Isa16Bridge" xml:space="preserve"><value>16-bit AT (Bridgeboard)</value></data>
+  <data name="Amiga_Slot_Isa8" xml:space="preserve"><value>ISA 8-bit</value></data>
+  <data name="Amiga_Slot_Detail_Isa8Bridge" xml:space="preserve"><value>8-bit XT (Bridgeboard)</value></data>
+  <data name="Amiga_Slot_ScsiInternal" xml:space="preserve"><value>Internal SCSI</value></data>
   <data name="Nav_X68000" xml:space="preserve"><value>Sharp X68000</value></data>
   <data name="X68000_InputLabel" xml:space="preserve"><value>ASCII text through emulated HLE keyboard</value></data>
   <data name="X68000_SelectIplRom" xml:space="preserve"><value>Select IPL ROM…</value></data>

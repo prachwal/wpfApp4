@@ -11,6 +11,8 @@ public enum AmigaChipset
 
 public sealed record AmigaPortInfo(string Id, string LabelKey, bool IsAvailable, string? DetailKey = null);
 
+public sealed record AmigaExpansionSlotInfo(string Id, string LabelKey, int Count, string? DetailKey = null);
+
 public sealed record AmigaProfile(string Id, string DisplayNameKey, int SlowRamBytes, int CpuClockHz,
     int ChipRamSize = AmigaProfile.ChipRamBytes, AmigaChipset Chipset = AmigaChipset.Ocs, bool HasRtc = false,
     bool HasIde = false, M68kCpuModel CpuModel = M68kCpuModel.Mc68000, bool HasPcmcia = false,
@@ -62,8 +64,16 @@ public sealed record AmigaProfile(string Id, string DisplayNameKey, int SlowRamB
     public IReadOnlyList<AmigaPortInfo> GetRearPanelPorts()
     {
         bool isA1000 = Id.StartsWith("a1000-", StringComparison.OrdinalIgnoreCase);
+        bool isA2000Series = Id.StartsWith("a2000", StringComparison.OrdinalIgnoreCase) || Id.StartsWith("a2500", StringComparison.OrdinalIgnoreCase);
+        bool isA3000 = HasRamsey;
         bool isDesktop = isA1000 || BuiltInFloppyDrives >= 2;
-        bool hasColorComposite = isA1000 || HasIde; // A1000, A600, A1200 have color composite RCA; A500/A500+/A2000/A3000 are mono.
+        bool hasColorComposite = isA1000 || HasIde; // A1000, A600, A1200 have color composite RCA; A500/A500+/A2000 are mono; A3000 has Amber VGA instead.
+        bool hasBuiltInRf = HasIde; // A600, A1200 have built-in RF TV modulator; A1000 has TV/RF adapter port.
+        string keyboardDetail = isA1000
+            ? "Amiga_Port_Detail_Rj11Keyboard"
+            : isDesktop
+                ? "Amiga_Port_Detail_Din5Keyboard"
+                : "Amiga_Port_Detail_IntegratedKeyboard";
         List<AmigaPortInfo> ports =
         [
             new("joy1", "Amiga_Port_Joystick1", true, "Amiga_Port_Detail_Db9"),
@@ -73,19 +83,94 @@ public sealed record AmigaProfile(string Id, string DisplayNameKey, int SlowRamB
             new("floppy_ext", "Amiga_Port_FloppyExt", true, "Amiga_Port_Detail_Db23External"),
             new("serial", "Amiga_Port_Serial", true, "Amiga_Port_Detail_Db25Serial"),
             new("parallel", "Amiga_Port_Parallel", true, "Amiga_Port_Detail_Db25Parallel"),
+            new("power", "Amiga_Port_Power", true, isDesktop ? "Amiga_Port_Detail_PowerIec" : "Amiga_Port_Detail_PowerDin5"),
             new("rgb", "Amiga_Port_RgbVideo", true, "Amiga_Port_Detail_Db23Rgb"),
-            new("composite", "Amiga_Port_CompositeVideo", true, hasColorComposite ? "Amiga_Port_Detail_RcaColor" : "Amiga_Port_Detail_RcaMono"),
-            new("keyboard", "Amiga_Port_Keyboard", isDesktop, isDesktop ? "Amiga_Port_Detail_ExternalKeyboard" : "Amiga_Port_Detail_IntegratedKeyboard")
+            new("keyboard", "Amiga_Port_Keyboard", isDesktop, keyboardDetail)
         ];
+        if (isA3000)
+        {
+            ports.Add(new("vga", "Amiga_Port_VgaVideo", true, "Amiga_Port_Detail_Db15Vga"));
+        }
+        else
+        {
+            ports.Add(new("composite", "Amiga_Port_CompositeVideo", true, hasColorComposite ? "Amiga_Port_Detail_RcaColor" : "Amiga_Port_Detail_RcaMono"));
+        }
+        if (hasBuiltInRf || isA1000)
+            ports.Add(new("rf_tv", "Amiga_Port_RfVideo", true, isA1000 ? "Amiga_Port_Detail_RfAdapter" : "Amiga_Port_Detail_RfRca"));
         if (BuiltInFloppyDrives >= 2)
             ports.Add(new("floppy_df1", "Amiga_Port_FloppyDf1", true, "Amiga_Port_Detail_InternalFloppy"));
         if (HasIde)
             ports.Add(new("ide", "Amiga_Port_Ide", true, "Amiga_Port_Detail_Ide44"));
         if (HasScsi || HasA2091)
             ports.Add(new("scsi", "Amiga_Port_Scsi", true, "Amiga_Port_Detail_Db25Scsi"));
+        if (isA3000)
+            ports.Add(new("scsi_internal", "Amiga_Port_ScsiInternal", true, "Amiga_Port_Detail_Scsi50"));
         if (HasPcmcia)
             ports.Add(new("pcmcia", "Amiga_Port_Pcmcia", true, "Amiga_Port_Detail_Pcmcia"));
+        _ = isA2000Series;
         return ports;
+    }
+
+    public IReadOnlyList<AmigaExpansionSlotInfo> GetExpansionSlots()
+    {
+        bool isA1000 = Id.StartsWith("a1000-", StringComparison.OrdinalIgnoreCase);
+        bool isA2000Series = Id.StartsWith("a2000", StringComparison.OrdinalIgnoreCase) || Id.StartsWith("a2500", StringComparison.OrdinalIgnoreCase);
+        bool isA3000 = HasRamsey;
+
+        if (isA3000)
+        {
+            return
+            [
+                new("zorro3", "Amiga_Slot_Zorro3", 4, "Amiga_Slot_Detail_Zorro3"),
+                new("video", "Amiga_Slot_Video", 1, "Amiga_Slot_Detail_VideoEcsAmber"),
+                new("cpu", "Amiga_Slot_Cpu", 1, "Amiga_Slot_Detail_Cpu200"),
+                new("isa16", "Amiga_Slot_Isa16", 2, "Amiga_Slot_Detail_Isa16Bridge"),
+                new("scsi_internal", "Amiga_Slot_ScsiInternal", 1, "Amiga_Port_Detail_Scsi50")
+            ];
+        }
+        if (isA2000Series)
+        {
+            return
+            [
+                new("zorro2", "Amiga_Slot_Zorro2", 5, "Amiga_Slot_Detail_Zorro2"),
+                new("video", "Amiga_Slot_Video", 1, "Amiga_Slot_Detail_VideoOcsEcs"),
+                new("cpu", "Amiga_Slot_Cpu", 1, "Amiga_Slot_Detail_Cpu86"),
+                new("isa16", "Amiga_Slot_Isa16", 2, "Amiga_Slot_Detail_Isa16Bridge"),
+                new("isa8", "Amiga_Slot_Isa8", 2, "Amiga_Slot_Detail_Isa8Bridge")
+            ];
+        }
+        if (Chipset == AmigaChipset.Aga)
+        {
+            return
+            [
+                new("trapdoor_a1200", "Amiga_Slot_Trapdoor", 1, "Amiga_Slot_Detail_Trapdoor150"),
+                new("pcmcia", "Amiga_Port_Pcmcia", 1, "Amiga_Port_Detail_Pcmcia"),
+                new("ide", "Amiga_Port_Ide", 1, "Amiga_Port_Detail_Ide44"),
+                new("clockport", "Amiga_Slot_Clockport", 1, "Amiga_Slot_Detail_Clockport")
+            ];
+        }
+        if (HasIde) // A600
+        {
+            return
+            [
+                new("trapdoor_a600", "Amiga_Slot_Trapdoor", 1, "Amiga_Slot_Detail_TrapdoorChip"),
+                new("pcmcia", "Amiga_Port_Pcmcia", 1, "Amiga_Port_Detail_Pcmcia"),
+                new("ide", "Amiga_Port_Ide", 1, "Amiga_Port_Detail_Ide44")
+            ];
+        }
+        if (isA1000)
+        {
+            return
+            [
+                new("side_expansion", "Amiga_Slot_SideExpansion", 1, "Amiga_Slot_Detail_Side86")
+            ];
+        }
+        // A500 / A500+
+        return
+        [
+            new("side_expansion", "Amiga_Slot_SideExpansion", 1, "Amiga_Slot_Detail_Side86"),
+            new("trapdoor", "Amiga_Slot_Trapdoor", 1, "Amiga_Slot_Detail_Trapdoor56")
+        ];
     }
 
     public bool IsTrapdoorModuleAllowed(AmigaTrapdoorModule module) => module switch
