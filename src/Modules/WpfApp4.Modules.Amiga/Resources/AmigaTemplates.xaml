@@ -54,6 +54,28 @@
                         InsertButtonText="{Binding Loc[Amiga_InsertDisk]}"
                         EjectButtonText="{Binding Loc[Amiga_EjectDisk]}" />
           <Button Content="{Binding Loc[Amiga_SaveDisk]}" Command="{Binding SaveDf1Command}" IsEnabled="{Binding IsDf1Unsaved}" Margin="0,4,0,8" />
+          <controls:DriveTile Face="Floppy"
+                        Caption="{Binding Loc[Amiga_Df2Title]}"
+                        MediaText="{Binding Df2Label}"
+                        HasMedia="{Binding IsDf2Inserted}"
+                        Activity="{Binding Df2Activity}"
+                        ShowWritableCheckBox="False"
+                        InsertCommand="{Binding InsertDf2Command}"
+                        EjectCommand="{Binding EjectDf2Command}"
+                        InsertButtonText="{Binding Loc[Amiga_InsertDisk]}"
+                        EjectButtonText="{Binding Loc[Amiga_EjectDisk]}" />
+          <Button Content="{Binding Loc[Amiga_SaveDisk]}" Command="{Binding SaveDf2Command}" IsEnabled="{Binding IsDf2Unsaved}" Margin="0,4,0,8" />
+          <controls:DriveTile Face="Floppy"
+                        Caption="{Binding Loc[Amiga_Df3Title]}"
+                        MediaText="{Binding Df3Label}"
+                        HasMedia="{Binding IsDf3Inserted}"
+                        Activity="{Binding Df3Activity}"
+                        ShowWritableCheckBox="False"
+                        InsertCommand="{Binding InsertDf3Command}"
+                        EjectCommand="{Binding EjectDf3Command}"
+                        InsertButtonText="{Binding Loc[Amiga_InsertDisk]}"
+                        EjectButtonText="{Binding Loc[Amiga_EjectDisk]}" />
+          <Button Content="{Binding Loc[Amiga_SaveDisk]}" Command="{Binding SaveDf3Command}" IsEnabled="{Binding IsDf3Unsaved}" Margin="0,4,0,8" />
           <TextBlock Text="{Binding Loc[Amiga_HdfTitle]}" FontWeight="SemiBold" Margin="0,6,0,4" />
           <TextBlock Text="{Binding HdfLabel}" TextWrapping="Wrap" Margin="0,0,0,4" />
           <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
@@ -61,6 +83,34 @@
             <Button Content="{Binding Loc[Amiga_EjectDisk]}" Command="{Binding EjectHdfCommand}" IsEnabled="{Binding IsHdfInserted}" />
           </StackPanel>
           <TextBlock Text="{Binding MediaError}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
+        </StackPanel>
+      </Border>
+      <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12">
+        <StackPanel>
+          <TextBlock Text="{Binding Loc[Amiga_PortsHeader]}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,8" />
+          <TextBlock Text="{Binding Loc[Amiga_VideoOutputLabel]}" Margin="0,0,0,4" />
+          <ComboBox ItemsSource="{Binding VideoOutputOptions}" SelectedItem="{Binding SelectedVideoOutputMode}" Margin="0,0,0,8" />
+          <TextBlock Text="{Binding Loc[Amiga_ParallelPortLabel]}" Margin="0,0,0,4" />
+          <ComboBox ItemsSource="{Binding ParallelDeviceOptions}" SelectedItem="{Binding SelectedParallelDevice}" Margin="0,0,0,8" />
+          <StackPanel Visibility="{Binding IsPrinterSelected, Converter={StaticResource BooleanToVisibilityConverter}}" Margin="0,0,0,8">
+            <TextBlock Text="{Binding Loc[Amiga_PrinterOutputLabel]}" Margin="0,0,0,4" />
+            <TextBox Text="{Binding PrinterOutput, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxHeight="120" FontFamily="Consolas" Margin="0,0,0,4" />
+            <Button Content="{Binding Loc[Amiga_ClearPrinter]}" Command="{Binding ClearPrinterOutputCommand}" HorizontalAlignment="Left" />
+          </StackPanel>
+          <ItemsControl ItemsSource="{Binding RearPanelPorts}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Grid Margin="0,2">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="1" Text="{Binding Detail}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="8,0,0,0" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
         </StackPanel>
       </Border>
     </StackPanel>

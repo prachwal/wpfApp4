@@ -3622,6 +3622,38 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Amiga_StateLoadFailed" xml:space="preserve"><value>The save state was not loaded: {0}</value></data>
   <data name="Amiga_ErrorNotState" xml:space="preserve"><value>Not an Amiga save state.</value></data>
   <data name="Amiga_ErrorStateTooLarge" xml:space="preserve"><value>The Amiga save state is too large.</value></data>
+  <data name="Amiga_Df2Title" xml:space="preserve"><value>Floppy DF2:</value></data>
+  <data name="Amiga_Df3Title" xml:space="preserve"><value>Floppy DF3:</value></data>
+  <data name="Amiga_PortsHeader" xml:space="preserve"><value>Ports &amp; Video Output</value></data>
+  <data name="Amiga_VideoOutputLabel" xml:space="preserve"><value>Video output</value></data>
+  <data name="Amiga_ParallelPortLabel" xml:space="preserve"><value>Parallel DB-25 device</value></data>
+  <data name="Amiga_PrinterOutputLabel" xml:space="preserve"><value>Centronics printer output</value></data>
+  <data name="Amiga_ClearPrinter" xml:space="preserve"><value>Clear</value></data>
+  <data name="Amiga_Port_Joystick1" xml:space="preserve"><value>Joystick / Mouse 1</value></data>
+  <data name="Amiga_Port_Joystick2" xml:space="preserve"><value>Joystick 2</value></data>
+  <data name="Amiga_Port_Audio" xml:space="preserve"><value>Stereo Audio</value></data>
+  <data name="Amiga_Port_FloppyDf0" xml:space="preserve"><value>Internal Floppy (DF0:)</value></data>
+  <data name="Amiga_Port_FloppyExt" xml:space="preserve"><value>External Floppy (DF1–DF3)</value></data>
+  <data name="Amiga_Port_Serial" xml:space="preserve"><value>Serial (RS-232)</value></data>
+  <data name="Amiga_Port_Parallel" xml:space="preserve"><value>Parallel (Centronics)</value></data>
+  <data name="Amiga_Port_RgbVideo" xml:space="preserve"><value>RGB Video</value></data>
+  <data name="Amiga_Port_CompositeVideo" xml:space="preserve"><value>Composite Video</value></data>
+  <data name="Amiga_Port_Keyboard" xml:space="preserve"><value>Keyboard</value></data>
+  <data name="Amiga_Port_Ide" xml:space="preserve"><value>IDE Hard Disk</value></data>
+  <data name="Amiga_Port_Pcmcia" xml:space="preserve"><value>PCMCIA Slot</value></data>
+  <data name="Amiga_Port_Detail_Db9" xml:space="preserve"><value>DB-9</value></data>
+  <data name="Amiga_Port_Detail_RcaStereo" xml:space="preserve"><value>2x RCA</value></data>
+  <data name="Amiga_Port_Detail_InternalFloppy" xml:space="preserve"><value>3.5" DD</value></data>
+  <data name="Amiga_Port_Detail_Db23External" xml:space="preserve"><value>DB-23</value></data>
+  <data name="Amiga_Port_Detail_Db25Serial" xml:space="preserve"><value>DB-25</value></data>
+  <data name="Amiga_Port_Detail_Db25Parallel" xml:space="preserve"><value>DB-25</value></data>
+  <data name="Amiga_Port_Detail_Db23Rgb" xml:space="preserve"><value>DB-23</value></data>
+  <data name="Amiga_Port_Detail_RcaColor" xml:space="preserve"><value>RCA (Color)</value></data>
+  <data name="Amiga_Port_Detail_RcaMono" xml:space="preserve"><value>RCA (Mono)</value></data>
+  <data name="Amiga_Port_Detail_ExternalKeyboard" xml:space="preserve"><value>External</value></data>
+  <data name="Amiga_Port_Detail_IntegratedKeyboard" xml:space="preserve"><value>Built-in</value></data>
+  <data name="Amiga_Port_Detail_Ide44" xml:space="preserve"><value>44-pin</value></data>
+  <data name="Amiga_Port_Detail_Pcmcia" xml:space="preserve"><value>Gayle 16-bit</value></data>
   <data name="Nav_X68000" xml:space="preserve"><value>Sharp X68000</value></data>
   <data name="X68000_InputLabel" xml:space="preserve"><value>ASCII text through emulated HLE keyboard</value></data>
   <data name="X68000_SelectIplRom" xml:space="preserve"><value>Select IPL ROM…</value></data>

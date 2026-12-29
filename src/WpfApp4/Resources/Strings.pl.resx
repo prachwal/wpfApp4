@@ -3618,6 +3618,38 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Amiga_StateLoadFailed" xml:space="preserve"><value>Stan nie został wczytany: {0}</value></data>
   <data name="Amiga_ErrorNotState" xml:space="preserve"><value>To nie jest stan emulatora Amiga.</value></data>
   <data name="Amiga_ErrorStateTooLarge" xml:space="preserve"><value>Stan emulatora Amiga jest za duży.</value></data>
+  <data name="Amiga_Df2Title" xml:space="preserve"><value>Stacja DF2:</value></data>
+  <data name="Amiga_Df3Title" xml:space="preserve"><value>Stacja DF3:</value></data>
+  <data name="Amiga_PortsHeader" xml:space="preserve"><value>Porty i wyjście wideo</value></data>
+  <data name="Amiga_VideoOutputLabel" xml:space="preserve"><value>Wyjście wideo</value></data>
+  <data name="Amiga_ParallelPortLabel" xml:space="preserve"><value>Urządzenie portu równoległego DB-25</value></data>
+  <data name="Amiga_PrinterOutputLabel" xml:space="preserve"><value>Wyjście drukarki Centronics</value></data>
+  <data name="Amiga_ClearPrinter" xml:space="preserve"><value>Wyczyść</value></data>
+  <data name="Amiga_Port_Joystick1" xml:space="preserve"><value>Joystick / Mysz 1</value></data>
+  <data name="Amiga_Port_Joystick2" xml:space="preserve"><value>Joystick 2</value></data>
+  <data name="Amiga_Port_Audio" xml:space="preserve"><value>Audio stereo</value></data>
+  <data name="Amiga_Port_FloppyDf0" xml:space="preserve"><value>Stacja wewnętrzna (DF0:)</value></data>
+  <data name="Amiga_Port_FloppyExt" xml:space="preserve"><value>Stacje zewnętrzne (DF1–DF3)</value></data>
+  <data name="Amiga_Port_Serial" xml:space="preserve"><value>Port szeregowy (RS-232)</value></data>
+  <data name="Amiga_Port_Parallel" xml:space="preserve"><value>Port równoległy (Centronics)</value></data>
+  <data name="Amiga_Port_RgbVideo" xml:space="preserve"><value>Wideo RGB</value></data>
+  <data name="Amiga_Port_CompositeVideo" xml:space="preserve"><value>Wideo Composite</value></data>
+  <data name="Amiga_Port_Keyboard" xml:space="preserve"><value>Klawiatura</value></data>
+  <data name="Amiga_Port_Ide" xml:space="preserve"><value>Dysk twardy IDE</value></data>
+  <data name="Amiga_Port_Pcmcia" xml:space="preserve"><value>Gniazdo PCMCIA</value></data>
+  <data name="Amiga_Port_Detail_Db9" xml:space="preserve"><value>DB-9</value></data>
+  <data name="Amiga_Port_Detail_RcaStereo" xml:space="preserve"><value>2x RCA</value></data>
+  <data name="Amiga_Port_Detail_InternalFloppy" xml:space="preserve"><value>3,5" DD</value></data>
+  <data name="Amiga_Port_Detail_Db23External" xml:space="preserve"><value>DB-23</value></data>
+  <data name="Amiga_Port_Detail_Db25Serial" xml:space="preserve"><value>DB-25</value></data>
+  <data name="Amiga_Port_Detail_Db25Parallel" xml:space="preserve"><value>DB-25</value></data>
+  <data name="Amiga_Port_Detail_Db23Rgb" xml:space="preserve"><value>DB-23</value></data>
+  <data name="Amiga_Port_Detail_RcaColor" xml:space="preserve"><value>RCA (Kolor)</value></data>
+  <data name="Amiga_Port_Detail_RcaMono" xml:space="preserve"><value>RCA (Mono)</value></data>
+  <data name="Amiga_Port_Detail_ExternalKeyboard" xml:space="preserve"><value>Zewnętrzna</value></data>
+  <data name="Amiga_Port_Detail_IntegratedKeyboard" xml:space="preserve"><value>Wbudowana</value></data>
+  <data name="Amiga_Port_Detail_Ide44" xml:space="preserve"><value>44-pin</value></data>
+  <data name="Amiga_Port_Detail_Pcmcia" xml:space="preserve"><value>Gayle 16-bit</value></data>
   <data name="Nav_X68000" xml:space="preserve"><value>Sharp X68000</value></data>
   <data name="X68000_InputLabel" xml:space="preserve"><value>Tekst ASCII przez emulowaną klawiaturę HLE</value></data>
   <data name="X68000_SelectIplRom" xml:space="preserve"><value>Wybierz ROM IPL…</value></data>

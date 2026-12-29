@@ -22,7 +22,8 @@ public sealed record AmigaDiskSave(string Path, bool Writable, bool Dirty, byte[
 
 public sealed record AmigaSaveState(int Version, string ProfileId, long TotalCycles, AmigaMachineSnapshot Machine,
     AmigaDiskSave? Df0 = null, AmigaDiskSave? Df1 = null, long QueuedMouseX = 0, long QueuedMouseY = 0,
-    AmigaTrapdoorModule? Trapdoor = null, AmigaZorroFastRamSize? SideFastRam = null, AmigaPcmciaCard? PcmciaCard = null);
+    AmigaTrapdoorModule? Trapdoor = null, AmigaZorroFastRamSize? SideFastRam = null, AmigaPcmciaCard? PcmciaCard = null,
+    AmigaDiskSave? Df2 = null, AmigaDiskSave? Df3 = null);
 
 /// <summary>
 /// Scoped A500 session. Guest execution is disabled until a local Kickstart ROM is found. DF0 and DF1 hold ADF files; the
@@ -32,7 +33,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
 {
     private const int SaveStateVersion = 1;
     private const int MaxStateBytes = 16 * 1024 * 1024;
-    private const int Drives = 2;
+    private const int Drives = AmigaFloppy.DriveCount;
     private const string ErrorNotAdfKey = "Amiga_ErrorNotAdf", ErrorAdfSizeKey = "Amiga_ErrorAdfSize", ErrorNoDiskKey = "Amiga_ErrorNoDisk",
         ErrorStateReadOnlyKey = "Amiga_ErrorStateDiskReadOnly", ErrorNotStateKey = "Amiga_ErrorNotState", ErrorStateTooLargeKey = "Amiga_ErrorStateTooLarge";
     private readonly Lock _sync = new();
@@ -41,13 +42,15 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     private readonly Func<string?> _findRom;
     private readonly ILocalizationService _localization;
     private readonly ILogger _logger;
-    private DiskSlot[] _disks = [new(), new()];
+    private DiskSlot[] _disks = [new(), new(), new(), new()];
     private string? _hdfPath;
     private byte[]? _hdfImage;
     private AmigaProfile _profile = AmigaProfile.All[0];
     private AmigaTrapdoorModule _trapdoor;
     private AmigaZorroFastRamSize _sideFastRam;
     private AmigaPcmciaCard _pcmciaCard;
+    private AmigaParallelDevice _parallelDevice;
+    private AmigaVideoOutputMode _videoOutputMode;
     private AmigaMachine _machine;
     private byte[] _rom;
     private bool _hasRom;
@@ -216,6 +219,28 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     public AmigaTrapdoorModule TrapdoorModule => _trapdoor;
     public AmigaZorroFastRamSize SideFastRam => _sideFastRam;
     public AmigaPcmciaCard PcmciaCard => _pcmciaCard;
+    public AmigaParallelDevice ParallelDevice { get { lock (_sync) return _parallelDevice; } }
+    public void SetParallelDevice(AmigaParallelDevice device)
+    {
+        lock (_sync)
+        {
+            _parallelDevice = device;
+            _machine.Bus.ParallelPort.Device = device;
+        }
+    }
+    public string PrinterOutput { get { lock (_sync) return _machine.Bus.ParallelPort.PrinterOutput; } }
+    public int PrinterByteCount { get { lock (_sync) return _machine.Bus.ParallelPort.PrinterByteCount; } }
+    public void ClearPrinterOutput() { lock (_sync) _machine.Bus.ParallelPort.ClearPrinterOutput(); }
+    public AmigaVideoOutputMode VideoOutputMode { get { lock (_sync) return _videoOutputMode; } }
+    public void SetVideoOutputMode(AmigaVideoOutputMode mode)
+    {
+        lock (_sync)
+        {
+            _videoOutputMode = mode;
+            _machine.VideoOutputMode = mode;
+            _frameVersion++;
+        }
+    }
     public bool IsPcmciaSupported => _profile.HasPcmcia;
     public bool IsSideFastRamSupported => !_profile.HasPcmcia;
     public bool IsPcmciaDisabledByFastRam { get { lock (_sync) return _machine.Bus.Pcmcia?.IsSuppressedByFastRam ?? false; } }
@@ -391,7 +416,9 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
                 _queuedMouseY,
                 _trapdoor,
                 _sideFastRam,
-                _pcmciaCard));
+                _pcmciaCard,
+                DiskState(2),
+                DiskState(3)));
     }
 
     /// <summary>
@@ -408,12 +435,14 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
         try { state = JsonSerializer.Deserialize<AmigaSaveState>(data); }
         catch (JsonException) { throw new InvalidDataException(_localization.GetString(ErrorNotStateKey)); }
         AmigaProfile? profile = state is null ? null : AmigaProfile.All.FirstOrDefault(item => item.Id == state.ProfileId);
-        if (state is not { Version: SaveStateVersion, Machine: not null } || profile is null || state.TotalCycles < 0 || !ValidDisk(state.Df0) || !ValidDisk(state.Df1))
+        if (state is not { Version: SaveStateVersion, Machine: not null } || profile is null || state.TotalCycles < 0
+            || !ValidDisk(state.Df0) || !ValidDisk(state.Df1) || !ValidDisk(state.Df2) || !ValidDisk(state.Df3))
             throw new InvalidDataException(_localization.GetString(ErrorNotStateKey));
-        if (state.Df0 is { } first && state.Df1 is { } second && SamePath(first.Path, second.Path) && (first.Writable || second.Writable))
-            throw new InvalidDataException(_localization.GetString(ErrorNotStateKey)); // one writable file in two drives
-
-        AmigaDiskSave?[] disks = [state.Df0, state.Df1];
+        AmigaDiskSave?[] disks = [state.Df0, state.Df1, state.Df2, state.Df3];
+        for (int i = 0; i < Drives; i++)
+            for (int j = i + 1; j < Drives; j++)
+                if (disks[i] is { } first && disks[j] is { } second && SamePath(first.Path, second.Path) && (first.Writable || second.Writable))
+                    throw new InvalidDataException(_localization.GetString(ErrorNotStateKey)); // one writable file in two drives
         bool[] writable = new bool[Drives];
         for (int drive = 0; drive < Drives; drive++)
         {
@@ -432,7 +461,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
             for (int drive = 0; drive < Drives; drive++)
                 changed[drive] = !SameMedium(replaced[drive], _machine.Bus.Floppy.RawImage(drive), disks[drive]);
 
-            _disks = [new DiskSlot(), new DiskSlot()];
+            _disks = [new DiskSlot(), new DiskSlot(), new DiskSlot(), new DiskSlot()];
             bool committed = false;
             try
             {
@@ -479,6 +508,8 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
                     ? null
                     : new AmigaMemoryConfiguration(trapdoor, sideFastRam, pcmciaCard);
                 AmigaMachine machine = AmigaMachine.Create(profile, rom, memory);
+                machine.Bus.ParallelPort.Device = _parallelDevice;
+                machine.VideoOutputMode = _videoOutputMode;
                 // The disks go in before Restore: a write in progress is bound to the track of the disk in the drive when it is restored.
                 for (int drive = 0; drive < Drives; drive++)
                     if (disks[drive] is { } disk) machine.Bus.Floppy.InsertImage(drive, disk.Contents, !writable[drive], dirty[drive]);
@@ -527,7 +558,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     /// </summary>
     public bool InsertDisk(string path, int drive)
     {
-        if (string.IsNullOrWhiteSpace(path) || (uint)drive > 1) return false;
+        if (string.IsNullOrWhiteSpace(path) || (uint)drive >= Drives) return false;
         lock (MediaLocks.Sync)
         lock (_sync)
         {
@@ -587,7 +618,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     /// <summary>Takes the disk out of a drive, writing its unsaved changes to the file first. A failed write keeps the disk in.</summary>
     public bool EjectDisk(int drive)
     {
-        if ((uint)drive > 1) return false;
+        if ((uint)drive >= Drives) return false;
         lock (MediaLocks.Sync)
         lock (_sync)
         {
@@ -599,7 +630,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     /// <summary>Writes the whole ADF of a drive back to its file if it has unsaved writes; the disk stays in the drive.</summary>
     public bool SaveDisk(int driveIndex = 0)
     {
-        if ((uint)driveIndex > 1) return false;
+        if ((uint)driveIndex >= Drives) return false;
         lock (MediaLocks.Sync)
         lock (_sync)
         {
@@ -644,6 +675,8 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
             ? null
             : new AmigaMemoryConfiguration(_trapdoor, _sideFastRam, _pcmciaCard);
         AmigaMachine machine = AmigaMachine.Create(_profile, rom, memory);
+        machine.Bus.ParallelPort.Device = _parallelDevice;
+        machine.VideoOutputMode = _videoOutputMode;
         if (_hdfImage is not null && machine.Bus.GayleIde is { } ide)
             ide.Disk.AttachImage(_hdfImage);
         AmigaFloppy from = _machine.Bus.Floppy, to = machine.Bus.Floppy;
@@ -814,9 +847,9 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     private static bool SamePath(string a, string b) =>
         string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
 
-    private static string SlotOf(int drive) => drive == 0 ? "df0" : "df1";
+    private static string SlotOf(int drive) => $"df{drive}";
 
-    private static int CheckDrive(int drive) => (uint)drive <= 1 ? drive : throw new ArgumentOutOfRangeException(nameof(drive), "Only DF0 and DF1 are fitted.");
+    private static int CheckDrive(int drive) => (uint)drive < Drives ? drive : throw new ArgumentOutOfRangeException(nameof(drive), "Only DF0 through DF3 are fitted.");
 
     private byte[] LoadRom(out bool available)
     {

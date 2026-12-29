@@ -348,7 +348,7 @@ public sealed class AmigaModuleTests
             Assert.False(session.Floppy.IsWriteProtected(0));
             Assert.True(session.InsertDisk(readOnly, 1));
             Assert.True(session.Floppy.IsWriteProtected(1));
-            Assert.False(session.InsertDisk(adf, 2));  // there are two drives
+            Assert.False(session.InsertDisk(adf, 4));  // only DF0..DF3 exist
             Assert.True(session.EjectDisk(0));
             Assert.Null(session.DiskPath(0));
         }
@@ -1014,6 +1014,88 @@ public sealed class AmigaModuleTests
         finally
         {
             File.Delete(romPath);
+        }
+    }
+
+    [Fact]
+    public void SessionSupportsAllFourFloppyDrivesAndPersistsDf2Df3InSaveState()
+    {
+        string df2 = WriteFile(0x22), df3 = WriteFile(0x33);
+        try
+        {
+            using AmigaEmulatorSession session = new(new StubLocalization(), () => null);
+            using AmigaViewModel viewModel = new(session, new StubSettings(), new StubLocalization());
+
+            Assert.Equal(4, session.DiskDrives.Count);
+            Assert.False(viewModel.IsDf2Inserted);
+            Assert.False(viewModel.IsDf3Inserted);
+
+            Assert.True(viewModel.InsertDisk(df2, 2));
+            Assert.True(viewModel.InsertDisk(df3, 3));
+            Assert.True(viewModel.IsDf2Inserted);
+            Assert.True(viewModel.IsDf3Inserted);
+
+            byte[] saved = session.SaveState();
+            Assert.True(viewModel.EjectDisk(2));
+            Assert.True(viewModel.EjectDisk(3));
+            Assert.False(viewModel.IsDf2Inserted);
+            Assert.False(viewModel.IsDf3Inserted);
+
+            session.LoadState(saved);
+            Assert.Equal(Path.GetFullPath(df2), session.DiskPath(2));
+            Assert.Equal(Path.GetFullPath(df3), session.DiskPath(3));
+        }
+        finally { Delete(df2, df3); }
+    }
+
+    [Fact]
+    public void ParallelDeviceAndVideoOutputModePersistAcrossRebuilds()
+    {
+        using AmigaEmulatorSession session = new(new StubLocalization(), () => null);
+        using AmigaViewModel viewModel = new(session, new StubSettings(), new StubLocalization());
+
+        Assert.Equal(AmigaParallelDevice.None, viewModel.SelectedParallelDevice);
+        Assert.False(viewModel.IsPrinterSelected);
+        Assert.Equal(AmigaVideoOutputMode.Rgb, viewModel.SelectedVideoOutputMode);
+
+        viewModel.SelectedParallelDevice = AmigaParallelDevice.Printer;
+        viewModel.SelectedVideoOutputMode = AmigaVideoOutputMode.Composite;
+        Assert.True(viewModel.IsPrinterSelected);
+
+        AmigaMachine machine = (AmigaMachine)typeof(AmigaEmulatorSession)
+            .GetField("_machine", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .GetValue(session)!;
+        machine.Bus.ParallelPort.WriteDataByte((byte)'H');
+        machine.Bus.ParallelPort.WriteDataByte((byte)'i');
+        Assert.Equal("Hi", viewModel.PrinterOutput);
+        Assert.Equal(2, session.PrinterByteCount);
+
+        viewModel.ClearPrinterOutputCommand.Execute(null);
+        Assert.Equal(string.Empty, viewModel.PrinterOutput);
+        Assert.Equal(0, session.PrinterByteCount);
+
+        session.PowerCycle();
+        Assert.True(session.SelectProfile("a1200-pal-2m"));
+        Assert.Equal(AmigaParallelDevice.Printer, session.ParallelDevice);
+        Assert.Equal(AmigaVideoOutputMode.Composite, session.VideoOutputMode);
+    }
+
+    [Fact]
+    public void RearPanelPortKeysResolveInEnglishAndPolishResources()
+    {
+        foreach (string file in new[] { "Strings.resx", "Strings.pl.resx" })
+        {
+            string path = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", "src", "WpfApp4", "Resources", file));
+            string xml = File.ReadAllText(path);
+            foreach (AmigaProfile profile in AmigaProfile.All)
+            {
+                foreach (AmigaPortInfo port in profile.GetRearPanelPorts())
+                {
+                    Assert.Contains($"name=\"{port.LabelKey}\"", xml, StringComparison.Ordinal);
+                    if (port.DetailKey is not null)
+                        Assert.Contains($"name=\"{port.DetailKey}\"", xml, StringComparison.Ordinal);
+                }
+            }
         }
     }
 
