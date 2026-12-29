@@ -16,8 +16,11 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
 
     private const double CpuClock = 7_093_790.0; // Paula color clock is every 2 CPU cycles
     private const int QueueFrames = 65_536;
+    private const int TargetQueuedFrames = 2_205; // ~50 ms steady-state cushion at 44.1 kHz
+    private const int MaxLiveQueuedFrames = 8_192; // ~186 ms max live latency cap
     private const ushort DmaEnableBit = 0x0200;
     private const int FirstAudioSlotCycle = 30; // colour clock $0F * 2 CPU cycles
+    private readonly Lock _queueLock = new();
     private readonly Channel[] _channels = [new(), new(), new(), new()];
     private readonly short[] _queue = new short[QueueFrames * 2];
     private short[]? _voiceQueue;
@@ -25,6 +28,9 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
     private Action<int, bool>? _interrupt;
     private Func<int, bool>? _isInterruptPending;
     private int _queueRead, _queueWrite, _queueCount;
+    private bool _dynamicRateControlEnabled;
+    public bool DynamicRateControlEnabled { get => _dynamicRateControlEnabled; set => _dynamicRateControlEnabled = value; }
+    public int BufferedFrames { get { lock (_queueLock) return _queueCount; } }
     private int _lineCycleRemainder;
     private int _clockMultiplier = 1;
     private int _cpuCycleRemainder;
@@ -124,7 +130,7 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
             _lineCycleRemainder = nextLineCycle < AmigaProfile.CpuCyclesPerLine
                 ? (int)nextLineCycle
                 : (int)(nextLineCycle % AmigaProfile.CpuCyclesPerLine);
-            _clockRemainder += cycles * SampleRate / CpuClock;
+            _clockRemainder += cycles * EffectiveSampleRate() / CpuClock;
             while (_clockRemainder >= 1.0) { _clockRemainder--; ProduceFrame(); }
             return;
         }
@@ -145,7 +151,7 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
                     c.PeriodRemainder += cycles;
             }
             _cyclesUntilNextEvent -= cycles;
-            _clockRemainder += cycles * SampleRate / CpuClock;
+            _clockRemainder += cycles * EffectiveSampleRate() / CpuClock;
             while (_clockRemainder >= 1.0) { _clockRemainder--; ProduceFrame(); }
             return;
         }
@@ -448,39 +454,66 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
         if (_filterEnabled) { _filteredLeft = _filteredLeft * 0.634 + left * 0.366; _filteredRight = _filteredRight * 0.634 + right * 0.366; left = (int)_filteredLeft; right = (int)_filteredRight; }
         Enqueue((short)Math.Clamp(left, short.MinValue, short.MaxValue), (short)Math.Clamp(right, short.MinValue, short.MaxValue));
     }
+    private double EffectiveSampleRate()
+    {
+        if (!_dynamicRateControlEnabled) return SampleRate;
+        int queued = Volatile.Read(ref _queueCount);
+        double skew = Math.Clamp((TargetQueuedFrames - queued) / (double)TargetQueuedFrames * 0.01, -0.01, 0.01);
+        return SampleRate * (1.0 + skew);
+    }
+
     private void Enqueue(short left, short right)
     {
-        if (_queueCount == QueueFrames) { _queueRead = (_queueRead + 2) % _queue.Length; _queueCount--; }
-        _queue[_queueWrite] = left; _queue[(_queueWrite + 1) % _queue.Length] = right; _queueWrite = (_queueWrite + 2) % _queue.Length; _queueCount++;
+        lock (_queueLock)
+        {
+            int cap = _dynamicRateControlEnabled ? MaxLiveQueuedFrames : QueueFrames;
+            if (_queueCount >= cap) { _queueRead = (_queueRead + 2) % _queue.Length; _queueCount--; }
+            _queue[_queueWrite] = left; _queue[(_queueWrite + 1) % _queue.Length] = right; _queueWrite = (_queueWrite + 2) % _queue.Length; _queueCount++;
+        }
     }
     public int ReadStereoSamples(Span<short> interleaved)
     {
-        int frames = Math.Min(interleaved.Length / 2, _queueCount); for (int i = 0; i < frames * 2; i++) { interleaved[i] = _queue[_queueRead]; _queueRead = (_queueRead + 1) % _queue.Length; } _queueCount -= frames; return frames;
+        lock (_queueLock)
+        {
+            int frames = Math.Min(interleaved.Length / 2, _queueCount);
+            for (int i = 0; i < frames * 2; i++) { interleaved[i] = _queue[_queueRead]; _queueRead = (_queueRead + 1) % _queue.Length; }
+            _queueCount -= frames;
+            return frames;
+        }
     }
     public int ReadSamples(Span<short> destination)
     {
-        int frames = Math.Min(destination.Length, _queueCount); for (int i = 0; i < frames; i++) { destination[i] = _queue[_queueRead]; _queueRead = (_queueRead + 2) % _queue.Length; } _queueCount -= frames; return frames;
+        lock (_queueLock)
+        {
+            int frames = Math.Min(destination.Length, _queueCount);
+            for (int i = 0; i < frames; i++) { destination[i] = _queue[_queueRead]; _queueRead = (_queueRead + 2) % _queue.Length; }
+            _queueCount -= frames;
+            return frames;
+        }
     }
     /// <summary>Enables per-channel PCM capture for the music player without allocating in machine emulation.</summary>
-    public void EnableVoiceCapture() => _voiceQueue ??= new short[QueueFrames * 4];
+    public void EnableVoiceCapture() { lock (_queueLock) _voiceQueue ??= new short[QueueFrames * 4]; }
     public int ReadMonoAndVoices(Span<short> master, short[][]? voices, int count)
     {
-        int frames = Math.Min(count, _queueCount);
-        for (int i = 0; i < frames; i++)
+        lock (_queueLock)
         {
-            int read = _queueRead;
-            int mixed = (_queue[read] + _queue[(read + 1) % _queue.Length]) >> 1;
-            master[i] = (short)mixed;
-            if (voices is not null && _voiceQueue is not null)
+            int frames = Math.Min(count, _queueCount);
+            for (int i = 0; i < frames; i++)
             {
-                int vBase = read * 2;
-                for (int ch = 0; ch < 4 && ch < voices.Length; ch++)
-                    voices[ch][i] = _voiceQueue[vBase + ch];
+                int read = _queueRead;
+                int mixed = (_queue[read] + _queue[(read + 1) % _queue.Length]) >> 1;
+                master[i] = (short)mixed;
+                if (voices is not null && _voiceQueue is not null)
+                {
+                    int vBase = read * 2;
+                    for (int ch = 0; ch < 4 && ch < voices.Length; ch++)
+                        voices[ch][i] = _voiceQueue[vBase + ch];
+                }
+                _queueRead = (read + 2) % _queue.Length;
             }
-            _queueRead = (read + 2) % _queue.Length;
+            _queueCount -= frames;
+            return frames;
         }
-        _queueCount -= frames;
-        return frames;
     }
     internal bool TryConsumeLineAudioDmaMask(out byte mask)
     {
@@ -503,7 +536,8 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
             c.ModulatedVolume = 0; c.ModulatedPeriod = 0; c.ModulatePeriodTurn = false; c.ModulatedVolumeReady = false; c.ModulatedPeriodReady = false;
             c.DmaState = StateIdle; c.NextWord = 0; c.NextWordReady = false; c.DmaFetchRequested = false; c.ActivePeriod = 0; c.ActivePeriodCycles = 0;
         }
-        _queueRead = _queueWrite = _queueCount = 0; _lineCycleRemainder = 0; _cpuCycleRemainder = 0; _cyclesUntilNextEvent = 0; _clockRemainder = 0; _analogLeft = _analogRight = _filteredLeft = _filteredRight = 0; _dmacon = _adkcon = 0; _lineAudioDmaMask = 0; _clockedSinceLineEnd = false; _anyChannelActive = false;
+        lock (_queueLock) _queueRead = _queueWrite = _queueCount = 0;
+        _lineCycleRemainder = 0; _cpuCycleRemainder = 0; _cyclesUntilNextEvent = 0; _clockRemainder = 0; _analogLeft = _analogRight = _filteredLeft = _filteredRight = 0; _dmacon = _adkcon = 0; _lineAudioDmaMask = 0; _clockedSinceLineEnd = false; _anyChannelActive = false;
     }
     public void SetFilterEnabled(bool enabled) => _filterEnabled = enabled;
     public void SetAnalogFilterEnabled(bool enabled) => _analogFilterEnabled = enabled;

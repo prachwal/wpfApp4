@@ -55,8 +55,20 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
             [.. PrinterProfiles.For(PrinterTransport.Centronics).Select(profile => new PrinterPanelChoice(profile.Id, profile.Name))],
             SelectPrinter, "Amiga_Printer", "amiga", showSelector: false, titleKey: "Emulator_PrinterCentronicsTitle");
         _session.PrinterChanged += OnSessionPrinterChanged;
-        settings.SettingsChanged += (_, current) => _audioPlayer.UpdateSettings(current.AudioDeviceId, current.AudioVolumePercent, current.AudioMuted);
-        _audioPlayer.UpdateSettings(settings.Current.AudioDeviceId, settings.Current.AudioVolumePercent, settings.Current.AudioMuted);
+        settings.SettingsChanged += (_, current) => _audioPlayer.UpdateSettings(
+            current.AudioDeviceId,
+            current.AudioVolumePercent,
+            current.AudioMuted,
+            current.AudioOutputChannelMode,
+            sampleRate: _session.SampleRate,
+            bufferMs: current.AudioOutputBufferMs);
+        _audioPlayer.UpdateSettings(
+            settings.Current.AudioDeviceId,
+            settings.Current.AudioVolumePercent,
+            settings.Current.AudioMuted,
+            settings.Current.AudioOutputChannelMode,
+            sampleRate: _session.SampleRate,
+            bufferMs: settings.Current.AudioOutputBufferMs);
         NotifyPorts();
     }
     public override string StateFileExtension => ".amigastate";
@@ -106,8 +118,10 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
             : $"{MachineId}-{CopySuffix.TrimStart(' ', '#')}";
         _ = _navigationService.NavigateToAsync(homeType, new HomeTabNavigationRequest("configurator", machineKey));
     }
-    // Match the exact PAL frame period (141,648 / 7,093,790 s ~= 50.08 Hz) so Paula produces 44,100 Hz 1:1 with WinMM.
-    protected override double FramePeriodSeconds => (double)_session.CurrentProfile.ProfileFrameCycles / _session.ClockHz;
+    // Match the exact PAL frame period (312 lines = 50.08 Hz non-interlaced, 312.5 avg lines = 50.00 Hz interlaced) so Paula stays 1:1 with WinMM.
+    protected override double FramePeriodSeconds => _session.IsInterlaced
+        ? 312.5 * AmigaProfile.CpuCyclesPerLine * _session.CurrentProfile.ClockMultiplier / _session.ClockHz
+        : (double)_session.CurrentProfile.ProfileFrameCycles / _session.ClockHz;
     // Amiga demos sync music tightly to 50 Hz PAL frames; avoid 15.6 ms WaitOne jitter that causes audio slowdowns/speedups.
     protected override bool UsesPreciseTiming => true;
     public override string InputLabel => Loc.GetString("Amiga_InputLabel");
@@ -469,9 +483,12 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
     protected override void OnMachineTick()
     {
         NotifyDisks();
-        NotifyMemory();
-        NotifyPorts();
-        NotifySummary();
+        if (!IsRunning)
+        {
+            NotifyMemory();
+            NotifyPorts();
+            NotifySummary();
+        }
         if (IsPrinterSelected)
             OnPropertyChanged(nameof(PrinterOutput));
     }

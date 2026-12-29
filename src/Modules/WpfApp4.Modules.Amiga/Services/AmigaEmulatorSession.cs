@@ -39,6 +39,10 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     private const string ErrorNotAdfKey = "Amiga_ErrorNotAdf", ErrorAdfSizeKey = "Amiga_ErrorAdfSize", ErrorNoDiskKey = "Amiga_ErrorNoDisk",
         ErrorStateReadOnlyKey = "Amiga_ErrorStateDiskReadOnly", ErrorNotStateKey = "Amiga_ErrorNotState", ErrorStateTooLargeKey = "Amiga_ErrorStateTooLarge";
     private readonly Lock _sync = new();
+    private readonly Lock _wavLock = new();
+    private readonly Lock _frameLock = new();
+    private readonly uint[] _frontBuffer = new uint[AmigaProfile.Width * AmigaProfile.Height];
+    private long _publishedFrameVersion;
     private readonly HashSet<uint> _breakpoints = [];
     private readonly bool _useProfileRomLookup;
     private readonly Func<string?> _findRom;
@@ -84,6 +88,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
         _useProfileRomLookup = true;
         _findRom = () => FindLocalRom(_profile);
         _rom = LoadRom(out _hasRom); _machine = AmigaMachine.Create(_profile, _rom);
+        _machine.Bus.Custom.Paula.DynamicRateControlEnabled = true;
         _printerHost = new PrinterHost(PrinterTransport.Centronics, AttachPrinterFromHost);
         _printerHost.Changed += OnPrinterHostChanged;
         _machine.Bus.Floppy.ConnectedDrives = ConnectedFloppyDrivesUnsafe();
@@ -98,6 +103,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
         _logger = logger ?? NullLogger.Instance;
         _findRom = findRom ?? throw new ArgumentNullException(nameof(findRom));
         _rom = LoadRom(out _hasRom); _machine = AmigaMachine.Create(_profile, _rom);
+        _machine.Bus.Custom.Paula.DynamicRateControlEnabled = true;
         _printerHost = new PrinterHost(PrinterTransport.Centronics, AttachPrinterFromHost);
         _printerHost.Changed += OnPrinterHostChanged;
         _machine.Bus.Floppy.ConnectedDrives = ConnectedFloppyDrivesUnsafe();
@@ -121,21 +127,23 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     public bool HasRom => _hasRom;
     public int SampleRate => _machine.Bus.Custom.Paula.SampleRate;
     public bool IsRecordingWav => _wavRecorder.IsRecording;
+    public bool IsInterlaced => (Volatile.Read(ref _machine).Bus.Custom.Denise.Bplcon0 & 0x0004) != 0;
     public int ReadStereoSamples(Span<short> interleaved)
     {
-        lock (_sync)
+        AmigaMachine machine = Volatile.Read(ref _machine);
+        int read = machine.Bus.Custom.Paula.ReadStereoSamples(interleaved);
+        if (read > 0)
         {
-            int read = _machine.Bus.Custom.Paula.ReadStereoSamples(interleaved);
-            if (read > 0 && _wavRecorder.IsRecording) _wavRecorder.WriteSamples(interleaved[..(read * 2)]);
-            return read;
+            lock (_wavLock)
+            {
+                if (_wavRecorder.IsRecording) _wavRecorder.WriteSamples(interleaved[..(read * 2)]);
+            }
         }
+        return read;
     }
-    public int ReadSamples(Span<short> destination)
-    {
-        lock (_sync) return _machine.Bus.Custom.Paula.ReadSamples(destination);
-    }
-    public void StartWavRecording(string filePath) => _wavRecorder.Start(filePath, SampleRate, 2);
-    public string? StopWavRecording() => _wavRecorder.Stop();
+    public int ReadSamples(Span<short> destination) => Volatile.Read(ref _machine).Bus.Custom.Paula.ReadSamples(destination);
+    public void StartWavRecording(string filePath) { lock (_wavLock) _wavRecorder.Start(filePath, SampleRate, 2); }
+    public string? StopWavRecording() { lock (_wavLock) return _wavRecorder.Stop(); }
     public IReadOnlyList<WpfApp4.Emu.Abstractions.Configuration.Machines.RomFileSpec> SystemRomFiles(string profileId) =>
         profileId == "a1200-pal-2m"
             ? [new("kickstart", ["amiga/kick31.rom", "amiga/kick40068.A1200", "amiga/amiga-os-310-a1200.rom", "amiga/open-firmware/EmuTOS-1.4/contents/emutos-amiga-rom-1.4/emutos-amiga.rom"])]
@@ -507,10 +515,19 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
             }
             TotalCycles += cycles;
             _frameVersion++;
+            PublishFrontFrameUnsafe();
             return BreakpointHit;
         }
     }
-    public void StepInstruction() { lock (_sync) { ServeSerialUnsafe(); if (!_hasRom) return; TotalCycles += _machine.Machine.RunInstruction(); _frameVersion++; } }
+    public void StepInstruction() { lock (_sync) { ServeSerialUnsafe(); if (!_hasRom) return; TotalCycles += _machine.Machine.RunInstruction(); _frameVersion++; PublishFrontFrameUnsafe(); } }
+    private void PublishFrontFrameUnsafe()
+    {
+        lock (_frameLock)
+        {
+            _machine.CopyFrameTo(_frontBuffer);
+            _publishedFrameVersion = _frameVersion;
+        }
+    }
     /// <summary>Presses and releases the keys for a text; refused whole when a character has no key or it does not fit.</summary>
     public bool TypeText(string text)
     {
@@ -586,7 +603,13 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     public bool TryRender(ref long lastVersion, Span<uint> bgra)
     {
         if (bgra.Length != FrameWidth * FrameHeight) throw new ArgumentException("Amiga frame must be 640x512.", nameof(bgra));
-        lock (_sync) { if (lastVersion == _frameVersion) return false; _machine.CopyFrameTo(bgra); lastVersion = _frameVersion; return true; }
+        lock (_frameLock)
+        {
+            if (lastVersion == _publishedFrameVersion) return false;
+            _frontBuffer.CopyTo(bgra);
+            lastVersion = _publishedFrameVersion;
+            return true;
+        }
     }
     public byte[] SaveState()
     {
@@ -713,11 +736,13 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
                 for (int drive = 0; drive < Drives; drive++)
                     if (changed[drive]) machine.Bus.Floppy.MarkChanged(drive); // the guest sees a disk change
 
-                _profile = profile; _rom = rom; _hasRom = hasRom; _machine = machine; _disks = next;
+                machine.Bus.Custom.Paula.DynamicRateControlEnabled = true;
+                _profile = profile; _rom = rom; _hasRom = hasRom; Volatile.Write(ref _machine, machine); _disks = next;
                 _externalFloppyDrives = externalFloppyDrives;
                 _trapdoor = trapdoor; _sideFastRam = sideFastRam; _pcmciaCard = pcmciaCard;
                 _queuedMouseX = state.QueuedMouseX; _queuedMouseY = state.QueuedMouseY;
                 TotalCycles = state.TotalCycles; BreakpointHit = false; _frameVersion++;
+                PublishFrontFrameUnsafe();
                 committed = true;
             }
             finally
@@ -884,6 +909,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
             ? null
             : new AmigaMemoryConfiguration(_trapdoor, _sideFastRam, _pcmciaCard);
         AmigaMachine machine = AmigaMachine.Create(_profile, rom, memory);
+        machine.Bus.Custom.Paula.DynamicRateControlEnabled = true;
         machine.Bus.ParallelPort.Device = _parallelDevice;
         machine.Bus.SetPrinterCapture(_printerHost.Capture);
         machine.VideoOutputMode = _videoOutputMode;
@@ -894,7 +920,8 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
         for (int drive = 0; drive < Drives; drive++)
             if (_disks[drive].Path is not null && from.RawImage(drive) is { } raw)
                 to.InsertImage(drive, raw, !_disks[drive].Writable, from.IsDirty(drive));
-        _rom = rom; _hasRom = hasRom; _machine = machine; _queuedMouseX = _queuedMouseY = 0; TotalCycles = 0; BreakpointHit = false; _frameVersion++;
+        _rom = rom; _hasRom = hasRom; Volatile.Write(ref _machine, machine); _queuedMouseX = _queuedMouseY = 0; TotalCycles = 0; BreakpointHit = false; _frameVersion++;
+        PublishFrontFrameUnsafe();
     }
 
     private void ClaimStateDisk(int drive, AmigaDiskSave disk, bool writable)

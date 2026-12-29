@@ -12,6 +12,7 @@ public sealed class WinMmPcmPlayer : IDisposable
     public const uint WaveMapper = unchecked((uint)-1);
     private const ushort WaveFormatPcm = 1;
     private const uint WhdrDone = 0x00000001;
+    private const uint CallbackEvent = 0x00050000;
     private const int BufferCount = 4;
     private const int BufferDurationMs = 20;
 
@@ -98,7 +99,7 @@ public sealed class WinMmPcmPlayer : IDisposable
             {
                 Name = _threadName,
                 IsBackground = true,
-                Priority = ThreadPriority.AboveNormal
+                Priority = ThreadPriority.Highest
             };
             _audioThread = thread;
             thread.Start();
@@ -222,7 +223,7 @@ public sealed class WinMmPcmPlayer : IDisposable
         }
     }
 
-    private static uint TryOpenWaveOut(uint targetDeviceId, ushort channels, int sampleRate, out IntPtr hWaveOut)
+    private static uint TryOpenWaveOut(uint targetDeviceId, ushort channels, int sampleRate, IntPtr callbackEventHandle, out IntPtr hWaveOut)
     {
         NativeMethods.WaveFormatEx format = new()
         {
@@ -235,13 +236,14 @@ public sealed class WinMmPcmPlayer : IDisposable
             Size = 0
         };
 
+        uint flags = callbackEventHandle != IntPtr.Zero ? CallbackEvent : 0u;
         uint openResult = NativeMethods.waveOutOpen(
             out hWaveOut,
             targetDeviceId,
             ref format,
+            callbackEventHandle,
             IntPtr.Zero,
-            IntPtr.Zero,
-            0);
+            flags);
 
         if (openResult != 0 && targetDeviceId != WaveMapper)
         {
@@ -249,9 +251,9 @@ public sealed class WinMmPcmPlayer : IDisposable
                 out hWaveOut,
                 WaveMapper,
                 ref format,
+                callbackEventHandle,
                 IntPtr.Zero,
-                IntPtr.Zero,
-                0);
+                flags);
         }
 
         return openResult;
@@ -294,15 +296,19 @@ public sealed class WinMmPcmPlayer : IDisposable
             GCHandle[] pinnedBuffers = new GCHandle[BufferCount];
             IntPtr[] headerPtrs = new IntPtr[BufferCount];
             int headerSize = Marshal.SizeOf<NativeMethods.WaveHdr>();
+            int flagsOffset = (int)Marshal.OffsetOf<NativeMethods.WaveHdr>(nameof(NativeMethods.WaveHdr.Flags));
+            using AutoResetEvent bufferEvent = new(false);
+            WaitHandle[] waitHandles = [bufferEvent, ct.WaitHandle];
 
             try
             {
                 ushort openedChannels = useStereo ? (ushort)2 : (ushort)1;
-                uint openResult = TryOpenWaveOut(targetDeviceId, openedChannels, sampleRate, out hWaveOut);
+                IntPtr eventHandle = bufferEvent.SafeWaitHandle.DangerousGetHandle();
+                uint openResult = TryOpenWaveOut(targetDeviceId, openedChannels, sampleRate, eventHandle, out hWaveOut);
                 if (openResult != 0 && openedChannels == 2)
                 {
                     openedChannels = 1;
-                    openResult = TryOpenWaveOut(targetDeviceId, openedChannels, sampleRate, out hWaveOut);
+                    openResult = TryOpenWaveOut(targetDeviceId, openedChannels, sampleRate, eventHandle, out hWaveOut);
                 }
 
                 if (openResult != 0)
@@ -336,8 +342,8 @@ public sealed class WinMmPcmPlayer : IDisposable
                     bool submittedAny = false;
                     for (int i = 0; i < BufferCount; i++)
                     {
-                        NativeMethods.WaveHdr hdr = Marshal.PtrToStructure<NativeMethods.WaveHdr>(headerPtrs[i]);
-                        if ((hdr.Flags & WhdrDone) != 0)
+                        uint flags = (uint)Marshal.ReadInt32(headerPtrs[i], flagsOffset);
+                        if ((flags & WhdrDone) != 0)
                         {
                             FillBuffer(buffers[i], monoScratchSpan, stereoScratch.AsSpan(0, samplesPerBuffer * 2), openedChannels);
                             _ = NativeMethods.waveOutWrite(hWaveOut, headerPtrs[i], (uint)headerSize);
@@ -347,7 +353,7 @@ public sealed class WinMmPcmPlayer : IDisposable
 
                     if (!submittedAny)
                     {
-                        Thread.Sleep(4);
+                        _ = WaitHandle.WaitAny(waitHandles, 20);
                     }
                 }
             }
