@@ -1,9 +1,11 @@
+using System.IO;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using WpfApp4.Configuration;
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Modules;
 using WpfApp4.Services;
 using WpfApp4.Services.Logging;
@@ -125,6 +127,16 @@ public static class ServiceCollectionExtensions
         {
             module.RegisterServices(services, configuration);
         }
+
+        // The user's configuration profiles (one file each) next to the built-in presets from every loaded module. Nothing is read until it is asked for.
+        string configurationsDirectory = configuration["Emulation:ConfigurationsDirectory"] is { Length: > 0 } configured
+            ? configured
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WpfApp4", "configurations");
+        services.TryAddSingleton(sp => new ConfigurationStore(
+            sp.GetServices<ConfigurationCatalog>().SelectMany(catalog => catalog.Presets),
+            configurationsDirectory,
+            sp.GetService<ILogger<ConfigurationStore>>()));
+        services.TryAddSingleton<IConfigurationStore>(sp => sp.GetRequiredService<ConfigurationStore>());
 
         return services;
     }

@@ -83,6 +83,9 @@ public sealed partial class ConfigParameterViewModel : ObservableObject
     public string? SelectedStatus => Selected?.Detail;
 }
 
+/// <summary>A group of board parameters shown together under a <see cref="ParameterGroup"/> header.</summary>
+public sealed record ParameterGroupViewModel(string Key, string Header, IReadOnlyList<ConfigParameterViewModel> Parameters);
+
 /// <summary>A connector of the selected card with the devices it takes; the first choice (empty value) means "nothing connected".</summary>
 public sealed partial class ConfigConnectorViewModel : ObservableObject
 {
@@ -241,7 +244,19 @@ public sealed partial class MachineConfigurationEditorViewModel : ObservableObje
     public IReadOnlyList<ConfigParameterViewModel> Parameters => BoardParameters;
 
     [ObservableProperty]
+    public partial IReadOnlyList<ParameterGroupViewModel> ParameterGroups { get; set; } = [];
+
+    [ObservableProperty]
+    public partial IReadOnlyList<BoardSpec> AvailableBoards { get; set; } = [];
+
+    [ObservableProperty]
+    public partial BoardSpec? SelectedBoard { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSlots))]
     public partial IReadOnlyList<ConfigSlotRowViewModel> Rows { get; set; } = [];
+
+    public bool HasSlots => Rows.Count > 0 || Palette.Count > 0;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SelectedRow))]
@@ -254,6 +269,7 @@ public sealed partial class MachineConfigurationEditorViewModel : ObservableObje
     }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSlots))]
     public partial IReadOnlyList<ConfigPaletteItem> Palette { get; set; } = [];
 
     [ObservableProperty]
@@ -395,6 +411,52 @@ public sealed partial class MachineConfigurationEditorViewModel : ObservableObje
         }
     }
 
+    /// <summary>Switches the edited configuration to another board in the catalog when multiple boards exist.</summary>
+    public bool ChangeBoard(string boardKey)
+    {
+        if (_controller is not { } controller)
+        {
+            return false;
+        }
+
+        BoardSpec? target = controller.Catalog.Board(boardKey);
+        if (target is null)
+        {
+            return false;
+        }
+
+        MachineConfiguration current = controller.Configuration;
+        if (string.Equals(current.BoardKey, target.Key, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        HashSet<string> compatible = [.. controller.Catalog.CompatibleWith(target.Key).Select(card => card.Id)];
+        List<PlacedComponent> kept = [.. current.Components.Where(item => compatible.Contains(item.ComponentId))];
+        Dictionary<string, string> parameters = new(StringComparer.Ordinal);
+        foreach (ParameterSpec parameter in target.ParameterList)
+        {
+            parameters[parameter.Key] = parameter.Default;
+        }
+
+        MachineConfiguration updated = current with
+        {
+            BoardKey = target.Key,
+            Components = kept,
+            Parameters = parameters.Count == 0 ? null : parameters,
+        };
+        RunStoring(() => ConfigurationWorkflow.Store(controller, updated));
+        return true;
+    }
+
+    partial void OnSelectedBoardChanged(BoardSpec? value)
+    {
+        if (!_building && value is not null)
+        {
+            _ = ChangeBoard(value.Key);
+        }
+    }
+
     [RelayCommand]
     private void Revert()
     {
@@ -480,6 +542,9 @@ public sealed partial class MachineConfigurationEditorViewModel : ObservableObje
             Palette = [];
             Issues = [];
             BoardParameters = [];
+            ParameterGroups = [];
+            AvailableBoards = [];
+            SelectedBoard = null;
             Presets = [];
             SelectedPreset = null;
             ConfigurationName = string.Empty;
@@ -512,9 +577,10 @@ public sealed partial class MachineConfigurationEditorViewModel : ObservableObje
         ];
         SelectedPreset = Presets.FirstOrDefault(item => string.Equals(item.Value, keepPreset, StringComparison.OrdinalIgnoreCase))
             ?? Presets.FirstOrDefault(item => string.Equals(item.Value, configuration.Id, StringComparison.OrdinalIgnoreCase));
+        IReadOnlyList<ParameterSpec> boardSpecs = board?.ParameterList ?? [];
         BoardParameters =
         [
-            .. (board?.ParameterList ?? []).Select(parameter =>
+            .. boardSpecs.Select(parameter =>
             {
                 List<ConfigChoice> options = parameter.Kind == ParameterKind.RomSet
                     ? [.. (board?.RomSetList ?? []).Select(set => RomChoice(set, controller.RomSets, configuration.BoardKey))]
@@ -523,6 +589,27 @@ public sealed partial class MachineConfigurationEditorViewModel : ObservableObje
                 return new ConfigParameterViewModel(parameter.Key, Text(parameter.Label), options, options.FirstOrDefault(item => item.Value == chosen), OnParameterChanged);
             }),
         ];
+        List<ParameterGroupViewModel> groups = [];
+        foreach ((string key, string header) in ParameterGroup.All)
+        {
+            List<ConfigParameterViewModel> items = [];
+            for (int i = 0; i < boardSpecs.Count; i++)
+            {
+                if (string.Equals(ParameterGroup.Of(boardSpecs[i]), key, StringComparison.Ordinal))
+                {
+                    items.Add(BoardParameters[i]);
+                }
+            }
+
+            if (items.Count > 0)
+            {
+                groups.Add(new ParameterGroupViewModel(key, header, items));
+            }
+        }
+
+        ParameterGroups = groups;
+        AvailableBoards = catalog.Boards.Count > 1 ? catalog.Boards : [];
+        SelectedBoard = board;
 
         ConfigurationValidation validation = new ConfigurationValidator(catalog).Validate(configuration);
         ProfileVerification? verification = _verification?.Inspect(catalog, configuration);

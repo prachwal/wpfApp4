@@ -87,7 +87,21 @@ public sealed partial class ConfiguratorViewModel : ViewModelBase, IDisposable
 
     public string BoardName => Editor.BoardName;
 
+    public bool HasSlots => Editor.HasSlots;
+
     public IReadOnlyList<ConfigParameterViewModel> Parameters => Editor.Parameters;
+
+    public IReadOnlyList<ParameterGroupViewModel> ParameterGroups => Editor.ParameterGroups;
+
+    public IReadOnlyList<BoardSpec> AvailableBoards => Editor.AvailableBoards;
+
+    public bool HasMultipleBoards => Editor.AvailableBoards.Count > 1;
+
+    public BoardSpec? SelectedBoard
+    {
+        get => Editor.SelectedBoard;
+        set => Editor.SelectedBoard = value;
+    }
 
     public IReadOnlyList<ConfigSlotRowViewModel> Rows => Editor.Rows;
 
@@ -183,22 +197,34 @@ public sealed partial class ConfiguratorViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(HasNoMachine));
         Editor.Attach(_machine, _controller);
         RebuildLibrary();
+        NotifyLibraryCommands();
     }
 
     partial void OnSelectedProfileChanged(ConfigProfileItem? value)
     {
-        if (value is not null && !_building && string.IsNullOrWhiteSpace(ProfileName))
+        if (value is not null && !_building)
         {
-            ProfileName = value.BuiltIn ? string.Empty : value.Name;
+            ProfileName = value.Name;
         }
 
+        NotifyLibraryCommands();
+    }
+
+    private void NotifyLibraryCommands()
+    {
         LoadProfileCommand.NotifyCanExecuteChanged();
+        CloneProfileCommand.NotifyCanExecuteChanged();
+        ResetProfileCommand.NotifyCanExecuteChanged();
         DeleteProfileCommand.NotifyCanExecuteChanged();
     }
 
     private bool CanLoadProfile() => HasMachine && SelectedProfile is not null;
 
-    private bool CanDeleteProfile() => SelectedProfile is { BuiltIn: false };
+    private bool CanCloneProfile() => HasMachine && _store is not null;
+
+    private bool CanResetProfile() => HasMachine && SelectedProfile is { Origin: ProfileOrigin.ModifiedBuiltIn };
+
+    private bool CanDeleteProfile() => SelectedProfile is { Origin: ProfileOrigin.Custom };
 
     [RelayCommand]
     private void Refresh()
@@ -230,17 +256,59 @@ public sealed partial class ConfiguratorViewModel : ViewModelBase, IDisposable
         string? name = string.IsNullOrWhiteSpace(ProfileName) ? null : ProfileName.Trim();
         Try(() =>
         {
-            MachineConfiguration saved = ConfigurationWorkflow.SaveToLibrary(controller, _store, name, asNew: name is not null && name != controller.Configuration.Name);
+            bool asNew = name is not null && !string.Equals(name, controller.Configuration.Name, StringComparison.Ordinal);
+            MachineConfiguration saved = ConfigurationWorkflow.SaveToLibrary(controller, _store, name, asNew: asNew);
             Editor.RunStoring(() => ConfigurationWorkflow.Store(controller, saved));
-            RebuildLibrary();
+            RebuildLibrary(saved.Id);
+            ProfileName = saved.Name;
             Editor.SetInfo(_localization.Format("Configurator_Saved", saved.Name));
+        });
+    }
+
+    [RelayCommand(CanExecute = nameof(CanCloneProfile))]
+    private void CloneProfile()
+    {
+        if (_controller is not { } controller)
+        {
+            return;
+        }
+
+        string trimmed = ProfileName.Trim();
+        string cloneName = !string.IsNullOrEmpty(trimmed) && !string.Equals(trimmed, controller.Configuration.Name, StringComparison.Ordinal)
+            ? trimmed
+            : $"{controller.Configuration.Name} (Custom)";
+        Try(() =>
+        {
+            MachineConfiguration cloned = ConfigurationWorkflow.CloneInLibrary(controller, _store, cloneName);
+            Editor.RunStoring(() => ConfigurationWorkflow.Store(controller, cloned));
+            RebuildLibrary(cloned.Id);
+            ProfileName = cloned.Name;
+            Editor.SetInfo(_localization.Format("Configurator_Cloned", cloned.Name));
+        });
+    }
+
+    [RelayCommand(CanExecute = nameof(CanResetProfile))]
+    private void ResetProfile()
+    {
+        if (_controller is not { } controller || SelectedProfile is not { Origin: ProfileOrigin.ModifiedBuiltIn } profile)
+        {
+            return;
+        }
+
+        Try(() =>
+        {
+            MachineConfiguration reset = ConfigurationWorkflow.ResetToBuiltIn(controller.Catalog, _store, profile.Id);
+            Editor.RunStoring(() => ConfigurationWorkflow.Store(controller, reset));
+            RebuildLibrary(reset.Id);
+            ProfileName = reset.Name;
+            Editor.SetInfo(_localization.Format("Configurator_ResetDone", reset.Name));
         });
     }
 
     [RelayCommand(CanExecute = nameof(CanDeleteProfile))]
     private void DeleteProfile()
     {
-        if (SelectedProfile is not { BuiltIn: false } profile)
+        if (SelectedProfile is not { Origin: ProfileOrigin.Custom } profile)
         {
             return;
         }
@@ -328,6 +396,10 @@ public sealed partial class ConfiguratorViewModel : ViewModelBase, IDisposable
         if (!string.IsNullOrEmpty(e.PropertyName))
         {
             OnPropertyChanged(e.PropertyName);
+            if (e.PropertyName == nameof(MachineConfigurationEditorViewModel.AvailableBoards))
+            {
+                OnPropertyChanged(nameof(HasMultipleBoards));
+            }
         }
     }
 
@@ -378,7 +450,7 @@ public sealed partial class ConfiguratorViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private void RebuildLibrary()
+    private void RebuildLibrary(string? selectId = null)
     {
         _building = true;
         try
@@ -386,23 +458,36 @@ public sealed partial class ConfiguratorViewModel : ViewModelBase, IDisposable
             if (_store is null || _controller is not { } controller)
             {
                 Profiles = [];
+                SelectedProfile = null;
                 return;
             }
 
-            string? keep = SelectedProfile?.Id;
+            string? keep = selectId ?? SelectedProfile?.Id;
             Profiles =
             [
-                .. _store.All
-                    .Where(item => controller.Catalog.Board(item.BoardKey) is not null)
-                    .Select(item => new ConfigProfileItem(item.Id, item.Name, controller.Catalog.Board(item.BoardKey)!.DisplayName, item.BuiltIn)),
+                .. _store.ResolveForCatalog(controller.Catalog)
+                    .Select(item => new ConfigProfileItem(
+                        item.Configuration.Id,
+                        item.Configuration.Name,
+                        controller.Catalog.Board(item.Configuration.BoardKey)!.DisplayName,
+                        item.Origin,
+                        OriginBadge(item.Origin))),
             ];
-            SelectedProfile = Profiles.FirstOrDefault(item => item.Id == keep);
+            SelectedProfile = Profiles.FirstOrDefault(item => string.Equals(item.Id, keep, StringComparison.OrdinalIgnoreCase));
         }
         finally
         {
             _building = false;
+            NotifyLibraryCommands();
         }
     }
+
+    private string OriginBadge(ProfileOrigin origin) => origin switch
+    {
+        ProfileOrigin.ModifiedBuiltIn => _localization.GetString("Configurator_Origin_Modified"),
+        ProfileOrigin.Custom => _localization.GetString("Configurator_Origin_Custom"),
+        _ => _localization.GetString("Configurator_Origin_BuiltIn"),
+    };
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Configurator applied configuration '{ConfigurationId}'.")]
     private partial void LogApplied(string configurationId);

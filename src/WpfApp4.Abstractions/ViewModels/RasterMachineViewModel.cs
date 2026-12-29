@@ -128,9 +128,9 @@ public abstract partial class RasterMachineViewModel :
 
     public CpuMonitorViewModel Debugger { get; }
 
-    public IReadOnlyList<EmulatorProfileInfo> AvailableProfiles { get; }
+    public IReadOnlyList<EmulatorProfileInfo> AvailableProfiles { get; private set; }
 
-    public IReadOnlyList<string> AvailableProfileIds { get; }
+    public IReadOnlyList<string> AvailableProfileIds { get; private set; }
 
     public IReadOnlyList<string> AvailableSpeedModes { get; } = [SpeedRealtime, SpeedUnlimited];
 
@@ -608,6 +608,17 @@ public abstract partial class RasterMachineViewModel :
     private string StateFilter => $"{Title} (*{StateFileExtension})|*{StateFileExtension}";
 
     private string DebuggerTitle() => $"{_localizationService.GetString(_titleKey)} · {_session.CpuArchitecture}";
+
+    /// <summary>Replaces the visible profile list (for merged built-in and custom profiles).</summary>
+    protected void UpdateAvailableProfiles(IReadOnlyList<EmulatorProfileInfo> profiles)
+    {
+        ArgumentNullException.ThrowIfNull(profiles);
+        AvailableProfiles = profiles;
+        AvailableProfileIds = [.. profiles.Select(p => p.Id)];
+        OnPropertyChanged(nameof(AvailableProfiles));
+        OnPropertyChanged(nameof(AvailableProfileIds));
+        SyncSelectedProfile();
+    }
 
     private void SyncSelectedProfile()
     {

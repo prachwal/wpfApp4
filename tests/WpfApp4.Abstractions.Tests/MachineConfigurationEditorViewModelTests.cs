@@ -226,6 +226,31 @@ public sealed class MachineConfigurationEditorViewModelTests
         Assert.False(editor.MessageIsError);
     }
 
+    [Fact]
+    public void HasSlots_IsFalseForParameterOnlyCatalog_AndTrueForSlottedCatalog()
+    {
+        ConfigurationCatalog parameterOnly = new("param-only",
+            [new BoardSpec("b1", "Simple Board", [], [64, 128], 64, [], 0,
+                Parameters: [new ParameterSpec("mode", "Param_Mode", ParameterKind.Model, [new("a", "A")], "a", Group: ParameterGroup.Video)])],
+            [],
+            [],
+            [new MachineConfiguration("default", "Default", "b1", [], BuiltIn: true)]);
+
+        FakeController paramController = CreateController(parameterOnly);
+        using MachineConfigurationEditorViewModel editor = new(new StubLoc());
+        List<string?> changed = [];
+        editor.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        editor.Attach(paramController, paramController);
+        Assert.False(editor.HasSlots);
+        Assert.NotEmpty(editor.ParameterGroups);
+        Assert.Contains(nameof(MachineConfigurationEditorViewModel.HasSlots), changed);
+
+        FakeController slottedController = CreateController(BuildCatalog(), new PlacedComponent("video", "slot1"));
+        editor.Attach(slottedController, slottedController);
+        Assert.True(editor.HasSlots);
+    }
+
     private sealed class StubLoc : ILocalizationService
     {
         public CultureInfo CurrentCulture => CultureInfo.GetCultureInfo("en-US");

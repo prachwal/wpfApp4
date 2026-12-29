@@ -19,6 +19,7 @@ public sealed partial class ConfigurationStore : IConfigurationStore
     private readonly ILogger _logger;
     private readonly Lock _gate = new();
     private List<MachineConfiguration>? _users;
+    private List<MachineConfiguration>? _overrides;
 
     public ConfigurationStore(IEnumerable<MachineConfiguration> presets, string directory, ILogger<ConfigurationStore>? logger = null)
     {
@@ -54,9 +55,56 @@ public sealed partial class ConfigurationStore : IConfigurationStore
         lock (_gate)
         {
             _users = null;
+            _overrides = null;
         }
 
         Changed?.Invoke();
+    }
+
+    /// <summary>Merges <paramref name="catalog"/> presets with matching disk files in the library directory.</summary>
+    public IReadOnlyList<ResolvedProfile> ResolveForCatalog(ConfigurationCatalog catalog)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        lock (_gate)
+        {
+            List<MachineConfiguration> users = Users();
+            List<MachineConfiguration> overrides = _overrides ?? [];
+            Dictionary<string, MachineConfiguration> disk = new(StringComparer.OrdinalIgnoreCase);
+            foreach (MachineConfiguration item in overrides)
+            {
+                disk[item.Id] = item;
+            }
+
+            foreach (MachineConfiguration item in users)
+            {
+                disk[item.Id] = item;
+            }
+
+            List<ResolvedProfile> result = [];
+            HashSet<string> consumed = new(StringComparer.OrdinalIgnoreCase);
+            foreach (MachineConfiguration preset in catalog.Presets)
+            {
+                if (disk.TryGetValue(preset.Id, out MachineConfiguration? file) && catalog.Board(file.BoardKey) is not null)
+                {
+                    result.Add(new ResolvedProfile(file, preset, ProfileOrigin.ModifiedBuiltIn));
+                    _ = consumed.Add(file.Id);
+                }
+                else
+                {
+                    result.Add(new ResolvedProfile(preset, preset, ProfileOrigin.BuiltIn));
+                }
+            }
+
+            foreach (MachineConfiguration item in disk.Values)
+            {
+                if (!consumed.Contains(item.Id) && catalog.Board(item.BoardKey) is not null)
+                {
+                    result.Add(new ResolvedProfile(item, null, ProfileOrigin.Custom));
+                }
+            }
+
+            return result;
+        }
     }
 
     public void Save(MachineConfiguration configuration)
@@ -68,6 +116,40 @@ public sealed partial class ConfigurationStore : IConfigurationStore
             throw new InvalidOperationException($"'{configuration.Id}' is a built-in preset and cannot be replaced.");
         }
 
+        WriteFile(path, configuration);
+    }
+
+    /// <summary>Writes <c>&lt;id&gt;.json</c> for either a custom profile or a built-in preset override.</summary>
+    public void SaveUserProfile(MachineConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        WriteFile(PathFor(configuration.Id), configuration);
+    }
+
+    /// <summary>Deletes the override file <c>&lt;id&gt;.json</c> if it exists and raises <see cref="Changed"/>.</summary>
+    public bool ResetOverride(string id)
+    {
+        string path = PathFor(id);
+        bool existed;
+        lock (_gate)
+        {
+            existed = File.Exists(path);
+            if (!existed)
+            {
+                return false;
+            }
+
+            File.Delete(path);
+            _users = null;
+            _overrides = null;
+        }
+
+        Changed?.Invoke();
+        return true;
+    }
+
+    private void WriteFile(string path, MachineConfiguration configuration)
+    {
         // The write goes through File.Move, which replaces a link instead of following it; the temporary file is the one that could be a link.
         // ponytail: check then write, not atomic against a link planted in between; the directory is the user's own.
         if (new FileInfo(path + ".tmp").LinkTarget is not null)
@@ -136,6 +218,7 @@ public sealed partial class ConfigurationStore : IConfigurationStore
         }
 
         _users = [];
+        _overrides = [];
         if (!Directory.Exists(_directory))
         {
             return _users;
@@ -150,8 +233,14 @@ public sealed partial class ConfigurationStore : IConfigurationStore
                 {
                     LogSkipped(file, "the file name differs from the id inside");
                 }
-                else if (_presets.Concat(_users).Any(item => string.Equals(item.Id, configuration.Id, StringComparison.OrdinalIgnoreCase)))
+                else if (_users.Concat(_overrides).Any(item => string.Equals(item.Id, configuration.Id, StringComparison.OrdinalIgnoreCase)))
                 {
+                    LogSkipped(file, "the id is already taken");
+                }
+                else if (_presets.Any(preset => string.Equals(preset.Id, configuration.Id, StringComparison.OrdinalIgnoreCase)))
+                {
+                    // Keep the override for ResolveForCatalog while preserving legacy All/log behavior for built-in collisions.
+                    _overrides.Add(configuration with { BuiltIn = false });
                     LogSkipped(file, "the id is already taken");
                 }
                 else

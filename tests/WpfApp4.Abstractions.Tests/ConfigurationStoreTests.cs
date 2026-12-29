@@ -167,4 +167,49 @@ public sealed class ConfigurationStoreTests : IDisposable
         Assert.Equal("ibm-pc-5150-3", store.NewId("IBM PC 5150"));
         Assert.True(ConfigurationFile.IsValidIdentifier(store.NewId(new string('a', 200))));
     }
+
+    [Fact]
+    public void ResolveForCatalog_SaveUserProfile_AndResetOverride_HandleBuiltInModifiedAndCustom()
+    {
+        ConfigurationCatalog catalog = new("pc",
+            [new BoardSpec("xt", "XT", [], [], 0, [], 0)],
+            [],
+            [],
+            [Preset with { BuiltIn = true }]);
+        ConfigurationStore store = new([Preset], _directory);
+        int changed = 0;
+        store.Changed += () => changed++;
+
+        // Initially only the clean built-in preset.
+        ResolvedProfile initial = Assert.Single(store.ResolveForCatalog(catalog));
+        Assert.Equal(ProfileOrigin.BuiltIn, initial.Origin);
+        Assert.Equal("IBM PC", initial.Configuration.Name);
+        Assert.Equal("ibm-pc-5150", initial.BuiltInTemplate!.Id);
+
+        // Save an override for the built-in preset and a custom profile, plus an unrelated board file.
+        store.SaveUserProfile(Preset with { Name = "Custom IBM PC" });
+        store.SaveUserProfile(new MachineConfiguration("my-xt", "My XT", "xt", []));
+        store.SaveUserProfile(new MachineConfiguration("other-board", "Other", "amiga", []));
+        Assert.Equal(3, changed);
+
+        IReadOnlyList<ResolvedProfile> resolved = store.ResolveForCatalog(catalog);
+        Assert.Equal(2, resolved.Count);
+        Assert.Equal(ProfileOrigin.ModifiedBuiltIn, resolved[0].Origin);
+        Assert.Equal("Custom IBM PC", resolved[0].Configuration.Name);
+        Assert.Equal("IBM PC", resolved[0].BuiltInTemplate!.Name);
+        Assert.Equal(ProfileOrigin.Custom, resolved[1].Origin);
+        Assert.Equal("my-xt", resolved[1].Configuration.Id);
+        Assert.Null(resolved[1].BuiltInTemplate);
+
+        // Resetting the override removes it and restores the clean built-in template.
+        Assert.True(store.ResetOverride("ibm-pc-5150"));
+        Assert.Equal(4, changed);
+        Assert.False(store.ResetOverride("ibm-pc-5150"));
+        Assert.Equal(4, changed);
+
+        IReadOnlyList<ResolvedProfile> afterReset = store.ResolveForCatalog(catalog);
+        Assert.Equal(ProfileOrigin.BuiltIn, afterReset[0].Origin);
+        Assert.Equal("IBM PC", afterReset[0].Configuration.Name);
+        Assert.Equal(ProfileOrigin.Custom, afterReset[1].Origin);
+    }
 }

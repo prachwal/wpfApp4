@@ -2,17 +2,44 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:WpfApp4.Controls;assembly=WpfApp4.Abstractions">
+  <UserControl.Resources>
+    <DataTemplate x:Key="ParameterGroupCardTemplate">
+      <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="12" Margin="0,0,0,10">
+        <StackPanel>
+          <TextBlock Text="{Binding Header}" FontWeight="SemiBold" Margin="0,0,0,4" />
+          <ItemsControl ItemsSource="{Binding Parameters}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <StackPanel Margin="0,6,0,0">
+                  <TextBlock Text="{Binding Label}" Margin="0,0,0,2" />
+                  <ComboBox AutomationProperties.AutomationId="{Binding Key, StringFormat=ConfigParameter_{0}}"
+                            ItemsSource="{Binding Options}"
+                            DisplayMemberPath="Label"
+                            SelectedItem="{Binding Selected, Mode=TwoWay}" />
+                  <TextBlock Text="{Binding SelectedStatus}" TextWrapping="Wrap" FontSize="11"
+                             Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                             Visibility="{Binding SelectedStatus, Converter={StaticResource StringToVisibilityConverter}}" />
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+    </DataTemplate>
+  </UserControl.Resources>
+
   <DockPanel LastChildFill="True">
     <controls:PageHeader DockPanel.Dock="Top"
                          Title="{Binding Title}"
                          Subtitle="{Binding Loc[Configurator_Intro]}"
                          Margin="0,0,0,10" />
 
-    <!-- Which machine copy is edited, its state and the two actions that touch the running machine. -->
+    <!-- Which machine copy is edited, its board (when multiple exist), state and the actions that touch the running machine. -->
     <Grid DockPanel.Dock="Top" Margin="0,0,0,10">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="Auto" />
         <ColumnDefinition Width="220" />
+        <ColumnDefinition Width="Auto" />
         <ColumnDefinition Width="*" />
         <ColumnDefinition Width="Auto" />
       </Grid.ColumnDefinitions>
@@ -27,20 +54,31 @@
                 ItemsSource="{Binding MachineChoices}"
                 DisplayMemberPath="Name"
                 SelectedItem="{Binding SelectedMachine, Mode=TwoWay}" />
-      <TextBlock Grid.Row="1" Grid.ColumnSpan="4"
+      <StackPanel Grid.Column="2"
+                  Orientation="Horizontal"
+                  Margin="16,0,0,0"
+                  Visibility="{Binding HasMultipleBoards, Converter={StaticResource BooleanToVisibilityConverter}}">
+        <TextBlock Text="{Binding Loc[Configurator_Board]}" VerticalAlignment="Center" Margin="0,0,8,0" />
+        <ComboBox Width="220"
+                  AutomationProperties.AutomationId="ConfigBoardCombo"
+                  ItemsSource="{Binding AvailableBoards}"
+                  DisplayMemberPath="DisplayName"
+                  SelectedItem="{Binding SelectedBoard, Mode=TwoWay}" />
+      </StackPanel>
+      <TextBlock Grid.Row="1" Grid.ColumnSpan="5"
                  AutomationProperties.AutomationId="ConfigStatusText"
                  Text="{Binding StatusText}"
                  TextWrapping="Wrap"
                  Margin="0,6,0,0"
                  Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-      <Border Grid.Row="2" Grid.ColumnSpan="4"
+      <Border Grid.Row="2" Grid.ColumnSpan="5"
               AutomationProperties.AutomationId="ConfigProfileVerification"
               CornerRadius="10" BorderThickness="1" Padding="8,3" HorizontalAlignment="Left" Margin="0,6,0,0"
               BorderBrush="{DynamicResource TextFillColorSecondaryBrush}"
               Visibility="{Binding HasMachine, Converter={StaticResource BooleanToVisibilityConverter}}">
         <TextBlock Text="{Binding Editor.ProfileVerificationText}" />
       </Border>
-      <StackPanel Grid.Column="3" Orientation="Horizontal">
+      <StackPanel Grid.Column="4" Orientation="Horizontal">
         <Button AutomationProperties.AutomationId="ConfigApplyButton" Command="{Binding ApplyCommand}" Content="{Binding Loc[Configurator_Apply]}" Margin="0,0,6,0" />
         <Button AutomationProperties.AutomationId="ConfigRevertButton" Command="{Binding RevertCommand}" Content="{Binding Loc[Configurator_Revert]}" Margin="0,0,6,0" />
         <Button AutomationProperties.AutomationId="ConfigRefreshButton" Command="{Binding RefreshCommand}" Content="{Binding Loc[Configurator_Refresh]}" />
@@ -82,150 +120,192 @@
                   Visibility="{Binding HasMachine, Converter={StaticResource BooleanToVisibilityConverter}}">
       <Grid>
         <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="230" />
+          <ColumnDefinition Width="260" />
           <ColumnDefinition Width="12" />
           <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="12" />
-          <ColumnDefinition Width="240" />
+          <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
 
-        <!-- Library and board. -->
+        <!-- Library and board summary; parameter cards sit here for slotted machines. -->
         <StackPanel Grid.Column="0">
-          <TextBlock Text="{Binding Loc[Configurator_Library]}" FontWeight="SemiBold" Margin="0,0,0,4" />
-          <ListBox AutomationProperties.AutomationId="ConfigProfilesList"
-                   ItemsSource="{Binding Profiles}"
-                   DisplayMemberPath="Display"
-                   SelectedItem="{Binding SelectedProfile, Mode=TwoWay}"
-                   MaxHeight="190" />
-          <TextBox AutomationProperties.AutomationId="ConfigProfileName"
-                   Text="{Binding ProfileName, UpdateSourceTrigger=PropertyChanged}"
-                   Margin="0,6,0,0" />
-          <WrapPanel Margin="0,6,0,0">
-            <Button AutomationProperties.AutomationId="ConfigLoadProfileButton" Command="{Binding LoadProfileCommand}" Content="{Binding Loc[Configurator_Load]}" Margin="0,0,6,6" />
-            <Button AutomationProperties.AutomationId="ConfigSaveProfileButton" Command="{Binding SaveProfileCommand}" Content="{Binding Loc[Configurator_Save]}" Margin="0,0,6,6" />
-            <Button AutomationProperties.AutomationId="ConfigDeleteProfileButton" Command="{Binding DeleteProfileCommand}" Content="{Binding Loc[Configurator_Delete]}" Margin="0,0,6,6" />
-            <Button AutomationProperties.AutomationId="ConfigImportButton" Command="{Binding ImportCommand}" Content="{Binding Loc[Configurator_Import]}" Margin="0,0,6,6" />
-            <Button AutomationProperties.AutomationId="ConfigExportButton" Command="{Binding ExportCommand}" Content="{Binding Loc[Configurator_Export]}" Margin="0,0,6,6" />
-          </WrapPanel>
+          <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="12" Margin="0,0,0,10">
+            <StackPanel>
+              <TextBlock Text="{Binding Loc[Configurator_Library]}" FontWeight="SemiBold" Margin="0,0,0,6" />
+              <ListBox AutomationProperties.AutomationId="ConfigProfilesList"
+                       ItemsSource="{Binding Profiles}"
+                       SelectedItem="{Binding SelectedProfile, Mode=TwoWay}"
+                       HorizontalContentAlignment="Stretch"
+                       MaxHeight="220">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <Grid Margin="0,2">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <StackPanel Grid.Column="0">
+                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding BoardName}" FontSize="11"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                   TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                      <Border Grid.Column="1"
+                              CornerRadius="8"
+                              Padding="6,1"
+                              Margin="6,0,0,0"
+                              VerticalAlignment="Center"
+                              Background="{DynamicResource ControlFillColorSecondaryBrush}"
+                              BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                              BorderThickness="1">
+                        <TextBlock Text="{Binding OriginBadge}"
+                                   FontSize="10"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                      </Border>
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <TextBox AutomationProperties.AutomationId="ConfigProfileName"
+                       Text="{Binding ProfileName, UpdateSourceTrigger=PropertyChanged}"
+                       Margin="0,8,0,0" />
+              <WrapPanel Margin="0,8,0,0">
+                <Button AutomationProperties.AutomationId="ConfigLoadProfileButton" Command="{Binding LoadProfileCommand}" Content="{Binding Loc[Configurator_Load]}" Margin="0,0,6,6" />
+                <Button AutomationProperties.AutomationId="ConfigSaveProfileButton" Command="{Binding SaveProfileCommand}" Content="{Binding Loc[Configurator_Save]}" Margin="0,0,6,6" />
+                <Button AutomationProperties.AutomationId="ConfigCloneProfileButton" Command="{Binding CloneProfileCommand}" Content="{Binding Loc[Configurator_Clone]}" Margin="0,0,6,6" />
+                <Button AutomationProperties.AutomationId="ConfigResetProfileButton"
+                        Command="{Binding ResetProfileCommand}"
+                        Content="{Binding Loc[Configurator_ResetToDefault]}"
+                        Margin="0,0,6,6"
+                        Visibility="{Binding SelectedProfile.CanReset, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}" />
+                <Button AutomationProperties.AutomationId="ConfigDeleteProfileButton" Command="{Binding DeleteProfileCommand}" Content="{Binding Loc[Configurator_Delete]}" Margin="0,0,6,6" />
+                <Button AutomationProperties.AutomationId="ConfigImportButton" Command="{Binding ImportCommand}" Content="{Binding Loc[Configurator_Import]}" Margin="0,0,6,6" />
+                <Button AutomationProperties.AutomationId="ConfigExportButton" Command="{Binding ExportCommand}" Content="{Binding Loc[Configurator_Export]}" Margin="0,0,6,6" />
+              </WrapPanel>
+            </StackPanel>
+          </Border>
 
-          <TextBlock Text="{Binding Loc[Configurator_Board]}" FontWeight="SemiBold" Margin="0,12,0,4" />
-          <TextBlock AutomationProperties.AutomationId="ConfigBoardName" Text="{Binding BoardName}" />
-          <TextBlock Text="{Binding ConfigurationName}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,6" />
-          <TextBlock Text="{Binding Loc[Configurator_Parameters]}" FontWeight="SemiBold" Margin="0,12,0,0" />
-          <ItemsControl ItemsSource="{Binding Parameters}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate>
-                <StackPanel Margin="0,6,0,0">
-                  <TextBlock Text="{Binding Label}" Margin="0,0,0,2" />
-                  <ComboBox AutomationProperties.AutomationId="{Binding Key, StringFormat=ConfigParameter_{0}}"
-                            ItemsSource="{Binding Options}"
-                            DisplayMemberPath="Label"
-                            SelectedItem="{Binding Selected, Mode=TwoWay}" />
-                  <TextBlock Text="{Binding SelectedStatus}" TextWrapping="Wrap" FontSize="11"
-                             Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                             Visibility="{Binding SelectedStatus, Converter={StaticResource StringToVisibilityConverter}}" />
-                </StackPanel>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
+          <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="12" Margin="0,0,0,10">
+            <StackPanel>
+              <TextBlock Text="{Binding Loc[Configurator_Board]}" FontWeight="SemiBold" Margin="0,0,0,4" />
+              <TextBlock AutomationProperties.AutomationId="ConfigBoardName" Text="{Binding BoardName}" />
+              <TextBlock Text="{Binding ConfigurationName}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,2,0,0" />
+            </StackPanel>
+          </Border>
+
+          <ItemsControl ItemsSource="{Binding ParameterGroups}"
+                        ItemTemplate="{StaticResource ParameterGroupCardTemplate}"
+                        Visibility="{Binding HasSlots, Converter={StaticResource BooleanToVisibilityConverter}}" />
         </StackPanel>
 
-        <!-- Slots and what is in them, with the selected card's own settings below. -->
+        <!-- Main column: expanded parameter cards for parameter-only machines, or slots + selected card for slotted machines. -->
         <StackPanel Grid.Column="2">
-          <TextBlock Text="{Binding Loc[Configurator_Slots]}" FontWeight="SemiBold" Margin="0,0,0,4" />
-          <ListBox AutomationProperties.AutomationId="ConfigSlotsList"
-                   ItemsSource="{Binding Rows}"
-                   SelectedItem="{Binding SelectedRow, Mode=TwoWay}"
-                   ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-            <ListBox.ItemTemplate>
-              <DataTemplate>
-                <Grid Margin="0,3">
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="150" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                  </Grid.ColumnDefinitions>
-                  <StackPanel Grid.Column="0">
-                    <TextBlock Text="{Binding SlotText}" />
-                    <TextBlock Text="{Binding BusText}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                  </StackPanel>
-                  <StackPanel Grid.Column="1">
-                    <TextBlock Text="{Binding CardName}" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding ResourcesText}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                  </StackPanel>
-                  <Button Grid.Column="2"
-                          AutomationProperties.AutomationId="ConfigRemoveCardButton"
-                          Command="{Binding RemoveCommand}"
-                          Content="{Binding DataContext.Loc[Configurator_Remove], RelativeSource={RelativeSource AncestorType=UserControl}}"
-                          Visibility="{Binding CanRemove, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                </Grid>
-              </DataTemplate>
-            </ListBox.ItemTemplate>
-          </ListBox>
-          <TextBlock AutomationProperties.AutomationId="ConfigFreeSlots"
-                     Text="{Binding FreeSlotsText}"
-                     Margin="0,6,0,0"
-                     TextWrapping="Wrap"
-                     Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+          <ItemsControl ItemsSource="{Binding ParameterGroups}"
+                        ItemTemplate="{StaticResource ParameterGroupCardTemplate}"
+                        Visibility="{Binding HasSlots, Converter={StaticResource InverseBooleanToVisibilityConverter}}" />
 
-          <!-- Selected card: description, jumpers and connectors. -->
-          <StackPanel Margin="0,12,0,0" Visibility="{Binding SelectedRow, Converter={StaticResource NullToVisibilityConverter}}">
-            <TextBlock Text="{Binding SelectedRow.CardName}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
-            <TextBlock Text="{Binding SelectedRow.Description}" TextWrapping="Wrap" Margin="0,2,0,6" />
-            <ItemsControl AutomationProperties.AutomationId="ConfigJumpers" ItemsSource="{Binding SelectedRow.Jumpers}">
-              <ItemsControl.ItemTemplate>
+          <StackPanel Visibility="{Binding HasSlots, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <TextBlock Text="{Binding Loc[Configurator_Slots]}" FontWeight="SemiBold" Margin="0,0,0,4" />
+            <ListBox AutomationProperties.AutomationId="ConfigSlotsList"
+                     ItemsSource="{Binding Rows}"
+                     SelectedItem="{Binding SelectedRow, Mode=TwoWay}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+              <ListBox.ItemTemplate>
                 <DataTemplate>
                   <Grid Margin="0,3">
                     <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="170" />
+                      <ColumnDefinition Width="150" />
                       <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Text="{Binding Label}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                    <ComboBox Grid.Column="1"
-                              AutomationProperties.AutomationId="{Binding Key, StringFormat=ConfigJumper_{0}}"
-                              ItemsSource="{Binding Options}"
-                              DisplayMemberPath="Label"
-                              SelectedItem="{Binding Selected, Mode=TwoWay}" />
+                    <StackPanel Grid.Column="0">
+                      <TextBlock Text="{Binding SlotText}" />
+                      <TextBlock Text="{Binding BusText}" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1">
+                      <TextBlock Text="{Binding CardName}" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding ResourcesText}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                    <Button Grid.Column="2"
+                            AutomationProperties.AutomationId="ConfigRemoveCardButton"
+                            Command="{Binding RemoveCommand}"
+                            Content="{Binding DataContext.Loc[Configurator_Remove], RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            Visibility="{Binding CanRemove, Converter={StaticResource BooleanToVisibilityConverter}}" />
                   </Grid>
                 </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-            <ItemsControl AutomationProperties.AutomationId="ConfigConnectors" ItemsSource="{Binding SelectedRow.Connectors}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                  <Grid Margin="0,3">
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="170" />
-                      <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Text="{Binding Label}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                    <ComboBox Grid.Column="1"
-                              AutomationProperties.AutomationId="{Binding Id, StringFormat=ConfigConnector_{0}}"
-                              ItemsSource="{Binding Devices}"
-                              DisplayMemberPath="Label"
-                              SelectedItem="{Binding Selected, Mode=TwoWay}" />
-                  </Grid>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock AutomationProperties.AutomationId="ConfigFreeSlots"
+                       Text="{Binding FreeSlotsText}"
+                       Margin="0,6,0,0"
+                       TextWrapping="Wrap"
+                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+
+            <!-- Selected card: description, jumpers and connectors. -->
+            <StackPanel Margin="0,12,0,0" Visibility="{Binding SelectedRow, Converter={StaticResource NullToVisibilityConverter}}">
+              <TextBlock Text="{Binding SelectedRow.CardName}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding SelectedRow.Description}" TextWrapping="Wrap" Margin="0,2,0,6" />
+              <ItemsControl AutomationProperties.AutomationId="ConfigJumpers" ItemsSource="{Binding SelectedRow.Jumpers}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Grid Margin="0,3">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="170" />
+                        <ColumnDefinition Width="*" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Text="{Binding Label}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                      <ComboBox Grid.Column="1"
+                                AutomationProperties.AutomationId="{Binding Key, StringFormat=ConfigJumper_{0}}"
+                                ItemsSource="{Binding Options}"
+                                DisplayMemberPath="Label"
+                                SelectedItem="{Binding Selected, Mode=TwoWay}" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <ItemsControl AutomationProperties.AutomationId="ConfigConnectors" ItemsSource="{Binding SelectedRow.Connectors}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Grid Margin="0,3">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="170" />
+                        <ColumnDefinition Width="*" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Text="{Binding Label}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                      <ComboBox Grid.Column="1"
+                                AutomationProperties.AutomationId="{Binding Id, StringFormat=ConfigConnector_{0}}"
+                                ItemsSource="{Binding Devices}"
+                                DisplayMemberPath="Label"
+                                SelectedItem="{Binding Selected, Mode=TwoWay}" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
           </StackPanel>
 
           <!-- What the validator found, in the user's language. -->
-          <TextBlock Text="{Binding Loc[Configurator_Issues]}" FontWeight="SemiBold" Margin="0,12,0,4" />
-          <TextBlock AutomationProperties.AutomationId="ConfigValidity" Text="{Binding ValidityText}" Margin="0,0,0,4" />
-          <ItemsControl AutomationProperties.AutomationId="ConfigIssuesList" ItemsSource="{Binding Issues}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate>
-                <TextBlock Margin="0,2" TextWrapping="Wrap">
-                  <Run Text="{Binding SeverityText, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=": " /><Run Text="{Binding Text, Mode=OneWay}" />
-                </TextBlock>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
+          <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="12" Margin="0,12,0,0">
+            <StackPanel>
+              <TextBlock Text="{Binding Loc[Configurator_Issues]}" FontWeight="SemiBold" Margin="0,0,0,4" />
+              <TextBlock AutomationProperties.AutomationId="ConfigValidity" Text="{Binding ValidityText}" Margin="0,0,0,4" />
+              <ItemsControl AutomationProperties.AutomationId="ConfigIssuesList" ItemsSource="{Binding Issues}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <TextBlock Margin="0,2" TextWrapping="Wrap">
+                      <Run Text="{Binding SeverityText, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=": " /><Run Text="{Binding Text, Mode=OneWay}" />
+                    </TextBlock>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
         </StackPanel>
 
-        <!-- Card palette. -->
-        <StackPanel Grid.Column="4">
+        <!-- Card palette (collapsed for parameter-only machines). -->
+        <StackPanel Grid.Column="3"
+                    Width="240"
+                    Margin="12,0,0,0"
+                    Visibility="{Binding HasSlots, Converter={StaticResource BooleanToVisibilityConverter}}">
           <TextBlock Text="{Binding Loc[Configurator_Palette]}" FontWeight="SemiBold" Margin="0,0,0,4" />
           <ListBox AutomationProperties.AutomationId="ConfigPaletteList"
                    ItemsSource="{Binding Palette}"

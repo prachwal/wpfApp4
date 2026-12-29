@@ -266,6 +266,91 @@ public sealed class ConfiguratorViewModelTests : IDisposable
     }
 
     [Fact]
+    public void ParameterOnlyCatalog_ShowsBuiltInPresets_AndHasSlotsIsFalse()
+    {
+        ConfigurationCatalog parameterOnly = new("amiga-fake",
+            [
+                new BoardSpec("a500", "Amiga 500",
+                    [],
+                    [512, 1024], 512, [7093790], 7093790,
+                    Parameters: [new ParameterSpec("chipset", "Param_Chipset", ParameterKind.Model, [new("ocs", "OCS"), new("ecs", "ECS")], "ocs")]),
+            ],
+            [],
+            [],
+            [new MachineConfiguration("a500-stock", "A500 Stock", "a500", [], BuiltIn: true)]);
+        FakeConfigurableMachine machine = new(parameterOnly, new MachineConfiguration("a500-stock", "A500 Stock", "a500", [], BuiltIn: true));
+        _machines.Items.Add(new ConfigurableMachine("amiga-fake", "Amiga Fake", () => (machine, machine)));
+        // Empty store presets simulate the shared library created before this machine's catalog was loaded.
+        ConfigurationStore store = new([], _directory);
+        ConfiguratorViewModel page = new(new FakeLocalization(), _machines, _dialogs, store);
+
+        page.HasSlots.Should().BeFalse();
+        page.ParameterGroups.Should().NotBeEmpty();
+        page.Profiles.Should().ContainSingle(item =>
+            item.Id == "a500-stock" &&
+            item.Origin == ProfileOrigin.BuiltIn &&
+            item.OriginBadge == "Configurator_Origin_BuiltIn");
+    }
+
+    [Fact]
+    public void SelectingBuiltInProfile_SyncsProfileName()
+    {
+        (ConfiguratorViewModel page, _, _) = Create();
+        ConfigProfileItem builtIn = page.Profiles.Single(item => item.Id == "preset-one");
+
+        page.SelectedProfile = builtIn;
+
+        page.ProfileName.Should().Be("Preset one");
+    }
+
+    [Fact]
+    public void SaveUnderBuiltInName_CreatesModifiedBuiltInOverride_AndResetRestoresBuiltIn()
+    {
+        (ConfiguratorViewModel page, FakeConfigurableMachine machine, _) = Create();
+        ConfigProfileItem builtIn = page.Profiles.Single(item => item.Id == "preset-one");
+        page.SelectedProfile = builtIn;
+        page.LoadProfileCommand.Execute(null);
+        page.Parameters.Single(p => p.Key == "ram").Selected = page.Parameters.Single(p => p.Key == "ram").Options.Single(o => o.Value == "64");
+
+        page.SaveProfileCommand.Execute(null);
+
+        page.SelectedProfile.Should().NotBeNull();
+        page.SelectedProfile!.Id.Should().Be("preset-one");
+        page.SelectedProfile.Origin.Should().Be(ProfileOrigin.ModifiedBuiltIn);
+        page.SelectedProfile.OriginBadge.Should().Be("Configurator_Origin_Modified");
+        page.SelectedProfile.CanReset.Should().BeTrue();
+        page.SelectedProfile.CanDelete.Should().BeFalse();
+        page.ResetProfileCommand.CanExecute(null).Should().BeTrue();
+        page.DeleteProfileCommand.CanExecute(null).Should().BeFalse();
+
+        page.ResetProfileCommand.Execute(null);
+
+        page.SelectedProfile!.Origin.Should().Be(ProfileOrigin.BuiltIn);
+        page.SelectedProfile.CanReset.Should().BeFalse();
+        page.ResetProfileCommand.CanExecute(null).Should().BeFalse();
+        machine.Configuration.NumberParameter("ram").Should().BeNull();
+    }
+
+    [Fact]
+    public void CloneProfile_CreatesAndSelectsCustomProfile()
+    {
+        (ConfiguratorViewModel page, FakeConfigurableMachine machine, ConfigurationStore store) = Create();
+        page.SelectedProfile = page.Profiles.Single(item => item.Id == "preset-one");
+        page.LoadProfileCommand.Execute(null);
+
+        page.CloneProfileCommand.Execute(null);
+
+        page.SelectedProfile.Should().NotBeNull();
+        page.SelectedProfile!.Origin.Should().Be(ProfileOrigin.Custom);
+        page.SelectedProfile.OriginBadge.Should().Be("Configurator_Origin_Custom");
+        page.SelectedProfile.Name.Should().Be("Preset one (Custom)");
+        page.SelectedProfile.CanDelete.Should().BeTrue();
+        page.DeleteProfileCommand.CanExecute(null).Should().BeTrue();
+        machine.Configuration.Id.Should().Be(page.SelectedProfile.Id);
+        store.Find(page.SelectedProfile.Id).Should().NotBeNull();
+    }
+
+    [Fact]
     public void ExportThenImport_RoundTripsAFile()
     {
         (ConfiguratorViewModel page, FakeConfigurableMachine machine, _) = Create(new PlacedComponent("video", "slot2"));

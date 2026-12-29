@@ -135,11 +135,13 @@ public static class ConfigurationWorkflow
     public static void Revert(IEmulatorConfigurationController controller) =>
         Store(controller, controller.ActiveConfiguration ?? throw new InvalidOperationException("The machine has not been built yet; there is nothing to revert to."));
 
-    /// <summary>A built-in preset or library profile by id (the library first), else a preset of the catalog.</summary>
+    /// <summary>A built-in preset or library profile by id (an override or library profile first), else a preset of the catalog.</summary>
     public static MachineConfiguration LoadPreset(ConfigurationCatalog catalog, ConfigurationStore? store, string presetId)
     {
         ArgumentNullException.ThrowIfNull(catalog);
-        return store?.Find(presetId) ?? catalog.Presets.FirstOrDefault(item => string.Equals(item.Id, presetId, StringComparison.OrdinalIgnoreCase))
+        return store?.ResolveForCatalog(catalog).FirstOrDefault(item => string.Equals(item.Configuration.Id, presetId, StringComparison.OrdinalIgnoreCase))?.Configuration
+            ?? store?.Find(presetId)
+            ?? catalog.Presets.FirstOrDefault(item => string.Equals(item.Id, presetId, StringComparison.OrdinalIgnoreCase))
             ?? throw new ArgumentException($"Parameter 'presetId' must be one of: {string.Join(", ", catalog.Presets.Select(item => item.Id).Concat(store?.All.Where(item => !item.BuiltIn).Select(item => item.Id) ?? []))}.");
     }
 
@@ -181,10 +183,8 @@ public static class ConfigurationWorkflow
         }
         else
         {
-            // A profile keeps its id; a built-in preset (or a name that would shadow one) gets a new one.
-            id = asNew || configuration.BuiltIn || controller.Catalog.Presets.Any(item => string.Equals(item.Id, configuration.Id, StringComparison.OrdinalIgnoreCase))
-                ? library.NewId(name ?? configuration.Name)
-                : configuration.Id;
+            // Save under the current id (allowing overrides for built-in presets); asNew creates a fresh custom id.
+            id = asNew ? library.NewId(name ?? configuration.Name) : configuration.Id;
         }
 
         if (!ConfigurationFile.IsValidIdentifier(id))
@@ -195,7 +195,7 @@ public static class ConfigurationWorkflow
         MachineConfiguration saved = configuration with { Id = id, Name = name ?? configuration.Name, BuiltIn = false };
         try
         {
-            library.Save(saved);
+            library.SaveUserProfile(saved);
         }
         catch (Exception exception) when (exception is InvalidOperationException or ConfigurationFileException or IOException)
         {
@@ -203,6 +203,20 @@ public static class ConfigurationWorkflow
         }
 
         return saved;
+    }
+
+    /// <summary>Clones the current configuration under a new custom id and saves it to the library.</summary>
+    public static MachineConfiguration CloneInLibrary(IEmulatorConfigurationController controller, ConfigurationStore? store, string? name = null) =>
+        SaveToLibrary(controller, store, name, filePath: null, asNew: true);
+
+    /// <summary>Removes any user override for a built-in preset and returns the clean built-in template.</summary>
+    public static MachineConfiguration ResetToBuiltIn(ConfigurationCatalog catalog, ConfigurationStore? store, string presetId)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        MachineConfiguration preset = catalog.Presets.FirstOrDefault(item => string.Equals(item.Id, presetId, StringComparison.OrdinalIgnoreCase))
+            ?? throw new ArgumentException($"'{presetId}' is not a built-in preset.", nameof(presetId));
+        _ = store?.ResetOverride(preset.Id);
+        return preset;
     }
 
     /// <summary>Deletes a library profile; a built-in preset is refused.</summary>
