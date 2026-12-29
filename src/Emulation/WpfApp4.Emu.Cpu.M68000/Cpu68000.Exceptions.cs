@@ -26,7 +26,27 @@ public partial class Cpu68000
             var accessFunctionCode = accessFunctionCodeOverride ?? CurrentDataFunctionCode;
             SetStatusRegister((ushort)(_sr | 0x2000));
             _sr = (ushort)(_sr & ~0x8000); // clear trace while preserving supervisor mode
-            if (groupZero)
+            if (groupZero && Is68020)
+            {
+                // Format $A (32 bytes): SR, PC, format/vector offset, internal, SSW, pipe C, pipe B, fault address, internal, internal
+                _dataAddress[15] = unchecked(_dataAddress[15] - 32);
+                var frame = _dataAddress[15];
+                var vectorOffset = (ushort)(vector * 4);
+                var isProgram = accessFunctionCode is M68kFunctionCode.UserProgram or M68kFunctionCode.SupervisorProgram;
+                var ssw = (ushort)((isProgram ? 0x2000 : 0x0100) | (write ? 0x0000 : 0x0040) | (byte)accessFunctionCode);
+                WriteWord(frame, oldSr, M68kFunctionCode.SupervisorData);
+                WriteLong(frame + 2, _instructionPc & _addressMask, M68kFunctionCode.SupervisorData);
+                WriteWord(frame + 6, (ushort)(0xA000 | vectorOffset), M68kFunctionCode.SupervisorData);
+                WriteWord(frame + 8, 0, M68kFunctionCode.SupervisorData);
+                WriteWord(frame + 10, ssw, M68kFunctionCode.SupervisorData);
+                WriteWord(frame + 12, _irc, M68kFunctionCode.SupervisorData);
+                WriteWord(frame + 14, _ird, M68kFunctionCode.SupervisorData);
+                WriteLong(frame + 16, accessAddress, M68kFunctionCode.SupervisorData);
+                WriteLong(frame + 20, 0, M68kFunctionCode.SupervisorData);
+                WriteLong(frame + 24, 0, M68kFunctionCode.SupervisorData);
+                WriteLong(frame + 28, 0, M68kFunctionCode.SupervisorData);
+            }
+            else if (groupZero)
             {
                 _dataAddress[15] = unchecked(_dataAddress[15] - 14);
                 var frame = _dataAddress[15];
@@ -148,10 +168,10 @@ public partial class Cpu68000
             SyncStackPointer();
             if (!_shutdown)
             {
-                var vectorAddress = Is68020 ? (_vbr + (uint)(vector * 4)) & 0x00FF_FFFF : (uint)(vector * 4);
-                _pc = ReadLong(vectorAddress, M68kFunctionCode.SupervisorProgram) & 0x00FF_FFFF;
+                var vectorAddress = Is68020 ? (_vbr + (uint)(vector * 4)) & _addressMask : (uint)(vector * 4);
+                _pc = ReadLong(vectorAddress, M68kFunctionCode.SupervisorProgram) & _addressMask;
                 _ird = ReadProgramWord(_pc);
-                _irc = ReadProgramWord((_pc + 2) & 0x00FF_FFFF);
+                _irc = ReadProgramWord((_pc + 2) & _addressMask);
                 _prefetchValid = !_shutdown;
             }
         }

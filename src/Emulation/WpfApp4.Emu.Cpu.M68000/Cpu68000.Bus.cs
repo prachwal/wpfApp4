@@ -12,14 +12,20 @@ public interface IM68k32BitBus : IM68kBus
 
 public partial class Cpu68000
 {
+    protected virtual uint TranslateAddress(uint logicalAddress, M68kFunctionCode functionCode, bool isWrite, out bool fault)
+    {
+        fault = false;
+        return logicalAddress;
+    }
+
     internal ushort FetchExtensionWord()
     {
         var value = _ird;
         _ird = _irc;
         _irdHitCache = _ircHitCache;
-        _pc = (_pc + 2) & 0x00FF_FFFF;
+        _pc = (_pc + 2) & _addressMask;
         _exceptionReturnPc = _pc;
-        _irc = ReadProgramWord((_pc + 2) & 0x00FF_FFFF);
+        _irc = ReadProgramWord((_pc + 2) & _addressMask);
         _ircHitCache = _lastProgramFetchHitCache;
         return value;
     }
@@ -28,14 +34,19 @@ public partial class Cpu68000
     internal ushort ReadProgramWord(uint address)
     {
         var logicalAddress = address;
-        address &= 0x00FF_FFFF;
+        address &= _addressMask;
         var fc = CurrentProgramFunctionCode;
         if ((address & 1) != 0) { RaiseAddressError(logicalAddress, false, fc); return 0; }
+        if (_mmuEnabled)
+        {
+            address = TranslateAddress(address, fc, false, out var mmuFault);
+            if (mmuFault) { RaiseBusError(logicalAddress, false, fc); return 0; }
+        }
         var icacheTags = _icacheTags;
         if (icacheTags is not null && (_cacr & CacrEnable) != 0)
         {
             var index = (int)((address >> 2) & 0x3Fu);
-            var tag = address & 0x00FF_FFFCu;
+            var tag = address & (_addressMask & ~3u);
             var wordSlot = (index << 1) | (int)((address >> 1) & 1u);
             if (icacheTags[index] == tag)
             {
@@ -86,15 +97,21 @@ public partial class Cpu68000
         if (_bus is IDirectBigEndianRamBus direct && address + 1 < direct.DirectRamEnd && address + 1 < direct.DirectRam.Length)
             value = BinaryPrimitives.ReadUInt16BigEndian(direct.DirectRam.AsSpan((int)address, 2));
         else if (_m68kBus is not null) value = _m68kBus.ReadWordBigEndian(address, fc);
-        else value = (ushort)((_bus.Read(address) << 8) | _bus.Read((address + 1) & 0x00FF_FFFF));
+        else value = (ushort)((_bus.Read(address) << 8) | _bus.Read((address + 1) & _addressMask));
         CheckBusError(address, false, fc);
         return value;
     }
 
     internal byte ReadByte(uint address, M68kFunctionCode? functionCode = null)
     {
-        address &= 0x00FF_FFFF;
+        var logicalAddress = address;
+        address &= _addressMask;
         var fc = functionCode ?? CurrentDataFunctionCode;
+        if (_mmuEnabled)
+        {
+            address = TranslateAddress(address, fc, false, out var mmuFault);
+            if (mmuFault) { RaiseBusError(logicalAddress, false, fc); return 0; }
+        }
         var value = _m68kBus is not null ? _m68kBus.ReadByte(address, fc) : _bus.Read(address);
         CheckBusError(address, false, fc);
         return value;
@@ -102,8 +119,14 @@ public partial class Cpu68000
 
     internal void WriteByte(uint address, byte value, M68kFunctionCode? functionCode = null)
     {
-        address &= 0x00FF_FFFF;
+        var logicalAddress = address;
+        address &= _addressMask;
         var fc = functionCode ?? CurrentDataFunctionCode;
+        if (_mmuEnabled)
+        {
+            address = TranslateAddress(address, fc, true, out var mmuFault);
+            if (mmuFault) { RaiseBusError(logicalAddress, true, fc); return; }
+        }
         if (_m68kBus is not null) _m68kBus.WriteByte(address, value, fc);
         else _bus.Write(address, value);
         CheckBusError(address, true, fc);
@@ -112,22 +135,27 @@ public partial class Cpu68000
     internal ushort ReadWord(uint address, M68kFunctionCode? functionCode = null)
     {
         var logicalAddress = address;
-        address &= 0x00FF_FFFF;
+        address &= _addressMask;
         var fc = functionCode ?? CurrentDataFunctionCode;
         if ((address & 1) != 0)
         {
             if (!Is68020) { RaiseAddressError(logicalAddress, false, fc); return 0; }
             var exceptionCycles = _exceptionCycles;
-            var high = ReadByte(address, fc);
+            var high = ReadByte(logicalAddress, fc);
             if (_shutdown || _exceptionCycles != exceptionCycles) return 0;
-            var low = ReadByte((address + 1) & 0x00FF_FFFF, fc);
+            var low = ReadByte((logicalAddress + 1) & _addressMask, fc);
             return (ushort)((high << 8) | low);
+        }
+        if (_mmuEnabled)
+        {
+            address = TranslateAddress(address, fc, false, out var mmuFault);
+            if (mmuFault) { RaiseBusError(logicalAddress, false, fc); return 0; }
         }
         ushort value;
         if (_bus is IDirectBigEndianRamBus direct && address + 1 < direct.DirectRamEnd && address + 1 < direct.DirectRam.Length)
             value = BinaryPrimitives.ReadUInt16BigEndian(direct.DirectRam.AsSpan((int)address, 2));
         else if (_m68kBus is not null) value = _m68kBus.ReadWordBigEndian(address, fc);
-        else value = (ushort)((_bus.Read(address) << 8) | _bus.Read((address + 1) & 0x00FF_FFFF));
+        else value = (ushort)((_bus.Read(address) << 8) | _bus.Read((address + 1) & _addressMask));
         CheckBusError(address, false, fc);
         return value;
     }
@@ -135,28 +163,33 @@ public partial class Cpu68000
     internal void WriteWord(uint address, ushort value, M68kFunctionCode? functionCode = null)
     {
         var logicalAddress = address;
-        address &= 0x00FF_FFFF;
+        address &= _addressMask;
         var fc = functionCode ?? CurrentDataFunctionCode;
         if ((address & 1) != 0)
         {
             if (!Is68020) { RaiseAddressError(logicalAddress, true, fc); return; }
             var exceptionCycles = _exceptionCycles;
-            WriteByte(address, (byte)(value >> 8), fc);
-            if (!_shutdown && _exceptionCycles == exceptionCycles) WriteByte((address + 1) & 0x00FF_FFFF, (byte)value, fc);
+            WriteByte(logicalAddress, (byte)(value >> 8), fc);
+            if (!_shutdown && _exceptionCycles == exceptionCycles) WriteByte((logicalAddress + 1) & _addressMask, (byte)value, fc);
             return;
+        }
+        if (_mmuEnabled)
+        {
+            address = TranslateAddress(address, fc, true, out var mmuFault);
+            if (mmuFault) { RaiseBusError(logicalAddress, true, fc); return; }
         }
         if (_bus is IDirectBigEndianRamBus direct && address + 1 < direct.DirectRamEnd && address + 1 < direct.DirectRam.Length)
             BinaryPrimitives.WriteUInt16BigEndian(direct.DirectRam.AsSpan((int)address, 2), value);
         else if (_m68kBus is not null) _m68kBus.WriteWordBigEndian(address, value, fc);
-        else { _bus.Write(address, (byte)(value >> 8)); _bus.Write((address + 1) & 0x00FF_FFFF, (byte)value); }
+        else { _bus.Write(address, (byte)(value >> 8)); _bus.Write((address + 1) & _addressMask, (byte)value); }
         CheckBusError(address, true, fc);
     }
 
     internal uint ReadLong(uint address, M68kFunctionCode? functionCode = null)
     {
-        if (_m68k32BitBus is not null)
+        if (_m68k32BitBus is not null && !_mmuEnabled)
         {
-            var masked = address & 0x00FF_FFFF;
+            var masked = address & _addressMask;
             if ((masked & 3) == 0)
             {
                 var fc = functionCode ?? CurrentDataFunctionCode;
@@ -168,15 +201,15 @@ public partial class Cpu68000
         var exceptionCycles = _exceptionCycles;
         var high = ReadWord(address, functionCode);
         if (_shutdown || _exceptionCycles != exceptionCycles) return 0;
-        return ((uint)high << 16) | ReadWord((address + 2) & 0x00FF_FFFF, functionCode);
+        return ((uint)high << 16) | ReadWord((address + 2) & _addressMask, functionCode);
     }
 
     private uint ReadLongPreDecrement(uint address)
     {
         if (!Is68020 && (address & 1) != 0) { RaiseAddressError(address, false, CurrentDataFunctionCode); return 0; }
-        if (_m68k32BitBus is not null)
+        if (_m68k32BitBus is not null && !_mmuEnabled)
         {
-            var masked = address & 0x00FF_FFFF;
+            var masked = address & _addressMask;
             if ((masked & 3) == 0)
             {
                 var fc = CurrentDataFunctionCode;
@@ -186,7 +219,7 @@ public partial class Cpu68000
             }
         }
         var exceptionCycles = _exceptionCycles;
-        var low = ReadWord((address + 2) & 0x00FF_FFFF);
+        var low = ReadWord((address + 2) & _addressMask);
         if (_shutdown || _exceptionCycles != exceptionCycles) return 0;
         var high = ReadWord(address);
         return (uint)high << 16 | low;
@@ -194,9 +227,9 @@ public partial class Cpu68000
 
     internal void WriteLong(uint address, uint value, M68kFunctionCode? functionCode = null)
     {
-        if (_m68k32BitBus is not null)
+        if (_m68k32BitBus is not null && !_mmuEnabled)
         {
-            var masked = address & 0x00FF_FFFF;
+            var masked = address & _addressMask;
             if ((masked & 3) == 0)
             {
                 var fc = functionCode ?? CurrentDataFunctionCode;
@@ -207,16 +240,16 @@ public partial class Cpu68000
         }
         var exceptionCycles = _exceptionCycles;
         WriteWord(address, (ushort)(value >> 16), functionCode);
-        if (!_shutdown && _exceptionCycles == exceptionCycles) WriteWord((address + 2) & 0x00FF_FFFF, (ushort)value, functionCode);
+        if (!_shutdown && _exceptionCycles == exceptionCycles) WriteWord((address + 2) & _addressMask, (ushort)value, functionCode);
     }
 
 
     private void WriteLongPreDecrement(uint address, uint value)
     {
         if (!Is68020 && (address & 1) != 0) { RaiseAddressError(address, true, CurrentDataFunctionCode); return; }
-        if (_m68k32BitBus is not null)
+        if (_m68k32BitBus is not null && !_mmuEnabled)
         {
-            var masked = address & 0x00FF_FFFF;
+            var masked = address & _addressMask;
             if ((masked & 3) == 0)
             {
                 var fc = CurrentDataFunctionCode;
@@ -226,7 +259,7 @@ public partial class Cpu68000
             }
         }
         var exceptionCycles = _exceptionCycles;
-        WriteWord((address + 2) & 0x00FF_FFFF, (ushort)value);
+        WriteWord((address + 2) & _addressMask, (ushort)value);
         if (!_shutdown && _exceptionCycles == exceptionCycles) WriteWord(address, (ushort)(value >> 16));
     }
 

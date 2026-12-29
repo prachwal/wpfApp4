@@ -6,8 +6,12 @@ using WpfApp4.Emu.Cpu.M68000;
 namespace WpfApp4.Emu.Cpu.M68020;
 
 /// <summary>Instruction-level Motorola MC68EC020 core extending <see cref="Cpu68000"/>.</summary>
-public sealed class Cpu68020(IBus bus) : Cpu68000(bus, M68kCpuModel.Mc68ec020)
+public class Cpu68020 : Cpu68000
 {
+    public Cpu68020(IBus bus) : base(bus, M68kCpuModel.Mc68ec020) { }
+    protected Cpu68020(IBus bus, M68kCpuModel model) : base(bus, model) { }
+
+    protected virtual uint CacrReadMask => CacrEnable | CacrFreeze;
     protected override bool TryExecuteExtended(ushort opcode, out int cycles)
     {
         if ((opcode & 0xFFF8) == 0x49C0) // EXTB.L Dn
@@ -176,7 +180,7 @@ public sealed class Cpu68020(IBus bus) : Cpu68000(bus, M68kCpuModel.Mc68ec020)
             {
                 case 0x000: value = _sfc; break;
                 case 0x001: value = _dfc; break;
-                case 0x002: value = _cacr & 0x0003; break;
+                case 0x002: value = _cacr & CacrReadMask; break;
                 case 0x800: value = _usp; break;
                 case 0x801: value = _vbr; break;
                 case 0x802: value = _caar; break;
@@ -571,7 +575,7 @@ public sealed class Cpu68020(IBus bus) : Cpu68000(bus, M68kCpuModel.Mc68ec020)
         };
 
         var lowRaw = ReadSized(address);
-        var highRaw = ReadSized((address + (uint)size) & 0x00FF_FFFF);
+        var highRaw = ReadSized((address + (uint)size) & _addressMask);
         if (_exceptionCycles != exceptionCyclesAtEntry)
         {
             cycles = 12 + EffectiveAddressCycles(mode, reg, size);

@@ -160,10 +160,10 @@ public partial class Cpu68000
         var exceptionCycles = _exceptionCycles;
         var instruction = ReadProgramWord(_pc);
         if (_exceptionCycles != exceptionCycles) return;
-        _pc &= 0x00FF_FFFF;
+        _pc &= _addressMask;
         _ird = instruction;
         _irdHitCache = _lastProgramFetchHitCache;
-        var prefetched = ReadProgramWord((_pc + 2) & 0x00FF_FFFF);
+        var prefetched = ReadProgramWord((_pc + 2) & _addressMask);
         if (_exceptionCycles != exceptionCycles) return;
         _irc = prefetched;
         _ircHitCache = _lastProgramFetchHitCache;
@@ -177,7 +177,7 @@ public partial class Cpu68000
         if (_exceptionCycles != exceptionCycles) return;
         _ird = instruction;
         _irdHitCache = _lastProgramFetchHitCache;
-        var prefetched = ReadProgramWord((_pc + 2) & 0x00FF_FFFF);
+        var prefetched = ReadProgramWord((_pc + 2) & _addressMask);
         if (_exceptionCycles != exceptionCycles) return;
         _irc = prefetched;
         _ircHitCache = _lastProgramFetchHitCache;

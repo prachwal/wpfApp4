@@ -9,5 +9,7 @@
     <ProjectReference Include="..\WpfApp4.Emu.Abstractions\WpfApp4.Emu.Abstractions.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Cpu.M68000\WpfApp4.Emu.Cpu.M68000.csproj" />
     <InternalsVisibleTo Include="WpfApp4.Emu.Cpu.M68020.Tests" />
+    <InternalsVisibleTo Include="WpfApp4.Emu.Cpu.M68030" />
+    <InternalsVisibleTo Include="WpfApp4.Emu.Cpu.M68030.Tests" />
   </ItemGroup>
 </Project>

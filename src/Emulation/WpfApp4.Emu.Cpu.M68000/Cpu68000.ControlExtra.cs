@@ -217,7 +217,7 @@ public partial class Cpu68000
             return 34;
         }
         SetStatusRegister(_instructionIrc);
-        _pc = (_instructionPc + 4) & 0x00FF_FFFF;
+        _pc = (_instructionPc + 4) & _addressMask;
         _ird = opcode;
         _irc = _instructionIrc;
         _prefetchValid = false;

@@ -10,5 +10,7 @@
     <InternalsVisibleTo Include="WpfApp4.Emu.Cpu.M68000.Tests" />
     <InternalsVisibleTo Include="WpfApp4.Emu.Cpu.M68020" />
     <InternalsVisibleTo Include="WpfApp4.Emu.Cpu.M68020.Tests" />
+    <InternalsVisibleTo Include="WpfApp4.Emu.Cpu.M68030" />
+    <InternalsVisibleTo Include="WpfApp4.Emu.Cpu.M68030.Tests" />
   </ItemGroup>
 </Project>
