@@ -981,6 +981,42 @@ public sealed class AmigaModuleTests
         Assert.Equal(0, session.PcmciaRamKiB);
     }
 
+    [Theory]
+    [InlineData("a500-pal-512k")]
+    [InlineData("a1200-pal-2m")]
+    public void StepFrameSynchronizesToVBlankWithoutDrift(string profileId)
+    {
+        string romPath = Path.Combine(Path.GetTempPath(), $"amiga-vblank-{Guid.NewGuid():N}.rom");
+        byte[] rom = new byte[256 * 1024];
+        // SSP = $0007FFFC, PC = $00FC0008; loop: NOP (4 cyc) + BRA.S loop (10 cyc) = 14 cyc/iter.
+        byte[] resetVectors = [0x00, 0x07, 0xFF, 0xFC, 0x00, 0xFC, 0x00, 0x08];
+        resetVectors.CopyTo(rom, 0);
+        rom[8] = 0x4E; rom[9] = 0x71;   // NOP
+        rom[10] = 0x60; rom[11] = 0xFC; // BRA.S -4 ($FC0008)
+        File.WriteAllBytes(romPath, rom);
+        try
+        {
+            using AmigaEmulatorSession session = new(new StubLocalization(), () => romPath);
+            Assert.True(session.SelectProfile(profileId));
+            AmigaMachine machine = (AmigaMachine)typeof(AmigaEmulatorSession)
+                .GetField("_machine", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+                .GetValue(session)!;
+
+            const int frames = 500;
+            for (int frame = 1; frame <= frames; frame++)
+            {
+                Assert.False(session.StepFrame());
+                Assert.Equal(frame, machine.Clock.TotalFrames);
+                Assert.Equal(0, machine.Clock.Line);
+                Assert.True(machine.Clock.LineCycleRemainder < AmigaProfile.CpuCyclesPerLine);
+            }
+        }
+        finally
+        {
+            File.Delete(romPath);
+        }
+    }
+
     private static readonly AmigaTrapdoorModule[] A1200TrapdoorModules =
         [AmigaTrapdoorModule.None, AmigaTrapdoorModule.RtcOnly, AmigaTrapdoorModule.Fast4MWithRtc, AmigaTrapdoorModule.Fast8MWithRtc];
     private static readonly AmigaPcmciaCard[] A1200PcmciaOptions =

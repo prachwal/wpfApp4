@@ -265,16 +265,38 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
             ServeSerialUnsafe();
             if (!_hasRom) return false;
             ApplyQueuedMouseMotionUnsafe();
-            BreakpointHit = false; long cycles = 0;
-            int frameCycles = _profile.ProfileFrameCycles;
-            while (cycles < frameCycles)
+            BreakpointHit = false;
+            long cycles = 0;
+            AmigaMachineClock clock = _machine.Clock;
+            long startFrame = clock.TotalFrames;
+            int multiplier = _profile.ClockMultiplier;
+            long maxCycles = (long)AmigaProfile.LinesPerLongFrame * AmigaProfile.CpuCyclesPerLine * multiplier + 4096;
+            while (clock.TotalFrames == startFrame && cycles < maxCycles)
             {
-                long step = _breakpoints.Count == 0 ? _machine.Machine.Run(frameCycles - cycles, CancellationToken.None).CyclesExecuted : _machine.Machine.RunInstruction();
+                long step;
+                if (_breakpoints.Count == 0)
+                {
+                    int frameLines = (_machine.Bus.Custom.Denise.Bplcon0 & 0x0004) != 0 && clock.LongFrame
+                        ? AmigaProfile.LinesPerLongFrame
+                        : AmigaProfile.LinesPerFrame;
+                    long remainingChip = (long)frameLines * AmigaProfile.CpuCyclesPerLine
+                        - ((long)clock.Line * AmigaProfile.CpuCyclesPerLine + clock.LineCycleRemainder);
+                    long budget = remainingChip > 0 ? remainingChip * multiplier - clock.ChipCycleRemainder : multiplier;
+                    if (budget <= 0) budget = 1;
+                    step = _machine.Machine.Run(budget, CancellationToken.None).CyclesExecuted;
+                }
+                else
+                {
+                    step = _machine.Machine.RunInstruction();
+                }
                 if (step <= 0) break;
-                cycles += step; BreakpointHit = _breakpoints.Contains(_machine.Machine.Cpu.ProgramCounter);
+                cycles += step;
+                BreakpointHit = _breakpoints.Contains(_machine.Machine.Cpu.ProgramCounter);
                 if (BreakpointHit) break;
             }
-            TotalCycles += cycles; _frameVersion++; return BreakpointHit;
+            TotalCycles += cycles;
+            _frameVersion++;
+            return BreakpointHit;
         }
     }
     public void StepInstruction() { lock (_sync) { ServeSerialUnsafe(); if (!_hasRom) return; TotalCycles += _machine.Machine.RunInstruction(); _frameVersion++; } }
