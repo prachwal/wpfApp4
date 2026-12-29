@@ -380,7 +380,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     public int PcmciaRamKiB { get { lock (_sync) return _machine.Bus.Pcmcia is { IsCardActive: true } p ? p.SramBytes / 1024 : 0; } }
     public int ChipRamKiB { get { lock (_sync) return _machine.Bus.ChipRam.Length / 1024; } }
     public int SlowRamKiB { get { lock (_sync) return _machine.Bus.SlowRam.Length / 1024; } }
-    public int FastRamKiB { get { lock (_sync) return _machine.Bus.FastRam.Length / 1024; } }
+    public int FastRamKiB { get { lock (_sync) return (_machine.Bus.FastRam.Length + _machine.Bus.FastRam32.Length) / 1024; } }
     public bool SetMemoryConfiguration(AmigaTrapdoorModule trapdoor, AmigaZorroFastRamSize fastRam, AmigaPcmciaCard pcmciaCard = AmigaPcmciaCard.None)
     {
         lock (_sync)
@@ -795,12 +795,20 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
         lock (_sync)
         {
             IDebuggableCpu cpu = (IDebuggableCpu)_machine.Machine.Cpu;
-            List<CpuRegisterSnapshot> result = [new("PC", (uint)cpu.GetRegister("PC"), 24), new("SR", (uint)cpu.GetRegister("SR"), 16)];
+            int pcBits = _profile.CpuModel >= M68kCpuModel.Mc68ec030 ? 32 : 24;
+            List<CpuRegisterSnapshot> result = [new("PC", (uint)cpu.GetRegister("PC"), pcBits), new("SR", (uint)cpu.GetRegister("SR"), 16)];
             for (int i = 0; i < 8; i++) { result.Add(new($"D{i}", (uint)cpu.GetRegister($"D{i}"), 32)); result.Add(new($"A{i}", (uint)cpu.GetRegister($"A{i}"), 32)); }
-            if (_profile.CpuModel == M68kCpuModel.Mc68ec020)
+            if (_profile.CpuModel >= M68kCpuModel.Mc68ec020)
             {
                 result.Add(new("VBR", (uint)cpu.GetRegister("VBR"), 32));
                 result.Add(new("CACR", (uint)cpu.GetRegister("CACR"), 32));
+            }
+            if (_profile.CpuModel == M68kCpuModel.Mc68030)
+            {
+                result.Add(new("TC", (uint)cpu.GetRegister("TC"), 32));
+                result.Add(new("TT0", (uint)cpu.GetRegister("TT0"), 32));
+                result.Add(new("TT1", (uint)cpu.GetRegister("TT1"), 32));
+                result.Add(new("MMUSR", (uint)cpu.GetRegister("MMUSR"), 16));
             }
             return result;
         }
@@ -808,7 +816,13 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     public byte[] ReadMemory(uint address, int length)
     { ArgumentOutOfRangeException.ThrowIfNegative(length); lock (_sync) { byte[] result = new byte[length]; for (int i=0;i<length;i++) result[i]=_machine.Bus.PeekByte(address + (uint)i); return result; } }
     public string DisassembleAt(uint address, int instructionCount)
-    { lock (_sync) return Disassembler68000.Disassemble(address, instructionCount, _machine.Bus.PeekByte, _machine.Machine.Cpu.ProgramCounter, _breakpoints); }
+    {
+        lock (_sync)
+        {
+            uint mask = _profile.CpuModel >= M68kCpuModel.Mc68ec030 ? 0xFFFF_FFFFu : 0x00FF_FFFFu;
+            return Disassembler68000.Disassemble(address, instructionCount, _machine.Bus.PeekByte, _machine.Machine.Cpu.ProgramCounter, _breakpoints, mask);
+        }
+    }
     public bool ToggleBreakpoint(uint address) { lock (_sync) { if (_breakpoints.Add(address)) return true; _breakpoints.Remove(address); return false; } }
     public void ClearBreakpoints() { lock (_sync) _breakpoints.Clear(); }
     public IReadOnlyList<uint> GetBreakpoints() { lock (_sync) return [.. _breakpoints.Order()]; }

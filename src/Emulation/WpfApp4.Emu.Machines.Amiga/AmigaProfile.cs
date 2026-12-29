@@ -14,7 +14,7 @@ public sealed record AmigaPortInfo(string Id, string LabelKey, bool IsAvailable,
 public sealed record AmigaProfile(string Id, string DisplayNameKey, int SlowRamBytes, int CpuClockHz,
     int ChipRamSize = AmigaProfile.ChipRamBytes, AmigaChipset Chipset = AmigaChipset.Ocs, bool HasRtc = false,
     bool HasIde = false, M68kCpuModel CpuModel = M68kCpuModel.Mc68000, bool HasPcmcia = false,
-    int BuiltInFloppyDrives = 1, string? DefaultHdfPath = null)
+    int BuiltInFloppyDrives = 1, string? DefaultHdfPath = null, int FastRam32Bytes = 0)
 {
     public const int ChipsetClockHz = 7_093_790;
     public const int ChipRamBytes = 512 * 1024;
@@ -43,7 +43,10 @@ public sealed record AmigaProfile(string Id, string DisplayNameKey, int SlowRamB
         new("a600-pal-2m", "Amiga_ProfileA600_2M", 0, 7_093_790, 2048 * 1024, AmigaChipset.Ecs, HasRtc: false, HasIde: true),
         new("a600-pal-2m-hdd", "Amiga_ProfileA600_2M_Hdd", 0, 7_093_790, 2048 * 1024, AmigaChipset.Ecs, HasRtc: false, HasIde: true, DefaultHdfPath: "images/amiga/hdd/workbench-40mb.hdf"),
         new("a1200-pal-2m", "Amiga_ProfileA1200_2M", 0, 14_187_580, 2048 * 1024, AmigaChipset.Aga, HasRtc: false, HasIde: true, CpuModel: M68kCpuModel.Mc68ec020, HasPcmcia: true),
-        new("a1200-pal-2m-hdd", "Amiga_ProfileA1200_2M_Hdd", 0, 14_187_580, 2048 * 1024, AmigaChipset.Aga, HasRtc: false, HasIde: true, CpuModel: M68kCpuModel.Mc68ec020, HasPcmcia: true, DefaultHdfPath: "images/amiga/hdd/workbench-40mb.hdf")
+        new("a1200-pal-2m-hdd", "Amiga_ProfileA1200_2M_Hdd", 0, 14_187_580, 2048 * 1024, AmigaChipset.Aga, HasRtc: false, HasIde: true, CpuModel: M68kCpuModel.Mc68ec020, HasPcmcia: true, DefaultHdfPath: "images/amiga/hdd/workbench-40mb.hdf"),
+        new("a1200-pal-2m-ec030-32m", "Amiga_ProfileA1200_Ec030_32M", 0, 42_562_740, 2048 * 1024, AmigaChipset.Aga, HasRtc: true, HasIde: true, CpuModel: M68kCpuModel.Mc68ec030, HasPcmcia: true, FastRam32Bytes: 32 * 1024 * 1024),
+        new("a1200-pal-2m-030-32m", "Amiga_ProfileA1200_030_32M", 0, 49_656_530, 2048 * 1024, AmigaChipset.Aga, HasRtc: true, HasIde: true, CpuModel: M68kCpuModel.Mc68030, HasPcmcia: true, FastRam32Bytes: 32 * 1024 * 1024),
+        new("a500-pal-512k-ec030-16m", "Amiga_ProfileA500_Ec030_16M", 0, 42_562_740, 512 * 1024, AmigaChipset.Ocs, HasRtc: true, HasIde: false, CpuModel: M68kCpuModel.Mc68ec030, FastRam32Bytes: 16 * 1024 * 1024)
     ];
     public double FramesPerSecond => (double)CpuClockHz / ProfileFrameCycles;
 

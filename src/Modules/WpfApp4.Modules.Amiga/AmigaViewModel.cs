@@ -206,7 +206,13 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
         {
             List<string> chips =
             [
-                _session.CurrentProfile.CpuModel == M68kCpuModel.Mc68ec020 ? "68EC020" : "68000",
+                _session.CurrentProfile.CpuModel switch
+                {
+                    M68kCpuModel.Mc68030 => "68030",
+                    M68kCpuModel.Mc68ec030 => "68EC030",
+                    M68kCpuModel.Mc68ec020 => "68EC020",
+                    _ => "68000"
+                },
                 _session.CurrentProfile.Chipset switch
                 {
                     AmigaChipset.Aga => "AGA",

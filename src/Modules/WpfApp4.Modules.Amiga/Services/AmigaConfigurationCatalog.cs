@@ -40,8 +40,18 @@ public static class AmigaConfigurationCatalog
     private static readonly IReadOnlyList<ParameterOption> CpuOptions =
     [
         new("68000", "68000"),
-        new("68ec020", "68EC020")
+        new("68ec020", "68EC020"),
+        new("68ec030", "68EC030"),
+        new("68030", "68030")
     ];
+
+    private static string CpuParamValue(M68kCpuModel model) => model switch
+    {
+        M68kCpuModel.Mc68030 => "68030",
+        M68kCpuModel.Mc68ec030 => "68ec030",
+        M68kCpuModel.Mc68ec020 => "68ec020",
+        _ => "68000"
+    };
 
     private static readonly IReadOnlyList<ParameterOption> ChipsetOptions =
     [
@@ -143,7 +153,7 @@ public static class AmigaConfigurationCatalog
             new(SystemRomSetId, "Configurator_SystemRom", null, romFiles)
         ];
 
-        string defaultCpu = profile.CpuModel == M68kCpuModel.Mc68ec020 ? "68ec020" : "68000";
+        string defaultCpu = CpuParamValue(profile.CpuModel);
         string defaultChipset = profile.Chipset switch
         {
             AmigaChipset.Aga => "aga",
@@ -224,7 +234,7 @@ public static class AmigaConfigurationCatalog
         Dictionary<string, string> parameters = new(StringComparer.Ordinal)
         {
             [RomSetParam] = SystemRomSetId,
-            [CpuParam] = profile.CpuModel == M68kCpuModel.Mc68ec020 ? "68ec020" : "68000",
+            [CpuParam] = CpuParamValue(profile.CpuModel),
             [ChipsetParam] = profile.Chipset switch
             {
                 AmigaChipset.Aga => "aga",

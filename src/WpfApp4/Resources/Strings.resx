@@ -3592,6 +3592,9 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Amiga_ProfileA600_2M_Hdd" xml:space="preserve"><value>A600 PAL ECS (2 MiB Chip + HDD)</value></data>
   <data name="Amiga_ProfileA1200_2M" xml:space="preserve"><value>A1200 PAL AGA (68EC020, 2 MiB Chip RAM + Gayle IDE)</value></data>
   <data name="Amiga_ProfileA1200_2M_Hdd" xml:space="preserve"><value>A1200 PAL AGA (2 MiB Chip + HDD)</value></data>
+  <data name="Amiga_ProfileA1200_Ec030_32M" xml:space="preserve"><value>A1200 PAL AGA (68EC030 42 MHz, 2 MiB Chip + 32 MiB Fast)</value></data>
+  <data name="Amiga_ProfileA1200_030_32M" xml:space="preserve"><value>A1200 PAL AGA (68030 50 MHz PMMU, 2 MiB Chip + 32 MiB Fast)</value></data>
+  <data name="Amiga_ProfileA500_Ec030_16M" xml:space="preserve"><value>A500 PAL OCS (68EC030 42 MHz, 512 KiB Chip + 16 MiB Fast)</value></data>
   <data name="Amiga_MemoryHeader" xml:space="preserve"><value>Memory Expansion Slots</value></data>
   <data name="Amiga_TrapdoorLabel" xml:space="preserve"><value>Trapdoor slot</value></data>
   <data name="Amiga_FastRamLabel" xml:space="preserve"><value>Side expansion (Zorro II Fast RAM)</value></data>

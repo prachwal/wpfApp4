@@ -1,6 +1,7 @@
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Cpu.M68000;
 using WpfApp4.Emu.Cpu.M68020;
+using WpfApp4.Emu.Cpu.M68030;
 using WpfApp4.Emu.Runtime;
 
 namespace WpfApp4.Emu.Machines.Amiga;
@@ -33,7 +34,12 @@ public sealed class AmigaMachine : IMachineFrameDisplay
         ArgumentNullException.ThrowIfNull(profile); ArgumentNullException.ThrowIfNull(rom);
         AmigaDenise denise = new(); AmigaCustomChips custom = new(denise); AmigaCia8520 ciaA = new(); AmigaCia8520 ciaB = new();
         AmigaBus bus = new(rom, profile, custom, ciaA, ciaB, memory);
-        Cpu68000 cpu = profile.CpuModel == M68kCpuModel.Mc68ec020 ? new Cpu68020(bus) : new Cpu68000(bus);
+        Cpu68000 cpu = profile.CpuModel switch
+        {
+            M68kCpuModel.Mc68030 or M68kCpuModel.Mc68ec030 => new Cpu68030(bus, profile.CpuModel),
+            M68kCpuModel.Mc68ec020 => new Cpu68020(bus),
+            _ => new Cpu68000(bus)
+        };
         AmigaMachineClock clock = new(bus, cpu, profile.ClockMultiplier);
         custom.Beam = clock;
         uint chipMask = (uint)(bus.ChipRam.Length - 1);

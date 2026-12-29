@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Serial;
@@ -9,7 +10,8 @@ namespace WpfApp4.Emu.Machines.Amiga;
 public sealed record AmigaBusSnapshot(byte[] ChipRam, byte[] SlowRam, AmigaCia8520Snapshot CiaA,
     AmigaCia8520Snapshot CiaB, AmigaCustomSnapshot Custom, AmigaKeyboardSnapshot? Keyboard = null,
     bool JoystickPort1Fire = false, bool JoystickPort2Fire = false, AmigaRtcSnapshot? Rtc = null,
-    byte[]? FastRam = null, AmigaAutoconfigSnapshot? Autoconfig = null, AmigaPcmciaSnapshot? Pcmcia = null);
+    byte[]? FastRam = null, AmigaAutoconfigSnapshot? Autoconfig = null, AmigaPcmciaSnapshot? Pcmcia = null,
+    byte[]? FastRam32 = null, AmigaZorro3AutoconfigSnapshot? Z3Autoconfig = null);
 
 /// <summary>
 /// Amiga 500 OCS PAL bus with the address decoding Gary does (Hardware Reference Manual, appendix D): chip RAM repeats
@@ -34,7 +36,11 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
     private readonly uint _chipRamMask;
     private readonly byte[] _slowRam;
     private readonly byte[] _fastRam;
+    private readonly byte[] _fastRam32;
     private readonly AmigaAutoconfig? _autoconfig;
+    private readonly AmigaZorro3Autoconfig? _z3Autoconfig;
+    private readonly bool _has32BitAddressBus;
+    private readonly uint _effectiveAddressMask;
     private readonly AmigaGayleIde? _ide;
     private readonly AmigaPcmciaSlot? _pcmcia;
     private readonly AmigaRtc? _rtc;
@@ -58,6 +64,10 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
         _slowRam = new byte[slowRamBytes];
         _fastRam = fastRamSize == AmigaZorroFastRamSize.None ? [] : new byte[(int)fastRamSize];
         _autoconfig = fastRamSize == AmigaZorroFastRamSize.None ? null : new AmigaAutoconfig(fastRamSize);
+        _has32BitAddressBus = profile.CpuModel >= M68kCpuModel.Mc68ec030;
+        _effectiveAddressMask = _has32BitAddressBus ? 0xFFFF_FFFFu : AddressMask;
+        _fastRam32 = _has32BitAddressBus && profile.FastRam32Bytes > 0 ? new byte[profile.FastRam32Bytes] : [];
+        _z3Autoconfig = _fastRam32.Length > 0 ? new AmigaZorro3Autoconfig((uint)_fastRam32.Length) : null;
         _ide = profile.HasIde ? new AmigaGayleIde() : null;
         _pcmcia = profile.HasPcmcia ? new AmigaPcmciaSlot(pcmciaCard, fastRamSize > AmigaZorroFastRamSize.Fast4M) : null;
         _rtc = hasRtc ? new AmigaRtc() : null;
@@ -144,24 +154,35 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
     public void OnResetInstruction()
     {
         bool right = Custom.RightMouseButton;
-        Custom.Reset(); CiaA.Reset(); CiaB.Reset(); _autoconfig?.Reset(); _ide?.Reset(); _pcmcia?.ResetRegisters();
+        Custom.Reset(); CiaA.Reset(); CiaB.Reset(); _autoconfig?.Reset(); _z3Autoconfig?.Reset(); _ide?.Reset(); _pcmcia?.ResetRegisters();
         SetMouseButtons(_leftButton, right); // the host still holds them
     }
     public AmigaCia8520 CiaA { get; }
     public AmigaCia8520 CiaB { get; }
     public AmigaAutoconfig? Autoconfig => _autoconfig;
+    public AmigaZorro3Autoconfig? Z3Autoconfig => _z3Autoconfig;
     public AmigaGayleIde? GayleIde => _ide;
     public AmigaPcmciaSlot? Pcmcia => _pcmcia;
     public byte[] ChipRam => _chipRam;
     public byte[] SlowRam => _slowRam;
     public byte[] FastRam => _fastRam;
+    public byte[] FastRam32 => _fastRam32;
     public bool OverlayEnabled => CiaA.OverlayEnabled;
     public int InterruptLevel => Custom.InterruptLevel;
 
     /// <summary>Side-effect-free read for debugger and disassembler inspection; never increments Chip-bus stall counters.</summary>
     public byte PeekByte(uint address)
     {
-        address &= AddressMask;
+        address &= _effectiveAddressMask;
+        if (address >= 0x0100_0000u)
+        {
+            if (_z3Autoconfig is not null)
+            {
+                if (_z3Autoconfig.ContainsConfiguredAddress(address)) return _fastRam32[(int)(address - _z3Autoconfig.BaseAddress)];
+                if (address >= AmigaZorro3Autoconfig.StartAddress && address < AmigaZorro3Autoconfig.EndAddress) return _z3Autoconfig.ReadByte(address);
+            }
+            return 0xFF;
+        }
         if (address < ChipSpaceEnd)
             return OverlayEnabled
                 ? _rom[(int)(address % (uint)_rom.Length)]
@@ -206,23 +227,33 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
         ushort value = Custom.ReadRegister(offset);
         return (address & 1) == 0 ? (byte)(value >> 8) : (byte)value;
     }
-    public byte Read(uint address) => ReadByte(address & AddressMask, M68kFunctionCode.SupervisorData);
-    public void Write(uint address, byte value) => WriteByte(address & AddressMask, value, M68kFunctionCode.SupervisorData);
+    public byte Read(uint address) => ReadByte(address & _effectiveAddressMask, M68kFunctionCode.SupervisorData);
+    public void Write(uint address, byte value) => WriteByte(address & _effectiveAddressMask, value, M68kFunctionCode.SupervisorData);
     // perf-reviewed 2026-12-27: the two busy ranges (chip RAM, Kickstart) are tested first; Chip-bus contention counts transfers once per byte/word access (0 B allocated).
     public byte ReadByte(uint address, M68kFunctionCode functionCode)
     {
-        byte value = ReadByteCore(address & AddressMask, out bool isChipBus);
+        byte value = ReadByteCore(address & _effectiveAddressMask, out bool isChipBus);
         if (isChipBus) _chipBusAccessCount++;
         return value;
     }
     public void WriteByte(uint address, byte value, M68kFunctionCode functionCode)
     {
-        WriteByteCore(address & AddressMask, value, out bool isChipBus);
+        WriteByteCore(address & _effectiveAddressMask, value, out bool isChipBus);
         if (isChipBus) _chipBusAccessCount++;
     }
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private byte ReadByteCore(uint address, out bool isChipBus)
     {
+        if (address >= 0x0100_0000u)
+        {
+            isChipBus = false;
+            if (_z3Autoconfig is not null)
+            {
+                if (_z3Autoconfig.ContainsConfiguredAddress(address)) return _fastRam32[(int)(address - _z3Autoconfig.BaseAddress)];
+                if (address >= AmigaZorro3Autoconfig.StartAddress && address < AmigaZorro3Autoconfig.EndAddress) return _z3Autoconfig.ReadByte(address);
+            }
+            return 0xFF;
+        }
         if (address < ChipSpaceEnd)
         {
             if (OverlayEnabled) { isChipBus = false; return _rom[(int)(address % (uint)_rom.Length)]; }
@@ -263,6 +294,16 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void WriteByteCore(uint address, byte value, out bool isChipBus)
     {
+        if (address >= 0x0100_0000u)
+        {
+            isChipBus = false;
+            if (_z3Autoconfig is not null)
+            {
+                if (_z3Autoconfig.ContainsConfiguredAddress(address)) { _fastRam32[(int)(address - _z3Autoconfig.BaseAddress)] = value; return; }
+                if (address >= AmigaZorro3Autoconfig.StartAddress && address < AmigaZorro3Autoconfig.EndAddress) { _z3Autoconfig.WriteByte(address, value); return; }
+            }
+            return;
+        }
         if (address < ChipSpaceEnd)
         {
             if (OverlayEnabled) { isChipBus = false; return; }
@@ -314,59 +355,67 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
         address >= SlowRamStart && address < ChipsetEnd && (address < 0xD80000 || address >= 0xDF0000) && address - SlowRamStart >= (uint)_slowRam.Length;
     public ushort ReadWordBigEndian(uint address, M68kFunctionCode functionCode)
     {
-        address &= AddressMask;
+        address &= _effectiveAddressMask;
         if ((address & 1) != 0) { _busError = true; return 0xFFFF; }
+        if (address >= 0x0100_0000u && _z3Autoconfig is not null && _z3Autoconfig.ContainsConfiguredAddress(address) && address - _z3Autoconfig.BaseAddress + 1 < (uint)_fastRam32.Length)
+            return BinaryPrimitives.ReadUInt16BigEndian(_fastRam32.AsSpan((int)(address - _z3Autoconfig.BaseAddress), 2));
         if (_ide is not null && IsIdeDataPort(address))
             return _ide.ReadDataWord();
         byte hi = ReadByteCore(address, out bool chipA);
-        byte lo = ReadByteCore((address + 1) & AddressMask, out bool chipB);
+        byte lo = ReadByteCore((address + 1) & _effectiveAddressMask, out bool chipB);
         if (chipA || chipB) _chipBusAccessCount++;
         return (ushort)((hi << 8) | lo);
     }
     public uint ReadLongBigEndian(uint address, M68kFunctionCode functionCode)
     {
-        address &= AddressMask;
+        address &= _effectiveAddressMask;
         if ((address & 1) != 0) { _busError = true; return 0xFFFF_FFFF; }
-        if (_has32BitChipBus && (address & 3) == 0 && (address < ChipSpaceEnd || address >= RomStart))
+        if (address >= 0x0100_0000u && _z3Autoconfig is not null && _z3Autoconfig.ContainsConfiguredAddress(address) && address - _z3Autoconfig.BaseAddress + 3 < (uint)_fastRam32.Length)
+            return BinaryPrimitives.ReadUInt32BigEndian(_fastRam32.AsSpan((int)(address - _z3Autoconfig.BaseAddress), 4));
+        if (_has32BitChipBus && (address & 3) == 0 && (address < ChipSpaceEnd || address >= RomStart && address <= AddressMask))
         {
             byte b0 = ReadByteCore(address, out bool chip0);
-            byte b1 = ReadByteCore((address + 1) & AddressMask, out bool chip1);
-            byte b2 = ReadByteCore((address + 2) & AddressMask, out bool chip2);
-            byte b3 = ReadByteCore((address + 3) & AddressMask, out bool chip3);
+            byte b1 = ReadByteCore((address + 1) & _effectiveAddressMask, out bool chip1);
+            byte b2 = ReadByteCore((address + 2) & _effectiveAddressMask, out bool chip2);
+            byte b3 = ReadByteCore((address + 3) & _effectiveAddressMask, out bool chip3);
             if (chip0 || chip1 || chip2 || chip3) _chipBusAccessCount++;
             return ((uint)b0 << 24) | ((uint)b1 << 16) | ((uint)b2 << 8) | b3;
         }
         ushort hi = ReadWordBigEndian(address, functionCode);
-        ushort lo = ReadWordBigEndian((address + 2) & AddressMask, functionCode);
+        ushort lo = ReadWordBigEndian((address + 2) & _effectiveAddressMask, functionCode);
         return ((uint)hi << 16) | lo;
     }
     public void WriteWordBigEndian(uint address, ushort value, M68kFunctionCode functionCode)
     {
-        address &= AddressMask;
+        address &= _effectiveAddressMask;
         if ((address & 1) != 0) { _busError = true; return; }
+        if (address >= 0x0100_0000u && _z3Autoconfig is not null && _z3Autoconfig.ContainsConfiguredAddress(address) && address - _z3Autoconfig.BaseAddress + 1 < (uint)_fastRam32.Length)
+        { BinaryPrimitives.WriteUInt16BigEndian(_fastRam32.AsSpan((int)(address - _z3Autoconfig.BaseAddress), 2), value); return; }
         if (_ide is not null && IsIdeDataPort(address))
         { _ide.WriteDataWord(value); return; }
         if (IsCustomSpace(address))
         { _chipBusAccessCount++; Custom.WriteRegister((ushort)(address & 0x1FE), value); return; }
         WriteByteCore(address, (byte)(value >> 8), out bool chipA);
-        WriteByteCore((address + 1) & AddressMask, (byte)value, out bool chipB);
+        WriteByteCore((address + 1) & _effectiveAddressMask, (byte)value, out bool chipB);
         if (chipA || chipB) _chipBusAccessCount++;
     }
     public void WriteLongBigEndian(uint address, uint value, M68kFunctionCode functionCode)
     {
-        address &= AddressMask;
+        address &= _effectiveAddressMask;
         if ((address & 1) != 0) { _busError = true; return; }
+        if (address >= 0x0100_0000u && _z3Autoconfig is not null && _z3Autoconfig.ContainsConfiguredAddress(address) && address - _z3Autoconfig.BaseAddress + 3 < (uint)_fastRam32.Length)
+        { BinaryPrimitives.WriteUInt32BigEndian(_fastRam32.AsSpan((int)(address - _z3Autoconfig.BaseAddress), 4), value); return; }
         if (_has32BitChipBus && (address & 3) == 0 && address < ChipSpaceEnd)
         {
             WriteByteCore(address, (byte)(value >> 24), out bool chip0);
-            WriteByteCore((address + 1) & AddressMask, (byte)(value >> 16), out bool chip1);
-            WriteByteCore((address + 2) & AddressMask, (byte)(value >> 8), out bool chip2);
-            WriteByteCore((address + 3) & AddressMask, (byte)value, out bool chip3);
+            WriteByteCore((address + 1) & _effectiveAddressMask, (byte)(value >> 16), out bool chip1);
+            WriteByteCore((address + 2) & _effectiveAddressMask, (byte)(value >> 8), out bool chip2);
+            WriteByteCore((address + 3) & _effectiveAddressMask, (byte)value, out bool chip3);
             if (chip0 || chip1 || chip2 || chip3) _chipBusAccessCount++;
             return;
         }
         WriteWordBigEndian(address, (ushort)(value >> 16), functionCode);
-        WriteWordBigEndian((address + 2) & AddressMask, (ushort)value, functionCode);
+        WriteWordBigEndian((address + 2) & _effectiveAddressMask, (ushort)value, functionCode);
     }
     public bool ConsumeBusError() { bool pending = _busError; _busError = false; return pending; }
     public long TakeStallCycles(long cpuCycles)
@@ -377,7 +426,7 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
         return Custom.TakeChipBusStallCycles(accesses, chipCycles) * _clockMultiplier;
     }
     public byte AcknowledgeInterrupt(int level) => 0xFF; // Custom interrupt sources remain asserted until guest clears INTREQ/CIA ICR.
-    public AmigaBusSnapshot Capture() => new((byte[])_chipRam.Clone(), (byte[])_slowRam.Clone(), CiaA.Capture(), CiaB.Capture(), Custom.Capture(), Keyboard.Capture(), _joystickPort1Fire, _joystickPort2Fire, _rtc?.Capture(), _fastRam.Length > 0 ? (byte[])_fastRam.Clone() : null, _autoconfig?.Capture(), _pcmcia?.Capture());
+    public AmigaBusSnapshot Capture() => new((byte[])_chipRam.Clone(), (byte[])_slowRam.Clone(), CiaA.Capture(), CiaB.Capture(), Custom.Capture(), Keyboard.Capture(), _joystickPort1Fire, _joystickPort2Fire, _rtc?.Capture(), _fastRam.Length > 0 ? (byte[])_fastRam.Clone() : null, _autoconfig?.Capture(), _pcmcia?.Capture(), _fastRam32.Length > 0 ? (byte[])_fastRam32.Clone() : null, _z3Autoconfig?.Capture());
     public void Restore(AmigaBusSnapshot s)
     {
         if (s.ChipRam.Length != _chipRam.Length || s.SlowRam.Length != _slowRam.Length) throw new ArgumentException("Invalid Amiga bus snapshot.", nameof(s));
@@ -390,6 +439,13 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
             if (s.Autoconfig is not null) _autoconfig.Restore(s.Autoconfig);
             else _autoconfig.Reset();
         }
+        if (_fastRam32.Length > 0 && s.FastRam32 is { Length: > 0 } savedFast32 && savedFast32.Length == _fastRam32.Length)
+            savedFast32.CopyTo(_fastRam32, 0);
+        if (_z3Autoconfig is not null)
+        {
+            if (s.Z3Autoconfig is not null) _z3Autoconfig.Restore(s.Z3Autoconfig);
+            else _z3Autoconfig.Reset();
+        }
         _pcmcia?.Restore(s.Pcmcia);
         _joystickPort1Fire = s.JoystickPort1Fire; _joystickPort2Fire = s.JoystickPort2Fire;
         if (s.Custom.Floppy is null) Custom.Floppy.SetDriveControl(CiaB.PortBPins); // an old state: the drive lines follow port B
@@ -397,12 +453,12 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
     }
     public void Reset()
     {
-        Array.Clear(_chipRam); Array.Clear(_slowRam); Array.Clear(_fastRam); _autoconfig?.Reset(); _ide?.Reset(); _pcmcia?.Reset(); _busError = false; _chipBusAccessCount = 0; _leftButton = _joystickPort1Fire = _joystickPort2Fire = false; Custom.Reset(); Custom.Denise.Reset(); CiaA.Reset(); CiaB.Reset(); Keyboard.Reset(); ParallelPort.Reset();
+        Array.Clear(_chipRam); Array.Clear(_slowRam); Array.Clear(_fastRam); Array.Clear(_fastRam32); _autoconfig?.Reset(); _z3Autoconfig?.Reset(); _ide?.Reset(); _pcmcia?.Reset(); _busError = false; _chipBusAccessCount = 0; _leftButton = _joystickPort1Fire = _joystickPort2Fire = false; Custom.Reset(); Custom.Denise.Reset(); CiaA.Reset(); CiaB.Reset(); Keyboard.Reset(); ParallelPort.Reset();
         UpdateCiaAInputs();
         UpdateSerialInputs();
     }
     public void ResetDevices()
-    { _busError = false; _chipBusAccessCount = 0; _autoconfig?.Reset(); _ide?.Reset(); _pcmcia?.Reset(); Custom.Reset(); Custom.Denise.Reset(); CiaA.Reset(); CiaB.Reset(); Keyboard.Reset(); UpdateCiaAInputs(); }
+    { _busError = false; _chipBusAccessCount = 0; _autoconfig?.Reset(); _z3Autoconfig?.Reset(); _ide?.Reset(); _pcmcia?.Reset(); Custom.Reset(); Custom.Denise.Reset(); CiaA.Reset(); CiaB.Reset(); Keyboard.Reset(); UpdateCiaAInputs(); }
     private byte ReadGayleByte(uint address)
     {
         if (_pcmcia is not null)
