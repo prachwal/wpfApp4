@@ -25,7 +25,7 @@ public sealed partial class AmigaDenise
 {
     private const int Width = AmigaProfile.Width;
     private const int PalVerticalBlankLines = 25; // Amiga Hardware Reference Manual, Vertical Blanking Interrupt
-    private const ushort HiresBit = 0x8000, HomodBit = 0x0800, DblPlayfieldBit = 0x0400, LaceBit = 0x0004, Pf2PriorityBit = 0x0040;
+    private const ushort HiresBit = 0x8000, HomodBit = 0x0800, DblPlayfieldBit = 0x0400, ShresBit = 0x0040, LaceBit = 0x0004, Pf2PriorityBit = 0x0040;
     private const ushort DefaultDiwStrt = 0x2C81, DefaultDiwStop = 0x2CC1, DefaultDdfStrt = 0x38, DefaultDdfStop = 0xD0, DefaultBplcon3 = 0x0C00, DefaultBplcon4 = 0x0011;
 
     private enum Mode : byte { Plain, Dual, Ham, Ehb, Ham8 }
@@ -43,7 +43,7 @@ public sealed partial class AmigaDenise
     private bool _diwHighStartValid, _diwHighStopValid;
     private bool? _verticalWindowOpen;
     // The fetch window as the hardware uses it: DDFSTRT/DDFSTOP bits 1-0 ignored, start in $18-$D8, stop at most $D8.
-    private int _fetchStartReg = 0x38, _fetchWordsLores = 20, _fetchWordsHires = 40; // the defaults DDFSTRT $38, DDFSTOP $D0
+    private int _fetchStartReg = 0x38, _fetchWordsLores = 20, _fetchWordsHires = 40, _fetchWordsShres = 80; // the defaults DDFSTRT $38, DDFSTOP $D0
     private short _bpl1Mod, _bpl2Mod;
 
     // A bitplane byte as eight pixel bytes of 0 or 1, the leftmost pixel (bit 7) in the lowest byte.
@@ -83,6 +83,7 @@ public sealed partial class AmigaDenise
     public ushort Fmode => _fmode;
     public ushort DiwHigh => _diwHigh;
     public ushort Clxcon2 => _clxcon2;
+    internal bool IsEcs { get; set; }
     internal bool IsAga { get; set; }
     internal int FetchStartSlot => _fetchStartReg;
     internal int FetchWordsLores => _fetchWordsLores;
@@ -145,7 +146,7 @@ public sealed partial class AmigaDenise
                     return;
                 }
             case 0x100:
-                if (((_bplcon0 ^ value) & HiresBit) != 0 && CommitActivePlanesForTimingChange())
+                if (((_bplcon0 ^ value) & (HiresBit | ShresBit)) != 0 && CommitActivePlanesForTimingChange())
                 {
                     _bplcon0 = value;
                     RefreshActivePlaneOrigins();
@@ -418,9 +419,13 @@ public sealed partial class AmigaDenise
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool IsShres(ushort control) => (IsEcs || IsAga) && (control & ShresBit) != 0;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void DecodeControl(ushort control, bool bitplaneDma, out bool hires, out Mode mode, out int planes)
     {
-        hires = (control & HiresBit) != 0;
+        bool shres = IsShres(control);
+        hires = shres || (control & HiresBit) != 0;
         planes = ((control >> 12) & 7) | (IsAga && (control & 0x0010) != 0 ? 8 : 0);
         if (IsAga)
         {
@@ -429,7 +434,8 @@ public sealed partial class AmigaDenise
         else
         {
             if (planes > 6) planes = 6;
-            if (hires && planes > 4) planes = 4;
+            if (shres && planes > 2) planes = 2;
+            else if (hires && planes > 4) planes = 4;
         }
         bool dual = (control & DblPlayfieldBit) != 0, homod = (control & HomodBit) != 0;
         bool killEhb = IsAga && (_bplcon2 & 0x0200) != 0;
@@ -465,7 +471,8 @@ public sealed partial class AmigaDenise
         int delta = dot - RawFetchStartDot(hires);
         if (delta <= 0) return 0;
         int blockDots = FetchBlockDots(hires);
-        int col = (delta / blockDots) * (2 * BplFetchMultiplier);
+        int bytesPerBlock = (IsShres(_bplcon0) ? 4 : 2) * BplFetchMultiplier;
+        int col = (delta / blockDots) * bytesPerBlock;
         return Math.Min(col, bytes);
     }
 
@@ -699,22 +706,50 @@ public sealed partial class AmigaDenise
         int delayDots1 = (scroll1 << 1) | (IsAga && hires ? ((_bplcon1 >> 13) & 1) : 0);
         int firstGroupStart = EffectiveFetchStartDot(hires, delayDots0) / unit;
         int secondGroupStart = EffectiveFetchStartDot(hires, delayDots1) / unit;
-        for (int group = 0; group < 2; group++) // odd planes (1, 3, 5, 7), then even planes (2, 4, 6, 8)
+        if (IsShres(_bplcon0))
         {
-            int start = group == 0 ? firstGroupStart : secondGroupStart;
-            // Only the bytes that touch the segment: their first pixel is in startPixel-7..endPixel-1.
-            int first = Math.Max(0, (startPixel - start) >> 3), end = Math.Min(bytes, (endPixel - start + 7) >> 3);
-            for (int column = first; column < end; column++)
+            for (int group = 0; group < 2; group++) // odd planes (1, 3, 5, 7), then even planes (2, 4, 6, 8)
             {
-                ulong eight = 0;
-                for (int plane = group; plane < planes; plane += 2)
+                int start = group == 0 ? firstGroupStart : secondGroupStart;
+                // In SuperHiRes each bitplane byte covers 4 output HiRes dots (2:1 horizontal sampling).
+                int first = Math.Max(0, (startPixel - start) >> 2), end = Math.Min(bytes, (endPixel - start + 3) >> 2);
+                for (int column = first; column < end; column++)
                 {
-                    int relCol = column - originCols[plane];
-                    if (relCol >= 0)
-                        eight |= Spread[chipRam[(int)(pointers[plane] + (uint)relCol) & mask]] << plane;
+                    uint four = 0;
+                    for (int plane = group; plane < planes; plane += 2)
+                    {
+                        int relCol = column - originCols[plane];
+                        if (relCol >= 0)
+                        {
+                            byte b = chipRam[(int)(pointers[plane] + (uint)relCol) & mask];
+                            uint sampled = (uint)(((b >> 7) & 1) | (((b >> 5) & 1) << 8) | (((b >> 3) & 1) << 16) | (((b >> 1) & 1) << 24));
+                            four |= sampled << plane;
+                        }
+                    }
+                    Span<byte> target = buffer.Slice(start + column * 4 + 8, 4);
+                    BinaryPrimitives.WriteUInt32LittleEndian(target, BinaryPrimitives.ReadUInt32LittleEndian(target) | four);
                 }
-                Span<byte> target = buffer.Slice(start + column * 8 + 8, 8);
-                BinaryPrimitives.WriteUInt64LittleEndian(target, BinaryPrimitives.ReadUInt64LittleEndian(target) | eight);
+            }
+        }
+        else
+        {
+            for (int group = 0; group < 2; group++) // odd planes (1, 3, 5, 7), then even planes (2, 4, 6, 8)
+            {
+                int start = group == 0 ? firstGroupStart : secondGroupStart;
+                // Only the bytes that touch the segment: their first pixel is in startPixel-7..endPixel-1.
+                int first = Math.Max(0, (startPixel - start) >> 3), end = Math.Min(bytes, (endPixel - start + 7) >> 3);
+                for (int column = first; column < end; column++)
+                {
+                    ulong eight = 0;
+                    for (int plane = group; plane < planes; plane += 2)
+                    {
+                        int relCol = column - originCols[plane];
+                        if (relCol >= 0)
+                            eight |= Spread[chipRam[(int)(pointers[plane] + (uint)relCol) & mask]] << plane;
+                    }
+                    Span<byte> target = buffer.Slice(start + column * 8 + 8, 8);
+                    BinaryPrimitives.WriteUInt64LittleEndian(target, BinaryPrimitives.ReadUInt64LittleEndian(target) | eight);
+                }
             }
         }
 
@@ -964,17 +999,20 @@ public sealed partial class AmigaDenise
         {
             _fetchWordsLores = (gap + 7) / 8 + 1;
             _fetchWordsHires = 2 * _fetchWordsLores;
+            _fetchWordsShres = 4 * _fetchWordsLores;
         }
         else
         {
             int loresStep = 8 * mult;
             int hiresStep = 4 * mult;
+            int shresStep = 2 * mult;
             _fetchWordsLores = ((gap + loresStep - 1) / loresStep + 1) * mult;
             _fetchWordsHires = ((gap + hiresStep - 1) / hiresStep + 1) * mult;
+            _fetchWordsShres = ((gap + shresStep - 1) / shresStep + 1) * mult;
         }
     }
 
-    private int FetchWords(bool hires) => hires ? _fetchWordsHires : _fetchWordsLores;
+    private int FetchWords(bool hires) => IsShres(_bplcon0) ? _fetchWordsShres : hires ? _fetchWordsHires : _fetchWordsLores;
 
     private void AdvancePointers(int planes, int bytes)
     {

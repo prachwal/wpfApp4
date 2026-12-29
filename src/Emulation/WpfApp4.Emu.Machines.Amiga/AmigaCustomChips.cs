@@ -60,7 +60,7 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
     public AmigaChipset Chipset
     {
         get => _chipset;
-        internal set { _chipset = value; Blitter.IsEcs = value >= AmigaChipset.Ecs; Denise.IsAga = value == AmigaChipset.Aga; }
+        internal set { _chipset = value; Blitter.IsEcs = value >= AmigaChipset.Ecs; Denise.IsEcs = value >= AmigaChipset.Ecs; Denise.IsAga = value == AmigaChipset.Aga; }
     }
     public bool IsEcs
     {

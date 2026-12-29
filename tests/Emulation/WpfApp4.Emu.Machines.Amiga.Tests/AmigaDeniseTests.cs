@@ -65,4 +65,30 @@ public sealed class AmigaDeniseTests
 
         Assert.Equal(0xFF770000u, denise.Frame[0]); // 0x0F00 halved: red 7
     }
+
+    [Fact]
+    public void SuperHiResOnAgaFetchesFourTimesLoResAndSamplesTwoToOne()
+    {
+        AmigaProfile a1200 = AmigaProfile.All.Single(p => p.Id == "a1200-pal-2m");
+        AmigaMachine machine = AmigaMachine.Create(a1200, new byte[512 * 1024]);
+        AmigaDenise denise = machine.Bus.Custom.Denise;
+        byte[] chip = machine.Bus.ChipRam;
+        chip[0x1000] = 0b1010_0000; // SHRES bits 7 and 5 set -> sampled output dots 0 and 1
+        chip[0x1000 + 159] = 0b0000_0010; // near right edge of 160-byte SHRES line
+        denise.WriteRegister(0x100, 0x1040); // 1 plane + SHRES (bit 6)
+        denise.WriteRegister(0x180, 0x0000);
+        denise.WriteRegister(0x182, 0x0F00);
+        denise.WriteRegister(0x092, 0x3C);
+        denise.WriteRegister(0x094, 0xD4);
+        denise.WriteRegister(0x0E0, 0);
+        denise.WriteRegister(0x0E2, 0x1000);
+
+        denise.RenderScanline(chip, 0);
+
+        Assert.Equal(0xFFFF0000u, denise.Frame[0]);
+        Assert.Equal(0xFFFF0000u, denise.Frame[1]);
+        Assert.Equal(0xFF000000u, denise.Frame[2]);
+        Assert.Equal(0xFFFF0000u, denise.Frame[639]);
+        Assert.Equal(0x1000u + 160, denise.Capture().BitplanePointers[0]);
+    }
 }
