@@ -32,6 +32,7 @@ public sealed class AmigaCia8520
     // ponytail: timer outputs on PB6/PB7 are not folded in; the disk lines are plain port bits.
     public byte PortBPins => _chip.PortBLevels;
     public byte PortAPins => _chip.PortALevels;
+    public byte DataDirectionB => _chip.DataDirectionB;
 
     public byte ReadRegister(int register)
     {

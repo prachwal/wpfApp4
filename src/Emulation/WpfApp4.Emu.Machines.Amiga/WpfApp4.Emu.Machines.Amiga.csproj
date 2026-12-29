@@ -6,5 +6,6 @@
     <ProjectReference Include="..\WpfApp4.Emu.Cpu.M68000\WpfApp4.Emu.Cpu.M68000.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Cpu.M68020\WpfApp4.Emu.Cpu.M68020.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Devices.Commodore\WpfApp4.Emu.Devices.Commodore.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Devices.Printers\WpfApp4.Emu.Devices.Printers.csproj" />
   </ItemGroup>
 </Project>

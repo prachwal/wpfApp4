@@ -12,7 +12,8 @@ public sealed record AmigaResolvedSettings(
     int ExternalFloppyDrives,
     AmigaParallelDevice ParallelDevice,
     AmigaVideoOutputMode VideoOutputMode,
-    string? DefaultHdfPath);
+    string? DefaultHdfPath,
+    string? PrinterProfileId = null);
 
 /// <summary>Catalog describing all Amiga board presets and their configurable parameters.</summary>
 public static class AmigaConfigurationCatalog
@@ -102,7 +103,8 @@ public static class AmigaConfigurationCatalog
     [
         new("none", "None"),
         new("fourPlayer", "4-Player Adapter"),
-        new("printer", "Centronics Printer")
+        new("fx80", "Epson FX-80"),
+        new("fx100", "Epson FX-100")
     ];
 
     public static ConfigurationCatalog Catalog { get; } = BuildCatalog();
@@ -200,7 +202,8 @@ public static class AmigaConfigurationCatalog
         string? defaultHdfPath,
         string? id = null,
         string? name = null,
-        bool builtIn = false)
+        bool builtIn = false,
+        string? printerProfileId = null)
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(memory);
@@ -237,7 +240,7 @@ public static class AmigaConfigurationCatalog
                 ? DefaultWorkbenchHdfPath
                 : "none",
             [VideoOutputParam] = FormatVideoOutput(videoOutputMode),
-            [ParallelDeviceParam] = FormatParallelDevice(parallelDevice),
+            [ParallelDeviceParam] = FormatParallelDevice(parallelDevice, printerProfileId),
         };
 
         if (!profile.HasPcmcia)
@@ -283,7 +286,7 @@ public static class AmigaConfigurationCatalog
             ? Math.Clamp(parsedFloppies, 0, maxExternal)
             : 0;
 
-        AmigaParallelDevice parallelDevice = ParseParallelDevice(configuration.Parameter(ParallelDeviceParam));
+        (AmigaParallelDevice parallelDevice, string? printerProfileId) = ParseParallelDevice(configuration.Parameter(ParallelDeviceParam));
         AmigaVideoOutputMode videoOutputMode = ParseVideoOutput(configuration.Parameter(VideoOutputParam));
 
         string? rawHdf = configuration.Parameter(DefaultHdfParam);
@@ -297,7 +300,8 @@ public static class AmigaConfigurationCatalog
             externalFloppies,
             parallelDevice,
             videoOutputMode,
-            defaultHdfPath);
+            defaultHdfPath,
+            printerProfileId);
     }
 
     private static IReadOnlyList<RomFileSpec> SystemRomFilesFor(AmigaProfile profile) =>
@@ -386,18 +390,19 @@ public static class AmigaConfigurationCatalog
         _ => AmigaPcmciaCard.None
     };
 
-    private static string FormatParallelDevice(AmigaParallelDevice value) => value switch
+    private static string FormatParallelDevice(AmigaParallelDevice value, string? printerProfileId) => value switch
     {
         AmigaParallelDevice.FourPlayerAdapter => "fourPlayer",
-        AmigaParallelDevice.Printer => "printer",
+        AmigaParallelDevice.Printer => string.Equals(printerProfileId, "fx100", StringComparison.OrdinalIgnoreCase) ? "fx100" : "fx80",
         _ => "none"
     };
 
-    private static AmigaParallelDevice ParseParallelDevice(string? value) => value?.ToLowerInvariant() switch
+    private static (AmigaParallelDevice Device, string? PrinterProfileId) ParseParallelDevice(string? value) => value?.ToLowerInvariant() switch
     {
-        "fourplayer" => AmigaParallelDevice.FourPlayerAdapter,
-        "printer" => AmigaParallelDevice.Printer,
-        _ => AmigaParallelDevice.None
+        "fourplayer" => (AmigaParallelDevice.FourPlayerAdapter, null),
+        "fx100" => (AmigaParallelDevice.Printer, "fx100"),
+        "fx80" or "printer" => (AmigaParallelDevice.Printer, "fx80"),
+        _ => (AmigaParallelDevice.None, null)
     };
 
     private static string FormatVideoOutput(AmigaVideoOutputMode value) => value switch

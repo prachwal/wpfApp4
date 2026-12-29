@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Serial;
 using WpfApp4.Emu.Cpu.M68000;
+using WpfApp4.Emu.Devices.Printers;
 
 namespace WpfApp4.Emu.Machines.Amiga;
 
@@ -74,6 +75,7 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
         CiaB.PortBPinsChanged = Custom.Floppy.SetDriveControl;
         CiaB.PortAPinsChanged = UpdateSerialPins;
         Custom.PaulaSerial.DeviceLinesChanged = UpdateSerialInputs;
+        ParallelPort.StatusChanged += UpdateSerialInputs;
         Custom.Floppy.PinsChanged = UpdateCiaAInputs;
         Reset();
     }
@@ -81,6 +83,15 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
     public AmigaCustomChips Custom { get; }
     public AmigaKeyboard Keyboard { get; } = new();
     public AmigaParallelPort ParallelPort { get; } = new();
+    public void SetPrinterCapture(PrintCapture? capture) => ParallelPort.SetPrinterCapture(capture);
+    public void AdvanceParallelPort(int eClockTicks)
+    {
+        if (ParallelPort.AdvanceEClock(eClockTicks))
+        {
+            CiaA.SetFlag(false);
+            CiaA.SetFlag(true);
+        }
+    }
     public AmigaRtc? Rtc => _rtc;
     /// <summary>The floppy drives DF0 and DF1: insert and eject images, read the dirty flag.</summary>
     public AmigaFloppy Floppy => Custom.Floppy;
@@ -282,7 +293,7 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
             if (TryCia(address, out AmigaCia8520? cia, out int register))
             {
                 cia.WriteRegister(register, value);
-                if (ReferenceEquals(cia, CiaA) && register == 1 && ParallelPort.Device == AmigaParallelDevice.Printer)
+                if (ReferenceEquals(cia, CiaA) && register == 1 && CiaA.DataDirectionB != 0 && ParallelPort.Device == AmigaParallelDevice.Printer)
                     ParallelPort.WriteDataByte(value);
             }
             return;

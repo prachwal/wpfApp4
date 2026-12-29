@@ -5,6 +5,7 @@ using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Emu.Cpu.M68000;
 using WpfApp4.Emu.Devices.Fdc;
+using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Machines.Amiga;
 using WpfApp4.Modules.Amiga.Services;
 using WpfApp4.Services;
@@ -16,7 +17,8 @@ public sealed record AmigaPortDisplayItem(string Label, string Detail, bool IsAv
 
 public sealed record AmigaChoiceItem<T>(T Value, string Label);
 
-public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorDiskDrives, IEmulatorSerialHost, IEmulatorJoystickController
+public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorDiskDrives, IEmulatorSerialHost,
+    IEmulatorJoystickController, IEmulatorPrinterController, IEmulatorPrinterNotifications, IPrinterExpansionHost, IEmulatorExpansionController
 {
     private readonly AmigaEmulatorSession _session;
     private readonly ILocalizationService _localization;
@@ -29,10 +31,15 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
     private readonly WinMmPcmPlayer _audioPlayer;
     public SerialPortViewModel Serial { get; }
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
+    public override PrintoutPreviewViewModel Printout { get; }
+    public override PrinterPanelViewModel PrinterPanel { get; }
+    public PrinterStatus? PrinterStatus => _session.PrinterStatus;
+    public event EventHandler? PrinterChanged;
     public IReadOnlyList<int> JoystickPorts { get; } = [1, 2];
     public AmigaViewModel(AmigaEmulatorSession session, IUserSettingsService settings, ILocalizationService localization,
         IEnumerable<ISerialPeripheralFactory>? serialDevices = null, IWindowFullscreenService? fullscreenService = null,
-        ConfigurationStore? configurationStore = null, INavigationService? navigationService = null, IModuleCatalog? moduleCatalog = null)
+        ConfigurationStore? configurationStore = null, INavigationService? navigationService = null, IModuleCatalog? moduleCatalog = null,
+        IPrintoutFullScreenService? printoutFullScreenService = null)
         : base(session, settings, localization, "amiga", "Nav_Amiga", "724AA1", fullscreenService, configurationStore)
     {
         _session = session;
@@ -43,6 +50,11 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
         SerialLink serialLink = new(serialDevices ?? []);
         session.SerialSocket.Link = serialLink;
         Serial = new SerialPortViewModel(serialLink, localization, () => true);
+        Printout = new PrintoutPreviewViewModel(this, localization, printoutFullScreenService);
+        PrinterPanel = new PrinterPanelViewModel(this, localization,
+            [.. PrinterProfiles.For(PrinterTransport.Centronics).Select(profile => new PrinterPanelChoice(profile.Id, profile.Name))],
+            SelectPrinter, "Amiga_Printer", "amiga", showSelector: false, titleKey: "Emulator_PrinterCentronicsTitle");
+        _session.PrinterChanged += OnSessionPrinterChanged;
         settings.SettingsChanged += (_, current) => _audioPlayer.UpdateSettings(current.AudioDeviceId, current.AudioVolumePercent, current.AudioMuted);
         _audioPlayer.UpdateSettings(settings.Current.AudioDeviceId, settings.Current.AudioVolumePercent, settings.Current.AudioMuted);
         NotifyPorts();
@@ -60,6 +72,26 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
             NotifySummary();
         }
         return applied;
+    }
+    public override bool SetConfiguration(MachineConfiguration configuration)
+    {
+        bool stored = base.SetConfiguration(configuration);
+        if (stored && Activity == MachineActivity.Off)
+        {
+            _ = ApplyMachineConfiguration(configuration);
+        }
+        return stored;
+    }
+    private void SyncConfigurationFromSession()
+    {
+        MachineConfiguration current = Configuration;
+        MachineConfiguration exported = _session.ExportConfiguration() with
+        {
+            Id = current.Id,
+            Name = current.Name,
+            BuiltIn = current.BuiltIn
+        };
+        _ = base.SetConfiguration(exported);
     }
     public bool CanOpenInConfigurator => _navigationService is not null && _moduleCatalog is not null;
     [RelayCommand(CanExecute = nameof(CanOpenInConfigurator))]
@@ -87,10 +119,50 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
 
     protected override void OnDisposing()
     {
+        _session.PrinterChanged -= OnSessionPrinterChanged;
+        PrinterPanel.Dispose();
         base.OnDisposing();
         _audioPlayer.Dispose();
         Serial.Dispose();
     }
+    private void OnSessionPrinterChanged(object? sender, EventArgs e)
+    {
+        PrinterChanged?.Invoke(this, EventArgs.Empty);
+        Printout.Refresh();
+        OnPropertyChanged(nameof(SelectedParallelPortOption));
+        OnPropertyChanged(nameof(SelectedParallelDevice));
+        OnPropertyChanged(nameof(IsPrinterSelected));
+        OnPropertyChanged(nameof(PrinterOutput));
+        OnPropertyChanged(nameof(PortsSectionBadge));
+        OnPropertyChanged(nameof(Expansions));
+    }
+    public IReadOnlyList<EmulatorExpansion> Expansions =>
+        [.. PrinterProfiles.For(PrinterTransport.Centronics)
+            .Select(p => new EmulatorExpansion($"printer-{p.Id}", p.Name, IsAvailable: true, IsAttached: string.Equals(_session.PrinterProfileId, p.Id, StringComparison.OrdinalIgnoreCase), UnavailableReason: null))];
+    public bool SetExpansionAttached(string id, bool attached)
+    {
+        if (!id.StartsWith("printer-", StringComparison.OrdinalIgnoreCase)) return false;
+        string profileId = id["printer-".Length..];
+        return SetPrinter(profileId, attached);
+    }
+    public bool SetPrinter(string profileId, bool attached)
+    {
+        bool ok = attached
+            ? _session.SetPrinter(profileId)
+            : !string.Equals(_session.PrinterProfileId, profileId, StringComparison.OrdinalIgnoreCase) || _session.SetPrinter(null);
+        if (ok) SyncConfigurationFromSession();
+        return ok;
+    }
+    public bool SelectPrinter(string? profileId)
+    {
+        bool ok = _session.SetPrinter(string.IsNullOrEmpty(profileId) ? null : profileId);
+        if (ok) SyncConfigurationFromSession();
+        return ok;
+    }
+    public IReadOnlyList<string> SavePrintout(string filePath) => _session.SavePrintout(filePath);
+    public void ClearPrintout() => _session.ClearPrintout();
+    public IReadOnlyList<PrintoutPage> RenderPrintout() => _session.RenderPrintout();
+    public byte[] RawPrintout() => _session.RawPrintout();
     public string FirmwareStatus => _session.HasRom ? Loc.GetString("Amiga_RomReady") : Loc.GetString("Amiga_RomMissing");
     public bool IsRomMissing => !_session.HasRom;
     public string ProfileTitle => Loc.GetString(_session.CurrentProfile.DisplayNameKey);
@@ -163,7 +235,7 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
             return _session.ParallelDevice switch
             {
                 AmigaParallelDevice.FourPlayerAdapter => $"{video} · 4P",
-                AmigaParallelDevice.Printer => $"{video} · LPT",
+                AmigaParallelDevice.Printer => $"{video} · {(_session.PrinterProfileId == "fx100" ? "FX-100" : "FX-80")}",
                 _ => video
             };
         }
@@ -252,6 +324,44 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
         OnPropertyChanged(nameof(HardwareChips));
         OnPropertyChanged(nameof(PortsSectionBadge));
     }
+    private static readonly IReadOnlyList<string> ParallelPortOptionIds = ["none", "fourPlayer", "fx80", "fx100"];
+    public IReadOnlyList<AmigaChoiceItem<string>> ParallelPortChoices =>
+        [.. ParallelPortOptionIds.Select(id => new AmigaChoiceItem<string>(id, Loc.GetString(ParallelPortOptionLabelKey(id))))];
+    public string SelectedParallelPortOption
+    {
+        get => _session.ParallelDevice switch
+        {
+            AmigaParallelDevice.FourPlayerAdapter => "fourPlayer",
+            AmigaParallelDevice.Printer => string.Equals(_session.PrinterProfileId, "fx100", StringComparison.OrdinalIgnoreCase) ? "fx100" : "fx80",
+            _ => "none"
+        };
+        set
+        {
+            if (string.Equals(SelectedParallelPortOption, value, StringComparison.OrdinalIgnoreCase)) return;
+            switch (value)
+            {
+                case "fx80":
+                    _session.SetPrinter("fx80");
+                    break;
+                case "fx100":
+                    _session.SetPrinter("fx100");
+                    break;
+                case "fourPlayer":
+                    _session.SetParallelDevice(AmigaParallelDevice.FourPlayerAdapter);
+                    break;
+                default:
+                    _session.SetParallelDevice(AmigaParallelDevice.None);
+                    break;
+            }
+            OnPropertyChanged(nameof(SelectedParallelPortOption));
+            OnPropertyChanged(nameof(SelectedParallelDevice));
+            OnPropertyChanged(nameof(IsPrinterSelected));
+            OnPropertyChanged(nameof(PrinterOutput));
+            OnPropertyChanged(nameof(PortsSectionBadge));
+            OnPropertyChanged(nameof(Expansions));
+            SyncConfigurationFromSession();
+        }
+    }
     public IReadOnlyList<AmigaParallelDevice> ParallelDeviceOptions { get; } = Enum.GetValues<AmigaParallelDevice>();
     public IReadOnlyList<AmigaChoiceItem<AmigaParallelDevice>> ParallelDeviceChoices =>
         [.. ParallelDeviceOptions.Select(d => new AmigaChoiceItem<AmigaParallelDevice>(d, Loc.GetString(ParallelDeviceLabelKey(d))))];
@@ -263,9 +373,12 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
             if (_session.ParallelDevice == value) return;
             _session.SetParallelDevice(value);
             OnPropertyChanged(nameof(SelectedParallelDevice));
+            OnPropertyChanged(nameof(SelectedParallelPortOption));
             OnPropertyChanged(nameof(IsPrinterSelected));
             OnPropertyChanged(nameof(PrinterOutput));
             OnPropertyChanged(nameof(PortsSectionBadge));
+            OnPropertyChanged(nameof(Expansions));
+            SyncConfigurationFromSession();
         }
     }
     public bool IsPrinterSelected => _session.ParallelDevice == AmigaParallelDevice.Printer;
@@ -287,6 +400,7 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
             _session.SetVideoOutputMode(value);
             OnPropertyChanged(nameof(SelectedVideoOutputMode));
             OnPropertyChanged(nameof(PortsSectionBadge));
+            SyncConfigurationFromSession();
         }
     }
     public IReadOnlyList<AmigaPortDisplayItem> RearPanelPorts => _rearPanelPorts;
@@ -535,6 +649,14 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
         AmigaPcmciaCard.Sram2M => "Amiga_Pcmcia_2M",
         AmigaPcmciaCard.Sram4M => "Amiga_Pcmcia_4M",
         _ => "Amiga_Pcmcia_None"
+    };
+
+    private static string ParallelPortOptionLabelKey(string optionId) => optionId switch
+    {
+        "fourPlayer" => "Amiga_Parallel_FourPlayer",
+        "fx80" => "Amiga_Parallel_Fx80",
+        "fx100" => "Amiga_Parallel_Fx100",
+        _ => "Amiga_Parallel_None"
     };
 
     private static string ParallelDeviceLabelKey(AmigaParallelDevice device) => device switch

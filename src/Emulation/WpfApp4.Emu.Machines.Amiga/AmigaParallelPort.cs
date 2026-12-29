@@ -1,4 +1,5 @@
 using System.Text;
+using WpfApp4.Emu.Devices.Printers;
 
 namespace WpfApp4.Emu.Machines.Amiga;
 
@@ -12,38 +13,67 @@ public enum AmigaParallelDevice
 /// <summary>
 /// Classic Amiga parallel port (CIA-A PRB data lines + CIA-B PRA BUSY/POUT/SEL) supporting the
 /// standard 4-player joystick adapter (Classical/Protovision/Individual Computers wiring) and
-/// basic Centronics printer byte capture:
+/// Centronics printer output with delayed /ACK handshake on CIA-A /FLAG:
 /// Player 3 directions on PRB bits 0..3 (up, down, left, right, active-low), Fire on CIA-B PRA bit 2 (/SEL).
 /// Player 4 directions on PRB bits 4..7 (up, down, left, right, active-low), Fire on CIA-B PRA bit 1 (/POUT).
+/// Printer status on CIA-B PRA (active-HIGH): bit 0 = BUSY, bit 1 = POUT, bit 2 = SEL.
 /// </summary>
 public sealed class AmigaParallelPort
 {
     public const int MaxPrinterOutputLength = 64 * 1024;
+    /// <summary>Delayed /ACK pulse after CIA-A PRB write (~14 us at 709 kHz E-clock).</summary>
+    public const int AckDelayEClocks = 10;
 
     private AmigaParallelDevice _device;
     private byte _dataLines = 0xFF;
-    private byte _statusLines = 0xFF; // bit 0=BUSY, bit 1=POUT, bit 2=SEL (active-low fire pins)
+    private byte _statusLines = 0xFF; // bit 0=BUSY, bit 1=POUT, bit 2=SEL (active-low fire pins in 4-player mode)
     private readonly StringBuilder _printerOutput = new();
     private int _printerByteCount;
+    private PrintCapture? _printerCapture;
+    private bool _printerBusy;
+    private int _ackDelayEClocks;
+
+    public event Action? StatusChanged;
 
     public AmigaParallelDevice Device
     {
         get => _device;
         set
         {
+            if (_device == value) return;
             _device = value;
             if (value != AmigaParallelDevice.FourPlayerAdapter) { _dataLines = 0xFF; _statusLines = 0xFF; }
+            if (value != AmigaParallelDevice.Printer) { _printerBusy = false; _ackDelayEClocks = 0; }
+            StatusChanged?.Invoke();
         }
     }
 
     public byte DataLines => _device == AmigaParallelDevice.None ? (byte)0xFF : _dataLines;
-    public byte StatusLines => _device == AmigaParallelDevice.None ? (byte)0xFF : _statusLines;
+
+    public byte StatusLines => _device switch
+    {
+        AmigaParallelDevice.None => 0xFF,
+        AmigaParallelDevice.Printer => (_printerBusy || (_printerCapture?.Overflowed ?? false)) ? (byte)0xFD : (byte)0xFC,
+        _ => _statusLines
+    };
+
     public string PrinterOutput => _printerOutput.ToString();
     public int PrinterByteCount => _printerByteCount;
+    public PrintCapture? PrinterCapture => _printerCapture;
+
+    public void SetPrinterCapture(PrintCapture? capture)
+    {
+        if (ReferenceEquals(_printerCapture, capture)) return;
+        if (_printerCapture is not null) _printerCapture.Changed -= OnCaptureChanged;
+        _printerCapture = capture;
+        if (_printerCapture is not null) _printerCapture.Changed += OnCaptureChanged;
+        StatusChanged?.Invoke();
+    }
 
     public void WriteDataByte(byte value)
     {
         if (_device != AmigaParallelDevice.Printer) return;
+        _printerCapture?.Add(value);
         _printerByteCount++;
         if (_printerOutput.Length >= MaxPrinterOutputLength)
             _printerOutput.Remove(0, _printerOutput.Length - MaxPrinterOutputLength + 1);
@@ -51,6 +81,21 @@ public sealed class AmigaParallelPort
             ? (char)value
             : '.';
         _printerOutput.Append(ch);
+        _printerBusy = true;
+        _ackDelayEClocks = AckDelayEClocks;
+        StatusChanged?.Invoke();
+    }
+
+    /// <summary>Advances the delayed Centronics /ACK countdown. Returns true when CIA-A /FLAG should pulse.</summary>
+    public bool AdvanceEClock(int ticks)
+    {
+        if (_ackDelayEClocks <= 0) return false;
+        _ackDelayEClocks -= ticks;
+        if (_ackDelayEClocks > 0) return false;
+        _ackDelayEClocks = 0;
+        _printerBusy = false;
+        StatusChanged?.Invoke();
+        return _device == AmigaParallelDevice.Printer;
     }
 
     public void ClearPrinterOutput()
@@ -82,5 +127,10 @@ public sealed class AmigaParallelPort
     {
         _dataLines = 0xFF;
         _statusLines = 0xFF;
+        _printerBusy = false;
+        _ackDelayEClocks = 0;
+        StatusChanged?.Invoke();
     }
+
+    private void OnCaptureChanged() => StatusChanged?.Invoke();
 }

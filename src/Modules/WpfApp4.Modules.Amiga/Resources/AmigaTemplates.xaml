@@ -257,27 +257,11 @@
                     SelectedValue="{Binding SelectedVideoOutputMode}"
                     Margin="0,0,0,8" />
           <TextBlock Text="{Binding Loc[Amiga_ParallelPortLabel]}" Margin="0,0,0,4" />
-          <ComboBox ItemsSource="{Binding ParallelDeviceChoices}"
+          <ComboBox ItemsSource="{Binding ParallelPortChoices}"
                     DisplayMemberPath="Label"
                     SelectedValuePath="Value"
-                    SelectedValue="{Binding SelectedParallelDevice}"
+                    SelectedValue="{Binding SelectedParallelPortOption}"
                     Margin="0,0,0,8" />
-          <Expander Style="{DynamicResource SectionExpanderStyle}"
-                    IsExpanded="False"
-                    Header="{Binding Loc[Amiga_PrinterOutputLabel]}"
-                    Visibility="{Binding IsPrinterSelected, Converter={StaticResource BooleanToVisibilityConverter}}"
-                    Margin="0,0,0,8">
-            <StackPanel>
-              <TextBox Text="{Binding PrinterOutput, Mode=OneWay}"
-                       IsReadOnly="True"
-                       TextWrapping="Wrap"
-                       VerticalScrollBarVisibility="Auto"
-                       MaxHeight="120"
-                       FontFamily="Consolas"
-                       Margin="0,0,0,4" />
-              <Button Content="{Binding Loc[Amiga_ClearPrinter]}" Command="{Binding ClearPrinterOutputCommand}" HorizontalAlignment="Left" />
-            </StackPanel>
-          </Expander>
           <ItemsControl ItemsSource="{Binding RearPanelPorts}">
             <ItemsControl.ItemsPanel>
               <ItemsPanelTemplate>

@@ -31,7 +31,10 @@ public abstract class ProfileConfiguredRasterMachineViewModel : RasterMachineVie
     public ConfigurationCatalog Catalog { get; }
     public IRomSetCatalog RomSets { get; }
     public IReadOnlyList<ResolvedProfile> ResolvedProfiles { get; private set; } = [];
-    private MachineConfiguration Current => Catalog.Presets.FirstOrDefault(profile => profile.Id == SelectedProfileId) ?? Catalog.Presets[0];
+    private MachineConfiguration Current =>
+        ResolvedProfiles.FirstOrDefault(profile => profile.Configuration.Id == SelectedProfileId)?.Configuration
+        ?? Catalog.Presets.FirstOrDefault(profile => profile.Id == SelectedProfileId)
+        ?? Catalog.Presets[0];
     public MachineConfiguration Configuration => _configuration ?? Current;
     public MachineConfiguration? ActiveConfiguration => IsPoweredOn ? _active ?? Current : null;
     public string? ConfigurationRefusal { get; private set; }
@@ -61,7 +64,7 @@ public abstract class ProfileConfiguredRasterMachineViewModel : RasterMachineVie
             && SelectProfile(configuration.BoardKey);
     }
 
-    public bool SetConfiguration(MachineConfiguration configuration)
+    public virtual bool SetConfiguration(MachineConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         if (Catalog.Board(configuration.BoardKey) is null) return false;

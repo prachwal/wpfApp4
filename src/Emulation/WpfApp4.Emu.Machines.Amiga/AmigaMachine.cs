@@ -161,6 +161,7 @@ public sealed class AmigaMachineClock(AmigaBus bus, Cpu68000 cpu, int clockMulti
         long eClocks = cycles + EClockRemainder;
         int ticks = (int)(eClocks / 10); EClockRemainder = (int)(eClocks % 10);
         bus.CiaA.AdvanceEClock(ticks); bus.CiaB.AdvanceEClock(ticks);
+        if (ticks > 0) bus.AdvanceParallelPort(ticks);
         long remaining = cycles;
         long lineTicks = LineCycleRemainder;
         while (remaining > 0)

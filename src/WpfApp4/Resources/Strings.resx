@@ -4030,6 +4030,8 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Amiga_Parallel_None" xml:space="preserve"><value>None</value></data>
   <data name="Amiga_Parallel_FourPlayer" xml:space="preserve"><value>4-Player Adapter</value></data>
   <data name="Amiga_Parallel_Printer" xml:space="preserve"><value>Centronics Printer</value></data>
+  <data name="Amiga_Parallel_Fx80" xml:space="preserve"><value>Epson FX-80 (Centronics)</value></data>
+  <data name="Amiga_Parallel_Fx100" xml:space="preserve"><value>Epson FX-100 (Centronics)</value></data>
   <data name="Amiga_Video_Rgb" xml:space="preserve"><value>RGB (DB-23)</value></data>
   <data name="Amiga_Video_Composite" xml:space="preserve"><value>Composite (RCA)</value></data>
   <data name="Amiga_Video_RgbShort" xml:space="preserve"><value>RGB</value></data>

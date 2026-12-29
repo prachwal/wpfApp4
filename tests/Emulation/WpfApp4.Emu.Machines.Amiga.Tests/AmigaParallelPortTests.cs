@@ -1,4 +1,5 @@
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Devices.Printers;
 using Xunit;
 
 namespace WpfApp4.Emu.Machines.Amiga.Tests;
@@ -86,13 +87,76 @@ public sealed class AmigaParallelPortTests
         Assert.Equal(0, bus.ParallelPort.PrinterByteCount);
 
         bus.ParallelPort.Device = AmigaParallelDevice.Printer;
-        Assert.Equal(0xFF, bus.ParallelPort.StatusLines);
+        Assert.Equal(0xFC, bus.ParallelPort.StatusLines); // BUSY=0, POUT=0, SEL=1
+        Assert.Equal(0x04, bus.ReadByte(0xBFD000, M68kFunctionCode.SupervisorData) & 0x07);
+
+        bus.WriteByte(0xBFE301, 0xFF, M68kFunctionCode.SupervisorData); // CIA-A DDRB = outputs
         bus.WriteByte(0xBFE101, (byte)'O', M68kFunctionCode.SupervisorData);
         bus.WriteByte(0xBFE101, (byte)'K', M68kFunctionCode.SupervisorData);
         bus.WriteByte(0xBFD100, (byte)'Z', M68kFunctionCode.SupervisorData); // CIA-B PRB ignored
 
         Assert.Equal(2, bus.ParallelPort.PrinterByteCount);
         Assert.Equal("OK", bus.ParallelPort.PrinterOutput);
+    }
+
+    [Fact]
+    public void CiaAPrbWriteIgnoredWhenDdrbIsInput()
+    {
+        AmigaProfile profile = AmigaProfile.All.Single(p => p.Id == "a500-pal-512k");
+        AmigaBus bus = new(new byte[256 * 1024], profile, new AmigaCustomChips(new AmigaDenise()), new AmigaCia8520(), new AmigaCia8520());
+        bus.ParallelPort.Device = AmigaParallelDevice.Printer;
+
+        // DDRB defaults to 0x00 (all inputs) after reset.
+        bus.WriteByte(0xBFE101, (byte)'X', M68kFunctionCode.SupervisorData);
+        Assert.Equal(0, bus.ParallelPort.PrinterByteCount);
+        Assert.Equal(0xFC, bus.ParallelPort.StatusLines);
+    }
+
+    [Fact]
+    public void PrinterHandshakeRaisesBusyThenPulsesCiaAFlagAndClearsBusy()
+    {
+        AmigaProfile profile = AmigaProfile.All.Single(p => p.Id == "a500-pal-512k");
+        AmigaCia8520 ciaA = new();
+        AmigaBus bus = new(new byte[256 * 1024], profile, new AmigaCustomChips(new AmigaDenise()), ciaA, new AmigaCia8520());
+        PrintCapture capture = new();
+        bus.SetPrinterCapture(capture);
+        bus.ParallelPort.Device = AmigaParallelDevice.Printer;
+
+        // Enable CIA-A FLG interrupt (bit 4) and configure PRB as outputs.
+        bus.WriteByte(0xBFED01, 0x90, M68kFunctionCode.SupervisorData);
+        bus.WriteByte(0xBFE301, 0xFF, M68kFunctionCode.SupervisorData);
+        bus.WriteByte(0xBFE101, (byte)'A', M68kFunctionCode.SupervisorData);
+
+        Assert.Equal([(byte)'A'], capture.ToArray());
+        Assert.Equal(0x05, bus.ReadByte(0xBFD000, M68kFunctionCode.SupervisorData) & 0x07); // BUSY=1, POUT=0, SEL=1
+        Assert.False(ciaA.IrqAsserted);
+
+        bus.AdvanceParallelPort(AmigaParallelPort.AckDelayEClocks);
+
+        Assert.Equal(0x04, bus.ReadByte(0xBFD000, M68kFunctionCode.SupervisorData) & 0x07); // BUSY=0, POUT=0, SEL=1
+        Assert.True(ciaA.IrqAsserted);
+        Assert.NotEqual(0, bus.ReadByte(0xBFED01, M68kFunctionCode.SupervisorData) & 0x10);
+    }
+
+    [Fact]
+    public void PrinterOverflowAssertsBusyOnCiaBPra()
+    {
+        AmigaProfile profile = AmigaProfile.All.Single(p => p.Id == "a500-pal-512k");
+        AmigaBus bus = new(new byte[256 * 1024], profile, new AmigaCustomChips(new AmigaDenise()), new AmigaCia8520(), new AmigaCia8520());
+        PrintCapture capture = new(maxBytes: 2);
+        bus.SetPrinterCapture(capture);
+        bus.ParallelPort.Device = AmigaParallelDevice.Printer;
+        bus.WriteByte(0xBFE301, 0xFF, M68kFunctionCode.SupervisorData);
+
+        bus.WriteByte(0xBFE101, (byte)'1', M68kFunctionCode.SupervisorData);
+        bus.AdvanceParallelPort(AmigaParallelPort.AckDelayEClocks);
+        bus.WriteByte(0xBFE101, (byte)'2', M68kFunctionCode.SupervisorData);
+        bus.AdvanceParallelPort(AmigaParallelPort.AckDelayEClocks);
+        bus.WriteByte(0xBFE101, (byte)'3', M68kFunctionCode.SupervisorData);
+        bus.AdvanceParallelPort(AmigaParallelPort.AckDelayEClocks);
+
+        Assert.True(capture.Overflowed);
+        Assert.Equal(0x05, bus.ReadByte(0xBFD000, M68kFunctionCode.SupervisorData) & 0x07);
     }
 
     [Fact]

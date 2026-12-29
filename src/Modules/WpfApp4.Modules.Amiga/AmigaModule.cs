@@ -21,7 +21,7 @@ public sealed class AmigaModule : MachineModuleBase
                 BadgeCaptionSize: 17,
                 BadgeOverride: "pack://application:,,,/WpfApp4.Modules.Amiga;component/Resources/AmigaBadge.xaml"),
             typeof(AmigaEmulatorSession), typeof(AmigaViewModel),
-            typeof(IEmulatorRuntimeController), typeof(IEmulatorJoystickController))
+            typeof(IEmulatorRuntimeController), typeof(IEmulatorJoystickController), typeof(IEmulatorPrinterController))
     {
     }
 

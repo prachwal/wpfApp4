@@ -8,6 +8,7 @@ using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Cpu.M68000;
 using WpfApp4.Emu.Devices.Fdc;
+using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Machines.Amiga;
 using WpfApp4.Emu.Abstractions.Serial;
 using WpfApp4.Services;
@@ -30,7 +31,7 @@ public sealed record AmigaSaveState(int Version, string ProfileId, long TotalCyc
 /// Scoped A500 session. Guest execution is disabled until a local Kickstart ROM is found. DF0 and DF1 hold ADF files; the
 /// machine's floppy keeps the bytes, and the session keeps the file and what it last saw of it (<see cref="DiskSlot"/>).
 /// </summary>
-public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMediaHolder, IEmulatorDiskDrives, IWavRecordingSession, IStereoAudioStreamSource, IDisposable
+public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMediaHolder, IEmulatorDiskDrives, IWavRecordingSession, IStereoAudioStreamSource, IEmulatorPrinterNotifications, IDisposable
 {
     private const int SaveStateVersion = 1;
     private const int MaxStateBytes = 16 * 1024 * 1024;
@@ -53,12 +54,14 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     private AmigaPcmciaCard _pcmciaCard;
     private AmigaParallelDevice _parallelDevice;
     private AmigaVideoOutputMode _videoOutputMode;
+    private readonly PrinterHost _printerHost;
     private AmigaMachine _machine;
     private byte[] _rom;
     private bool _hasRom;
     private long _queuedMouseX, _queuedMouseY;
     private readonly WavStreamRecorder _wavRecorder = new();
     private long _frameVersion;
+    public event EventHandler? PrinterChanged;
     public SerialSocket SerialSocket { get; } = new();
 
     /// <summary>
@@ -81,6 +84,8 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
         _useProfileRomLookup = true;
         _findRom = () => FindLocalRom(_profile);
         _rom = LoadRom(out _hasRom); _machine = AmigaMachine.Create(_profile, _rom);
+        _printerHost = new PrinterHost(PrinterTransport.Centronics, AttachPrinterFromHost);
+        _printerHost.Changed += OnPrinterHostChanged;
         _machine.Bus.Floppy.ConnectedDrives = ConnectedFloppyDrivesUnsafe();
         ApplyDefaultHdfUnsafe();
         Profiles = [.. AmigaProfile.All.Select(profile => new EmulatorProfileInfo(profile.Id, localization.GetString(profile.DisplayNameKey)))];
@@ -93,6 +98,8 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
         _logger = logger ?? NullLogger.Instance;
         _findRom = findRom ?? throw new ArgumentNullException(nameof(findRom));
         _rom = LoadRom(out _hasRom); _machine = AmigaMachine.Create(_profile, _rom);
+        _printerHost = new PrinterHost(PrinterTransport.Centronics, AttachPrinterFromHost);
+        _printerHost.Changed += OnPrinterHostChanged;
         _machine.Bus.Floppy.ConnectedDrives = ConnectedFloppyDrivesUnsafe();
         ApplyDefaultHdfUnsafe();
         Profiles = [.. AmigaProfile.All.Select(profile => new EmulatorProfileInfo(profile.Id, localization.GetString(profile.DisplayNameKey)))];
@@ -282,14 +289,58 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     public AmigaZorroFastRamSize SideFastRam => _sideFastRam;
     public AmigaPcmciaCard PcmciaCard => _pcmciaCard;
     public AmigaParallelDevice ParallelDevice { get { lock (_sync) return _parallelDevice; } }
+    public string? PrinterProfileId => _printerHost.Profile?.Id;
+    public PrinterStatus? PrinterStatus => _printerHost.Status is { } status
+        ? new PrinterStatus(status.ProfileId, status.Name, null, status.BytesReceived, status.Overflowed)
+        : null;
+    public bool SetPrinter(string? profileId)
+    {
+        if (string.IsNullOrEmpty(profileId))
+            return _printerHost.SetPrinter(null);
+        return _printerHost.SetPrinter(profileId);
+    }
+    public IReadOnlyList<PrintoutPage> RenderPrintout() => _printerHost.RenderPrintout();
+    public byte[] RawPrintout() => _printerHost.RawPrintout();
+    public IReadOnlyList<string> SavePrintout(string filePath) => PrintoutExporter.SavePng(RenderPrintout(), filePath);
+    public void ClearPrintout()
+    {
+        _printerHost.Clear();
+        lock (_sync) _machine.Bus.ParallelPort.ClearPrinterOutput();
+    }
     public void SetParallelDevice(AmigaParallelDevice device)
     {
+        if (device == AmigaParallelDevice.Printer)
+        {
+            if (_printerHost.Profile is null)
+                _printerHost.SetPrinter("fx80");
+            return;
+        }
+        if (_printerHost.Profile is not null)
+            _printerHost.SetPrinter(null);
         lock (_sync)
         {
             _parallelDevice = device;
             _machine.Bus.ParallelPort.Device = device;
         }
     }
+    private void AttachPrinterFromHost(PrinterProfile? profile, PrintCapture? capture)
+    {
+        lock (_sync)
+        {
+            _machine.Bus.SetPrinterCapture(capture);
+            if (profile is not null)
+            {
+                _parallelDevice = AmigaParallelDevice.Printer;
+                _machine.Bus.ParallelPort.Device = AmigaParallelDevice.Printer;
+            }
+            else if (_parallelDevice == AmigaParallelDevice.Printer)
+            {
+                _parallelDevice = AmigaParallelDevice.None;
+                _machine.Bus.ParallelPort.Device = AmigaParallelDevice.None;
+            }
+        }
+    }
+    private void OnPrinterHostChanged() => PrinterChanged?.Invoke(this, EventArgs.Empty);
     public string PrinterOutput { get { lock (_sync) return _machine.Bus.ParallelPort.PrinterOutput; } }
     public int PrinterByteCount { get { lock (_sync) return _machine.Bus.ParallelPort.PrinterByteCount; } }
     public void ClearPrinterOutput() { lock (_sync) _machine.Bus.ParallelPort.ClearPrinterOutput(); }
@@ -361,7 +412,8 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
                 _externalFloppyDrives,
                 _parallelDevice,
                 _videoOutputMode,
-                defaultHdfPath);
+                defaultHdfPath,
+                printerProfileId: _printerHost.Profile?.Id);
         }
     }
     public bool ApplyConfiguration(MachineConfiguration configuration)
@@ -385,6 +437,12 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
             _parallelDevice = settings.ParallelDevice;
             _videoOutputMode = settings.VideoOutputMode;
             _externalFloppyDrives = Math.Clamp(settings.ExternalFloppyDrives, 0, MaxExternalFloppyDrives);
+
+            if (settings.PrinterProfileId is { } printerId)
+                _printerHost.SetPrinter(printerId);
+            else if (_printerHost.Profile is not null)
+                _printerHost.SetPrinter(null);
+            _parallelDevice = settings.ParallelDevice;
 
             int connected = ConnectedFloppyDrivesUnsafe();
             for (int drive = connected; drive < Drives; drive++)
@@ -638,6 +696,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
                     : new AmigaMemoryConfiguration(trapdoor, sideFastRam, pcmciaCard);
                 AmigaMachine machine = AmigaMachine.Create(profile, rom, memory);
                 machine.Bus.ParallelPort.Device = _parallelDevice;
+                machine.Bus.SetPrinterCapture(_printerHost.Capture);
                 machine.VideoOutputMode = _videoOutputMode;
                 int highestSavedDrive = -1;
                 for (int drive = 0; drive < Drives; drive++)
@@ -791,6 +850,8 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     /// <summary>Closing writes each drive's unsaved changes. A drive whose file refuses them gets a conflict file; a drive that still fails is logged and the other drive is still written.</summary>
     public void Dispose()
     {
+        _printerHost.Changed -= OnPrinterHostChanged;
+        _printerHost.Dispose();
         SerialSocket.Serve((ISerialMachinePort?)null);
         lock (MediaLocks.Sync)
         lock (_sync)
@@ -824,6 +885,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
             : new AmigaMemoryConfiguration(_trapdoor, _sideFastRam, _pcmciaCard);
         AmigaMachine machine = AmigaMachine.Create(_profile, rom, memory);
         machine.Bus.ParallelPort.Device = _parallelDevice;
+        machine.Bus.SetPrinterCapture(_printerHost.Capture);
         machine.VideoOutputMode = _videoOutputMode;
         machine.Bus.Floppy.ConnectedDrives = ConnectedFloppyDrivesUnsafe();
         if (_hdfImage is not null && machine.Bus.GayleIde is { } ide)

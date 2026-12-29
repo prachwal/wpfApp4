@@ -123,11 +123,60 @@ public sealed class AmigaConfigurationCatalogTests
         Assert.Equal("fast4mRtc", exported.Parameter(AmigaConfigurationCatalog.TrapdoorParam));
         Assert.Equal("1m", exported.Parameter(AmigaConfigurationCatalog.PcmciaParam));
         Assert.Equal("2", exported.Parameter(AmigaConfigurationCatalog.ExternalFloppiesParam));
-        Assert.Equal("printer", exported.Parameter(AmigaConfigurationCatalog.ParallelDeviceParam));
+        Assert.Equal("fx80", exported.Parameter(AmigaConfigurationCatalog.ParallelDeviceParam));
         Assert.Equal("composite", exported.Parameter(AmigaConfigurationCatalog.VideoOutputParam));
 
         MachineConfiguration invalid = config with { BoardKey = "unknown-amiga-board" };
         Assert.False(session.ApplyConfiguration(invalid));
+    }
+
+    [Fact]
+    public void PrinterOptionsRoundTripAndLegacyPrinterMapsToFx80()
+    {
+        AmigaProfile a1200 = AmigaProfile.All.First(p => p.Id == "a1200-pal-2m");
+        MachineConfiguration fx100Config = AmigaConfigurationCatalog.BuildConfiguration(
+            a1200,
+            new AmigaMemoryConfiguration(AmigaTrapdoorModule.None, AmigaZorroFastRamSize.None, AmigaPcmciaCard.None),
+            externalFloppies: 0,
+            AmigaParallelDevice.Printer,
+            AmigaVideoOutputMode.Rgb,
+            defaultHdfPath: null,
+            printerProfileId: "fx100");
+        Assert.Equal("fx100", fx100Config.Parameter(AmigaConfigurationCatalog.ParallelDeviceParam));
+        AmigaResolvedSettings fx100Resolved = AmigaConfigurationCatalog.ToAmigaSettings(fx100Config);
+        Assert.Equal(AmigaParallelDevice.Printer, fx100Resolved.ParallelDevice);
+        Assert.Equal("fx100", fx100Resolved.PrinterProfileId);
+
+        Dictionary<string, string> legacyParams = new(fx100Config.Parameters!, StringComparer.Ordinal)
+        {
+            [AmigaConfigurationCatalog.ParallelDeviceParam] = "printer"
+        };
+        MachineConfiguration legacyConfig = fx100Config with { Parameters = legacyParams };
+        AmigaResolvedSettings legacyResolved = AmigaConfigurationCatalog.ToAmigaSettings(legacyConfig);
+        Assert.Equal(AmigaParallelDevice.Printer, legacyResolved.ParallelDevice);
+        Assert.Equal("fx80", legacyResolved.PrinterProfileId);
+    }
+
+    [Fact]
+    public void ViewModelSidePanelPrinterUpdatesConfigurationAndRestoresWhenPoweredOff()
+    {
+        using AmigaEmulatorSession session = new(new StubLocalization(), () => null);
+        using AmigaViewModel viewModel = new(session, new StubSettings(), new StubLocalization());
+
+        List<string?> changedProps = [];
+        viewModel.PropertyChanged += (_, e) => changedProps.Add(e.PropertyName);
+
+        viewModel.SelectedParallelPortOption = "fx100";
+        Assert.Equal("fx100", session.PrinterProfileId);
+        Assert.Contains(nameof(AmigaViewModel.Configuration), changedProps);
+        Assert.Equal("fx100", viewModel.Configuration.Parameter(AmigaConfigurationCatalog.ParallelDeviceParam));
+
+        MachineConfiguration saved = viewModel.Configuration;
+        using AmigaEmulatorSession session2 = new(new StubLocalization(), () => null);
+        using AmigaViewModel viewModel2 = new(session2, new StubSettings(), new StubLocalization());
+        Assert.True(viewModel2.SetConfiguration(saved));
+        Assert.Equal("fx100", viewModel2.SelectedParallelPortOption);
+        Assert.Equal("fx100", session2.PrinterProfileId);
     }
 
     [Fact]
@@ -180,7 +229,7 @@ public sealed class AmigaConfigurationCatalogTests
 
         viewModel.SelectedParallelDevice = AmigaParallelDevice.Printer;
         viewModel.SelectedVideoOutputMode = AmigaVideoOutputMode.Composite;
-        Assert.Contains("LPT", viewModel.PortsSectionBadge, StringComparison.Ordinal);
+        Assert.Contains("FX-80", viewModel.PortsSectionBadge, StringComparison.Ordinal);
         Assert.Contains("Amiga_Video_CompositeShort", viewModel.PortsSectionBadge, StringComparison.Ordinal);
     }
 
