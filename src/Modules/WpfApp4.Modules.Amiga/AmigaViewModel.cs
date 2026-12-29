@@ -451,13 +451,15 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
         _ = _session.SetExternalFloppyDriveCount(_session.ExternalFloppyDriveCount + 1);
         NotifyDisks();
     }
+    public bool IsDf1Removable => _session.CurrentProfile.BuiltInFloppyDrives < 2;
     [RelayCommand]
     private void RemoveExternalFloppy(int? driveIndex = null)
     {
+        if (driveIndex is { } idx && idx < _session.CurrentProfile.BuiltInFloppyDrives) return;
         int current = _session.ExternalFloppyDriveCount;
         if (current <= 0) return;
-        int target = driveIndex is { } idx && idx >= _session.CurrentProfile.BuiltInFloppyDrives
-            ? Math.Min(current - 1, idx - _session.CurrentProfile.BuiltInFloppyDrives)
+        int target = driveIndex is { } idx2 && idx2 >= _session.CurrentProfile.BuiltInFloppyDrives
+            ? Math.Min(current - 1, idx2 - _session.CurrentProfile.BuiltInFloppyDrives)
             : current - 1;
         _ = _session.SetExternalFloppyDriveCount(Math.Clamp(target, 0, _session.MaxExternalFloppyDrives));
         NotifyDisks();

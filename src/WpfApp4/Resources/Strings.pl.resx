@@ -3591,6 +3591,16 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Amiga_ProfileA1200_Ec030_32M" xml:space="preserve"><value>A1200 PAL AGA (68EC030 42 MHz, 2 MiB Chip + 32 MiB Fast)</value></data>
   <data name="Amiga_ProfileA1200_030_32M" xml:space="preserve"><value>A1200 PAL AGA (68030 50 MHz PMMU, 2 MiB Chip + 32 MiB Fast)</value></data>
   <data name="Amiga_ProfileA500_Ec030_16M" xml:space="preserve"><value>A500 PAL OCS (68EC030 42 MHz, 512 KiB Chip + 16 MiB Fast)</value></data>
+  <data name="Amiga_ProfileA2000A_1M" xml:space="preserve"><value>A2000 Rev A/B PAL OCS (512 KiB Chip + 512 KiB Slow, DF0+DF1, RTC)</value></data>
+  <data name="Amiga_ProfileA2000_1M" xml:space="preserve"><value>A2000 Rev C PAL ECS (1 MiB Chip, DF0+DF1, RTC)</value></data>
+  <data name="Amiga_ProfileA2500_20" xml:space="preserve"><value>A2500/20 PAL ECS (68EC020 A2620, 1 MiB Chip, DF0+DF1, RTC)</value></data>
+  <data name="Amiga_ProfileA2500_30" xml:space="preserve"><value>A2500/30 PAL ECS (68030 A2630, 1 MiB Chip, DF0+DF1, RTC)</value></data>
+  <data name="Amiga_ProfileA3000_16_2M" xml:space="preserve"><value>A3000/16 PAL ECS (68030 14 MHz, 1 MiB Chip + 1 MiB Fast, SCSI)</value></data>
+  <data name="Amiga_ProfileA3000_25_6M" xml:space="preserve"><value>A3000/25 PAL ECS (68030 28 MHz, 2 MiB Chip + 4 MiB Fast, SCSI)</value></data>
+  <data name="Amiga_ProfileA3000_2M_16M" xml:space="preserve"><value>A3000/25 PAL ECS (68030 28 MHz, 2 MiB Chip + 16 MiB Fast, SCSI)</value></data>
+  <data name="Amiga_Port_FloppyDf1" xml:space="preserve"><value>Stacja DF1:</value></data>
+  <data name="Amiga_Port_Scsi" xml:space="preserve"><value>SCSI</value></data>
+  <data name="Amiga_Port_Detail_Db25Scsi" xml:space="preserve"><value>DB-25 (WD33C93A SCSI)</value></data>
   <data name="Amiga_MemoryHeader" xml:space="preserve"><value>Sloty rozszerzeń pamięci</value></data>
   <data name="Amiga_TrapdoorLabel" xml:space="preserve"><value>Gniazdo Trapdoor (klapka dolna)</value></data>
   <data name="Amiga_FastRamLabel" xml:space="preserve"><value>Złącze boczne (Zorro II Fast RAM)</value></data>

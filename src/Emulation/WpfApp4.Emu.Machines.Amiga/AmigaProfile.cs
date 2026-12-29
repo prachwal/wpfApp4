@@ -14,8 +14,10 @@ public sealed record AmigaPortInfo(string Id, string LabelKey, bool IsAvailable,
 public sealed record AmigaProfile(string Id, string DisplayNameKey, int SlowRamBytes, int CpuClockHz,
     int ChipRamSize = AmigaProfile.ChipRamBytes, AmigaChipset Chipset = AmigaChipset.Ocs, bool HasRtc = false,
     bool HasIde = false, M68kCpuModel CpuModel = M68kCpuModel.Mc68000, bool HasPcmcia = false,
-    int BuiltInFloppyDrives = 1, string? DefaultHdfPath = null, int FastRam32Bytes = 0)
+    int BuiltInFloppyDrives = 1, string? DefaultHdfPath = null, int FastRam32Bytes = 0,
+    bool HasScsi = false, bool HasRamsey = false, bool HasA2091 = false)
 {
+    public bool HasHdd => HasIde || HasScsi || HasA2091;
     public const int ChipsetClockHz = 7_093_790;
     public const int ChipRamBytes = 512 * 1024;
     public const int LinesPerFrame = 312;
@@ -46,14 +48,22 @@ public sealed record AmigaProfile(string Id, string DisplayNameKey, int SlowRamB
         new("a1200-pal-2m-hdd", "Amiga_ProfileA1200_2M_Hdd", 0, 14_187_580, 2048 * 1024, AmigaChipset.Aga, HasRtc: false, HasIde: true, CpuModel: M68kCpuModel.Mc68ec020, HasPcmcia: true, DefaultHdfPath: "images/amiga/hdd/workbench-40mb.hdf"),
         new("a1200-pal-2m-ec030-32m", "Amiga_ProfileA1200_Ec030_32M", 0, 42_562_740, 2048 * 1024, AmigaChipset.Aga, HasRtc: true, HasIde: true, CpuModel: M68kCpuModel.Mc68ec030, HasPcmcia: true, FastRam32Bytes: 32 * 1024 * 1024),
         new("a1200-pal-2m-030-32m", "Amiga_ProfileA1200_030_32M", 0, 49_656_530, 2048 * 1024, AmigaChipset.Aga, HasRtc: true, HasIde: true, CpuModel: M68kCpuModel.Mc68030, HasPcmcia: true, FastRam32Bytes: 32 * 1024 * 1024),
-        new("a500-pal-512k-ec030-16m", "Amiga_ProfileA500_Ec030_16M", 0, 42_562_740, 512 * 1024, AmigaChipset.Ocs, HasRtc: true, HasIde: false, CpuModel: M68kCpuModel.Mc68ec030, FastRam32Bytes: 16 * 1024 * 1024)
+        new("a500-pal-512k-ec030-16m", "Amiga_ProfileA500_Ec030_16M", 0, 42_562_740, 512 * 1024, AmigaChipset.Ocs, HasRtc: true, HasIde: false, CpuModel: M68kCpuModel.Mc68ec030, FastRam32Bytes: 16 * 1024 * 1024),
+        new("a2000a-pal-1m", "Amiga_ProfileA2000A_1M", 512 * 1024, 7_093_790, 512 * 1024, AmigaChipset.Ocs, HasRtc: true, BuiltInFloppyDrives: 2),
+        new("a2000-pal-1m", "Amiga_ProfileA2000_1M", 0, 7_093_790, 1024 * 1024, AmigaChipset.Ecs, HasRtc: true, BuiltInFloppyDrives: 2, HasA2091: true),
+        new("a2500-20-pal", "Amiga_ProfileA2500_20", 0, 14_187_580, 1024 * 1024, AmigaChipset.Ecs, HasRtc: true, CpuModel: M68kCpuModel.Mc68ec020, BuiltInFloppyDrives: 2, HasA2091: true),
+        new("a2500-30-pal", "Amiga_ProfileA2500_30", 0, 28_375_160, 1024 * 1024, AmigaChipset.Ecs, HasRtc: true, CpuModel: M68kCpuModel.Mc68030, BuiltInFloppyDrives: 2, HasA2091: true),
+        new("a3000-16-pal-2m", "Amiga_ProfileA3000_16_2M", 0, 14_187_580, 1024 * 1024, AmigaChipset.Ecs, HasRtc: true, CpuModel: M68kCpuModel.Mc68030, BuiltInFloppyDrives: 2, FastRam32Bytes: 1024 * 1024, HasScsi: true, HasRamsey: true),
+        new("a3000-25-pal-2m-4m", "Amiga_ProfileA3000_25_6M", 0, 28_375_160, 2048 * 1024, AmigaChipset.Ecs, HasRtc: true, CpuModel: M68kCpuModel.Mc68030, BuiltInFloppyDrives: 2, FastRam32Bytes: 4 * 1024 * 1024, HasScsi: true, HasRamsey: true),
+        new("a3000-pal-2m-16m", "Amiga_ProfileA3000_2M_16M", 0, 28_375_160, 2048 * 1024, AmigaChipset.Ecs, HasRtc: true, CpuModel: M68kCpuModel.Mc68030, BuiltInFloppyDrives: 2, FastRam32Bytes: 16 * 1024 * 1024, HasScsi: true, HasRamsey: true)
     ];
     public double FramesPerSecond => (double)CpuClockHz / ProfileFrameCycles;
 
     public IReadOnlyList<AmigaPortInfo> GetRearPanelPorts()
     {
         bool isA1000 = Id.StartsWith("a1000-", StringComparison.OrdinalIgnoreCase);
-        bool hasColorComposite = isA1000 || HasIde; // A1000, A600, A1200 have color composite RCA; A500/A500+ are mono.
+        bool isDesktop = isA1000 || BuiltInFloppyDrives >= 2;
+        bool hasColorComposite = isA1000 || HasIde; // A1000, A600, A1200 have color composite RCA; A500/A500+/A2000/A3000 are mono.
         List<AmigaPortInfo> ports =
         [
             new("joy1", "Amiga_Port_Joystick1", true, "Amiga_Port_Detail_Db9"),
@@ -65,10 +75,14 @@ public sealed record AmigaProfile(string Id, string DisplayNameKey, int SlowRamB
             new("parallel", "Amiga_Port_Parallel", true, "Amiga_Port_Detail_Db25Parallel"),
             new("rgb", "Amiga_Port_RgbVideo", true, "Amiga_Port_Detail_Db23Rgb"),
             new("composite", "Amiga_Port_CompositeVideo", true, hasColorComposite ? "Amiga_Port_Detail_RcaColor" : "Amiga_Port_Detail_RcaMono"),
-            new("keyboard", "Amiga_Port_Keyboard", isA1000, isA1000 ? "Amiga_Port_Detail_ExternalKeyboard" : "Amiga_Port_Detail_IntegratedKeyboard")
+            new("keyboard", "Amiga_Port_Keyboard", isDesktop, isDesktop ? "Amiga_Port_Detail_ExternalKeyboard" : "Amiga_Port_Detail_IntegratedKeyboard")
         ];
+        if (BuiltInFloppyDrives >= 2)
+            ports.Add(new("floppy_df1", "Amiga_Port_FloppyDf1", true, "Amiga_Port_Detail_InternalFloppy"));
         if (HasIde)
             ports.Add(new("ide", "Amiga_Port_Ide", true, "Amiga_Port_Detail_Ide44"));
+        if (HasScsi || HasA2091)
+            ports.Add(new("scsi", "Amiga_Port_Scsi", true, "Amiga_Port_Detail_Db25Scsi"));
         if (HasPcmcia)
             ports.Add(new("pcmcia", "Amiga_Port_Pcmcia", true, "Amiga_Port_Detail_Pcmcia"));
         return ports;

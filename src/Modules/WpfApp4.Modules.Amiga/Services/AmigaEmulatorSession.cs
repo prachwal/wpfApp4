@@ -98,7 +98,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
         _logger = logger;
         _useProfileRomLookup = true;
         _findRom = () => FindLocalRom(_profile);
-        _rom = LoadRom(out _hasRom); _machine = AmigaMachine.Create(_profile, _rom);
+        _rom = LoadRom(out _hasRom); _machine = AmigaMachine.Create(_profile, _rom, a2091Rom: LoadA2091Rom(_profile));
         _machine.Bus.Custom.Paula.DynamicRateControlEnabled = true;
         _printerHost = new PrinterHost(PrinterTransport.Centronics, AttachPrinterFromHost);
         _printerHost.Changed += OnPrinterHostChanged;
@@ -113,7 +113,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
         _localization = localization;
         _logger = logger ?? NullLogger.Instance;
         _findRom = findRom ?? throw new ArgumentNullException(nameof(findRom));
-        _rom = LoadRom(out _hasRom); _machine = AmigaMachine.Create(_profile, _rom);
+        _rom = LoadRom(out _hasRom); _machine = AmigaMachine.Create(_profile, _rom, a2091Rom: LoadA2091Rom(_profile));
         _machine.Bus.Custom.Paula.DynamicRateControlEnabled = true;
         _printerHost = new PrinterHost(PrinterTransport.Centronics, AttachPrinterFromHost);
         _printerHost.Changed += OnPrinterHostChanged;
@@ -126,13 +126,27 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     public int FrameHeight => AmigaProfile.Height;
     public int FramesPerSecond => 50;
     public int ClockHz => _profile.CpuClockHz;
-    public string CpuArchitecture => _profile.Chipset switch
+    public string CpuArchitecture
     {
-        AmigaChipset.Aga => "Motorola 68EC020 + AGA custom chips",
-        AmigaChipset.Ecs => "Motorola 68000 + ECS custom chips",
-        _ => "Motorola 68000 + OCS custom chips"
-    };
-    public uint MaximumDebugAddress => AmigaBus.AddressMask;
+        get
+        {
+            string cpu = _profile.CpuModel switch
+            {
+                M68kCpuModel.Mc68030 => "Motorola 68030",
+                M68kCpuModel.Mc68ec030 => "Motorola 68EC030",
+                M68kCpuModel.Mc68ec020 => "Motorola 68EC020",
+                _ => "Motorola 68000"
+            };
+            string chipset = _profile.Chipset switch
+            {
+                AmigaChipset.Aga => "AGA",
+                AmigaChipset.Ecs => "ECS",
+                _ => "OCS"
+            };
+            return $"{cpu} + {chipset} custom chips";
+        }
+    }
+    public uint MaximumDebugAddress => _profile.CpuModel >= M68kCpuModel.Mc68ec030 ? 0xFFFF_FFFFu : AmigaBus.AddressMask;
     public long TotalCycles { get; private set; }
     public bool BreakpointHit { get; private set; }
     public bool HasRom => _hasRom;
@@ -155,10 +169,15 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     public int ReadSamples(Span<short> destination) => Volatile.Read(ref _machine).Bus.Custom.Paula.ReadSamples(destination);
     public void StartWavRecording(string filePath) { lock (_wavLock) _wavRecorder.Start(filePath, SampleRate, 2); }
     public string? StopWavRecording() { lock (_wavLock) return _wavRecorder.Stop(); }
-    public IReadOnlyList<WpfApp4.Emu.Abstractions.Configuration.Machines.RomFileSpec> SystemRomFiles(string profileId) =>
-        profileId == "a1200-pal-2m"
-            ? [new("kickstart", ["amiga/kick31.rom", "amiga/kick40068.A1200", "amiga/amiga-os-310-a1200.rom", "amiga/open-firmware/EmuTOS-1.4/contents/emutos-amiga-rom-1.4/emutos-amiga.rom"])]
-            : [new("kickstart", ["amiga/kick13.rom", "amiga/kick204.rom"])];
+    public IReadOnlyList<WpfApp4.Emu.Abstractions.Configuration.Machines.RomFileSpec> SystemRomFiles(string profileId)
+    {
+        AmigaProfile? profile = AmigaProfile.All.FirstOrDefault(p => p.Id.Equals(profileId, StringComparison.OrdinalIgnoreCase));
+        if (profile?.HasRamsey == true)
+            return [new("kickstart", ["amiga/archive-v39/amiga-os-310-a3000.rom", "amiga/amiga-os-310-a3000.rom", "amiga/kick40068.A3000", "amiga/kick204.rom"])];
+        if (profile?.Chipset == AmigaChipset.Aga)
+            return [new("kickstart", ["amiga/kick31.rom", "amiga/kick40068.A1200", "amiga/amiga-os-310-a1200.rom", "amiga/open-firmware/EmuTOS-1.4/contents/emutos-amiga-rom-1.4/emutos-amiga.rom"])];
+        return [new("kickstart", ["amiga/kick13.rom", "amiga/kick204.rom"])];
+    }
     public bool SystemRomExists(string path) => LocalRomFiles.ExistsInParents(path);
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
     public string SelectedProfileId => _profile.Id;
@@ -230,13 +249,13 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
         string.Join("  ", registers.Where(register => register.Name is "PC" or "SR").Select(static register => $"{register.Name}={register.Value:X8}"));
 
     public string? HdfPath { get { lock (_sync) return _hdfPath; } }
-    public bool IsHdfSupported { get { lock (_sync) return _machine.Bus.GayleIde is not null; } }
+    public bool IsHdfSupported { get { lock (_sync) return _machine.Bus.HardDisk is not null; } }
     public bool IsDefaultHdfAvailable => IsHdfSupported && TryResolveDefaultHdfPath(AmigaConfigurationCatalog.DefaultWorkbenchHdfPath) is not null;
     public bool AttachDefaultHdf()
     {
         lock (_sync)
         {
-            if (_machine.Bus.GayleIde is null) { LastError = _localization.GetString("Amiga_HdfRequiresA600"); return false; }
+            if (_machine.Bus.HardDisk is null) { LastError = _localization.GetString("Amiga_HdfRequiresA600"); return false; }
             if (TryResolveDefaultHdfPath(AmigaConfigurationCatalog.DefaultWorkbenchHdfPath) is not { } fullPath) return false;
             return AttachHdfUnsafe(fullPath);
         }
@@ -252,12 +271,12 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     }
     private bool AttachHdfUnsafe(string filePath)
     {
-        if (_machine.Bus.GayleIde is not { } ide) { LastError = _localization.GetString("Amiga_HdfRequiresA600"); return false; }
+        if (_machine.Bus.HardDisk is not { } disk) { LastError = _localization.GetString("Amiga_HdfRequiresA600"); return false; }
         try
         {
             string full = Path.GetFullPath(filePath);
             byte[] image = File.ReadAllBytes(full);
-            ide.Disk.AttachImage(image);
+            disk.AttachImage(image);
             _hdfPath = full;
             _hdfImage = image;
             LastError = null;
@@ -270,12 +289,12 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     {
         try
         {
-            if (_hdfPath is not null && _hdfImage is not null && _machine.Bus.GayleIde is { Disk.IsDirty: true } ide)
+            if (_hdfPath is not null && _hdfImage is not null && _machine.Bus.HardDisk is { IsDirty: true } disk)
             {
                 File.WriteAllBytes(_hdfPath, _hdfImage);
-                ide.Disk.ClearDirty();
+                disk.ClearDirty();
             }
-            _machine.Bus.GayleIde?.Disk.EjectImage();
+            _machine.Bus.HardDisk?.EjectImage();
             _hdfPath = null;
             _hdfImage = null;
             LastError = null;
@@ -405,7 +424,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
         if (profile is null) return false;
         lock (_sync)
         {
-            if (!profile.HasIde) _ = EjectHdfUnsafe();
+            if (!profile.HasHdd) _ = EjectHdfUnsafe();
             _profile = profile;
             if (!_profile.IsTrapdoorModuleAllowed(_trapdoor)) _trapdoor = AmigaTrapdoorModule.None;
             if (!_profile.IsPcmciaCardAllowed(_pcmciaCard)) _pcmciaCard = AmigaPcmciaCard.None;
@@ -448,7 +467,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
         lock (_sync)
         {
             bool profileChanged = !string.Equals(_profile.Id, settings.Profile.Id, StringComparison.OrdinalIgnoreCase);
-            if (!settings.Profile.HasIde) _ = EjectHdfUnsafe();
+            if (!settings.Profile.HasHdd) _ = EjectHdfUnsafe();
 
             _profile = settings.Profile;
             _trapdoor = settings.Memory.Trapdoor;
@@ -475,7 +494,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
 
             Rebuild();
 
-            if (settings.DefaultHdfPath is { } hdfRel && settings.Profile.HasIde)
+            if (settings.DefaultHdfPath is { } hdfRel && settings.Profile.HasHdd)
             {
                 if (TryResolveDefaultHdfPath(hdfRel) is { } fullPath)
                     _ = AttachHdfUnsafe(fullPath);
@@ -587,7 +606,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
                     : floppy.IsMotorOn(drive) ? DriveActivity.Read : DriveActivity.Idle;
                 slots[drive] = new AmigaUiDiskSlot(_disks[drive].Path, _disks[drive].Writable, floppy.IsDirty(drive), activity);
             }
-            bool hdfSupported = _machine.Bus.GayleIde is not null;
+            bool hdfSupported = _machine.Bus.HardDisk is not null;
             return new AmigaUiStatusSnapshot(
                 _externalFloppyDrives,
                 ConnectedFloppyDrivesUnsafe(),
@@ -756,7 +775,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
                     && pcmciaCard == AmigaPcmciaCard.None
                     ? null
                     : new AmigaMemoryConfiguration(trapdoor, sideFastRam, pcmciaCard);
-                AmigaMachine machine = AmigaMachine.Create(profile, rom, memory);
+                AmigaMachine machine = AmigaMachine.Create(profile, rom, memory, LoadA2091Rom(profile));
                 machine.Bus.ParallelPort.Device = _parallelDevice;
                 machine.Bus.SetPrinterCapture(_printerHost.Capture);
                 machine.VideoOutputMode = _videoOutputMode;
@@ -961,14 +980,14 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
             && _pcmciaCard == AmigaPcmciaCard.None
             ? null
             : new AmigaMemoryConfiguration(_trapdoor, _sideFastRam, _pcmciaCard);
-        AmigaMachine machine = AmigaMachine.Create(_profile, rom, memory);
+        AmigaMachine machine = AmigaMachine.Create(_profile, rom, memory, LoadA2091Rom(_profile));
         machine.Bus.Custom.Paula.DynamicRateControlEnabled = true;
         machine.Bus.ParallelPort.Device = _parallelDevice;
         machine.Bus.SetPrinterCapture(_printerHost.Capture);
         machine.VideoOutputMode = _videoOutputMode;
         machine.Bus.Floppy.ConnectedDrives = ConnectedFloppyDrivesUnsafe();
-        if (_hdfImage is not null && machine.Bus.GayleIde is { } ide)
-            ide.Disk.AttachImage(_hdfImage);
+        if (_hdfImage is not null && machine.Bus.HardDisk is { } hdd)
+            hdd.AttachImage(_hdfImage);
         AmigaFloppy from = _machine.Bus.Floppy, to = machine.Bus.Floppy;
         for (int drive = 0; drive < Drives; drive++)
             if (_disks[drive].Path is not null && from.RawImage(drive) is { } raw)
@@ -1157,13 +1176,15 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     }
     private static string? FindLocalRom(AmigaProfile profile)
     {
-        string[] candidates = profile.Chipset == AmigaChipset.Aga
+        string[] candidates = profile.HasRamsey
+            ? ["kick31-a3000.rom", "amiga-os-310-a3000.rom", "archive-v39/amiga-os-310-a3000.rom", "kick40068.A3000", "archive-v39/kick40068.A3000", "archive-v39/amiga-os-204.rom", "kick204.rom"]
+            : profile.Chipset == AmigaChipset.Aga
             ? ["kick31.rom", "kick40068.A1200", "amiga-os-310-a1200.rom", "archive-v39/kick40068.A1200", "archive-v39/amiga-os-310-a1200.rom", "open-firmware/EmuTOS-1.4/contents/emutos-amiga-rom-1.4/emutos-amiga.rom"]
             : profile.HasIde
-                ? ["archive-v39/kick37350.A600", "archive-v39/amiga-os-205.rom", "kick205.rom", "kick204.rom", "kick13.rom"]
+                ? ["archive-v39/kick37350.A600", "archive-v39/amiga-os-205.rom", "kick205.rom", "archive-v39/amiga-os-204.rom", "kick204.rom", "kick13.rom"]
                 : profile.Chipset == AmigaChipset.Ecs
-                    ? ["kick204.rom", "archive-v39/amiga-os-204.rom", "kick13.rom"]
-                    : ["kick13.rom", "kick204.rom"];
+                    ? ["archive-v39/amiga-os-204.rom", "kick204.rom", "kick13.rom"]
+                    : ["kick13.rom", "archive-v39/amiga-os-204.rom", "kick204.rom"];
         DirectoryInfo? directory = new(AppContext.BaseDirectory);
         while (directory is not null)
         {
@@ -1174,6 +1195,26 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
             }
             directory = directory.Parent;
         }
+        return null;
+    }
+    private static byte[]? LoadA2091Rom(AmigaProfile profile)
+    {
+        if (!profile.HasA2091) return null;
+        try
+        {
+            DirectoryInfo? directory = new(AppContext.BaseDirectory);
+            while (directory is not null)
+            {
+                string dir = Path.Combine(directory.FullName, "roms", "amiga", "a2091");
+                string u13 = Path.Combine(dir, "a2091PDMA-07.U13");
+                string u12 = Path.Combine(dir, "a2091PDMA-07.U12");
+                if (File.Exists(u13) && File.Exists(u12))
+                    return AmigaA2091Card.InterleaveU13U12(File.ReadAllBytes(u13), File.ReadAllBytes(u12));
+                directory = directory.Parent;
+            }
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
         return null;
     }
 }

@@ -29,11 +29,11 @@ public sealed class AmigaMachine : IMachineFrameDisplay
     public (int Width, int Height) FrameSize => (AmigaProfile.Width, AmigaProfile.Height);
     public AmigaVideoOutputMode VideoOutputMode { get; set; } = AmigaVideoOutputMode.Rgb;
 
-    public static AmigaMachine Create(AmigaProfile profile, byte[] rom, AmigaMemoryConfiguration? memory = null)
+    public static AmigaMachine Create(AmigaProfile profile, byte[] rom, AmigaMemoryConfiguration? memory = null, byte[]? a2091Rom = null)
     {
         ArgumentNullException.ThrowIfNull(profile); ArgumentNullException.ThrowIfNull(rom);
         AmigaDenise denise = new(); AmigaCustomChips custom = new(denise); AmigaCia8520 ciaA = new(); AmigaCia8520 ciaB = new();
-        AmigaBus bus = new(rom, profile, custom, ciaA, ciaB, memory);
+        AmigaBus bus = new(rom, profile, custom, ciaA, ciaB, memory, a2091Rom);
         Cpu68000 cpu = profile.CpuModel switch
         {
             M68kCpuModel.Mc68030 or M68kCpuModel.Mc68ec030 => new Cpu68030(bus, profile.CpuModel),

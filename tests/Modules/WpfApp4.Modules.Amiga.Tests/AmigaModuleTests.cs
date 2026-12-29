@@ -1210,7 +1210,7 @@ public sealed class AmigaModuleTests
     private static readonly AmigaPcmciaCard[] A1200PcmciaOptions =
         [AmigaPcmciaCard.None, AmigaPcmciaCard.Sram1M, AmigaPcmciaCard.Sram2M, AmigaPcmciaCard.Sram4M];
     private static readonly string[] ProfileIds =
-        ["a500-pal-512k", "a500-pal-1m", "a1000-pal-512k", "a500plus-pal-1m", "a500plus-pal-2m", "a600-pal-2m", "a600-pal-2m-hdd", "a1200-pal-2m", "a1200-pal-2m-hdd", "a1200-pal-2m-ec030-32m", "a1200-pal-2m-030-32m", "a500-pal-512k-ec030-16m"];
+        ["a500-pal-512k", "a500-pal-1m", "a1000-pal-512k", "a500plus-pal-1m", "a500plus-pal-2m", "a600-pal-2m", "a600-pal-2m-hdd", "a1200-pal-2m", "a1200-pal-2m-hdd", "a1200-pal-2m-ec030-32m", "a1200-pal-2m-030-32m", "a500-pal-512k-ec030-16m", "a2000a-pal-1m", "a2000-pal-1m", "a2500-20-pal", "a2500-30-pal", "a3000-16-pal-2m", "a3000-25-pal-2m-4m", "a3000-pal-2m-16m"];
 
     private sealed class StubLocalization : ILocalizationService
     {

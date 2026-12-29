@@ -31,8 +31,12 @@ public sealed class AmigaProfileDefaultsTests
     }
 
     [Fact]
-    public void AllProfilesDefaultToOneBuiltInFloppyDrive()
+    public void AllProfilesHaveExpectedBuiltInFloppyDriveCount()
     {
-        Assert.All(AmigaProfile.All, profile => Assert.Equal(1, profile.BuiltInFloppyDrives));
+        Assert.All(AmigaProfile.All, profile =>
+        {
+            int expected = profile.Id is "a2000a-pal-1m" or "a2000-pal-1m" or "a2500-20-pal" or "a2500-30-pal" or "a3000-16-pal-2m" or "a3000-25-pal-2m-4m" or "a3000-pal-2m-16m" ? 2 : 1;
+            Assert.Equal(expected, profile.BuiltInFloppyDrives);
+        });
     }
 }
