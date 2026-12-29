@@ -305,7 +305,7 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
     {
         address &= AddressMask;
         if ((address & 1) != 0) { _busError = true; return 0xFFFF; }
-        if (_ide is not null && (address == AmigaGayleIde.IdeStart || address == AmigaGayleIde.IdeStart + 0x2000))
+        if (_ide is not null && IsIdeDataPort(address))
             return _ide.ReadDataWord();
         byte hi = ReadByteCore(address, out bool chipA);
         byte lo = ReadByteCore((address + 1) & AddressMask, out bool chipB);
@@ -333,7 +333,7 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
     {
         address &= AddressMask;
         if ((address & 1) != 0) { _busError = true; return; }
-        if (_ide is not null && (address == AmigaGayleIde.IdeStart || address == AmigaGayleIde.IdeStart + 0x2000))
+        if (_ide is not null && IsIdeDataPort(address))
         { _ide.WriteDataWord(value); return; }
         if (IsCustomSpace(address))
         { _chipBusAccessCount++; Custom.WriteRegister((ushort)(address & 0x1FE), value); return; }
@@ -416,6 +416,9 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
         }
         _ide?.WriteByte(address, value);
     }
+    private static bool IsIdeDataPort(uint address) =>
+        address is AmigaGayleIde.IdeStart or (AmigaGayleIde.IdeStart + 2)
+            or (AmigaGayleIde.IdeStart + 0x2000) or (AmigaGayleIde.IdeStart + 0x2002);
     // A12 low selects CIA-A on the odd bytes, A13 low CIA-B on the even ones; A8-A11 are the register.
     private bool TryCia(uint address, out AmigaCia8520 cia, out int register)
     {

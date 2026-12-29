@@ -56,23 +56,27 @@ public sealed class AmigaGayleIde
     {
         uint offset = address & 0xFFFF;
         if (offset < 0x4000) offset &= 0x1FFF;
+        uint reg = offset < 0x2000 ? offset & ~3u : offset;
         return offset switch
         {
             0x0000 => (byte)(ReadDataWord() >> 8),
             0x0001 => (byte)ReadDataWord(),
-            0x0006 or 0x0007 => _error,
-            0x000A or 0x000B => _sectorCount,
-            0x000E or 0x000F => _sectorNumber,
-            0x0012 or 0x0013 => _cylinderLow,
-            0x0016 or 0x0017 => _cylinderHigh,
-            0x001A or 0x001B => _driveHead,
-            0x001E or 0x001F => ReadStatus(clearIrq: true),
-            0x101A or 0x101B => ReadStatus(clearIrq: false),
-            0x8000 => (byte)(_gayleIntReq & IntIdeBit),
-            0x9000 => _gayleIntReq,
-            0xA000 => _gayleIntEna,
-            0xB000 => _gayleConfig,
-            _ => 0xFF
+            _ => reg switch
+            {
+                0x0004 => _error,
+                0x0008 => _sectorCount,
+                0x000C => _sectorNumber,
+                0x0010 => _cylinderLow,
+                0x0014 => _cylinderHigh,
+                0x0018 => _driveHead,
+                0x001C => ReadStatus(clearIrq: true),
+                0x1018 => ReadStatus(clearIrq: false),
+                0x8000 => (byte)(_gayleIntReq & IntIdeBit),
+                0x9000 => _gayleIntReq,
+                0xA000 => _gayleIntEna,
+                0xB000 => _gayleConfig,
+                _ => 0xFF
+            }
         };
     }
 
@@ -80,16 +84,17 @@ public sealed class AmigaGayleIde
     {
         uint offset = address & 0xFFFF;
         if (offset < 0x4000) offset &= 0x1FFF;
-        switch (offset)
+        uint reg = offset < 0x2000 ? offset & ~3u : offset;
+        switch (reg)
         {
-            case 0x0006 or 0x0007: _features = value; break;
-            case 0x000A or 0x000B: _sectorCount = value; break;
-            case 0x000E or 0x000F: _sectorNumber = value; break;
-            case 0x0012 or 0x0013: _cylinderLow = value; break;
-            case 0x0016 or 0x0017: _cylinderHigh = value; break;
-            case 0x001A or 0x001B: _driveHead = value; break;
-            case 0x001E or 0x001F: ExecuteCommand(value); break;
-            case 0x101A or 0x101B:
+            case 0x0004: _features = value; break;
+            case 0x0008: _sectorCount = value; break;
+            case 0x000C: _sectorNumber = value; break;
+            case 0x0010: _cylinderLow = value; break;
+            case 0x0014: _cylinderHigh = value; break;
+            case 0x0018: _driveHead = value; break;
+            case 0x001C: ExecuteCommand(value); break;
+            case 0x1018:
                 if ((_deviceControl & 0x04) != 0 && (value & 0x04) == 0) ResetTaskFile();
                 _deviceControl = value;
                 break;
@@ -346,8 +351,9 @@ public sealed class AmigaGayleIde
     private void PutWord(int wordIndex, ushort value)
     {
         int i = wordIndex * 2;
-        _sectorBuffer[i] = (byte)(value >> 8);
-        _sectorBuffer[i + 1] = (byte)value;
+        // Amiga scsi.device byte-swaps ATA IDENTIFY numeric words after reading via the 16-bit Gayle data port.
+        _sectorBuffer[i] = (byte)value;
+        _sectorBuffer[i + 1] = (byte)(value >> 8);
     }
 
     private void PutAscii(int wordIndex, int byteLength, string text)
