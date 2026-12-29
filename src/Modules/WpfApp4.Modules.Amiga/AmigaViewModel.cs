@@ -27,6 +27,9 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
     private string? _attemptedDiskPath;
     private string? _portsProfileId;
     private string? _portsCultureName;
+    private AmigaUiStatusSnapshot? _uiStatus;
+    private string? _uiStatusCultureName;
+    private AmigaUiStatusSnapshot UiStatus => _uiStatus ??= _session.GetUiStatusSnapshot();
     private IReadOnlyList<AmigaPortDisplayItem> _rearPanelPorts = [];
     private readonly WinMmPcmPlayer _audioPlayer;
     public SerialPortViewModel Serial { get; }
@@ -453,30 +456,30 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
         _ = _session.SetExternalFloppyDriveCount(Math.Clamp(target, 0, _session.MaxExternalFloppyDrives));
         NotifyDisks();
     }
-    public bool IsDf1Visible => _session.ConnectedFloppyDrives > 1;
-    public bool IsDf2Visible => _session.ConnectedFloppyDrives > 2;
-    public bool IsDf3Visible => _session.ConnectedFloppyDrives > 3;
-    public bool IsDf0Inserted => _session.DiskPath(0) is not null;
-    public bool IsDf1Inserted => _session.DiskPath(1) is not null;
-    public bool IsDf2Inserted => _session.DiskPath(2) is not null;
-    public bool IsDf3Inserted => _session.DiskPath(3) is not null;
-    public bool IsDf0Unsaved => _session.DiskDrives[0].UnsavedChanges;
-    public bool IsDf1Unsaved => _session.DiskDrives[1].UnsavedChanges;
-    public bool IsDf2Unsaved => _session.DiskDrives[2].UnsavedChanges;
-    public bool IsDf3Unsaved => _session.DiskDrives[3].UnsavedChanges;
-    public DriveActivity Df0Activity => IsPoweredOn ? _session.GetFloppyActivity(0) : DriveActivity.Idle;
-    public DriveActivity Df1Activity => IsPoweredOn ? _session.GetFloppyActivity(1) : DriveActivity.Idle;
-    public DriveActivity Df2Activity => IsPoweredOn ? _session.GetFloppyActivity(2) : DriveActivity.Idle;
-    public DriveActivity Df3Activity => IsPoweredOn ? _session.GetFloppyActivity(3) : DriveActivity.Idle;
+    public bool IsDf1Visible => UiStatus.ConnectedFloppyDrives > 1;
+    public bool IsDf2Visible => UiStatus.ConnectedFloppyDrives > 2;
+    public bool IsDf3Visible => UiStatus.ConnectedFloppyDrives > 3;
+    public bool IsDf0Inserted => UiStatus.Disks[0].Path is not null;
+    public bool IsDf1Inserted => UiStatus.Disks[1].Path is not null;
+    public bool IsDf2Inserted => UiStatus.Disks[2].Path is not null;
+    public bool IsDf3Inserted => UiStatus.Disks[3].Path is not null;
+    public bool IsDf0Unsaved => UiStatus.Disks[0].UnsavedChanges;
+    public bool IsDf1Unsaved => UiStatus.Disks[1].UnsavedChanges;
+    public bool IsDf2Unsaved => UiStatus.Disks[2].UnsavedChanges;
+    public bool IsDf3Unsaved => UiStatus.Disks[3].UnsavedChanges;
+    public DriveActivity Df0Activity => IsPoweredOn ? UiStatus.Disks[0].Activity : DriveActivity.Idle;
+    public DriveActivity Df1Activity => IsPoweredOn ? UiStatus.Disks[1].Activity : DriveActivity.Idle;
+    public DriveActivity Df2Activity => IsPoweredOn ? UiStatus.Disks[2].Activity : DriveActivity.Idle;
+    public DriveActivity Df3Activity => IsPoweredOn ? UiStatus.Disks[3].Activity : DriveActivity.Idle;
     public bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire) =>
         _session.SetJoystick(port, up, down, left, right, fire);
     public string Df0Label => Loc.Format("Amiga_DriveLabel", 0, DriveName(0));
     public string Df1Label => Loc.Format("Amiga_DriveLabel", 1, DriveName(1));
     public string Df2Label => Loc.Format("Amiga_DriveLabel", 2, DriveName(2));
     public string Df3Label => Loc.Format("Amiga_DriveLabel", 3, DriveName(3));
-    public string? MediaError => _session.LastError == MediaInUseException.MessageKey && _attemptedDiskPath is { } path
-        ? MediaInUseException.Describe(_session.LastError, path, _localization)
-        : _session.LastError;
+    public string? MediaError => UiStatus.LastError == MediaInUseException.MessageKey && _attemptedDiskPath is { } path
+        ? MediaInUseException.Describe(UiStatus.LastError, path, _localization)
+        : UiStatus.LastError;
     public override EmulatorRuntimeStatus GetStatus() => base.GetStatus() with { MountedDiskPath = _session.MountedDiskPath };
 
     // Ticks cover running, state loads, profile and power changes, and the language change.
@@ -489,8 +492,6 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
             NotifyPorts();
             NotifySummary();
         }
-        if (IsPrinterSelected)
-            OnPropertyChanged(nameof(PrinterOutput));
     }
 
     protected override void OnProfileSelected()
@@ -543,11 +544,11 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
         return result;
     }
 
-    public bool IsHdfSupported => _session.IsHdfSupported;
-    public bool IsHdfInserted => _session.HdfPath is not null;
-    public bool IsDefaultHdfAvailable => _session.IsDefaultHdfAvailable;
+    public bool IsHdfSupported => UiStatus.IsHdfSupported;
+    public bool IsHdfInserted => UiStatus.HdfPath is not null;
+    public bool IsDefaultHdfAvailable => UiStatus.IsDefaultHdfAvailable;
     public bool ShowAttachDefaultHdfButton => IsDefaultHdfAvailable && !IsHdfInserted;
-    public string HdfLabel => _session.HdfPath is { } path ? Path.GetFileName(path) : Loc.GetString("Amiga_NoDisk");
+    public string HdfLabel => UiStatus.HdfPath is { } path ? Path.GetFileName(path) : Loc.GetString("Amiga_NoDisk");
     [RelayCommand] private void AttachDefaultHdf()
     {
         _ = _session.AttachDefaultHdf();
@@ -590,8 +591,9 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
 
     private string DriveName(int drive)
     {
-        if (_session.DiskPath(drive) is not { } path) return Loc.GetString("Amiga_NoDisk");
-        return Path.GetFileName(path) + (_session.DiskDrives[drive].UnsavedChanges ? Loc.GetString("Amiga_Unsaved") : string.Empty);
+        AmigaUiDiskSlot slot = UiStatus.Disks[drive];
+        if (slot.Path is not { } path) return Loc.GetString("Amiga_NoDisk");
+        return Path.GetFileName(path) + (slot.UnsavedChanges ? Loc.GetString("Amiga_Unsaved") : string.Empty);
     }
 
     private void NotifyPorts()
@@ -620,23 +622,65 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
 
     private void NotifyDisks()
     {
-        OnPropertyChanged(nameof(ExternalFloppyDriveOptions)); OnPropertyChanged(nameof(SelectedExternalFloppyDrives));
-        OnPropertyChanged(nameof(CanAddExternalFloppy)); OnPropertyChanged(nameof(AddExternalFloppyButtonText));
-        AddExternalFloppyCommand.NotifyCanExecuteChanged();
-        OnPropertyChanged(nameof(IsDf1Visible)); OnPropertyChanged(nameof(IsDf2Visible)); OnPropertyChanged(nameof(IsDf3Visible));
-        OnPropertyChanged(nameof(IsDf0Inserted)); OnPropertyChanged(nameof(IsDf1Inserted));
-        OnPropertyChanged(nameof(IsDf2Inserted)); OnPropertyChanged(nameof(IsDf3Inserted));
-        OnPropertyChanged(nameof(IsDf0Unsaved)); OnPropertyChanged(nameof(IsDf1Unsaved));
-        OnPropertyChanged(nameof(IsDf2Unsaved)); OnPropertyChanged(nameof(IsDf3Unsaved));
-        OnPropertyChanged(nameof(Df0Activity)); OnPropertyChanged(nameof(Df1Activity));
-        OnPropertyChanged(nameof(Df2Activity)); OnPropertyChanged(nameof(Df3Activity));
-        OnPropertyChanged(nameof(Df0Label)); OnPropertyChanged(nameof(Df1Label));
-        OnPropertyChanged(nameof(Df2Label)); OnPropertyChanged(nameof(Df3Label));
-        OnPropertyChanged(nameof(IsHdfSupported)); OnPropertyChanged(nameof(IsHdfInserted));
-        OnPropertyChanged(nameof(IsDefaultHdfAvailable)); OnPropertyChanged(nameof(ShowAttachDefaultHdfButton));
-        OnPropertyChanged(nameof(HdfLabel));
-        OnPropertyChanged(nameof(DrivesSectionBadge));
-        OnPropertyChanged(nameof(MediaError));
+        AmigaUiStatusSnapshot? prev = _uiStatus;
+        AmigaUiStatusSnapshot next = _session.GetUiStatusSnapshot();
+        string cultureName = _localization.CurrentCulture.Name;
+        bool force = prev is null || _uiStatusCultureName != cultureName;
+        _uiStatus = next;
+        _uiStatusCultureName = cultureName;
+
+        bool extChanged = force || prev!.ExternalFloppyDriveCount != next.ExternalFloppyDriveCount;
+        bool connectedChanged = force || prev!.ConnectedFloppyDrives != next.ConnectedFloppyDrives;
+        bool hdfChanged = force || prev!.IsHdfSupported != next.IsHdfSupported || prev.HdfPath != next.HdfPath || prev.IsDefaultHdfAvailable != next.IsDefaultHdfAvailable;
+        bool anyDiskChanged = force;
+
+        if (extChanged)
+        {
+            OnPropertyChanged(nameof(ExternalFloppyDriveOptions));
+            OnPropertyChanged(nameof(SelectedExternalFloppyDrives));
+            OnPropertyChanged(nameof(CanAddExternalFloppy));
+            OnPropertyChanged(nameof(AddExternalFloppyButtonText));
+            AddExternalFloppyCommand.NotifyCanExecuteChanged();
+        }
+        if (connectedChanged)
+        {
+            OnPropertyChanged(nameof(IsDf1Visible));
+            OnPropertyChanged(nameof(IsDf2Visible));
+            OnPropertyChanged(nameof(IsDf3Visible));
+        }
+
+        for (int i = 0; i < 4; i++)
+        {
+            AmigaUiDiskSlot? p = prev?.Disks[i];
+            AmigaUiDiskSlot n = next.Disks[i];
+            bool pathChanged = force || p!.Path != n.Path;
+            bool unsavedChanged = force || p!.UnsavedChanges != n.UnsavedChanges;
+            bool activityChanged = force || p!.Activity != n.Activity;
+            if (pathChanged)
+            {
+                anyDiskChanged = true;
+                OnPropertyChanged(i switch { 0 => nameof(IsDf0Inserted), 1 => nameof(IsDf1Inserted), 2 => nameof(IsDf2Inserted), _ => nameof(IsDf3Inserted) });
+            }
+            if (unsavedChanged)
+                OnPropertyChanged(i switch { 0 => nameof(IsDf0Unsaved), 1 => nameof(IsDf1Unsaved), 2 => nameof(IsDf2Unsaved), _ => nameof(IsDf3Unsaved) });
+            if (activityChanged)
+                OnPropertyChanged(i switch { 0 => nameof(Df0Activity), 1 => nameof(Df1Activity), 2 => nameof(Df2Activity), _ => nameof(Df3Activity) });
+            if (pathChanged || unsavedChanged)
+                OnPropertyChanged(i switch { 0 => nameof(Df0Label), 1 => nameof(Df1Label), 2 => nameof(Df2Label), _ => nameof(Df3Label) });
+        }
+
+        if (hdfChanged)
+        {
+            OnPropertyChanged(nameof(IsHdfSupported));
+            OnPropertyChanged(nameof(IsHdfInserted));
+            OnPropertyChanged(nameof(IsDefaultHdfAvailable));
+            OnPropertyChanged(nameof(ShowAttachDefaultHdfButton));
+            OnPropertyChanged(nameof(HdfLabel));
+        }
+        if (connectedChanged || anyDiskChanged || hdfChanged)
+            OnPropertyChanged(nameof(DrivesSectionBadge));
+        if (force || prev!.LastError != next.LastError)
+            OnPropertyChanged(nameof(MediaError));
     }
 
     private static string TrapdoorLabelKey(AmigaTrapdoorModule module) => module switch

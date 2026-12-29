@@ -31,6 +31,16 @@ public sealed record AmigaSaveState(int Version, string ProfileId, long TotalCyc
 /// Scoped A500 session. Guest execution is disabled until a local Kickstart ROM is found. DF0 and DF1 hold ADF files; the
 /// machine's floppy keeps the bytes, and the session keeps the file and what it last saw of it (<see cref="DiskSlot"/>).
 /// </summary>
+public sealed record AmigaUiDiskSlot(string? Path, bool Writable, bool UnsavedChanges, DriveActivity Activity);
+public sealed record AmigaUiStatusSnapshot(
+    int ExternalFloppyDriveCount,
+    int ConnectedFloppyDrives,
+    AmigaUiDiskSlot[] Disks,
+    bool IsHdfSupported,
+    string? HdfPath,
+    bool IsDefaultHdfAvailable,
+    string? LastError);
+
 public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMediaHolder, IEmulatorDiskDrives, IWavRecordingSession, IStereoAudioStreamSource, IEmulatorPrinterNotifications, IDisposable
 {
     private const int SaveStateVersion = 1;
@@ -43,6 +53,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     private readonly Lock _frameLock = new();
     private readonly uint[] _frontBuffer = new uint[AmigaProfile.Width * AmigaProfile.Height];
     private long _publishedFrameVersion;
+    private volatile bool _guestPointerDrawn;
     private readonly HashSet<uint> _breakpoints = [];
     private readonly bool _useProfileRomLookup;
     private readonly Func<string?> _findRom;
@@ -360,6 +371,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
             _videoOutputMode = mode;
             _machine.VideoOutputMode = mode;
             _frameVersion++;
+            PublishFrontFrameUnsafe();
         }
     }
     public bool IsPcmciaSupported => _profile.HasPcmcia;
@@ -476,7 +488,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
         return true;
     }
     public void PowerCycle() { lock (_sync) Rebuild(); }
-    public void Reset() { lock (_sync) { _machine.Reset(); _queuedMouseX = _queuedMouseY = 0; TotalCycles = 0; BreakpointHit = false; _frameVersion++; } }
+    public void Reset() { lock (_sync) { _machine.Reset(); _queuedMouseX = _queuedMouseY = 0; TotalCycles = 0; BreakpointHit = false; _frameVersion++; PublishFrontFrameUnsafe(); } }
     public bool StepFrame()
     {
         lock (_sync)
@@ -522,6 +534,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     public void StepInstruction() { lock (_sync) { ServeSerialUnsafe(); if (!_hasRom) return; TotalCycles += _machine.Machine.RunInstruction(); _frameVersion++; PublishFrontFrameUnsafe(); } }
     private void PublishFrontFrameUnsafe()
     {
+        _guestPointerDrawn = _machine.Bus.Custom.Denise.SpriteDrawn(0);
         lock (_frameLock)
         {
             _machine.CopyFrameTo(_frontBuffer);
@@ -558,7 +571,33 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     public void SetKey(byte code, bool down) { lock (_sync) _machine.Bus.Keyboard.SetKey(code, down); }
     public void ReleaseKeys() { lock (_sync) _machine.Bus.Keyboard.ReleaseAll(); }
     /// <summary>The guest pointer is sprite 0 (Workbench): once it has been drawn, the host pointer is hidden over the screen.</summary>
-    public bool GuestPointerDrawn { get { lock (_sync) return _machine.Bus.Custom.Denise.SpriteDrawn(0); } }
+    public bool GuestPointerDrawn => _guestPointerDrawn;
+
+    /// <summary>Captures all disk/HDF UI status under a single <c>_sync</c> acquisition.</summary>
+    public AmigaUiStatusSnapshot GetUiStatusSnapshot()
+    {
+        lock (_sync)
+        {
+            AmigaFloppy floppy = _machine.Bus.Floppy;
+            var slots = new AmigaUiDiskSlot[Drives];
+            for (int drive = 0; drive < Drives; drive++)
+            {
+                DriveActivity activity = floppy.ConsumeWriteActivity(drive)
+                    ? DriveActivity.Write
+                    : floppy.IsMotorOn(drive) ? DriveActivity.Read : DriveActivity.Idle;
+                slots[drive] = new AmigaUiDiskSlot(_disks[drive].Path, _disks[drive].Writable, floppy.IsDirty(drive), activity);
+            }
+            bool hdfSupported = _machine.Bus.GayleIde is not null;
+            return new AmigaUiStatusSnapshot(
+                _externalFloppyDrives,
+                ConnectedFloppyDrivesUnsafe(),
+                slots,
+                hdfSupported,
+                _hdfPath,
+                hdfSupported && TryResolveDefaultHdfPath(AmigaConfigurationCatalog.DefaultWorkbenchHdfPath) is not null,
+                LastError);
+        }
+    }
 
     public bool SetMouse(int deltaX, int deltaY, bool leftButton, bool rightButton = false)
     {
