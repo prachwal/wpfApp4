@@ -68,7 +68,7 @@ public partial class Cpu68000
                 ? _dataAddress[8 + register] - amount
                 : _dataAddress[8 + register] + amount;
             if (register == 7) SyncStackPointer();
-            cycles = 8;
+            cycles = Is68020 ? 4 : 8;
             return true;
         }
 
@@ -78,7 +78,8 @@ public partial class Cpu68000
         if (_exceptionCycles != exceptionCyclesAtEntry) { cycles = (size == 4 ? 0 : 4) + EffectiveAddressCycles(mode, register, size); return true; }
         var result = subtract ? Subtract(old, amount, 0, size, true) : Add(old, amount, 0, size, true);
         WriteEaOnce(mode, register, size, result, address);
-        cycles = mode == 0 ? (size == 4 ? 8 : 4) : (size == 4 ? 12 : 8) + EffectiveAddressCycles(mode, register, size);
+        var longSize = !Is68020 && size == 4;
+        cycles = mode == 0 ? (longSize ? 8 : 4) : (longSize ? 12 : 8) + EffectiveAddressCyclesForCpu(mode, register, size);
         return true;
     }
 
@@ -96,7 +97,7 @@ public partial class Cpu68000
         var eaMode = (opcode >> 3) & 7;
         var eaRegister = opcode & 7;
         if (eaMode != 1 && !IsDataSource(eaMode, eaRegister)) { cycles = 0; return false; }
-        var baseCycles = top == 11 ? 6 : size == 4 && eaMode is not (0 or 1) && !(eaMode == 7 && eaRegister == 4) ? 6 : 8;
+        var baseCycles = Is68020 ? 4 : top == 11 ? 6 : size == 4 && eaMode is not (0 or 1) && !(eaMode == 7 && eaRegister == 4) ? 6 : 8;
         var exceptionCyclesAtEntry = _exceptionCycles;
         var source = ReadEffectiveAddress(eaMode, eaRegister, size);
         if (_exceptionCycles != exceptionCyclesAtEntry)
@@ -120,7 +121,7 @@ public partial class Cpu68000
             _dataAddress[8 + destination] += source;
         }
         if (top != 11 && destination == 7) SyncStackPointer();
-        cycles = baseCycles + EffectiveAddressCycles(eaMode, eaRegister, size);
+        cycles = baseCycles + EffectiveAddressCyclesForCpu(eaMode, eaRegister, size);
         return true;
     }
 

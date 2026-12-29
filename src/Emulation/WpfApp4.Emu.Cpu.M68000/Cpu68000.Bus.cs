@@ -3,15 +3,24 @@ using WpfApp4.Emu.Abstractions;
 
 namespace WpfApp4.Emu.Cpu.M68000;
 
+/// <summary>Optional 32-bit big-endian bus fast-path for 68EC020 aligned Chip RAM and I-cache line fills.</summary>
+public interface IM68k32BitBus : IM68kBus
+{
+    uint ReadLongBigEndian(uint address, M68kFunctionCode functionCode);
+    void WriteLongBigEndian(uint address, uint value, M68kFunctionCode functionCode);
+}
+
 public partial class Cpu68000
 {
     internal ushort FetchExtensionWord()
     {
         var value = _ird;
         _ird = _irc;
+        _irdHitCache = _ircHitCache;
         _pc = (_pc + 2) & 0x00FF_FFFF;
         _exceptionReturnPc = _pc;
         _irc = ReadProgramWord((_pc + 2) & 0x00FF_FFFF);
+        _ircHitCache = _lastProgramFetchHitCache;
         return value;
     }
     internal uint FetchExtensionLong() => ((uint)FetchExtensionWord() << 16) | FetchExtensionWord();
@@ -35,6 +44,23 @@ public partial class Cpu68000
             }
             _lastProgramFetchHitCache = false;
             var exceptionCyclesAtEntry = _exceptionCycles;
+            if ((_cacr & CacrFreeze) == 0 && _m68k32BitBus is not null)
+            {
+                var line = _m68k32BitBus.ReadLongBigEndian(tag, fc);
+                CheckBusError(tag, false, fc);
+                if (!_shutdown && _exceptionCycles == exceptionCyclesAtEntry)
+                {
+                    var icacheData = _icacheData!;
+                    var baseSlot = index << 1;
+                    var hi = (ushort)(line >> 16);
+                    var lo = (ushort)line;
+                    icacheData[baseSlot] = hi;
+                    icacheData[baseSlot | 1] = lo;
+                    icacheTags[index] = tag;
+                    return (address & 2) == 0 ? hi : lo;
+                }
+                return 0;
+            }
             var value = ReadProgramWordFromBus(address, fc);
             if ((_cacr & CacrFreeze) == 0 && !_shutdown && _exceptionCycles == exceptionCyclesAtEntry)
             {
@@ -128,6 +154,17 @@ public partial class Cpu68000
 
     internal uint ReadLong(uint address, M68kFunctionCode? functionCode = null)
     {
+        if (_m68k32BitBus is not null)
+        {
+            var masked = address & 0x00FF_FFFF;
+            if ((masked & 3) == 0)
+            {
+                var fc = functionCode ?? CurrentDataFunctionCode;
+                var value = _m68k32BitBus.ReadLongBigEndian(masked, fc);
+                CheckBusError(masked, false, fc);
+                return value;
+            }
+        }
         var exceptionCycles = _exceptionCycles;
         var high = ReadWord(address, functionCode);
         if (_shutdown || _exceptionCycles != exceptionCycles) return 0;
@@ -137,6 +174,17 @@ public partial class Cpu68000
     private uint ReadLongPreDecrement(uint address)
     {
         if (!Is68020 && (address & 1) != 0) { RaiseAddressError(address, false, CurrentDataFunctionCode); return 0; }
+        if (_m68k32BitBus is not null)
+        {
+            var masked = address & 0x00FF_FFFF;
+            if ((masked & 3) == 0)
+            {
+                var fc = CurrentDataFunctionCode;
+                var value = _m68k32BitBus.ReadLongBigEndian(masked, fc);
+                CheckBusError(masked, false, fc);
+                return value;
+            }
+        }
         var exceptionCycles = _exceptionCycles;
         var low = ReadWord((address + 2) & 0x00FF_FFFF);
         if (_shutdown || _exceptionCycles != exceptionCycles) return 0;
@@ -146,6 +194,17 @@ public partial class Cpu68000
 
     internal void WriteLong(uint address, uint value, M68kFunctionCode? functionCode = null)
     {
+        if (_m68k32BitBus is not null)
+        {
+            var masked = address & 0x00FF_FFFF;
+            if ((masked & 3) == 0)
+            {
+                var fc = functionCode ?? CurrentDataFunctionCode;
+                _m68k32BitBus.WriteLongBigEndian(masked, value, fc);
+                CheckBusError(masked, true, fc);
+                return;
+            }
+        }
         var exceptionCycles = _exceptionCycles;
         WriteWord(address, (ushort)(value >> 16), functionCode);
         if (!_shutdown && _exceptionCycles == exceptionCycles) WriteWord((address + 2) & 0x00FF_FFFF, (ushort)value, functionCode);
@@ -155,6 +214,17 @@ public partial class Cpu68000
     private void WriteLongPreDecrement(uint address, uint value)
     {
         if (!Is68020 && (address & 1) != 0) { RaiseAddressError(address, true, CurrentDataFunctionCode); return; }
+        if (_m68k32BitBus is not null)
+        {
+            var masked = address & 0x00FF_FFFF;
+            if ((masked & 3) == 0)
+            {
+                var fc = CurrentDataFunctionCode;
+                _m68k32BitBus.WriteLongBigEndian(masked, value, fc);
+                CheckBusError(masked, true, fc);
+                return;
+            }
+        }
         var exceptionCycles = _exceptionCycles;
         WriteWord((address + 2) & 0x00FF_FFFF, (ushort)value);
         if (!_shutdown && _exceptionCycles == exceptionCycles) WriteWord(address, (ushort)(value >> 16));

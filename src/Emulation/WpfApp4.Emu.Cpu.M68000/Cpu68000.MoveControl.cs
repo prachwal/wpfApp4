@@ -32,7 +32,7 @@ public partial class Cpu68000
                 if (size == 1) { cycles = 0; return false; }
                 _dataAddress[8 + destinationRegister] = size == 2 ? (uint)(int)(short)value : value;
                 if (destinationRegister == 7) SyncStackPointer();
-                cycles = 4 + EffectiveAddressCycles(sourceMode, sourceRegister, size);
+                cycles = 4 + EffectiveAddressCyclesForCpu(sourceMode, sourceRegister, size);
                 return true;
             }
             var partialLongFlags = false;
@@ -71,9 +71,9 @@ public partial class Cpu68000
                 return true;
             }
             if (partialLongFlags) SetLogicFlags(value, size);
-            var destinationCycles = EffectiveAddressCycles(destinationMode, destinationRegister, size);
+            var destinationCycles = EffectiveAddressCyclesForCpu(destinationMode, destinationRegister, size);
             if (destinationMode == 4) destinationCycles -= 2;
-            cycles = 4 + EffectiveAddressCycles(sourceMode, sourceRegister, size)
+            cycles = 4 + EffectiveAddressCyclesForCpu(sourceMode, sourceRegister, size)
                 + destinationCycles;
             return true;
         }
@@ -162,9 +162,11 @@ public partial class Cpu68000
         if (_exceptionCycles != exceptionCycles) return;
         _pc &= 0x00FF_FFFF;
         _ird = instruction;
+        _irdHitCache = _lastProgramFetchHitCache;
         var prefetched = ReadProgramWord((_pc + 2) & 0x00FF_FFFF);
         if (_exceptionCycles != exceptionCycles) return;
         _irc = prefetched;
+        _ircHitCache = _lastProgramFetchHitCache;
         _prefetchValid = true;
     }
 
@@ -174,9 +176,11 @@ public partial class Cpu68000
         var instruction = ReadProgramWord(_pc);
         if (_exceptionCycles != exceptionCycles) return;
         _ird = instruction;
+        _irdHitCache = _lastProgramFetchHitCache;
         var prefetched = ReadProgramWord((_pc + 2) & 0x00FF_FFFF);
         if (_exceptionCycles != exceptionCycles) return;
         _irc = prefetched;
+        _ircHitCache = _lastProgramFetchHitCache;
         _prefetchValid = true;
     }
 

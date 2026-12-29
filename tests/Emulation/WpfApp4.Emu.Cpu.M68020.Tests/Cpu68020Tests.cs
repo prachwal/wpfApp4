@@ -675,9 +675,12 @@ public sealed class Cpu68020Tests
         // I-cache hit halves execution cycles (cache-case timing)
         var (cachedCpu, _) = CreateCpu(0x7001, 0x7002, 0x60FA); // MOVEQ #1,D0; MOVEQ #2,D0; BRA.S -6
         cachedCpu.SetRegister("CACR", 0x0001); // enable I-cache
-        cachedCpu.Step(); // warm line
+        cachedCpu.Step(); // warm line 1 via prefetch
         cachedCpu.Step();
-        cachedCpu.Step(); // branch back to cached MOVEQ #1,D0
+        cachedCpu.Step(); // branch back to 0x1000 (fills line 0; 0x1000 itself was a miss)
+        cachedCpu.Step(); // MOVEQ #1,D0 (miss on first cached fetch of 0x1000)
+        cachedCpu.Step(); // MOVEQ #2,D0
+        cachedCpu.Step(); // branch back to cached MOVEQ #1,D0 (true I-cache hit)
         Assert.Equal(2, cachedCpu.Step().Cycles);
     }
 
@@ -721,6 +724,186 @@ public sealed class Cpu68020Tests
         Assert.Equal(0x47u, (uint)bcdCpu.GetRegister("D1") & 0xFF);
         bcdCpu.Step();
         Assert.Equal(0x3437u, (uint)bcdCpu.GetRegister("D2") & 0xFFFF);
+    }
+
+    [Fact]
+    public void ICacheMissAndAlignedLongAccessCountSingle32BitBusFill()
+    {
+        var bus = new Test32BitBus();
+        bus.WriteLong(0, InitialIsp);
+        bus.WriteLong(4, ProgramBase);
+        // MOVE.L (A0),D0 (2010); MOVE.L D0,(A1) (2280); BRA.S -4 (60FA)
+        bus.WriteWord(ProgramBase, 0x2010);
+        bus.WriteWord(ProgramBase + 2, 0x2280);
+        bus.WriteWord(ProgramBase + 4, 0x60FA);
+        bus.WriteLong(0x2000, 0xCAFE_BABEu);
+
+        var cpu = new Cpu68020(bus);
+        cpu.SetRegister("A0", 0x2000);
+        cpu.SetRegister("A1", 0x2004);
+        cpu.SetRegister("CACR", 0x0001); // enable I-cache
+
+        // Invalidate prefetch after enabling cache so next refill performs a single 32-bit line fill
+        cpu.SetRegister("PC", ProgramBase);
+        bus.ResetCounts();
+
+        // MOVE.L (A0),D0: refill fills 0x1000..0x1003 (1 long fill) + prefetch fills 0x1004..0x1007 (1 long fill) + 1 aligned long data read
+        cpu.Step();
+        Assert.Equal(2, bus.LongProgramReadCount);
+        Assert.Equal(0, bus.WordProgramReadCount);
+        Assert.Equal(1, bus.LongDataReadCount);
+        Assert.Equal(0, bus.WordDataReadCount);
+        Assert.Equal(0xCAFE_BABEu, (uint)cpu.GetRegister("D0"));
+
+        // MOVE.L D0,(A1): prefetch hits already-filled 0x1004..0x1007 (0 program reads) + 1 aligned long data write
+        bus.ResetCounts();
+        cpu.Step();
+        Assert.Equal(0, bus.LongProgramReadCount);
+        Assert.Equal(0, bus.WordProgramReadCount);
+        Assert.Equal(1, bus.LongDataWriteCount);
+        Assert.Equal(0, bus.WordDataWriteCount);
+        Assert.Equal(0xCAFE_BABEu, bus.ReadLong(0x2004));
+    }
+
+    [Fact]
+    public void Mc68ec020MulAndDivTimingIsNotHalvedByICacheHit()
+    {
+        // MULU.W D1,D0 (C0C1); MULS.W D1,D0 (C1C1); DIVU.W D1,D0 (80C1); DIVS.W D1,D0 (81C1); BRA.S -10 (60F6)
+        var (cpu, _) = CreateCpu(0xC0C1, 0xC1C1, 0x80C1, 0x81C1, 0x60F6);
+        cpu.SetRegister("D0", 100);
+        cpu.SetRegister("D1", 7);
+        cpu.SetRegister("CACR", 0x0001); // enable I-cache
+
+        // First pass warms the cache lines
+        cpu.Step(); // MULU.W
+        cpu.Step(); // MULS.W
+        cpu.Step(); // DIVU.W
+        cpu.Step(); // DIVS.W
+        cpu.Step(); // BRA.S back to ProgramBase (all instructions now cached)
+
+        // Second pass hits I-cache: MUL/DIV internal microcode timing must NOT be halved
+        cpu.SetRegister("D0", 100);
+        cpu.SetRegister("D1", 7);
+        Assert.Equal(28, cpu.Step().Cycles); // MULU.W D1,D0 (not 14)
+        Assert.Equal(28, cpu.Step().Cycles); // MULS.W D1,D0 (not 14)
+        Assert.Equal(44, cpu.Step().Cycles); // DIVU.W D1,D0 (not 22)
+        Assert.Equal(56, cpu.Step().Cycles); // DIVS.W D1,D0 (not 28)
+    }
+
+    [Fact]
+    public void Mc68ec020Uses32BitBusTimingForLongAluMoveAndMovem()
+    {
+        // ADD.L D1,D0 (D081); OR.L D1,D0 (8081); ADDQ.L #1,D0 (5280); ADDA.L D1,A0 (D1C1);
+        // MOVE.L (A1),D2 (2411); MOVEM.L (A1),D3-D6 (4C91 0078 -> wait: 4CD1 0078 is MOVEM.L); BRA.S -16 (60EE)
+        var (cpu, bus) = CreateCpu(
+            0xD081, // ADD.L D1,D0
+            0x8081, // OR.L D1,D0
+            0x5280, // ADDQ.L #1,D0
+            0xD1C1, // ADDA.L D1,A0
+            0x2411, // MOVE.L (A1),D2
+            0x4CD1, 0x0078, // MOVEM.L (A1),D3-D6 (4 regs)
+            0x60F0  // BRA.S -16 (back to ProgramBase)
+        );
+        bus.WriteLong(0x2000, 0x1122_3344u);
+        bus.WriteLong(0x2004, 0x5566_7788u);
+        bus.WriteLong(0x2008, 0x99AA_BBCCu);
+        bus.WriteLong(0x200C, 0xDDEE_FF00u);
+        cpu.SetRegister("A1", 0x2000);
+
+        // Uncached (CACR=0): 32-bit bus counts without 16-bit 68000 +4 penalty
+        // ADD.L/OR.L/ADDQ.L/ADDA.L Dn -> 4 uncached; MOVE.L (A1),D2 -> 4+4=8 uncached; MOVEM.L 4 regs -> 12+4*4=28 uncached
+        Assert.Equal(4, cpu.Step().Cycles);
+        Assert.Equal(4, cpu.Step().Cycles);
+        Assert.Equal(4, cpu.Step().Cycles);
+        Assert.Equal(4, cpu.Step().Cycles);
+        Assert.Equal(8, cpu.Step().Cycles);
+        Assert.Equal(28, cpu.Step().Cycles);
+        cpu.Step(); // BRA.S back to ProgramBase
+
+        // Enable I-cache and warm all lines
+        cpu.SetRegister("CACR", 0x0001);
+        for (var i = 0; i < 14; i++) cpu.Step();
+
+        // Cached (hot): I-cache hit halves bus/register timing
+        // ADD.L/OR.L/ADDQ.L/ADDA.L -> 2 cached; MOVE.L (A1),D2 -> 4 cached; MOVEM.L 4 regs -> 14 cached
+        Assert.Equal(2, cpu.Step().Cycles);
+        Assert.Equal(2, cpu.Step().Cycles);
+        Assert.Equal(2, cpu.Step().Cycles);
+        Assert.Equal(2, cpu.Step().Cycles);
+        Assert.Equal(4, cpu.Step().Cycles);
+        Assert.Equal(14, cpu.Step().Cycles);
+    }
+
+    private sealed class Test32BitBus : IM68k32BitBus
+    {
+        private readonly byte[] _memory = new byte[0x10000];
+        public int WordProgramReadCount { get; private set; }
+        public int LongProgramReadCount { get; private set; }
+        public int WordDataReadCount { get; private set; }
+        public int LongDataReadCount { get; private set; }
+        public int WordDataWriteCount { get; private set; }
+        public int LongDataWriteCount { get; private set; }
+
+        public void ResetCounts()
+        {
+            WordProgramReadCount = LongProgramReadCount = 0;
+            WordDataReadCount = LongDataReadCount = 0;
+            WordDataWriteCount = LongDataWriteCount = 0;
+        }
+
+        public byte Read(uint address) => _memory[address & 0xFFFF];
+        public void Write(uint address, byte value) => _memory[address & 0xFFFF] = value;
+
+        public ushort ReadWordBigEndian(uint address, M68kFunctionCode functionCode)
+        {
+            if (functionCode is M68kFunctionCode.SupervisorProgram or M68kFunctionCode.UserProgram)
+                WordProgramReadCount++;
+            else
+                WordDataReadCount++;
+            return (ushort)((_memory[address & 0xFFFF] << 8) | _memory[(address + 1) & 0xFFFF]);
+        }
+
+        public void WriteWordBigEndian(uint address, ushort value, M68kFunctionCode functionCode)
+        {
+            WordDataWriteCount++;
+            _memory[address & 0xFFFF] = (byte)(value >> 8);
+            _memory[(address + 1) & 0xFFFF] = (byte)value;
+        }
+
+        public uint ReadLongBigEndian(uint address, M68kFunctionCode functionCode)
+        {
+            if (functionCode is M68kFunctionCode.SupervisorProgram or M68kFunctionCode.UserProgram)
+                LongProgramReadCount++;
+            else
+                LongDataReadCount++;
+            return ReadLong(address);
+        }
+
+        public void WriteLongBigEndian(uint address, uint value, M68kFunctionCode functionCode)
+        {
+            LongDataWriteCount++;
+            WriteLong(address, value);
+        }
+
+        public uint ReadLong(uint address) =>
+            ((uint)_memory[address & 0xFFFF] << 24) |
+            ((uint)_memory[(address + 1) & 0xFFFF] << 16) |
+            ((uint)_memory[(address + 2) & 0xFFFF] << 8) |
+            _memory[(address + 3) & 0xFFFF];
+
+        public void WriteLong(uint address, uint value)
+        {
+            _memory[address & 0xFFFF] = (byte)(value >> 24);
+            _memory[(address + 1) & 0xFFFF] = (byte)(value >> 16);
+            _memory[(address + 2) & 0xFFFF] = (byte)(value >> 8);
+            _memory[(address + 3) & 0xFFFF] = (byte)value;
+        }
+
+        public void WriteWord(uint address, ushort value)
+        {
+            _memory[address & 0xFFFF] = (byte)(value >> 8);
+            _memory[(address + 1) & 0xFFFF] = (byte)value;
+        }
     }
 
     private sealed class TestBus : IM68kBus

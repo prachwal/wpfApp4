@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Serial;
+using WpfApp4.Emu.Cpu.M68000;
 
 namespace WpfApp4.Emu.Machines.Amiga;
 
@@ -14,7 +15,7 @@ public sealed record AmigaBusSnapshot(byte[] ChipRam, byte[] SlowRam, AmigaCia85
 /// through $000000-$1FFFFF with the Kickstart over it while OVL is set, the CIAs answer across $A00000-$BFFFFF, the
 /// custom chips show through $C00000-$DFFFFF where nothing else does, and an empty autoconfig space reads $FF.
 /// </summary>
-public sealed class AmigaBus : IM68kBus, ICpuStallSource
+public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
 {
     public const uint AddressMask = 0x00FF_FFFF;
     public const uint ChipRamStart = 0x000000;
@@ -39,6 +40,7 @@ public sealed class AmigaBus : IM68kBus, ICpuStallSource
     private bool _busError;
     private int _chipBusAccessCount;
     private readonly int _clockMultiplier;
+    private readonly bool _has32BitChipBus;
 
     public AmigaBus(byte[] rom, AmigaProfile profile, AmigaCustomChips custom, AmigaCia8520 ciaA, AmigaCia8520 ciaB,
         AmigaMemoryConfiguration? memory = null)
@@ -59,6 +61,7 @@ public sealed class AmigaBus : IM68kBus, ICpuStallSource
         _pcmcia = profile.HasPcmcia ? new AmigaPcmciaSlot(pcmciaCard, fastRamSize > AmigaZorroFastRamSize.Fast4M) : null;
         _rtc = hasRtc ? new AmigaRtc() : null;
         _clockMultiplier = profile.ClockMultiplier;
+        _has32BitChipBus = profile.Chipset == AmigaChipset.Aga;
         Custom.Chipset = profile.Chipset;
         Custom.Blitter.Attach(_chipRam);
         Custom.Floppy.Attach(_chipRam);
@@ -304,6 +307,23 @@ public sealed class AmigaBus : IM68kBus, ICpuStallSource
         if (chipA || chipB) _chipBusAccessCount++;
         return (ushort)((hi << 8) | lo);
     }
+    public uint ReadLongBigEndian(uint address, M68kFunctionCode functionCode)
+    {
+        address &= AddressMask;
+        if ((address & 1) != 0) { _busError = true; return 0xFFFF_FFFF; }
+        if (_has32BitChipBus && (address & 3) == 0 && (address < ChipSpaceEnd || address >= RomStart))
+        {
+            byte b0 = ReadByteCore(address, out bool chip0);
+            byte b1 = ReadByteCore((address + 1) & AddressMask, out bool chip1);
+            byte b2 = ReadByteCore((address + 2) & AddressMask, out bool chip2);
+            byte b3 = ReadByteCore((address + 3) & AddressMask, out bool chip3);
+            if (chip0 || chip1 || chip2 || chip3) _chipBusAccessCount++;
+            return ((uint)b0 << 24) | ((uint)b1 << 16) | ((uint)b2 << 8) | b3;
+        }
+        ushort hi = ReadWordBigEndian(address, functionCode);
+        ushort lo = ReadWordBigEndian((address + 2) & AddressMask, functionCode);
+        return ((uint)hi << 16) | lo;
+    }
     public void WriteWordBigEndian(uint address, ushort value, M68kFunctionCode functionCode)
     {
         address &= AddressMask;
@@ -315,6 +335,22 @@ public sealed class AmigaBus : IM68kBus, ICpuStallSource
         WriteByteCore(address, (byte)(value >> 8), out bool chipA);
         WriteByteCore((address + 1) & AddressMask, (byte)value, out bool chipB);
         if (chipA || chipB) _chipBusAccessCount++;
+    }
+    public void WriteLongBigEndian(uint address, uint value, M68kFunctionCode functionCode)
+    {
+        address &= AddressMask;
+        if ((address & 1) != 0) { _busError = true; return; }
+        if (_has32BitChipBus && (address & 3) == 0 && address < ChipSpaceEnd)
+        {
+            WriteByteCore(address, (byte)(value >> 24), out bool chip0);
+            WriteByteCore((address + 1) & AddressMask, (byte)(value >> 16), out bool chip1);
+            WriteByteCore((address + 2) & AddressMask, (byte)(value >> 8), out bool chip2);
+            WriteByteCore((address + 3) & AddressMask, (byte)value, out bool chip3);
+            if (chip0 || chip1 || chip2 || chip3) _chipBusAccessCount++;
+            return;
+        }
+        WriteWordBigEndian(address, (ushort)(value >> 16), functionCode);
+        WriteWordBigEndian((address + 2) & AddressMask, (ushort)value, functionCode);
     }
     public bool ConsumeBusError() { bool pending = _busError; _busError = false; return pending; }
     public long TakeStallCycles(long cpuCycles)

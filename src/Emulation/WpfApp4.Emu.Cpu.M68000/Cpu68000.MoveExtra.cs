@@ -213,7 +213,7 @@ public partial class Cpu68000
                 count++;
             }
         }
-        cycles = (memoryToRegisters ? 12 : 8) + count * (size == 2 ? 4 : 8) + MovemAddressCycles(mode, eaRegister);
+        cycles = (memoryToRegisters ? 12 : 8) + count * (size == 2 || Is68020 ? 4 : 8) + MovemAddressCycles(mode, eaRegister);
         return true;
     }
 
@@ -263,6 +263,8 @@ public partial class Cpu68000
     }
 
     private static bool IsControlAddressing(int mode, int register) => mode is 2 or 5 or 6 || mode == 7 && register <= 3;
+    internal int EffectiveAddressCyclesForCpu(int mode, int register, int size) =>
+        EffectiveAddressCycles(mode, register, Is68020 && size == 4 ? 2 : size);
     internal static int EffectiveAddressCycles(int mode, int register, int size) => mode switch
     {
         0 or 1 => 0,

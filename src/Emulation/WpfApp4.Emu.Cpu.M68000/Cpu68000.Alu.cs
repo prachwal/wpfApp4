@@ -33,9 +33,10 @@ public partial class Cpu68000
             };
             if (operation is 0 or 1 or 5) SetLogicFlags(result, size);
             if (operation != 6) WriteEaOnce(mode, register, size, result, destinationAddress);
+            var longSize = !Is68020 && size == 4;
             cycles = operation == 6
-                ? mode == 0 ? size == 4 ? 14 : 8 : (size == 4 ? 12 : 8) + EffectiveAddressCycles(mode, register, size)
-                : mode == 0 ? (size == 4 ? 16 : 8) : (size == 4 ? 20 : 12) + EffectiveAddressCycles(mode, register, size);
+                ? mode == 0 ? longSize ? 14 : 8 : (longSize ? 12 : 8) + EffectiveAddressCyclesForCpu(mode, register, size)
+                : mode == 0 ? (longSize ? 16 : 8) : (longSize ? 20 : 12) + EffectiveAddressCyclesForCpu(mode, register, size);
             return true;
         }
 
@@ -66,9 +67,10 @@ public partial class Cpu68000
                 if (op is 1 or 5 or 9) SetLogicFlags(value, size);
                 WriteEaOnce(eaMode, eaRegister, size, value, targetAddress);
             }
+            var longSize = !Is68020 && size == 4;
             cycles = direction
-                ? eaMode == 0 ? size == 4 ? 8 : 4 : (size == 4 ? 12 : 8) + EffectiveAddressCycles(eaMode, eaRegister, size)
-                : (eaMode is 0 or 1 ? size == 4 ? isCompare ? 6 : 8 : 4 : eaMode == 7 && eaRegister == 4 ? size == 4 ? isCompare ? 6 : 8 : 4 : size == 4 ? 6 : 4) + EffectiveAddressCycles(eaMode, eaRegister, size);
+                ? eaMode == 0 ? longSize ? 8 : 4 : (longSize ? 12 : 8) + EffectiveAddressCyclesForCpu(eaMode, eaRegister, size)
+                : (eaMode is 0 or 1 ? longSize ? isCompare ? 6 : 8 : 4 : eaMode == 7 && eaRegister == 4 ? longSize ? isCompare ? 6 : 8 : 4 : longSize ? 6 : 4) + EffectiveAddressCyclesForCpu(eaMode, eaRegister, size);
             return true;
         }
 

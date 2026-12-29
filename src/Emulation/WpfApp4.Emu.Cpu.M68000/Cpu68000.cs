@@ -27,12 +27,15 @@ public partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatchRunner,
     internal const uint CacrClearCache = 0x0008u;
     private readonly IBus _bus;
     private readonly IM68kBus? _m68kBus;
+    private readonly IM68k32BitBus? _m68k32BitBus;
     private readonly M68kCpuModel _model;
     private readonly RegisterValue[] _registers;
     internal readonly uint[] _dataAddress = new uint[16];
     internal readonly uint[]? _icacheTags;
     internal readonly ushort[]? _icacheData;
     private bool _lastProgramFetchHitCache;
+    private bool _irdHitCache;
+    private bool _ircHitCache;
     internal uint _pc;
     internal uint _usp;
     internal uint _ssp;
@@ -64,6 +67,7 @@ public partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatchRunner,
         ArgumentNullException.ThrowIfNull(bus);
         _bus = bus;
         _m68kBus = bus as IM68kBus;
+        _m68k32BitBus = model == M68kCpuModel.Mc68ec020 ? bus as IM68k32BitBus : null;
         _model = model;
         _registers = CreateRegisters(model);
         if (model == M68kCpuModel.Mc68ec020)
@@ -104,7 +108,9 @@ public partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatchRunner,
             _dataAddress[15] = _ssp;
             _pc = ReadLong(4, M68kFunctionCode.SupervisorProgram) & 0x00FF_FFFF;
             _ird = ReadProgramWord(_pc);
+            _irdHitCache = _lastProgramFetchHitCache;
             _irc = ReadProgramWord((_pc + 2) & 0x00FF_FFFF);
+            _ircHitCache = _lastProgramFetchHitCache;
             _prefetchValid = true;
         }
         catch (IndexOutOfRangeException)
@@ -152,17 +158,27 @@ public partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatchRunner,
         }
         else
         {
+            var opcodeHitCache = _irdHitCache;
             _ird = _irc;
+            _irdHitCache = _ircHitCache;
             _pc = (_pc + 2) & 0x00FF_FFFF;
             _exceptionReturnPc = _pc;
-            _irc = ReadProgramWord((_pc + 2) & 0x00FF_FFFF);
-            if (_exceptionCycles != 0)
+            var skipPrefetch = Is68020 && (
+                opcode is 0x4E75 or 0x4E77 or 0x4E73 ||
+                (opcode & 0xFFF8) == 0x4ED0 ||
+                ((opcode & 0xFF00) == 0x6000 && (opcode & 0x00FF) is not (0 or 0xFF)));
+            if (!skipPrefetch)
             {
-                _totalCycles += _exceptionCycles;
-                return new CpuStepResult(_exceptionCycles, _halted);
+                _irc = ReadProgramWord((_pc + 2) & 0x00FF_FFFF);
+                _ircHitCache = _lastProgramFetchHitCache;
+                if (_exceptionCycles != 0)
+                {
+                    _totalCycles += _exceptionCycles;
+                    return new CpuStepResult(_exceptionCycles, _halted);
+                }
             }
             cycles = Execute(opcode) + _exceptionCycles;
-            if (Is68020 && _lastProgramFetchHitCache && _exceptionCycles == 0)
+            if (Is68020 && opcodeHitCache && _exceptionCycles == 0 && !IsFixedTimingMulDiv(opcode))
                 cycles = Math.Max(2, cycles >> 1);
         }
         if (tracePending && !_suppressTrace && !_shutdown)
@@ -227,7 +243,9 @@ public partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatchRunner,
             {
                 _pc = ReadLong((_vbr + vectorOffset) & 0x00FF_FFFF, M68kFunctionCode.SupervisorProgram) & 0x00FF_FFFF;
                 _ird = ReadProgramWord(_pc);
+                _irdHitCache = _lastProgramFetchHitCache;
                 _irc = ReadProgramWord((_pc + 2) & 0x00FF_FFFF);
+                _ircHitCache = _lastProgramFetchHitCache;
                 _prefetchValid = !_shutdown;
             }
         }
@@ -340,6 +358,10 @@ public partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatchRunner,
         InvalidateInstructionCache();
         UpdateRegisters();
     }
+
+    private static bool IsFixedTimingMulDiv(ushort opcode) =>
+        (((opcode >> 12) is 8 or 12) && ((opcode >> 6) & 3) == 3) ||
+        (opcode & 0xFF80) == 0x4C00;
 
     protected virtual bool TryExecuteExtended(ushort opcode, out int cycles) { cycles = 0; return false; }
     protected virtual bool ExecuteBitfield(ushort opcode, out int cycles) { cycles = 0; return false; }
