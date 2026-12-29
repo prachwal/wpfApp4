@@ -42,6 +42,7 @@ public sealed partial class AmigaDenise
     private ushort _diwStrt = DefaultDiwStrt, _diwStop = DefaultDiwStop, _ddfStrt = DefaultDdfStrt, _ddfStop = DefaultDdfStop;
     private bool _diwHighStartValid, _diwHighStopValid;
     private bool? _verticalWindowOpen;
+    private bool? _lineInitialWindowOpen;
     // The fetch window as the hardware uses it: DDFSTRT/DDFSTOP bits 1-0 ignored, start in $18-$D8, stop at most $D8.
     private int _fetchStartReg = 0x38, _fetchWordsLores = 20, _fetchWordsHires = 40, _fetchWordsShres = 80; // the defaults DDFSTRT $38, DDFSTOP $D0
     private short _bpl1Mod, _bpl2Mod;
@@ -113,12 +114,12 @@ public sealed partial class AmigaDenise
             case 0x08E:
                 _diwStrt = value;
                 _diwHighStartValid = false;
-                if (_inScanline && _lineDrawnDot == 0) _lineInWindow = EvaluateVerticalWindow(_lineBeam);
+                if (_inScanline) { _verticalWindowOpen = _lineInitialWindowOpen; _lineInWindow = EvaluateVerticalWindow(_lineBeam); }
                 return;
             case 0x090:
                 _diwStop = value;
                 _diwHighStopValid = false;
-                if (_inScanline && _lineDrawnDot == 0) _lineInWindow = EvaluateVerticalWindow(_lineBeam);
+                if (_inScanline) { _verticalWindowOpen = _lineInitialWindowOpen; _lineInWindow = EvaluateVerticalWindow(_lineBeam); }
                 return;
             case 0x1E4:
                 if (IsAga)
@@ -126,7 +127,7 @@ public sealed partial class AmigaDenise
                     _diwHigh = value;
                     _diwHighStartValid = true;
                     _diwHighStopValid = true;
-                    if (_inScanline && _lineDrawnDot == 0) _lineInWindow = EvaluateVerticalWindow(_lineBeam);
+                    if (_inScanline) { _verticalWindowOpen = _lineInitialWindowOpen; _lineInWindow = EvaluateVerticalWindow(_lineBeam); }
                 }
                 return;
             case 0x092:
@@ -199,14 +200,22 @@ public sealed partial class AmigaDenise
             {
                 if (high)
                 {
+                    if (_inScanline && !_linePointersAdvanced && !_linePointersCaptured)
+                        EnsureLinePointersCaptured();
                     _bitplanePointers[plane] = (_bitplanePointers[plane] & 0x0000FFFF) | ((uint)value << 16);
+                    if (_inScanline && !_linePointersAdvanced && _linePointersCaptured && _lineDrawnDot > 0)
+                    {
+                        bool hires = IsShres(_bplcon0) || (_bplcon0 & HiresBit) != 0;
+                        _linePlaneOriginCol[plane] = CurrentSegmentOriginCol(hires, FetchWords(hires) * 2, _lineDrawnDot);
+                        _lineRenderPointers[plane] = _bitplanePointers[plane];
+                    }
                 }
                 else
                 {
                     _bitplanePointers[plane] = (_bitplanePointers[plane] & 0xFFFF0000) | (uint)(value & 0xFFFE);
                     if (_inScanline && !_linePointersAdvanced && _linePointersCaptured)
                     {
-                        bool hires = (_bplcon0 & HiresBit) != 0;
+                        bool hires = IsShres(_bplcon0) || (_bplcon0 & HiresBit) != 0;
                         _linePlaneOriginCol[plane] = CurrentSegmentOriginCol(hires, FetchWords(hires) * 2, _lineDrawnDot);
                         _lineRenderPointers[plane] = _bitplanePointers[plane];
                     }
@@ -239,6 +248,7 @@ public sealed partial class AmigaDenise
     internal void BeginScanline(ReadOnlySpan<byte> chipRam, int row, bool bitplaneDma, bool longField, bool spriteDma)
     {
         int beam = row + AmigaProfile.FirstVisibleLine;
+        _lineInitialWindowOpen = _verticalWindowOpen;
         _lineInWindow = UpdateVerticalWindowAndSprites(chipRam, beam, spriteDma);
         _inScanline = true;
         _lineRow = row;
@@ -269,12 +279,24 @@ public sealed partial class AmigaDenise
             RenderSegment(chipRam, _lineDrawnDot, targetDot, bitplaneDma);
             _lineDrawnDot = targetDot;
         }
-        int fetchEndH = Math.Min(_fetchStartReg + _fetchWordsLores * 8, 0xE1);
+        int fetchEndH = FetchEndHorizontal();
         if (!_linePointersAdvanced && copperHorizontal >= fetchEndH)
         {
             EnsureLinePointersCaptured();
             CommitLineBitplanePointers(bitplaneDma);
         }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private int FetchEndHorizontal()
+    {
+        bool shres = IsShres(_bplcon0);
+        bool hires = shres || (_bplcon0 & HiresBit) != 0;
+        int mult = BplFetchMultiplier;
+        int words = FetchWords(hires);
+        int blocks = Math.Max(1, words / mult);
+        int blockClocks = (shres ? 2 : hires ? 4 : 8) * mult;
+        return Math.Min(_fetchStartReg + (blocks - 1) * blockClocks + Math.Min(blockClocks, 8), 0xE1);
     }
 
     // OCS Agnus DMA slot arbitration (HRM Chapter 6): Copper uses even colour-clock slots (2 per MOVE/SKIP).
@@ -286,7 +308,8 @@ public sealed partial class AmigaDenise
         if (!bitplaneDma || !_lineInWindow || line < PalVerticalBlankLines)
             return horizontal + (evenSlotsNeeded << 1);
 
-        bool hires = (_bplcon0 & HiresBit) != 0;
+        bool shres = IsShres(_bplcon0);
+        bool hires = shres || (_bplcon0 & HiresBit) != 0;
         int planes = ((_bplcon0 >> 12) & 7) | (IsAga && (_bplcon0 & 0x0010) != 0 ? 8 : 0);
         if (IsAga)
         {
@@ -308,7 +331,7 @@ public sealed partial class AmigaDenise
             return horizontal + (evenSlotsNeeded << 1);
 
         int winStart = _fetchStartReg;
-        int winEnd = Math.Min(winStart + _fetchWordsLores * 8, 0xE2);
+        int winEnd = Math.Min(FetchEndHorizontal() + 1, 0xE2);
         int h = horizontal;
         int remaining = evenSlotsNeeded;
         while (remaining > 0)
@@ -386,7 +409,7 @@ public sealed partial class AmigaDenise
     private bool CommitActivePlanesForTimingChange()
     {
         if (!_inScanline || _linePointersAdvanced || !_linePointersCaptured) return false;
-        bool oldHires = (_bplcon0 & HiresBit) != 0;
+        bool oldHires = IsShres(_bplcon0) || (_bplcon0 & HiresBit) != 0;
         int oldOrigin = CurrentSegmentOriginCol(oldHires, FetchWords(oldHires) * 2, _lineDrawnDot);
         for (int plane = 0; plane < 8; plane++)
         {
@@ -399,7 +422,7 @@ public sealed partial class AmigaDenise
 
     private void RefreshActivePlaneOrigins()
     {
-        bool newHires = (_bplcon0 & HiresBit) != 0;
+        bool newHires = IsShres(_bplcon0) || (_bplcon0 & HiresBit) != 0;
         int newOrigin = CurrentSegmentOriginCol(newHires, FetchWords(newHires) * 2, _lineDrawnDot);
         for (int plane = 0; plane < 8; plane++)
         {
