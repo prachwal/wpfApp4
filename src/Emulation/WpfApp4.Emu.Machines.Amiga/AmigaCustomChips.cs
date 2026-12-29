@@ -26,6 +26,8 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
     private long _pendingCpuStallCycles;
     private int _lineCpuStallUsed;
     private bool _blitterStartedThisStep;
+    private bool _cpuBusSeen;
+    private bool _cpuRequestedChipBus;
     public AmigaDenise Denise { get; } = denise ?? throw new ArgumentNullException(nameof(denise));
     public AmigaCopper Copper { get; } = new();
     public AmigaBlitter Blitter { get; } = new();
@@ -147,9 +149,10 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
     {
         if (cycles <= 0 || maxBlitterCycles <= 0) return 0;
         int endTick = (int)Math.Min(AmigaProfile.CpuCyclesPerLine, lineStartTick + cycles);
-        // Under BLTPRI=0 Agnus only yields every 4th slot after 3 consecutive Blitter bus cycles;
-        // half-bandwidth blits (D-only, single-channel, line mode) naturally leave idle slots and never hit 3 consecutive bus cycles.
-        bool fullBlitterRate = (_dmacon & 0x0400) != 0 || Blitter.UsesHalfBusBandwidth;
+        // Under BLTPRI=0 Agnus only yields every 4th slot after 3 consecutive Blitter bus cycles
+        // when the CPU is actually contending for the Chip bus; half-bandwidth blits also never hit 3 consecutive bus cycles.
+        bool cpuContending = !_cpuBusSeen || _cpuRequestedChipBus;
+        bool fullBlitterRate = (_dmacon & 0x0400) != 0 || Blitter.UsesHalfBusBandwidth || !cpuContending;
         long available = DmaScheduler.CountAvailableBlitterCycles(lineStartTick, endTick, fullBlitterRate);
         long consumed = Math.Min(available, maxBlitterCycles);
         _lineBlitterCyclesConsumed += consumed;
@@ -174,7 +177,8 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
     {
         byte activeAudioMask = Paula.TryConsumeLineAudioDmaMask(out byte paulaMask) ? paulaMask : (byte)0x0F;
         DmaScheduler.UpdateSchedule(_dmacon, Floppy.DmaActive, spriteSlots, bitplaneSlots, copperSlots, Denise.FetchStartSlot, Denise.FetchWordsLores, activeAudioMask);
-        bool fullBlitterRate = (_dmacon & 0x0400) != 0 || Blitter.UsesHalfBusBandwidth;
+        bool cpuContending = !_cpuBusSeen || _cpuRequestedChipBus;
+        bool fullBlitterRate = (_dmacon & 0x0400) != 0 || Blitter.UsesHalfBusBandwidth || !cpuContending;
         int freeForBlitter = DmaScheduler.FreeSlots;
         int maxBlitterSlots = fullBlitterRate ? freeForBlitter : DmaScheduler.MaxBlitterSlotsPriority0;
         int blitterSlots = _lineBlitterCyclesConsumed > 0
@@ -186,7 +190,7 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
         int cpuStallSlots = Math.Clamp(totalSlots - CpuFreeDmaThreshold, 0, CpuFreeDmaThreshold);
         int cpuStallCycles = cpuStallSlots * 2;
         _pendingCpuStallCycles += cpuStallCycles;
-        FrameCpuStallCycles += cpuStallCycles;
+        FrameCpuStallCycles += IsAga ? _lineCpuStallUsed : cpuStallCycles;
         LastLineRefreshDmaSlots = DmaScheduler.RefreshDmaSlots;
         LastLineDiskDmaSlots = DmaScheduler.DiskDmaSlots;
         LastLineAudioDmaSlots = DmaScheduler.AudioDmaSlots;
@@ -206,6 +210,7 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
         }
         _blitterStartedThisStep = false;
         _lineCpuStallUsed = 0;
+        _cpuRequestedChipBus = false;
     }
 
     internal void OnCopperVideoWrite(ReadOnlySpan<byte> chipRam, int copperHorizontal) =>
@@ -226,10 +231,11 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
         bool startedThisStep = _blitterStartedThisStep;
         _blitterStartedThisStep = false;
         _pendingCpuStallCycles = 0;
+        _cpuBusSeen = true;
         if (chipBusAccessCount <= 0) return 0;
+        _cpuRequestedChipBus = true;
         bool blitterActive = !startedThisStep && Blitter.Busy && (_dmacon & 0x0240) == 0x0240;
-        if (!IsAga && !DmaScheduler.HasEvenSlotContention && !blitterActive) return 0;
-        if (IsAga && DmaScheduler.NonBlitterDmaSlots == 0 && !blitterActive) return 0;
+        if (!DmaScheduler.HasEvenSlotContention && !blitterActive) return 0;
         bool bltPri = (_dmacon & 0x0400) != 0;
         bool bltHalf = Blitter.UsesHalfBusBandwidth;
         // Cap per-scanline CPU stalls to the physical DMA contention budget of the scanline.
@@ -265,6 +271,8 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
         _lineBlitterCyclesConsumed = 0;
         _lineCpuStallUsed = 0;
         _blitterStartedThisStep = false;
+        _cpuBusSeen = false;
+        _cpuRequestedChipBus = false;
         if (s.Copper is null) Copper.Reset(); else Copper.Restore(s.Copper);
         if (s.Blitter is null) Blitter.Reset(); else Blitter.Restore(s.Blitter);
         if (s.Floppy is null) Floppy.Reset(); else Floppy.Restore(s.Floppy);
@@ -283,7 +291,7 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
             _currentLineFreeBlitterSlots = DmaScheduler.FreeSlots;
         UpdateInterrupt();
     }
-    public void Reset() { _dmacon=_intena=_intreq=_adkcon=_externalIrqMask=0; InterruptLevel=0; _mouseX=_mouseY=0; _potgo=0; _pot0dat=0; _pot1dat=0; _beamcon0=IsEcs ? (ushort)0x0020 : (ushort)0; _joystickPort1Buttons=_joystickPort2Buttons=0; RightMouseButton=false; DmaScheduler.Reset(); _currentLineFreeBlitterSlots=DmaScheduler.FreeSlots; _blitterSlotRemainder=0; _lineBlitterCyclesConsumed=0; _pendingCpuStallCycles=0; _lineCpuStallUsed=0; _blitterStartedThisStep=false; LastLineRefreshDmaSlots=AmigaDmaScheduler.RefreshSlotCount; LastLineDiskDmaSlots=0; LastLineAudioDmaSlots=0; LastLineBitplaneDmaSlots=0; LastLineSpriteDmaSlots=0; LastLineCopperDmaSlots=0; LastLineBlitterDmaSlots=0; LastLineDmaSlots=0; FrameDmaSlots=0; LastFrameDmaSlots=0; FrameCpuStallCycles=0; LastFrameCpuStallCycles=0; Copper.Reset(); Blitter.Reset(); Floppy.Reset(); Paula.Reset(); PaulaSerial.Reset(); }
+    public void Reset() { _dmacon=_intena=_intreq=_adkcon=_externalIrqMask=0; InterruptLevel=0; _mouseX=_mouseY=0; _potgo=0; _pot0dat=0; _pot1dat=0; _beamcon0=IsEcs ? (ushort)0x0020 : (ushort)0; _joystickPort1Buttons=_joystickPort2Buttons=0; RightMouseButton=false; DmaScheduler.Reset(); _currentLineFreeBlitterSlots=DmaScheduler.FreeSlots; _blitterSlotRemainder=0; _lineBlitterCyclesConsumed=0; _pendingCpuStallCycles=0; _lineCpuStallUsed=0; _blitterStartedThisStep=false; _cpuBusSeen=false; _cpuRequestedChipBus=false; LastLineRefreshDmaSlots=AmigaDmaScheduler.RefreshSlotCount; LastLineDiskDmaSlots=0; LastLineAudioDmaSlots=0; LastLineBitplaneDmaSlots=0; LastLineSpriteDmaSlots=0; LastLineCopperDmaSlots=0; LastLineBlitterDmaSlots=0; LastLineDmaSlots=0; FrameDmaSlots=0; LastFrameDmaSlots=0; FrameCpuStallCycles=0; LastFrameCpuStallCycles=0; Copper.Reset(); Blitter.Reset(); Floppy.Reset(); Paula.Reset(); PaulaSerial.Reset(); }
     // POTGOR bits: 14=DATRY (P2 pin9/fire2), 12=DATRX (P2 pin5/fire3), 10=DATLY (P1 pin9/RMB/fire2), 8=DATLX (P1 pin5/fire3).
     // Even bits (15,13,11,9) in POTGO are output enables; when enabled, POTGOR mirrors POTGO's corresponding data bit.
     private ushort ReadPotGor()

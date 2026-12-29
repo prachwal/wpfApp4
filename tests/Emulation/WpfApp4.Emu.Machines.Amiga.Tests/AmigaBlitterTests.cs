@@ -769,6 +769,62 @@ public sealed class AmigaBlitterTests
         Assert.Equal(0x070A, ocs.Bus.Custom.Blitter.Capture().Con0);
     }
 
+    [Theory]
+    [InlineData((ushort)0x0100, true)]  // D
+    [InlineData((ushort)0x0200, true)]  // C
+    [InlineData((ushort)0x0300, true)]  // C+D
+    [InlineData((ushort)0x0400, true)]  // B
+    [InlineData((ushort)0x0500, true)]  // B+D
+    [InlineData((ushort)0x0600, true)]  // B+C
+    [InlineData((ushort)0x0700, true)]  // B+C+D
+    [InlineData((ushort)0x0800, true)]  // A
+    [InlineData((ushort)0x0C00, true)]  // A+B
+    [InlineData((ushort)0x0900, false)] // A+D
+    [InlineData((ushort)0x0A00, false)] // A+C
+    [InlineData((ushort)0x0B00, false)] // A+C+D
+    [InlineData((ushort)0x0D00, false)] // A+B+D
+    [InlineData((ushort)0x0E00, false)] // A+B+C
+    [InlineData((ushort)0x0F00, false)] // A+B+C+D
+    public void UsesHalfBusBandwidthCoversTwoAndThreeChannelIdleSlotModes(ushort useMask, bool expected)
+    {
+        AmigaMachine machine = Create(dmacon: 0x8240); // BLTPRI=0
+        machine.Bus.WriteByte(0xBFE201, 1, M68kFunctionCode.SupervisorData);
+        machine.Bus.WriteByte(0xBFE001, 0, M68kFunctionCode.SupervisorData); // clear OVL so SrcA is Chip RAM
+        Blit(machine, con0: (ushort)(useMask | 0xF0), con1: 0, size: 0x840); // 32 * 64 words = 8192 cycles
+        _ = machine.Bus.TakeStallCycles(0);
+
+        // Request Chip bus so BLTPRI=0 yields on full-bandwidth modes (168 slots/line) while
+        // single/2/3-channel modes with idle bus slots keep full rate (223 slots/line).
+        _ = machine.Bus.ReadWordBigEndian(SrcA, M68kFunctionCode.SupervisorData);
+        _ = machine.Bus.TakeStallCycles(4);
+        machine.Clock.Advance(AmigaProfile.CpuCyclesPerLine);
+
+        Assert.Equal(expected ? 223 : 168, machine.Bus.Custom.LastLineBlitterDmaSlots);
+    }
+
+    [Fact]
+    public void BltPri0RunsAtFullRateWithoutCpuChipBusRequestsAndYieldsWithContention()
+    {
+        // When the CPU is active (TakeStallCycles called with 0 Chip-bus accesses, e.g. I-cache/Fast RAM/ROM),
+        // BLTPRI=0 does not yield 25% of free DMA slots and runs at full 223 slots/line.
+        AmigaMachine uncontended = Create(dmacon: 0x8240); // BLTPRI=0
+        Blit(uncontended, con0: 0x0900 | 0xF0, con1: 0, size: 0x840); // 8192 cycles
+        _ = uncontended.Bus.TakeStallCycles(4);
+        uncontended.Clock.Advance(AmigaProfile.CpuCyclesPerLine * 2);
+        Assert.Equal(223, uncontended.Bus.Custom.LastLineBlitterDmaSlots);
+
+        // Once the CPU requests the Chip bus on a scanline, BLTPRI=0 yields 1 of every 4 free slots (168 slots/line).
+        AmigaMachine contended = Create(dmacon: 0x8240); // BLTPRI=0
+        contended.Bus.WriteByte(0xBFE201, 1, M68kFunctionCode.SupervisorData);
+        contended.Bus.WriteByte(0xBFE001, 0, M68kFunctionCode.SupervisorData);
+        Blit(contended, con0: 0x0900 | 0xF0, con1: 0, size: 0x840); // 8192 cycles
+        _ = contended.Bus.TakeStallCycles(0);
+        _ = contended.Bus.ReadWordBigEndian(SrcA, M68kFunctionCode.SupervisorData);
+        _ = contended.Bus.TakeStallCycles(4);
+        contended.Clock.Advance(AmigaProfile.CpuCyclesPerLine);
+        Assert.Equal(168, contended.Bus.Custom.LastLineBlitterDmaSlots);
+    }
+
     private static AmigaMachine Create(ushort dmacon = 0x8240)
     {
         byte[] rom = new byte[256 * 1024];

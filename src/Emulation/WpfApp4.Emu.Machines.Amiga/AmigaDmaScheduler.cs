@@ -336,7 +336,7 @@ internal sealed class AmigaDmaScheduler
 
     private int CalculateAgaCpuChipBusStallCycles(int startLineCycle, long cpuCycles, int accessCount, bool blitterActive, bool blitterPriority, long blitterRemainingCycles, bool blitterHalfBandwidth)
     {
-        if (accessCount <= 0 || (NonBlitterDmaSlots == 0 && !blitterActive)) return 0;
+        if (accessCount <= 0 || (!HasEvenSlotContention && !blitterActive)) return 0;
 
         int slot = (startLineCycle + 1) >> 1;
         if (slot >= SlotsPerLine) slot = 0;
@@ -346,17 +346,17 @@ internal sealed class AmigaDmaScheduler
         long blitterSlotsLeft = blitterActive ? Math.Max(1, (blitterRemainingCycles + 1) >> 1) : 0;
         byte[] blitterPrefix = blitterPriority ? _prefixPriority1 : _prefixPriority0;
         int waitedSlots = 0;
+        int consecutiveBlitterWaits = 0;
 
         for (int access = 0; access < accessCount; access++)
         {
-            int consecutiveBlitterWaits = 0;
             while (waitedSlots < maxWaitSlots)
             {
                 bool slotBusy = _slots[slot] != (byte)AmigaDmaSlotOwner.Free;
                 if (!slotBusy && blitterSlotsLeft > 0)
                 {
                     bool blitterTakesSlot = blitterHalfBandwidth
-                        ? ((slot >> 1) & 1) == 0 && (blitterPriority || consecutiveBlitterWaits < 3)
+                        ? (slot & 1) == 0 && (blitterPriority || consecutiveBlitterWaits < 3)
                         : (blitterPriority || consecutiveBlitterWaits < 3);
                     if (blitterTakesSlot)
                     {
@@ -364,6 +364,14 @@ internal sealed class AmigaDmaScheduler
                         blitterSlotsLeft--;
                         consecutiveBlitterWaits++;
                     }
+                    else
+                    {
+                        consecutiveBlitterWaits = 0;
+                    }
+                }
+                else
+                {
+                    consecutiveBlitterWaits = 0;
                 }
 
                 if (!slotBusy)
@@ -378,7 +386,14 @@ internal sealed class AmigaDmaScheduler
                             while (stepSlot != nextSlot && blitterSlotsLeft > 0)
                             {
                                 if (blitterPrefix[stepSlot + 1] > blitterPrefix[stepSlot])
+                                {
                                     blitterSlotsLeft--;
+                                    consecutiveBlitterWaits++;
+                                }
+                                else
+                                {
+                                    consecutiveBlitterWaits = 0;
+                                }
                                 stepSlot++;
                                 if (stepSlot >= SlotsPerLine) stepSlot = 0;
                             }

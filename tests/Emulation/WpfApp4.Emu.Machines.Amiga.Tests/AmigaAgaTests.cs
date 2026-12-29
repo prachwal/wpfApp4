@@ -835,4 +835,66 @@ public sealed class AmigaAgaTests
         Assert.Equal(0xFFFF_FFFFu, denise.Frame[0]);
         Assert.Equal(0xFF00_0000u, denise.Frame[1]);
     }
+
+    [Fact]
+    public void AgaHalfBandwidthBlitUsesAlternatingSlotMask()
+    {
+        byte[] rom = new byte[512 * 1024];
+        rom[1] = 7; rom[2] = 0xF0; rom[6] = 1; rom[0x100] = 0x60; rom[0x101] = 0xFE;
+        AmigaProfile profile = AmigaProfile.All.Single(p => p.Id == "a1200-pal-2m");
+        AmigaMachine machine = AmigaMachine.Create(profile, rom);
+        machine.Reset();
+        AmigaBus bus = machine.Bus;
+        bus.CiaA.WriteRegister(2, 0x01);
+        bus.CiaA.WriteRegister(0, 0x00); // clear OVL so $1000 is Chip RAM
+
+        // Advance past Refresh slots ($01..$07) and start a D-only half-bandwidth blit under BLTPRI=1.
+        machine.Clock.Advance(16 * profile.ClockMultiplier);
+        bus.Custom.WriteRegister(AmigaCustomChips.DmaconOffset, 0x8640); // DMAEN | BLTEN | BLTPRI
+        bus.Custom.WriteRegister(0x040, 0x01F0); // D-only (half-bandwidth)
+        bus.Custom.WriteRegister(0x054, 0x0000);
+        bus.Custom.WriteRegister(0x056, 0x2000);
+        bus.Custom.WriteRegister(0x058, 0x0440); // 16 * 64 words
+        _ = bus.TakeStallCycles(0);
+
+        // Slot 16 (Chip cycle 32, even) is taken -> waits 1 slot (4 CPU cycles at 2x) to free odd slot 17.
+        machine.Clock.Advance(16 * profile.ClockMultiplier);
+        _ = bus.ReadWordBigEndian(0x001000, M68kFunctionCode.SupervisorData);
+        long evenStall = bus.TakeStallCycles(4);
+
+        // Slot 17 (Chip cycle 34, odd) is free under (slot & 1) == 0 -> 0 stall.
+        machine.Clock.Advance(2 * profile.ClockMultiplier);
+        _ = bus.ReadWordBigEndian(0x001000, M68kFunctionCode.SupervisorData);
+        long oddStall = bus.TakeStallCycles(4);
+
+        // Slot 18 (Chip cycle 36, even) is taken again (would be 0 under broken ((slot >> 1) & 1) == 0).
+        machine.Clock.Advance(2 * profile.ClockMultiplier);
+        _ = bus.ReadWordBigEndian(0x001000, M68kFunctionCode.SupervisorData);
+        long nextEvenStall = bus.TakeStallCycles(4);
+
+        Assert.Equal(4, evenStall);
+        Assert.Equal(0, oddStall);
+        Assert.Equal(4, nextEvenStall);
+    }
+
+    [Fact]
+    public void AgaOddSlotAccessDoesNotStallWhenEvenSlotsAreFreeAndTelemetryTracksActualStalls()
+    {
+        byte[] rom = new byte[512 * 1024];
+        rom[1] = 7; rom[2] = 0xF0; rom[6] = 1; rom[0x100] = 0x60; rom[0x101] = 0xFE;
+        AmigaProfile profile = AmigaProfile.All.Single(p => p.Id == "a1200-pal-2m");
+        AmigaMachine machine = AmigaMachine.Create(profile, rom);
+        machine.Reset();
+        machine.Bus.CiaA.WriteRegister(2, 0x01);
+        machine.Bus.CiaA.WriteRegister(0, 0x00); // clear OVL so $1000 is Chip RAM
+
+        // Odd Refresh slot ($01, Chip cycle 2) with all even slots free and no Blitter: 0 stall.
+        machine.Clock.Advance(2 * profile.ClockMultiplier);
+        _ = machine.Bus.ReadWordBigEndian(0x001000, M68kFunctionCode.SupervisorData);
+        Assert.Equal(0, machine.Bus.TakeStallCycles(4));
+
+        // Complete the frame with no actual AGA stalls -> LastFrameCpuStallCycles stays 0.
+        machine.Clock.Advance(profile.ProfileFrameCycles);
+        Assert.Equal(0, machine.Bus.Custom.LastFrameCpuStallCycles);
+    }
 }
