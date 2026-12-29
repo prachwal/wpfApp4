@@ -3712,6 +3712,8 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Amiga_Port_Detail_Picasso4" xml:space="preserve"><value>Picasso IV 4 MiB Zorro III (VGA DB-15)</value></data>
   <data name="Amiga_Video_Rtg" xml:space="preserve"><value>RTG (Picasso)</value></data>
   <data name="Amiga_Video_RtgShort" xml:space="preserve"><value>RTG</value></data>
+  <data name="Amiga_ProfileA4000_030_6M" xml:space="preserve"><value>Amiga 4000/030 PAL (2M Chip + 4M Fast)</value></data>
+  <data name="Amiga_ProfileA4000_030_18M_P4" xml:space="preserve"><value>Amiga 4000/030 PAL (2M Chip + 16M Fast + Picasso IV)</value></data>
   <data name="Nav_X68000" xml:space="preserve"><value>Sharp X68000</value></data>
   <data name="X68000_InputLabel" xml:space="preserve"><value>Tekst ASCII przez emulowaną klawiaturę HLE</value></data>
   <data name="X68000_SelectIplRom" xml:space="preserve"><value>Wybierz ROM IPL…</value></data>

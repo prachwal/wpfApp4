@@ -61,7 +61,9 @@ public sealed record AmigaProfile(string Id, string DisplayNameKey, int SlowRamB
         new("a3000-16-pal-2m", "Amiga_ProfileA3000_16_2M", 0, 14_187_580, 1024 * 1024, AmigaChipset.Ecs, HasRtc: true, CpuModel: M68kCpuModel.Mc68030, BuiltInFloppyDrives: 2, FastRam32Bytes: 1024 * 1024, HasScsi: true, HasRamsey: true),
         new("a3000-25-pal-2m-4m", "Amiga_ProfileA3000_25_6M", 0, 28_375_160, 2048 * 1024, AmigaChipset.Ecs, HasRtc: true, CpuModel: M68kCpuModel.Mc68030, BuiltInFloppyDrives: 2, FastRam32Bytes: 4 * 1024 * 1024, HasScsi: true, HasRamsey: true),
         new("a3000-pal-2m-16m", "Amiga_ProfileA3000_2M_16M", 0, 28_375_160, 2048 * 1024, AmigaChipset.Ecs, HasRtc: true, CpuModel: M68kCpuModel.Mc68030, BuiltInFloppyDrives: 2, FastRam32Bytes: 16 * 1024 * 1024, HasScsi: true, HasRamsey: true),
-        new("a3000-pal-2m-16m-p4", "Amiga_ProfileA3000_2M_16M_P4", 0, 28_375_160, 2048 * 1024, AmigaChipset.Ecs, HasRtc: true, CpuModel: M68kCpuModel.Mc68030, BuiltInFloppyDrives: 2, FastRam32Bytes: 16 * 1024 * 1024, HasScsi: true, HasRamsey: true, HasPicasso4: true)
+        new("a3000-pal-2m-16m-p4", "Amiga_ProfileA3000_2M_16M_P4", 0, 28_375_160, 2048 * 1024, AmigaChipset.Ecs, HasRtc: true, CpuModel: M68kCpuModel.Mc68030, BuiltInFloppyDrives: 2, FastRam32Bytes: 16 * 1024 * 1024, HasScsi: true, HasRamsey: true, HasPicasso4: true),
+        new("a4000-030-pal-2m-4m", "Amiga_ProfileA4000_030_6M", 0, 28_375_160, 2048 * 1024, AmigaChipset.Aga, HasRtc: true, HasIde: true, CpuModel: M68kCpuModel.Mc68030, BuiltInFloppyDrives: 1, FastRam32Bytes: 4 * 1024 * 1024, HasRamsey: true),
+        new("a4000-030-pal-2m-16m-p4", "Amiga_ProfileA4000_030_18M_P4", 0, 28_375_160, 2048 * 1024, AmigaChipset.Aga, HasRtc: true, HasIde: true, CpuModel: M68kCpuModel.Mc68030, BuiltInFloppyDrives: 1, FastRam32Bytes: 16 * 1024 * 1024, HasRamsey: true, HasPicasso4: true)
     ];
     public double FramesPerSecond => (double)CpuClockHz / ProfileFrameCycles;
 
@@ -69,10 +71,11 @@ public sealed record AmigaProfile(string Id, string DisplayNameKey, int SlowRamB
     {
         bool isA1000 = Id.StartsWith("a1000-", StringComparison.OrdinalIgnoreCase);
         bool isA2000Series = Id.StartsWith("a2000", StringComparison.OrdinalIgnoreCase) || Id.StartsWith("a2500", StringComparison.OrdinalIgnoreCase);
-        bool isA3000 = HasRamsey;
-        bool isDesktop = isA1000 || BuiltInFloppyDrives >= 2;
-        bool hasColorComposite = isA1000 || HasIde; // A1000, A600, A1200 have color composite RCA; A500/A500+/A2000 are mono; A3000 has Amber VGA instead.
-        bool hasBuiltInRf = HasIde; // A600, A1200 have built-in RF TV modulator; A1000 has TV/RF adapter port.
+        bool isA4000 = Id.StartsWith("a4000", StringComparison.OrdinalIgnoreCase);
+        bool isA3000 = HasRamsey && !isA4000;
+        bool isDesktop = isA1000 || BuiltInFloppyDrives >= 2 || isA4000;
+        bool hasColorComposite = isA1000 || (HasIde && !isA4000); // A1000, A600, A1200 have color composite RCA; A500/A500+/A2000 are mono; A3000 has Amber VGA; A4000 has RGB only.
+        bool hasBuiltInRf = HasIde && !isA4000; // A600, A1200 have built-in RF TV modulator; A1000 has TV/RF adapter port.
         string keyboardDetail = isA1000
             ? "Amiga_Port_Detail_Rj11Keyboard"
             : isDesktop
@@ -125,8 +128,20 @@ public sealed record AmigaProfile(string Id, string DisplayNameKey, int SlowRamB
     {
         bool isA1000 = Id.StartsWith("a1000-", StringComparison.OrdinalIgnoreCase);
         bool isA2000Series = Id.StartsWith("a2000", StringComparison.OrdinalIgnoreCase) || Id.StartsWith("a2500", StringComparison.OrdinalIgnoreCase);
-        bool isA3000 = HasRamsey;
+        bool isA4000 = Id.StartsWith("a4000", StringComparison.OrdinalIgnoreCase);
+        bool isA3000 = HasRamsey && !isA4000;
 
+        if (isA4000)
+        {
+            return
+            [
+                new("zorro3", "Amiga_Slot_Zorro3", 4, "Amiga_Slot_Detail_Zorro3"),
+                new("video", "Amiga_Slot_Video", 1, "Amiga_Slot_Detail_VideoEcsAmber"),
+                new("cpu", "Amiga_Slot_Cpu", 1, "Amiga_Slot_Detail_Cpu200"),
+                new("isa16", "Amiga_Slot_Isa16", 3, "Amiga_Slot_Detail_Isa16Bridge"),
+                new("ide", "Amiga_Port_Ide", 1, "Amiga_Port_Detail_Ide44")
+            ];
+        }
         if (isA3000)
         {
             return

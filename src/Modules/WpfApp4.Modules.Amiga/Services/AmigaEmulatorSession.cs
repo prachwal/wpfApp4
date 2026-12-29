@@ -172,6 +172,8 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     public IReadOnlyList<WpfApp4.Emu.Abstractions.Configuration.Machines.RomFileSpec> SystemRomFiles(string profileId)
     {
         AmigaProfile? profile = AmigaProfile.All.FirstOrDefault(p => p.Id.Equals(profileId, StringComparison.OrdinalIgnoreCase));
+        if (profile?.HasRamsey == true && profile.Chipset == AmigaChipset.Aga)
+            return [new("kickstart", ["amiga/archive-v39/amiga-os-310-a4000.rom", "amiga/kick40068.A4000", "amiga/amiga-os-310-a4000.rom"])];
         if (profile?.HasRamsey == true)
             return [new("kickstart", ["amiga/archive-v39/amiga-os-310-a3000.rom", "amiga/amiga-os-310-a3000.rom", "amiga/kick40068.A3000", "amiga/kick204.rom"])];
         if (profile?.Chipset == AmigaChipset.Aga)
@@ -1176,7 +1178,9 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     }
     private static string? FindLocalRom(AmigaProfile profile)
     {
-        string[] candidates = profile.HasRamsey
+        string[] candidates = profile.HasRamsey && profile.Chipset == AmigaChipset.Aga
+            ? ["archive-v39/amiga-os-310-a4000.rom", "kick40068.A4000", "amiga-os-310-a4000.rom", "archive-v39/kick40068.A4000"]
+            : profile.HasRamsey
             ? ["kick31-a3000.rom", "amiga-os-310-a3000.rom", "archive-v39/amiga-os-310-a3000.rom", "kick40068.A3000", "archive-v39/kick40068.A3000", "archive-v39/amiga-os-204.rom", "kick204.rom"]
             : profile.Chipset == AmigaChipset.Aga
             ? ["kick31.rom", "kick40068.A1200", "amiga-os-310-a1200.rom", "archive-v39/kick40068.A1200", "archive-v39/amiga-os-310-a1200.rom", "open-firmware/EmuTOS-1.4/contents/emutos-amiga-rom-1.4/emutos-amiga.rom"]

@@ -51,6 +51,7 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
     private readonly bool _has32BitAddressBus;
     private readonly uint _effectiveAddressMask;
     private readonly AmigaGayleIde? _ide;
+    private readonly bool _hasA4000Ide;
     private readonly AmigaPcmciaSlot? _pcmcia;
     private readonly AmigaRtc? _rtc;
     private bool _busError;
@@ -87,6 +88,7 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
             _z3Autoconfig = _fastRam32.Length > 0 ? new AmigaZorro3Autoconfig((uint)_fastRam32.Length) : null;
         }
         _ide = profile.HasIde ? new AmigaGayleIde() : null;
+        _hasA4000Ide = profile.HasRamsey && profile.HasIde;
         _scsi = profile.HasScsi ? new AmigaWd33c93Scsi() : null;
         _scsi?.AttachDmaBus(ReadDmaByte, WriteDmaByte);
         _a2091 = profile.HasA2091 && a2091Rom is { Length: > 0 } ? new AmigaA2091Card(a2091Rom) : null;
@@ -101,7 +103,7 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
         Custom.Chipset = profile.Chipset;
         Custom.Blitter.Attach(_chipRam);
         Custom.Floppy.Attach(_chipRam);
-        Action<bool> updateLevel2Irq = _ => Custom.SetInterruptSource(3, CiaA.IrqAsserted || (_ide?.IrqAsserted ?? false) || (_scsi?.IrqAsserted ?? false) || (_a2091?.Scsi.IrqAsserted ?? false) || (_a2065?.IrqAsserted ?? false) || (_pcmcia?.IrqAsserted ?? false));
+        Action<bool> updateLevel2Irq = _ => Custom.SetInterruptSource(3, CiaA.IrqAsserted || (_ide is not null && (_hasA4000Ide ? _ide.IdeIrqPending : _ide.IrqAsserted)) || (_scsi?.IrqAsserted ?? false) || (_a2091?.Scsi.IrqAsserted ?? false) || (_a2065?.IrqAsserted ?? false) || (_pcmcia?.IrqAsserted ?? false));
         CiaA.IrqChanged = updateLevel2Irq;
         if (_ide is not null) _ide.IrqChanged = updateLevel2Irq;
         if (_scsi is not null) _scsi.IrqChanged = updateLevel2Irq;
@@ -268,6 +270,7 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
         }
         if (address - SlowRamStart < (uint)_slowRam.Length) return _slowRam[(int)(address - SlowRamStart)];
         if (address >= RtcStart && address < RtcEnd) return _rtc is not null && (address & 1) != 0 ? _rtc.ReadRegister((int)((address >> 2) & 0x0F)) : (byte)0xFF;
+        if (_hasA4000Ide && _ide is not null && address >= 0xDD2020 && address < 0xDD4000) return address >= 0xDD3020 ? (_ide.IdeIrqPending ? (byte)0x80 : (byte)0x00) : _ide.ReadByte(AmigaGayleIde.IdeStart + (address - 0xDD2020));
         if (_scsi is not null && address >= AmigaWd33c93Scsi.StartAddress && address < AmigaWd33c93Scsi.EndAddress) return _scsi.PeekByte(address);
         if (_ramseyAndGary is not null && address >= AmigaRamseyAndGary.StartAddress && address < AmigaRamseyAndGary.EndAddress) return _ramseyAndGary.PeekByte(address);
         if (_ide is not null || _pcmcia is not null)
@@ -352,6 +355,7 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
         }
         if (address - SlowRamStart < (uint)_slowRam.Length) { isChipBus = true; return _slowRam[(int)(address - SlowRamStart)]; }
         if (address >= RtcStart && address < RtcEnd) { isChipBus = false; return _rtc is not null && (address & 1) != 0 ? _rtc.ReadRegister((int)((address >> 2) & 0x0F)) : (byte)0xFF; }
+        if (_hasA4000Ide && _ide is not null && address >= 0xDD2020 && address < 0xDD4000) { isChipBus = false; return address >= 0xDD3020 ? (_ide.IdeIrqPending ? (byte)0x80 : (byte)0x00) : _ide.ReadByte(AmigaGayleIde.IdeStart + (address - 0xDD2020)); }
         if (_scsi is not null && address >= AmigaWd33c93Scsi.StartAddress && address < AmigaWd33c93Scsi.EndAddress) { isChipBus = false; return _scsi.ReadByte(address); }
         if (_ramseyAndGary is not null && address >= AmigaRamseyAndGary.StartAddress && address < AmigaRamseyAndGary.EndAddress) { isChipBus = false; return _ramseyAndGary.ReadByte(address); }
         if (_ide is not null || _pcmcia is not null)
@@ -431,6 +435,7 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
         }
         if (address - SlowRamStart < (uint)_slowRam.Length) { isChipBus = true; _slowRam[(int)(address - SlowRamStart)] = value; return; }
         if (address >= RtcStart && address < RtcEnd) { isChipBus = false; if (_rtc is not null && (address & 1) != 0) _rtc.WriteRegister((int)((address >> 2) & 0x0F), value); return; }
+        if (_hasA4000Ide && _ide is not null && address >= 0xDD2020 && address < 0xDD4000) { isChipBus = false; if (address < 0xDD3020) _ide.WriteByte(AmigaGayleIde.IdeStart + (address - 0xDD2020), value); return; }
         if (_scsi is not null && address >= AmigaWd33c93Scsi.StartAddress && address < AmigaWd33c93Scsi.EndAddress) { isChipBus = false; _scsi.WriteByte(address, value); return; }
         if (_ramseyAndGary is not null && address >= AmigaRamseyAndGary.StartAddress && address < AmigaRamseyAndGary.EndAddress) { isChipBus = false; _ramseyAndGary.WriteByte(address, value); return; }
         if (_ide is not null || _pcmcia is not null)
@@ -466,7 +471,7 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
             return _picasso2.MemoryBoard.ReadWordBigEndian(address);
         if (_scsi is not null && address >= AmigaWd33c93Scsi.StartAddress && address < AmigaWd33c93Scsi.EndAddress)
             return _scsi.ReadWordBigEndian(address);
-        if (_ide is not null && IsIdeDataPort(address))
+        if (_ide is not null && (IsIdeDataPort(address) || (_hasA4000Ide && address is 0xDD2020 or 0xDD2022)))
             return _ide.ReadDataWord();
         byte hi = ReadByteCore(address, out bool chipA);
         byte lo = ReadByteCore((address + 1) & _effectiveAddressMask, out bool chipB);
@@ -528,7 +533,7 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
         { _picasso2.MemoryBoard.WriteWordBigEndian(address, value); return; }
         if (_scsi is not null && address >= AmigaWd33c93Scsi.StartAddress && address < AmigaWd33c93Scsi.EndAddress)
         { _scsi.WriteWordBigEndian(address, value); return; }
-        if (_ide is not null && IsIdeDataPort(address))
+        if (_ide is not null && (IsIdeDataPort(address) || (_hasA4000Ide && address is 0xDD2020 or 0xDD2022)))
         { _ide.WriteDataWord(value); return; }
         if (IsCustomSpace(address))
         { _chipBusAccessCount++; Custom.WriteRegister((ushort)(address & 0x1FE), value); return; }
