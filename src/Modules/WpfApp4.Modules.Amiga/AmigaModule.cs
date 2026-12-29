@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Modules.Amiga.Services;
 using WpfApp4.Services;
 
@@ -24,4 +26,13 @@ public sealed class AmigaModule : MachineModuleBase
     }
 
     public override string Name => "Commodore Amiga 500";
+
+    public override void RegisterServices(IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        base.RegisterServices(services, configuration);
+        services.AddSingleton(AmigaConfigurationCatalog.Catalog);
+    }
 }

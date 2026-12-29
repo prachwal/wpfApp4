@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Cpu.M68000;
 using WpfApp4.Emu.Devices.Fdc;
@@ -23,7 +24,7 @@ public sealed record AmigaDiskSave(string Path, bool Writable, bool Dirty, byte[
 public sealed record AmigaSaveState(int Version, string ProfileId, long TotalCycles, AmigaMachineSnapshot Machine,
     AmigaDiskSave? Df0 = null, AmigaDiskSave? Df1 = null, long QueuedMouseX = 0, long QueuedMouseY = 0,
     AmigaTrapdoorModule? Trapdoor = null, AmigaZorroFastRamSize? SideFastRam = null, AmigaPcmciaCard? PcmciaCard = null,
-    AmigaDiskSave? Df2 = null, AmigaDiskSave? Df3 = null);
+    AmigaDiskSave? Df2 = null, AmigaDiskSave? Df3 = null, int ExternalFloppyDrives = 0);
 
 /// <summary>
 /// Scoped A500 session. Guest execution is disabled until a local Kickstart ROM is found. DF0 and DF1 hold ADF files; the
@@ -43,6 +44,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     private readonly ILocalizationService _localization;
     private readonly ILogger _logger;
     private DiskSlot[] _disks = [new(), new(), new(), new()];
+    private int _externalFloppyDrives;
     private string? _hdfPath;
     private byte[]? _hdfImage;
     private AmigaProfile _profile = AmigaProfile.All[0];
@@ -79,6 +81,8 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
         _useProfileRomLookup = true;
         _findRom = () => FindLocalRom(_profile);
         _rom = LoadRom(out _hasRom); _machine = AmigaMachine.Create(_profile, _rom);
+        _machine.Bus.Floppy.ConnectedDrives = ConnectedFloppyDrivesUnsafe();
+        ApplyDefaultHdfUnsafe();
         Profiles = [.. AmigaProfile.All.Select(profile => new EmulatorProfileInfo(profile.Id, localization.GetString(profile.DisplayNameKey)))];
         MediaLocks.Register(this);
     }
@@ -89,6 +93,8 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
         _logger = logger ?? NullLogger.Instance;
         _findRom = findRom ?? throw new ArgumentNullException(nameof(findRom));
         _rom = LoadRom(out _hasRom); _machine = AmigaMachine.Create(_profile, _rom);
+        _machine.Bus.Floppy.ConnectedDrives = ConnectedFloppyDrivesUnsafe();
+        ApplyDefaultHdfUnsafe();
         Profiles = [.. AmigaProfile.All.Select(profile => new EmulatorProfileInfo(profile.Id, localization.GetString(profile.DisplayNameKey)))];
         MediaLocks.Register(this);
     }
@@ -132,6 +138,31 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     public string SelectedProfileId => _profile.Id;
     public string? LastError { get; private set; }
     public string? MountedDiskPath => DiskPath(0);
+    public int ExternalFloppyDriveCount { get { lock (_sync) return _externalFloppyDrives; } }
+    public int MaxExternalFloppyDrives => AmigaFloppy.DriveCount - _profile.BuiltInFloppyDrives;
+    public int ConnectedFloppyDrives { get { lock (_sync) return ConnectedFloppyDrivesUnsafe(); } }
+    public bool SetExternalFloppyDriveCount(int count)
+    {
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            _externalFloppyDrives = Math.Clamp(count, 0, MaxExternalFloppyDrives);
+            int connected = ConnectedFloppyDrivesUnsafe();
+            _machine.Bus.Floppy.ConnectedDrives = connected;
+            bool ok = true;
+            for (int drive = connected; drive < Drives; drive++)
+            {
+                if (_disks[drive].Path is null && !_machine.Bus.Floppy.HasDisk(drive)) continue;
+                try { EjectUnsafe(drive); }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                { LastError = exception.Message; ok = false; }
+            }
+            if (ok) LastError = null;
+            return ok;
+        }
+    }
+    private int ConnectedFloppyDrivesUnsafe() =>
+        Math.Clamp(_profile.BuiltInFloppyDrives + _externalFloppyDrives, 1, AmigaFloppy.DriveCount);
     internal AmigaFloppy Floppy { get { lock (_sync) return _machine.Bus.Floppy; } }
     public IReadOnlyList<MediaUse> MediaInUse
     {
@@ -174,46 +205,77 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
 
     public string? HdfPath { get { lock (_sync) return _hdfPath; } }
     public bool IsHdfSupported { get { lock (_sync) return _machine.Bus.GayleIde is not null; } }
+    public bool IsDefaultHdfAvailable => IsHdfSupported && TryResolveDefaultHdfPath(AmigaConfigurationCatalog.DefaultWorkbenchHdfPath) is not null;
+    public bool AttachDefaultHdf()
+    {
+        lock (_sync)
+        {
+            if (_machine.Bus.GayleIde is null) { LastError = _localization.GetString("Amiga_HdfRequiresA600"); return false; }
+            if (TryResolveDefaultHdfPath(AmigaConfigurationCatalog.DefaultWorkbenchHdfPath) is not { } fullPath) return false;
+            return AttachHdfUnsafe(fullPath);
+        }
+    }
     public bool AttachHdf(string filePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
-        lock (_sync)
-        {
-            if (_machine.Bus.GayleIde is not { } ide) { LastError = _localization.GetString("Amiga_HdfRequiresA600"); return false; }
-            try
-            {
-                string full = Path.GetFullPath(filePath);
-                byte[] image = File.ReadAllBytes(full);
-                ide.Disk.AttachImage(image);
-                _hdfPath = full;
-                _hdfImage = image;
-                LastError = null;
-                return true;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
-            { LastError = ex.Message; return false; }
-        }
+        lock (_sync) return AttachHdfUnsafe(filePath);
     }
     public bool EjectHdf()
     {
-        lock (_sync)
+        lock (_sync) return EjectHdfUnsafe();
+    }
+    private bool AttachHdfUnsafe(string filePath)
+    {
+        if (_machine.Bus.GayleIde is not { } ide) { LastError = _localization.GetString("Amiga_HdfRequiresA600"); return false; }
+        try
         {
-            try
-            {
-                if (_hdfPath is not null && _hdfImage is not null && _machine.Bus.GayleIde is { Disk.IsDirty: true } ide)
-                {
-                    File.WriteAllBytes(_hdfPath, _hdfImage);
-                    ide.Disk.ClearDirty();
-                }
-                _machine.Bus.GayleIde?.Disk.EjectImage();
-                _hdfPath = null;
-                _hdfImage = null;
-                LastError = null;
-                return true;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            { LastError = ex.Message; return false; }
+            string full = Path.GetFullPath(filePath);
+            byte[] image = File.ReadAllBytes(full);
+            ide.Disk.AttachImage(image);
+            _hdfPath = full;
+            _hdfImage = image;
+            LastError = null;
+            return true;
         }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        { LastError = ex.Message; return false; }
+    }
+    private bool EjectHdfUnsafe()
+    {
+        try
+        {
+            if (_hdfPath is not null && _hdfImage is not null && _machine.Bus.GayleIde is { Disk.IsDirty: true } ide)
+            {
+                File.WriteAllBytes(_hdfPath, _hdfImage);
+                ide.Disk.ClearDirty();
+            }
+            _machine.Bus.GayleIde?.Disk.EjectImage();
+            _hdfPath = null;
+            _hdfImage = null;
+            LastError = null;
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { LastError = ex.Message; return false; }
+    }
+    private void ApplyDefaultHdfUnsafe()
+    {
+        if (_profile.DefaultHdfPath is { } relativePath && TryResolveDefaultHdfPath(relativePath) is { } fullPath)
+            _ = AttachHdfUnsafe(fullPath);
+    }
+    internal static string? TryResolveDefaultHdfPath(string relativePath)
+    {
+        if (string.IsNullOrWhiteSpace(relativePath)) return null;
+        string full = Path.GetFullPath(relativePath);
+        if (File.Exists(full)) return full;
+        string normalized = relativePath.Replace('/', Path.DirectorySeparatorChar);
+        DirectoryInfo? directory = new(AppContext.BaseDirectory);
+        for (int depth = 0; depth < 8 && directory is not null; depth++, directory = directory.Parent)
+        {
+            string candidate = Path.Combine(directory.FullName, normalized);
+            if (File.Exists(candidate)) return candidate;
+        }
+        return null;
     }
     public AmigaProfile CurrentProfile => _profile;
     public AmigaTrapdoorModule TrapdoorModule => _trapdoor;
@@ -272,12 +334,78 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
         if (profile is null) return false;
         lock (_sync)
         {
+            if (!profile.HasIde) _ = EjectHdfUnsafe();
             _profile = profile;
             if (!_profile.IsTrapdoorModuleAllowed(_trapdoor)) _trapdoor = AmigaTrapdoorModule.None;
             if (!_profile.IsPcmciaCardAllowed(_pcmciaCard)) _pcmciaCard = AmigaPcmciaCard.None;
             if (_profile.HasPcmcia && _trapdoor is AmigaTrapdoorModule.Fast4MWithRtc or AmigaTrapdoorModule.Fast8MWithRtc)
                 _sideFastRam = AmigaZorroFastRamSize.None;
+            int maxExternal = MaxExternalFloppyDrives;
+            if (_externalFloppyDrives > maxExternal) _externalFloppyDrives = maxExternal;
             Rebuild();
+            ApplyDefaultHdfUnsafe();
+        }
+        return true;
+    }
+    public MachineConfiguration ExportConfiguration()
+    {
+        lock (_sync)
+        {
+            string? defaultHdfPath = _hdfPath is not null
+                && _hdfPath.Replace('\\', '/').EndsWith(AmigaConfigurationCatalog.DefaultWorkbenchHdfPath, StringComparison.OrdinalIgnoreCase)
+                ? AmigaConfigurationCatalog.DefaultWorkbenchHdfPath
+                : _profile.DefaultHdfPath;
+            return AmigaConfigurationCatalog.BuildConfiguration(
+                _profile,
+                new AmigaMemoryConfiguration(_trapdoor, _sideFastRam, _pcmciaCard),
+                _externalFloppyDrives,
+                _parallelDevice,
+                _videoOutputMode,
+                defaultHdfPath);
+        }
+    }
+    public bool ApplyConfiguration(MachineConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        if (configuration.Components.Count != 0
+            || !new ConfigurationValidator(AmigaConfigurationCatalog.Catalog).Validate(configuration).IsValid)
+            return false;
+
+        AmigaResolvedSettings settings = AmigaConfigurationCatalog.ToAmigaSettings(configuration);
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            bool profileChanged = !string.Equals(_profile.Id, settings.Profile.Id, StringComparison.OrdinalIgnoreCase);
+            if (!settings.Profile.HasIde) _ = EjectHdfUnsafe();
+
+            _profile = settings.Profile;
+            _trapdoor = settings.Memory.Trapdoor;
+            _sideFastRam = settings.Memory.SideFastRam;
+            _pcmciaCard = settings.Memory.PcmciaCard;
+            _parallelDevice = settings.ParallelDevice;
+            _videoOutputMode = settings.VideoOutputMode;
+            _externalFloppyDrives = Math.Clamp(settings.ExternalFloppyDrives, 0, MaxExternalFloppyDrives);
+
+            int connected = ConnectedFloppyDrivesUnsafe();
+            for (int drive = connected; drive < Drives; drive++)
+            {
+                if (_disks[drive].Path is null && !_machine.Bus.Floppy.HasDisk(drive)) continue;
+                try { EjectUnsafe(drive); }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                { LastError = exception.Message; }
+            }
+
+            Rebuild();
+
+            if (settings.DefaultHdfPath is { } hdfRel && settings.Profile.HasIde)
+            {
+                if (TryResolveDefaultHdfPath(hdfRel) is { } fullPath)
+                    _ = AttachHdfUnsafe(fullPath);
+            }
+            else if (profileChanged && configuration.Parameter(AmigaConfigurationCatalog.DefaultHdfParam) is null)
+            {
+                ApplyDefaultHdfUnsafe();
+            }
         }
         return true;
     }
@@ -418,7 +546,8 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
                 _sideFastRam,
                 _pcmciaCard,
                 DiskState(2),
-                DiskState(3)));
+                DiskState(3),
+                _externalFloppyDrives));
     }
 
     /// <summary>
@@ -510,6 +639,14 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
                 AmigaMachine machine = AmigaMachine.Create(profile, rom, memory);
                 machine.Bus.ParallelPort.Device = _parallelDevice;
                 machine.VideoOutputMode = _videoOutputMode;
+                int highestSavedDrive = -1;
+                for (int drive = 0; drive < Drives; drive++)
+                    if (disks[drive] is not null) highestSavedDrive = drive;
+                int requiredExternal = highestSavedDrive >= profile.BuiltInFloppyDrives
+                    ? highestSavedDrive - profile.BuiltInFloppyDrives + 1
+                    : 0;
+                int externalFloppyDrives = Math.Clamp(Math.Max(state.ExternalFloppyDrives, requiredExternal), 0, AmigaFloppy.DriveCount - profile.BuiltInFloppyDrives);
+                machine.Bus.Floppy.ConnectedDrives = Math.Clamp(profile.BuiltInFloppyDrives + externalFloppyDrives, 1, Drives);
                 // The disks go in before Restore: a write in progress is bound to the track of the disk in the drive when it is restored.
                 for (int drive = 0; drive < Drives; drive++)
                     if (disks[drive] is { } disk) machine.Bus.Floppy.InsertImage(drive, disk.Contents, !writable[drive], dirty[drive]);
@@ -518,6 +655,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
                     if (changed[drive]) machine.Bus.Floppy.MarkChanged(drive); // the guest sees a disk change
 
                 _profile = profile; _rom = rom; _hasRom = hasRom; _machine = machine; _disks = next;
+                _externalFloppyDrives = externalFloppyDrives;
                 _trapdoor = trapdoor; _sideFastRam = sideFastRam; _pcmciaCard = pcmciaCard;
                 _queuedMouseX = state.QueuedMouseX; _queuedMouseY = state.QueuedMouseY;
                 TotalCycles = state.TotalCycles; BreakpointHit = false; _frameVersion++;
@@ -562,6 +700,11 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
         lock (MediaLocks.Sync)
         lock (_sync)
         {
+            if (drive >= ConnectedFloppyDrivesUnsafe())
+            {
+                LastError = $"DF{drive}: is not connected.";
+                return false;
+            }
             try
             {
                 string full = Path.GetFullPath(path);
@@ -622,6 +765,11 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
         lock (MediaLocks.Sync)
         lock (_sync)
         {
+            if (drive >= ConnectedFloppyDrivesUnsafe())
+            {
+                LastError = $"DF{drive}: is not connected.";
+                return false;
+            }
             try { EjectUnsafe(drive); LastError = null; return true; }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { LastError = exception.Message; return false; }
         }
@@ -677,6 +825,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
         AmigaMachine machine = AmigaMachine.Create(_profile, rom, memory);
         machine.Bus.ParallelPort.Device = _parallelDevice;
         machine.VideoOutputMode = _videoOutputMode;
+        machine.Bus.Floppy.ConnectedDrives = ConnectedFloppyDrivesUnsafe();
         if (_hdfImage is not null && machine.Bus.GayleIde is { } ide)
             ide.Disk.AttachImage(_hdfImage);
         AmigaFloppy from = _machine.Bus.Floppy, to = machine.Bus.Floppy;

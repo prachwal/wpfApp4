@@ -2,6 +2,8 @@ using System.IO;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
+using WpfApp4.Emu.Cpu.M68000;
 using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Machines.Amiga;
 using WpfApp4.Modules.Amiga.Services;
@@ -12,10 +14,14 @@ namespace WpfApp4.Modules.Amiga;
 
 public sealed record AmigaPortDisplayItem(string Label, string Detail, bool IsAvailable);
 
+public sealed record AmigaChoiceItem<T>(T Value, string Label);
+
 public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorDiskDrives, IEmulatorSerialHost, IEmulatorJoystickController
 {
     private readonly AmigaEmulatorSession _session;
     private readonly ILocalizationService _localization;
+    private readonly INavigationService? _navigationService;
+    private readonly IModuleCatalog? _moduleCatalog;
     private string? _attemptedDiskPath;
     private string? _portsProfileId;
     private string? _portsCultureName;
@@ -25,10 +31,14 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
     public IReadOnlyList<int> JoystickPorts { get; } = [1, 2];
     public AmigaViewModel(AmigaEmulatorSession session, IUserSettingsService settings, ILocalizationService localization,
-        IEnumerable<ISerialPeripheralFactory>? serialDevices = null, IWindowFullscreenService? fullscreenService = null)
-        : base(session, settings, localization, "amiga", "Nav_Amiga", "724AA1", fullscreenService)
+        IEnumerable<ISerialPeripheralFactory>? serialDevices = null, IWindowFullscreenService? fullscreenService = null,
+        ConfigurationStore? configurationStore = null, INavigationService? navigationService = null, IModuleCatalog? moduleCatalog = null)
+        : base(session, settings, localization, "amiga", "Nav_Amiga", "724AA1", fullscreenService, configurationStore)
     {
-        _session = session; _localization = localization;
+        _session = session;
+        _localization = localization;
+        _navigationService = navigationService;
+        _moduleCatalog = moduleCatalog;
         _audioPlayer = new WinMmPcmPlayer(session.ReadStereoSamples, session.SampleRate, "Amiga-Audio", 2);
         SerialLink serialLink = new(serialDevices ?? []);
         session.SerialSocket.Link = serialLink;
@@ -38,6 +48,32 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
         NotifyPorts();
     }
     public override string StateFileExtension => ".amigastate";
+    protected override ConfigurationCatalog BuildCatalog() => AmigaConfigurationCatalog.Catalog;
+    protected override bool ApplyMachineConfiguration(MachineConfiguration configuration)
+    {
+        bool applied = _session.ApplyConfiguration(configuration);
+        if (applied)
+        {
+            NotifyDisks();
+            NotifyMemory();
+            NotifyPorts();
+            NotifySummary();
+        }
+        return applied;
+    }
+    public bool CanOpenInConfigurator => _navigationService is not null && _moduleCatalog is not null;
+    [RelayCommand(CanExecute = nameof(CanOpenInConfigurator))]
+    private void OpenInConfigurator()
+    {
+        if (_navigationService is null || _moduleCatalog is null) return;
+        IReadOnlyList<ModuleNavigationDescriptor>? homeNav = _moduleCatalog.GetModule("home")?.GetNavigationItems();
+        Type? homeType = homeNav is { Count: > 0 } ? homeNav[0].ViewModelType : null;
+        if (homeType is null) return;
+        string machineKey = string.IsNullOrEmpty(CopySuffix)
+            ? MachineId
+            : $"{MachineId}-{CopySuffix.TrimStart(' ', '#')}";
+        _ = _navigationService.NavigateToAsync(homeType, new HomeTabNavigationRequest("configurator", machineKey));
+    }
     // Match the exact PAL frame period (141,648 / 7,093,790 s ~= 50.08 Hz) so Paula produces 44,100 Hz 1:1 with WinMM.
     protected override double FramePeriodSeconds => (double)_session.CurrentProfile.ProfileFrameCycles / _session.ClockHz;
     // Amiga demos sync music tightly to 50 Hz PAL frames; avoid 15.6 ms WaitOne jitter that causes audio slowdowns/speedups.
@@ -56,14 +92,99 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
         Serial.Dispose();
     }
     public string FirmwareStatus => _session.HasRom ? Loc.GetString("Amiga_RomReady") : Loc.GetString("Amiga_RomMissing");
+    public bool IsRomMissing => !_session.HasRom;
+    public string ProfileTitle => Loc.GetString(_session.CurrentProfile.DisplayNameKey);
+    public string ProfileOriginBadge
+    {
+        get
+        {
+            ProfileOrigin? origin = ResolvedProfiles
+                .FirstOrDefault(r => string.Equals(r.Configuration.Id, SelectedProfileId, StringComparison.OrdinalIgnoreCase))
+                ?.Origin;
+            return origin switch
+            {
+                ProfileOrigin.Custom => Loc.GetString("Amiga_Origin_Custom"),
+                ProfileOrigin.ModifiedBuiltIn => Loc.GetString("Amiga_Origin_Modified"),
+                ProfileOrigin.BuiltIn => Loc.GetString("Amiga_Origin_BuiltIn"),
+                _ => string.Empty
+            };
+        }
+    }
+    public bool HasProfileOriginBadge => !string.IsNullOrEmpty(ProfileOriginBadge);
+    public IReadOnlyList<string> HardwareChips
+    {
+        get
+        {
+            List<string> chips =
+            [
+                _session.CurrentProfile.CpuModel == M68kCpuModel.Mc68ec020 ? "68EC020" : "68000",
+                _session.CurrentProfile.Chipset switch
+                {
+                    AmigaChipset.Aga => "AGA",
+                    AmigaChipset.Ecs => "ECS",
+                    _ => "OCS"
+                },
+                $"{FormatRam(_session.ChipRamKiB)} Chip"
+            ];
+            if (_session.SlowRamKiB > 0) chips.Add($"{FormatRam(_session.SlowRamKiB)} Slow");
+            if (_session.FastRamKiB > 0) chips.Add($"{FormatRam(_session.FastRamKiB)} Fast");
+            if (_session.PcmciaRamKiB > 0) chips.Add($"{FormatRam(_session.PcmciaRamKiB)} PCMCIA");
+            chips.Add(Loc.GetString(_session.HasRom ? "Amiga_Chip_RomOk" : "Amiga_Chip_RomMissing"));
+            return chips;
+        }
+    }
+    public string DrivesSectionBadge
+    {
+        get
+        {
+            int connected = _session.ConnectedFloppyDrives;
+            string floppies = connected > 1 ? $"DF0–DF{connected - 1}" : "DF0";
+            return _session.HdfPath is not null ? $"{floppies} · HDF" : floppies;
+        }
+    }
+    public string MemorySectionBadge
+    {
+        get
+        {
+            List<string> parts = [$"{FormatRam(_session.ChipRamKiB)} Chip"];
+            if (_session.SlowRamKiB > 0) parts.Add($"{FormatRam(_session.SlowRamKiB)} Slow");
+            if (_session.FastRamKiB > 0) parts.Add($"{FormatRam(_session.FastRamKiB)} Fast");
+            if (_session.PcmciaRamKiB > 0) parts.Add($"{FormatRam(_session.PcmciaRamKiB)} PCMCIA");
+            return string.Join(" · ", parts);
+        }
+    }
+    public string PortsSectionBadge
+    {
+        get
+        {
+            string video = _session.VideoOutputMode == AmigaVideoOutputMode.Composite
+                ? Loc.GetString("Amiga_Video_CompositeShort")
+                : Loc.GetString("Amiga_Video_RgbShort");
+            return _session.ParallelDevice switch
+            {
+                AmigaParallelDevice.FourPlayerAdapter => $"{video} · 4P",
+                AmigaParallelDevice.Printer => $"{video} · LPT",
+                _ => video
+            };
+        }
+    }
+    private static string FormatRam(int kib) => kib >= 1024 && kib % 1024 == 0
+        ? $"{kib / 1024} MiB"
+        : $"{kib} KiB";
     public bool IsSideFastRamVisible => _session.IsSideFastRamSupported;
     public bool IsPcmciaSupported => _session.IsPcmciaSupported;
     public IReadOnlyList<AmigaTrapdoorModule> TrapdoorOptions =>
         [.. Enum.GetValues<AmigaTrapdoorModule>().Where(m => _session.CurrentProfile.IsTrapdoorModuleAllowed(m))];
+    public IReadOnlyList<AmigaChoiceItem<AmigaTrapdoorModule>> TrapdoorChoices =>
+        [.. TrapdoorOptions.Select(m => new AmigaChoiceItem<AmigaTrapdoorModule>(m, Loc.GetString(TrapdoorLabelKey(m))))];
     public IReadOnlyList<AmigaZorroFastRamSize> FastRamOptions { get; } =
         [AmigaZorroFastRamSize.None, AmigaZorroFastRamSize.Fast2M, AmigaZorroFastRamSize.Fast4M, AmigaZorroFastRamSize.Fast8M];
+    public IReadOnlyList<AmigaChoiceItem<AmigaZorroFastRamSize>> FastRamChoices =>
+        [.. FastRamOptions.Select(f => new AmigaChoiceItem<AmigaZorroFastRamSize>(f, Loc.GetString(FastRamLabelKey(f))))];
     public IReadOnlyList<AmigaPcmciaCard> PcmciaOptions =>
         [.. Enum.GetValues<AmigaPcmciaCard>().Where(c => _session.CurrentProfile.IsPcmciaCardAllowed(c))];
+    public IReadOnlyList<AmigaChoiceItem<AmigaPcmciaCard>> PcmciaChoices =>
+        [.. PcmciaOptions.Select(c => new AmigaChoiceItem<AmigaPcmciaCard>(c, Loc.GetString(PcmciaLabelKey(c))))];
     public AmigaTrapdoorModule SelectedTrapdoorModule
     {
         get => _session.TrapdoorModule;
@@ -108,15 +229,32 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
         OnPropertyChanged(nameof(IsSideFastRamVisible));
         OnPropertyChanged(nameof(IsPcmciaSupported));
         OnPropertyChanged(nameof(TrapdoorOptions));
+        OnPropertyChanged(nameof(TrapdoorChoices));
+        OnPropertyChanged(nameof(FastRamChoices));
         OnPropertyChanged(nameof(PcmciaOptions));
+        OnPropertyChanged(nameof(PcmciaChoices));
         OnPropertyChanged(nameof(SelectedTrapdoorModule));
         OnPropertyChanged(nameof(SelectedFastRamSize));
         OnPropertyChanged(nameof(SelectedPcmciaCard));
         OnPropertyChanged(nameof(IsPcmciaDisabledByFastRam));
         OnPropertyChanged(nameof(PcmciaStatus));
         OnPropertyChanged(nameof(MemorySummary));
+        OnPropertyChanged(nameof(MemorySectionBadge));
+        OnPropertyChanged(nameof(HardwareChips));
+    }
+    private void NotifySummary()
+    {
+        OnPropertyChanged(nameof(ProfileTitle));
+        OnPropertyChanged(nameof(ProfileOriginBadge));
+        OnPropertyChanged(nameof(HasProfileOriginBadge));
+        OnPropertyChanged(nameof(FirmwareStatus));
+        OnPropertyChanged(nameof(IsRomMissing));
+        OnPropertyChanged(nameof(HardwareChips));
+        OnPropertyChanged(nameof(PortsSectionBadge));
     }
     public IReadOnlyList<AmigaParallelDevice> ParallelDeviceOptions { get; } = Enum.GetValues<AmigaParallelDevice>();
+    public IReadOnlyList<AmigaChoiceItem<AmigaParallelDevice>> ParallelDeviceChoices =>
+        [.. ParallelDeviceOptions.Select(d => new AmigaChoiceItem<AmigaParallelDevice>(d, Loc.GetString(ParallelDeviceLabelKey(d))))];
     public AmigaParallelDevice SelectedParallelDevice
     {
         get => _session.ParallelDevice;
@@ -127,6 +265,7 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
             OnPropertyChanged(nameof(SelectedParallelDevice));
             OnPropertyChanged(nameof(IsPrinterSelected));
             OnPropertyChanged(nameof(PrinterOutput));
+            OnPropertyChanged(nameof(PortsSectionBadge));
         }
     }
     public bool IsPrinterSelected => _session.ParallelDevice == AmigaParallelDevice.Printer;
@@ -137,6 +276,8 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
         OnPropertyChanged(nameof(PrinterOutput));
     }
     public IReadOnlyList<AmigaVideoOutputMode> VideoOutputOptions { get; } = Enum.GetValues<AmigaVideoOutputMode>();
+    public IReadOnlyList<AmigaChoiceItem<AmigaVideoOutputMode>> VideoOutputChoices =>
+        [.. VideoOutputOptions.Select(v => new AmigaChoiceItem<AmigaVideoOutputMode>(v, Loc.GetString(VideoOutputLabelKey(v))))];
     public AmigaVideoOutputMode SelectedVideoOutputMode
     {
         get => _session.VideoOutputMode;
@@ -145,11 +286,48 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
             if (_session.VideoOutputMode == value) return;
             _session.SetVideoOutputMode(value);
             OnPropertyChanged(nameof(SelectedVideoOutputMode));
+            OnPropertyChanged(nameof(PortsSectionBadge));
         }
     }
     public IReadOnlyList<AmigaPortDisplayItem> RearPanelPorts => _rearPanelPorts;
     protected override bool CanStepFrame => _session.HasRom;
     public IReadOnlyList<EmulatorDiskDriveStatus> DiskDrives => _session.DiskDrives;
+    public IReadOnlyList<int> ExternalFloppyDriveOptions => [.. Enumerable.Range(0, _session.MaxExternalFloppyDrives + 1)];
+    public int SelectedExternalFloppyDrives
+    {
+        get => _session.ExternalFloppyDriveCount;
+        set
+        {
+            if (_session.ExternalFloppyDriveCount == value) return;
+            _ = _session.SetExternalFloppyDriveCount(value);
+            NotifyDisks();
+        }
+    }
+    public bool CanAddExternalFloppy => _session.ExternalFloppyDriveCount < _session.MaxExternalFloppyDrives;
+    public string AddExternalFloppyButtonText => CanAddExternalFloppy
+        ? Loc.Format("Amiga_AddExternalDrive", _session.ConnectedFloppyDrives)
+        : string.Empty;
+    [RelayCommand(CanExecute = nameof(CanAddExternalFloppy))]
+    private void AddExternalFloppy()
+    {
+        if (!CanAddExternalFloppy) return;
+        _ = _session.SetExternalFloppyDriveCount(_session.ExternalFloppyDriveCount + 1);
+        NotifyDisks();
+    }
+    [RelayCommand]
+    private void RemoveExternalFloppy(int? driveIndex = null)
+    {
+        int current = _session.ExternalFloppyDriveCount;
+        if (current <= 0) return;
+        int target = driveIndex is { } idx && idx >= _session.CurrentProfile.BuiltInFloppyDrives
+            ? Math.Min(current - 1, idx - _session.CurrentProfile.BuiltInFloppyDrives)
+            : current - 1;
+        _ = _session.SetExternalFloppyDriveCount(Math.Clamp(target, 0, _session.MaxExternalFloppyDrives));
+        NotifyDisks();
+    }
+    public bool IsDf1Visible => _session.ConnectedFloppyDrives > 1;
+    public bool IsDf2Visible => _session.ConnectedFloppyDrives > 2;
+    public bool IsDf3Visible => _session.ConnectedFloppyDrives > 3;
     public bool IsDf0Inserted => _session.DiskPath(0) is not null;
     public bool IsDf1Inserted => _session.DiskPath(1) is not null;
     public bool IsDf2Inserted => _session.DiskPath(2) is not null;
@@ -179,8 +357,18 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
         NotifyDisks();
         NotifyMemory();
         NotifyPorts();
+        NotifySummary();
         if (IsPrinterSelected)
             OnPropertyChanged(nameof(PrinterOutput));
+    }
+
+    protected override void OnProfileSelected()
+    {
+        base.OnProfileSelected();
+        NotifyDisks();
+        NotifyMemory();
+        NotifyPorts();
+        NotifySummary();
     }
 
     public override bool Stop()
@@ -226,7 +414,14 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
 
     public bool IsHdfSupported => _session.IsHdfSupported;
     public bool IsHdfInserted => _session.HdfPath is not null;
+    public bool IsDefaultHdfAvailable => _session.IsDefaultHdfAvailable;
+    public bool ShowAttachDefaultHdfButton => IsDefaultHdfAvailable && !IsHdfInserted;
     public string HdfLabel => _session.HdfPath is { } path ? Path.GetFileName(path) : Loc.GetString("Amiga_NoDisk");
+    [RelayCommand] private void AttachDefaultHdf()
+    {
+        _ = _session.AttachDefaultHdf();
+        NotifyDisks();
+    }
     [RelayCommand] private void InsertHdf()
     {
         OpenFileDialog dialog = new()
@@ -284,10 +479,20 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
                     p.IsAvailable))
         ];
         OnPropertyChanged(nameof(RearPanelPorts));
+        OnPropertyChanged(nameof(ParallelDeviceChoices));
+        OnPropertyChanged(nameof(VideoOutputChoices));
+        OnPropertyChanged(nameof(TrapdoorChoices));
+        OnPropertyChanged(nameof(FastRamChoices));
+        OnPropertyChanged(nameof(PcmciaChoices));
+        OnPropertyChanged(nameof(PortsSectionBadge));
     }
 
     private void NotifyDisks()
     {
+        OnPropertyChanged(nameof(ExternalFloppyDriveOptions)); OnPropertyChanged(nameof(SelectedExternalFloppyDrives));
+        OnPropertyChanged(nameof(CanAddExternalFloppy)); OnPropertyChanged(nameof(AddExternalFloppyButtonText));
+        AddExternalFloppyCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(IsDf1Visible)); OnPropertyChanged(nameof(IsDf2Visible)); OnPropertyChanged(nameof(IsDf3Visible));
         OnPropertyChanged(nameof(IsDf0Inserted)); OnPropertyChanged(nameof(IsDf1Inserted));
         OnPropertyChanged(nameof(IsDf2Inserted)); OnPropertyChanged(nameof(IsDf3Inserted));
         OnPropertyChanged(nameof(IsDf0Unsaved)); OnPropertyChanged(nameof(IsDf1Unsaved));
@@ -296,7 +501,52 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
         OnPropertyChanged(nameof(Df2Activity)); OnPropertyChanged(nameof(Df3Activity));
         OnPropertyChanged(nameof(Df0Label)); OnPropertyChanged(nameof(Df1Label));
         OnPropertyChanged(nameof(Df2Label)); OnPropertyChanged(nameof(Df3Label));
-        OnPropertyChanged(nameof(IsHdfSupported)); OnPropertyChanged(nameof(IsHdfInserted)); OnPropertyChanged(nameof(HdfLabel));
+        OnPropertyChanged(nameof(IsHdfSupported)); OnPropertyChanged(nameof(IsHdfInserted));
+        OnPropertyChanged(nameof(IsDefaultHdfAvailable)); OnPropertyChanged(nameof(ShowAttachDefaultHdfButton));
+        OnPropertyChanged(nameof(HdfLabel));
+        OnPropertyChanged(nameof(DrivesSectionBadge));
         OnPropertyChanged(nameof(MediaError));
     }
+
+    private static string TrapdoorLabelKey(AmigaTrapdoorModule module) => module switch
+    {
+        AmigaTrapdoorModule.None => "Amiga_Trapdoor_None",
+        AmigaTrapdoorModule.Slow512K => "Amiga_Trapdoor_Slow512K",
+        AmigaTrapdoorModule.Slow512KWithRtc => "Amiga_Trapdoor_Slow512KRtc",
+        AmigaTrapdoorModule.Slow1M => "Amiga_Trapdoor_Slow1M",
+        AmigaTrapdoorModule.Chip1M => "Amiga_Trapdoor_Chip1M",
+        AmigaTrapdoorModule.RtcOnly => "Amiga_Trapdoor_RtcOnly",
+        AmigaTrapdoorModule.Fast4MWithRtc => "Amiga_Trapdoor_Fast4MRtc",
+        AmigaTrapdoorModule.Fast8MWithRtc => "Amiga_Trapdoor_Fast8MRtc",
+        _ => "Amiga_Trapdoor_None"
+    };
+
+    private static string FastRamLabelKey(AmigaZorroFastRamSize size) => size switch
+    {
+        AmigaZorroFastRamSize.Fast2M => "Amiga_FastRam_2M",
+        AmigaZorroFastRamSize.Fast4M => "Amiga_FastRam_4M",
+        AmigaZorroFastRamSize.Fast8M => "Amiga_FastRam_8M",
+        _ => "Amiga_FastRam_None"
+    };
+
+    private static string PcmciaLabelKey(AmigaPcmciaCard card) => card switch
+    {
+        AmigaPcmciaCard.Sram1M => "Amiga_Pcmcia_1M",
+        AmigaPcmciaCard.Sram2M => "Amiga_Pcmcia_2M",
+        AmigaPcmciaCard.Sram4M => "Amiga_Pcmcia_4M",
+        _ => "Amiga_Pcmcia_None"
+    };
+
+    private static string ParallelDeviceLabelKey(AmigaParallelDevice device) => device switch
+    {
+        AmigaParallelDevice.FourPlayerAdapter => "Amiga_Parallel_FourPlayer",
+        AmigaParallelDevice.Printer => "Amiga_Parallel_Printer",
+        _ => "Amiga_Parallel_None"
+    };
+
+    private static string VideoOutputLabelKey(AmigaVideoOutputMode mode) => mode switch
+    {
+        AmigaVideoOutputMode.Composite => "Amiga_Video_Composite",
+        _ => "Amiga_Video_Rgb"
+    };
 }

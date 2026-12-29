@@ -3589,7 +3589,9 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Amiga_ProfileA500Plus_1M" xml:space="preserve"><value>A500+ PAL ECS (1 MiB Chip RAM + RTC)</value></data>
   <data name="Amiga_ProfileA500Plus_2M" xml:space="preserve"><value>A500+ PAL ECS (2 MiB Chip RAM + RTC)</value></data>
   <data name="Amiga_ProfileA600_2M" xml:space="preserve"><value>A600 PAL ECS (2 MiB Chip RAM + Gayle IDE)</value></data>
+  <data name="Amiga_ProfileA600_2M_Hdd" xml:space="preserve"><value>A600 PAL ECS (2 MiB Chip + HDD)</value></data>
   <data name="Amiga_ProfileA1200_2M" xml:space="preserve"><value>A1200 PAL AGA (68EC020, 2 MiB Chip RAM + Gayle IDE)</value></data>
+  <data name="Amiga_ProfileA1200_2M_Hdd" xml:space="preserve"><value>A1200 PAL AGA (2 MiB Chip + HDD)</value></data>
   <data name="Amiga_MemoryHeader" xml:space="preserve"><value>Memory Expansion Slots</value></data>
   <data name="Amiga_TrapdoorLabel" xml:space="preserve"><value>Trapdoor slot</value></data>
   <data name="Amiga_FastRamLabel" xml:space="preserve"><value>Side expansion (Zorro II Fast RAM)</value></data>
@@ -3605,6 +3607,7 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Amiga_HdfFilter" xml:space="preserve"><value>Amiga Hard Disk (*.hdf)|*.hdf|All files (*.*)|*.*</value></data>
   <data name="Amiga_HdfRequiresA600" xml:space="preserve"><value>Switch profile to A600 / A1200 to attach a Gayle IDE hard disk.</value></data>
   <data name="Amiga_MediaHeader" xml:space="preserve"><value>Floppy disks</value></data>
+  <data name="Amiga_ExternalFloppyLabel" xml:space="preserve"><value>External floppy drives (DF1–DF3)</value></data>
   <data name="Amiga_NoDisk" xml:space="preserve"><value>No disk inserted</value></data>
   <data name="Amiga_DriveLabel" xml:space="preserve"><value>DF{0}: {1}</value></data>
   <data name="Amiga_Df0Title" xml:space="preserve"><value>Floppy DF0:</value></data>
@@ -3984,4 +3987,51 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="PcPreset_at-games-vga" xml:space="preserve"><value>AT games (VGA, PC speaker)</value></data>
   <data name="PcPreset_at-games-vga-adlib" xml:space="preserve"><value>AT games (VGA, AdLib)</value></data>
   <data name="PcPreset_at-games-vga-sb" xml:space="preserve"><value>AT games (VGA, Sound Blaster)</value></data>
+  <data name="Configurator_Origin_BuiltIn" xml:space="preserve"><value>Built-in</value></data>
+  <data name="Configurator_Origin_Modified" xml:space="preserve"><value>Modified</value></data>
+  <data name="Configurator_Origin_Custom" xml:space="preserve"><value>Custom</value></data>
+  <data name="Configurator_Clone" xml:space="preserve"><value>Clone</value></data>
+  <data name="Configurator_ResetToDefault" xml:space="preserve"><value>Reset to Default</value></data>
+  <data name="Configurator_Cloned" xml:space="preserve"><value>Cloned profile '{0}'.</value></data>
+  <data name="Configurator_ResetDone" xml:space="preserve"><value>Reset '{0}' to built-in default.</value></data>
+  <data name="Amiga_Configure" xml:space="preserve"><value>Configure…</value></data>
+  <data name="Amiga_Origin_BuiltIn" xml:space="preserve"><value>Built-in</value></data>
+  <data name="Amiga_Origin_Modified" xml:space="preserve"><value>Modified</value></data>
+  <data name="Amiga_Origin_Custom" xml:space="preserve"><value>Custom</value></data>
+  <data name="Amiga_Chip_RomOk" xml:space="preserve"><value>ROM OK</value></data>
+  <data name="Amiga_Chip_RomMissing" xml:space="preserve"><value>No ROM</value></data>
+  <data name="Amiga_Section_Drives" xml:space="preserve"><value>Drives</value></data>
+  <data name="Amiga_Section_Info" xml:space="preserve"><value>Info &amp; Shortcuts</value></data>
+  <data name="Amiga_AddExternalDrive" xml:space="preserve"><value>+ Add drive DF{0}:</value></data>
+  <data name="Amiga_RemoveDrive" xml:space="preserve"><value>Remove</value></data>
+  <data name="Amiga_AttachDefaultHdf" xml:space="preserve"><value>Attach default Workbench HDF</value></data>
+  <data name="Amiga_Param_Cpu" xml:space="preserve"><value>CPU</value></data>
+  <data name="Amiga_Param_Chipset" xml:space="preserve"><value>Chipset</value></data>
+  <data name="Amiga_Param_Rtc" xml:space="preserve"><value>Real-time clock (RTC)</value></data>
+  <data name="Amiga_Param_ChipRam" xml:space="preserve"><value>Chip RAM</value></data>
+  <data name="Amiga_Param_Ide" xml:space="preserve"><value>Gayle IDE controller</value></data>
+  <data name="Amiga_Param_DefaultHdf" xml:space="preserve"><value>Default HDF image</value></data>
+  <data name="Amiga_Trapdoor_None" xml:space="preserve"><value>None</value></data>
+  <data name="Amiga_Trapdoor_Slow512K" xml:space="preserve"><value>512 KiB Slow RAM</value></data>
+  <data name="Amiga_Trapdoor_Slow512KRtc" xml:space="preserve"><value>512 KiB Slow RAM + RTC</value></data>
+  <data name="Amiga_Trapdoor_Slow1M" xml:space="preserve"><value>1 MiB Slow RAM</value></data>
+  <data name="Amiga_Trapdoor_Chip1M" xml:space="preserve"><value>1 MiB Chip RAM</value></data>
+  <data name="Amiga_Trapdoor_RtcOnly" xml:space="preserve"><value>RTC only</value></data>
+  <data name="Amiga_Trapdoor_Fast4MRtc" xml:space="preserve"><value>4 MiB Fast RAM + RTC</value></data>
+  <data name="Amiga_Trapdoor_Fast8MRtc" xml:space="preserve"><value>8 MiB Fast RAM + RTC</value></data>
+  <data name="Amiga_FastRam_None" xml:space="preserve"><value>None</value></data>
+  <data name="Amiga_FastRam_2M" xml:space="preserve"><value>2 MiB Fast RAM</value></data>
+  <data name="Amiga_FastRam_4M" xml:space="preserve"><value>4 MiB Fast RAM</value></data>
+  <data name="Amiga_FastRam_8M" xml:space="preserve"><value>8 MiB Fast RAM</value></data>
+  <data name="Amiga_Pcmcia_None" xml:space="preserve"><value>Empty</value></data>
+  <data name="Amiga_Pcmcia_1M" xml:space="preserve"><value>1 MiB SRAM</value></data>
+  <data name="Amiga_Pcmcia_2M" xml:space="preserve"><value>2 MiB SRAM</value></data>
+  <data name="Amiga_Pcmcia_4M" xml:space="preserve"><value>4 MiB SRAM</value></data>
+  <data name="Amiga_Parallel_None" xml:space="preserve"><value>None</value></data>
+  <data name="Amiga_Parallel_FourPlayer" xml:space="preserve"><value>4-Player Adapter</value></data>
+  <data name="Amiga_Parallel_Printer" xml:space="preserve"><value>Centronics Printer</value></data>
+  <data name="Amiga_Video_Rgb" xml:space="preserve"><value>RGB (DB-23)</value></data>
+  <data name="Amiga_Video_Composite" xml:space="preserve"><value>Composite (RCA)</value></data>
+  <data name="Amiga_Video_RgbShort" xml:space="preserve"><value>RGB</value></data>
+  <data name="Amiga_Video_CompositeShort" xml:space="preserve"><value>Composite</value></data>
 </root>

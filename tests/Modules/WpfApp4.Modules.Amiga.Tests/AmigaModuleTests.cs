@@ -346,6 +346,8 @@ public sealed class AmigaModuleTests
             Assert.True(session.InsertDisk(adf, 0));
             Assert.Equal(Path.GetFullPath(adf), session.MountedDiskPath);
             Assert.False(session.Floppy.IsWriteProtected(0));
+            Assert.False(session.InsertDisk(readOnly, 1)); // DF1 not connected by default
+            Assert.True(session.SetExternalFloppyDriveCount(1));
             Assert.True(session.InsertDisk(readOnly, 1));
             Assert.True(session.Floppy.IsWriteProtected(1));
             Assert.False(session.InsertDisk(adf, 4));  // only DF0..DF3 exist
@@ -411,6 +413,7 @@ public sealed class AmigaModuleTests
         {
             using AmigaEmulatorSession first = new(new StubLocalization(), () => null);
             using AmigaEmulatorSession second = new(new StubLocalization(), () => null);
+            Assert.True(first.SetExternalFloppyDriveCount(1));
             Assert.True(first.InsertDisk(adf, 0));
             Assert.False(second.InsertDisk(adf, 0));
             Assert.Equal(MediaInUseException.MessageKey, second.LastError);
@@ -428,6 +431,7 @@ public sealed class AmigaModuleTests
         try
         {
             using AmigaEmulatorSession session = new(new StubLocalization(), () => null);
+            Assert.True(session.SetExternalFloppyDriveCount(1));
             Assert.True(session.InsertDisk(adf, 0));
             Assert.True(session.InsertDisk(other, 1));
             MakeDirty(session, 0, 0x5A);
@@ -662,6 +666,7 @@ public sealed class AmigaModuleTests
             byte[] state;
             using (AmigaEmulatorSession saver = new(new StubLocalization(), () => null))
             {
+                Assert.True(saver.SetExternalFloppyDriveCount(1));
                 Assert.True(saver.InsertDisk(adf, 0));
                 Assert.True(saver.InsertDisk(disk, 1));
                 state = saver.SaveState();
@@ -713,6 +718,7 @@ public sealed class AmigaModuleTests
         try
         {
             using AmigaEmulatorSession session = new(new StubLocalization(), () => null);
+            Assert.True(session.SetExternalFloppyDriveCount(1));
             Assert.True(session.InsertDisk(first, 0));
             Assert.True(session.InsertDisk(second, 1));
             byte[] state = session.SaveState();
@@ -736,6 +742,7 @@ public sealed class AmigaModuleTests
         try
         {
             AmigaEmulatorSession session = new(new StubLocalization(), () => null);
+            Assert.True(session.SetExternalFloppyDriveCount(1));
             Assert.True(session.InsertDisk(first, 0));
             Assert.True(session.InsertDisk(second, 1));
             session.LoadState(Dirtied(Dirtied(session.SaveState(), 0, 0x5A), 1, 0x6B));
@@ -778,6 +785,7 @@ public sealed class AmigaModuleTests
             Assert.True(viewModel.QuickSaveState());
             Assert.True(viewModel.EjectDisk(0));
             using AmigaEmulatorSession holder = new(new StubLocalization(), () => null);
+            Assert.True(holder.SetExternalFloppyDriveCount(1));
             Assert.True(holder.InsertDisk(adf, 1)); // the quick state's disk is in use elsewhere now
             Assert.False(viewModel.QuickLoadState());
             Assert.False(string.IsNullOrEmpty(viewModel.StatusMessage));
@@ -823,6 +831,7 @@ public sealed class AmigaModuleTests
             File.WriteAllBytes(badDmsPath, new byte[AmigaDmsDecoder.FileHeaderBytes]); // missing "DMS!" magic
 
             using AmigaEmulatorSession session = new(new StubLocalization(), () => null);
+            Assert.True(session.SetExternalFloppyDriveCount(1));
             Assert.False(session.InsertDisk(badDmsPath, 0));
             Assert.NotNull(session.LastError);
 
@@ -1027,9 +1036,18 @@ public sealed class AmigaModuleTests
             using AmigaViewModel viewModel = new(session, new StubSettings(), new StubLocalization());
 
             Assert.Equal(4, session.DiskDrives.Count);
+            Assert.Equal(0, session.ExternalFloppyDriveCount);
+            Assert.Equal(1, session.ConnectedFloppyDrives);
+            Assert.False(viewModel.IsDf1Visible);
+            Assert.False(viewModel.IsDf2Visible);
+            Assert.False(viewModel.IsDf3Visible);
             Assert.False(viewModel.IsDf2Inserted);
             Assert.False(viewModel.IsDf3Inserted);
 
+            viewModel.SelectedExternalFloppyDrives = 3;
+            Assert.True(viewModel.IsDf1Visible);
+            Assert.True(viewModel.IsDf2Visible);
+            Assert.True(viewModel.IsDf3Visible);
             Assert.True(viewModel.InsertDisk(df2, 2));
             Assert.True(viewModel.InsertDisk(df3, 3));
             Assert.True(viewModel.IsDf2Inserted);
@@ -1038,10 +1056,13 @@ public sealed class AmigaModuleTests
             byte[] saved = session.SaveState();
             Assert.True(viewModel.EjectDisk(2));
             Assert.True(viewModel.EjectDisk(3));
+            viewModel.SelectedExternalFloppyDrives = 0;
             Assert.False(viewModel.IsDf2Inserted);
             Assert.False(viewModel.IsDf3Inserted);
 
             session.LoadState(saved);
+            Assert.Equal(3, session.ExternalFloppyDriveCount);
+            Assert.Equal(4, session.ConnectedFloppyDrives);
             Assert.Equal(Path.GetFullPath(df2), session.DiskPath(2));
             Assert.Equal(Path.GetFullPath(df3), session.DiskPath(3));
         }
@@ -1099,11 +1120,97 @@ public sealed class AmigaModuleTests
         }
     }
 
+    [Fact]
+    public void ReducingExternalFloppyDrivesEjectsDetachedDrives()
+    {
+        string df0 = WriteFile(0x10), df1 = WriteFile(0x11), df2 = WriteFile(0x22), df3 = WriteFile(0x33);
+        try
+        {
+            using AmigaEmulatorSession session = new(new StubLocalization(), () => null);
+            using AmigaViewModel viewModel = new(session, new StubSettings(), new StubLocalization());
+
+            Assert.Equal(0, session.ExternalFloppyDriveCount);
+            Assert.Equal(1, session.ConnectedFloppyDrives);
+            Assert.Equal(1, session.Floppy.ConnectedDrives);
+            Assert.Equal(ExternalDriveOptions, viewModel.ExternalFloppyDriveOptions);
+            Assert.False(viewModel.IsDf1Visible);
+            Assert.False(viewModel.IsDf2Visible);
+            Assert.False(viewModel.IsDf3Visible);
+
+            List<string> changed = [];
+            viewModel.PropertyChanged += (_, e) => changed.Add(e.PropertyName ?? string.Empty);
+
+            viewModel.SelectedExternalFloppyDrives = 3;
+            Assert.Equal(4, session.ConnectedFloppyDrives);
+            Assert.Equal(4, session.Floppy.ConnectedDrives);
+            Assert.Contains(nameof(AmigaViewModel.SelectedExternalFloppyDrives), changed);
+            Assert.Contains(nameof(AmigaViewModel.IsDf1Visible), changed);
+            Assert.Contains(nameof(AmigaViewModel.IsDf2Visible), changed);
+            Assert.Contains(nameof(AmigaViewModel.IsDf3Visible), changed);
+            Assert.True(viewModel.InsertDisk(df0, 0));
+            Assert.True(viewModel.InsertDisk(df1, 1));
+            Assert.True(viewModel.InsertDisk(df2, 2));
+            Assert.True(viewModel.InsertDisk(df3, 3));
+
+            viewModel.SelectedExternalFloppyDrives = 1;
+            Assert.Equal(2, session.ConnectedFloppyDrives);
+            Assert.Equal(2, session.Floppy.ConnectedDrives);
+            Assert.True(viewModel.IsDf1Visible);
+            Assert.False(viewModel.IsDf2Visible);
+            Assert.False(viewModel.IsDf3Visible);
+            Assert.Equal(Path.GetFullPath(df0), session.DiskPath(0));
+            Assert.Equal(Path.GetFullPath(df1), session.DiskPath(1));
+            Assert.Null(session.DiskPath(2));
+            Assert.Null(session.DiskPath(3));
+            Assert.False(session.Floppy.HasDisk(2));
+            Assert.False(session.Floppy.HasDisk(3));
+        }
+        finally { Delete(df0, df1, df2, df3); }
+    }
+
+    [Theory]
+    [InlineData("a600-pal-2m-hdd")]
+    [InlineData("a1200-pal-2m-hdd")]
+    public void SelectingHddProfileAutoAttachesDefaultHdfWhenPresentAndNonIdeProfileDetachesIt(string profileId)
+    {
+        using AmigaEmulatorSession session = new(new StubLocalization(), () => null);
+        string? expectedHdf = AmigaEmulatorSession.TryResolveDefaultHdfPath("images/amiga/hdd/workbench-40mb.hdf");
+
+        Assert.True(session.SelectProfile(profileId));
+        Assert.True(session.IsHdfSupported);
+        if (expectedHdf is not null)
+        {
+            Assert.Equal(expectedHdf, session.HdfPath);
+            Assert.True(session.SelectProfile("a500-pal-512k"));
+            Assert.False(session.IsHdfSupported);
+            Assert.Null(session.HdfPath);
+        }
+        else
+        {
+            Assert.Null(session.HdfPath);
+        }
+    }
+
+    [Fact]
+    public void AllProfileDisplayNameKeysResolveInEnglishAndPolishResources()
+    {
+        foreach (string file in ResourceFiles)
+        {
+            string path = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", "src", "WpfApp4", "Resources", file));
+            string xml = File.ReadAllText(path);
+            foreach (AmigaProfile profile in AmigaProfile.All)
+                Assert.Contains($"name=\"{profile.DisplayNameKey}\"", xml, StringComparison.Ordinal);
+        }
+    }
+
+    private static readonly int[] ExternalDriveOptions = [0, 1, 2, 3];
+    private static readonly string[] ResourceFiles = ["Strings.resx", "Strings.pl.resx"];
     private static readonly AmigaTrapdoorModule[] A1200TrapdoorModules =
         [AmigaTrapdoorModule.None, AmigaTrapdoorModule.RtcOnly, AmigaTrapdoorModule.Fast4MWithRtc, AmigaTrapdoorModule.Fast8MWithRtc];
     private static readonly AmigaPcmciaCard[] A1200PcmciaOptions =
         [AmigaPcmciaCard.None, AmigaPcmciaCard.Sram1M, AmigaPcmciaCard.Sram2M, AmigaPcmciaCard.Sram4M];
-    private static readonly string[] ProfileIds = ["a500-pal-512k", "a500-pal-1m", "a1000-pal-512k", "a500plus-pal-1m", "a500plus-pal-2m", "a600-pal-2m", "a1200-pal-2m"];
+    private static readonly string[] ProfileIds =
+        ["a500-pal-512k", "a500-pal-1m", "a1000-pal-512k", "a500plus-pal-1m", "a500plus-pal-2m", "a600-pal-2m", "a600-pal-2m-hdd", "a1200-pal-2m", "a1200-pal-2m-hdd"];
 
     private sealed class StubLocalization : ILocalizationService
     {
