@@ -17,7 +17,8 @@ public sealed record AmigaProfile(string Id, string DisplayNameKey, int SlowRamB
     int ChipRamSize = AmigaProfile.ChipRamBytes, AmigaChipset Chipset = AmigaChipset.Ocs, bool HasRtc = false,
     bool HasIde = false, M68kCpuModel CpuModel = M68kCpuModel.Mc68000, bool HasPcmcia = false,
     int BuiltInFloppyDrives = 1, string? DefaultHdfPath = null, int FastRam32Bytes = 0,
-    bool HasScsi = false, bool HasRamsey = false, bool HasA2091 = false)
+    bool HasScsi = false, bool HasRamsey = false, bool HasA2091 = false,
+    bool HasA2065 = false, bool HasPicasso2 = false, bool HasPicasso4 = false)
 {
     public bool HasHdd => HasIde || HasScsi || HasA2091;
     public const int ChipsetClockHz = 7_093_790;
@@ -41,6 +42,7 @@ public sealed record AmigaProfile(string Id, string DisplayNameKey, int SlowRamB
     [
         new("a500-pal-512k", "Amiga_ProfileA500_512K", 0, 7_093_790),
         new("a500-pal-1m", "Amiga_ProfileA500_1M", 512 * 1024, 7_093_790, HasRtc: true),
+        new("a500-pal-1m-a590", "Amiga_ProfileA500_1M_A590", 512 * 1024, 7_093_790, HasRtc: true, HasA2091: true),
         new("a1000-pal-512k", "Amiga_ProfileA1000_512K", 0, 7_093_790, 512 * 1024, AmigaChipset.Ocs, HasRtc: false, HasIde: false),
         new("a500plus-pal-1m", "Amiga_ProfileA500Plus_1M", 0, 7_093_790, 1024 * 1024, AmigaChipset.Ecs, HasRtc: true),
         new("a500plus-pal-2m", "Amiga_ProfileA500Plus_2M", 0, 7_093_790, 2048 * 1024, AmigaChipset.Ecs, HasRtc: true),
@@ -53,11 +55,13 @@ public sealed record AmigaProfile(string Id, string DisplayNameKey, int SlowRamB
         new("a500-pal-512k-ec030-16m", "Amiga_ProfileA500_Ec030_16M", 0, 42_562_740, 512 * 1024, AmigaChipset.Ocs, HasRtc: true, HasIde: false, CpuModel: M68kCpuModel.Mc68ec030, FastRam32Bytes: 16 * 1024 * 1024),
         new("a2000a-pal-1m", "Amiga_ProfileA2000A_1M", 512 * 1024, 7_093_790, 512 * 1024, AmigaChipset.Ocs, HasRtc: true, BuiltInFloppyDrives: 2),
         new("a2000-pal-1m", "Amiga_ProfileA2000_1M", 0, 7_093_790, 1024 * 1024, AmigaChipset.Ecs, HasRtc: true, BuiltInFloppyDrives: 2, HasA2091: true),
+        new("a2000-pal-1m-expanded", "Amiga_ProfileA2000_1M_Expanded", 0, 7_093_790, 1024 * 1024, AmigaChipset.Ecs, HasRtc: true, BuiltInFloppyDrives: 2, HasA2091: true, HasA2065: true, HasPicasso2: true),
         new("a2500-20-pal", "Amiga_ProfileA2500_20", 0, 14_187_580, 1024 * 1024, AmigaChipset.Ecs, HasRtc: true, CpuModel: M68kCpuModel.Mc68ec020, BuiltInFloppyDrives: 2, HasA2091: true),
         new("a2500-30-pal", "Amiga_ProfileA2500_30", 0, 28_375_160, 1024 * 1024, AmigaChipset.Ecs, HasRtc: true, CpuModel: M68kCpuModel.Mc68030, BuiltInFloppyDrives: 2, HasA2091: true),
         new("a3000-16-pal-2m", "Amiga_ProfileA3000_16_2M", 0, 14_187_580, 1024 * 1024, AmigaChipset.Ecs, HasRtc: true, CpuModel: M68kCpuModel.Mc68030, BuiltInFloppyDrives: 2, FastRam32Bytes: 1024 * 1024, HasScsi: true, HasRamsey: true),
         new("a3000-25-pal-2m-4m", "Amiga_ProfileA3000_25_6M", 0, 28_375_160, 2048 * 1024, AmigaChipset.Ecs, HasRtc: true, CpuModel: M68kCpuModel.Mc68030, BuiltInFloppyDrives: 2, FastRam32Bytes: 4 * 1024 * 1024, HasScsi: true, HasRamsey: true),
-        new("a3000-pal-2m-16m", "Amiga_ProfileA3000_2M_16M", 0, 28_375_160, 2048 * 1024, AmigaChipset.Ecs, HasRtc: true, CpuModel: M68kCpuModel.Mc68030, BuiltInFloppyDrives: 2, FastRam32Bytes: 16 * 1024 * 1024, HasScsi: true, HasRamsey: true)
+        new("a3000-pal-2m-16m", "Amiga_ProfileA3000_2M_16M", 0, 28_375_160, 2048 * 1024, AmigaChipset.Ecs, HasRtc: true, CpuModel: M68kCpuModel.Mc68030, BuiltInFloppyDrives: 2, FastRam32Bytes: 16 * 1024 * 1024, HasScsi: true, HasRamsey: true),
+        new("a3000-pal-2m-16m-p4", "Amiga_ProfileA3000_2M_16M_P4", 0, 28_375_160, 2048 * 1024, AmigaChipset.Ecs, HasRtc: true, CpuModel: M68kCpuModel.Mc68030, BuiltInFloppyDrives: 2, FastRam32Bytes: 16 * 1024 * 1024, HasScsi: true, HasRamsey: true, HasPicasso4: true)
     ];
     public double FramesPerSecond => (double)CpuClockHz / ProfileFrameCycles;
 
@@ -107,6 +111,12 @@ public sealed record AmigaProfile(string Id, string DisplayNameKey, int SlowRamB
             ports.Add(new("scsi_internal", "Amiga_Port_ScsiInternal", true, "Amiga_Port_Detail_Scsi50"));
         if (HasPcmcia)
             ports.Add(new("pcmcia", "Amiga_Port_Pcmcia", true, "Amiga_Port_Detail_Pcmcia"));
+        if (HasA2065)
+            ports.Add(new("ethernet", "Amiga_Port_Ethernet", true, "Amiga_Port_Detail_A2065"));
+        if (HasPicasso2)
+            ports.Add(new("rtg", "Amiga_Port_RtgVideo", true, "Amiga_Port_Detail_Picasso2"));
+        if (HasPicasso4)
+            ports.Add(new("rtg", "Amiga_Port_RtgVideo", true, "Amiga_Port_Detail_Picasso4"));
         _ = isA2000Series;
         return ports;
     }

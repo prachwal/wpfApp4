@@ -10,6 +10,7 @@ public enum AmigaVideoOutputMode
 {
     Rgb = 0,
     Composite = 1,
+    Rtg = 2,
 }
 
 public sealed record AmigaMachineSnapshot(CpuSnapshot Cpu, AmigaBusSnapshot Bus, AmigaDeniseSnapshot Denise,
@@ -66,8 +67,23 @@ public sealed class AmigaMachine : IMachineFrameDisplay
     public long CopyFrameTo(Span<uint> argb)
     {
         if (argb.Length != AmigaProfile.Width * AmigaProfile.Height) throw new ArgumentException("Frame must be 640x512 pixels.", nameof(argb));
+        if (VideoOutputMode == AmigaVideoOutputMode.Rtg)
+        {
+            if (Bus.Picasso4 is { } p4)
+            {
+                argb.Fill(0xFF00_0000u);
+                p4.RenderFrame(argb, AmigaProfile.Width, AmigaProfile.Height);
+                return FrameVersion;
+            }
+            if (Bus.Picasso2 is { } p2)
+            {
+                argb.Fill(0xFF00_0000u);
+                p2.RenderFrame(argb, AmigaProfile.Width, AmigaProfile.Height);
+                return FrameVersion;
+            }
+        }
         ReadOnlySpan<uint> src = Bus.Custom.Denise.Frame;
-        if (VideoOutputMode == AmigaVideoOutputMode.Rgb)
+        if (VideoOutputMode is AmigaVideoOutputMode.Rgb or AmigaVideoOutputMode.Rtg)
         {
             src.CopyTo(argb);
         }

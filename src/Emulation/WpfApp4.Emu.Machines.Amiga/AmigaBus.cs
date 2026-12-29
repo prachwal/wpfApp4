@@ -45,6 +45,9 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
     private readonly AmigaRamseyAndGary? _ramseyAndGary;
     private readonly AmigaWd33c93Scsi? _scsi;
     private readonly AmigaA2091Card? _a2091;
+    private readonly AmigaA2065Card? _a2065;
+    private readonly AmigaPicasso2Card? _picasso2;
+    private readonly AmigaPicasso4Card? _picasso4;
     private readonly bool _has32BitAddressBus;
     private readonly uint _effectiveAddressMask;
     private readonly AmigaGayleIde? _ide;
@@ -88,6 +91,9 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
         _scsi?.AttachDmaBus(ReadDmaByte, WriteDmaByte);
         _a2091 = profile.HasA2091 && a2091Rom is { Length: > 0 } ? new AmigaA2091Card(a2091Rom) : null;
         _a2091?.Scsi.AttachDmaBus(ReadDmaByte, WriteDmaByte);
+        _a2065 = profile.HasA2065 ? new AmigaA2065Card() : null;
+        _picasso2 = profile.HasPicasso2 ? new AmigaPicasso2Card() : null;
+        _picasso4 = profile.HasPicasso4 ? new AmigaPicasso4Card() : null;
         _pcmcia = profile.HasPcmcia ? new AmigaPcmciaSlot(pcmciaCard, fastRamSize > AmigaZorroFastRamSize.Fast4M) : null;
         _rtc = hasRtc ? new AmigaRtc() : null;
         _clockMultiplier = profile.ClockMultiplier;
@@ -95,11 +101,12 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
         Custom.Chipset = profile.Chipset;
         Custom.Blitter.Attach(_chipRam);
         Custom.Floppy.Attach(_chipRam);
-        Action<bool> updateLevel2Irq = _ => Custom.SetInterruptSource(3, CiaA.IrqAsserted || (_ide?.IrqAsserted ?? false) || (_scsi?.IrqAsserted ?? false) || (_a2091?.Scsi.IrqAsserted ?? false) || (_pcmcia?.IrqAsserted ?? false));
+        Action<bool> updateLevel2Irq = _ => Custom.SetInterruptSource(3, CiaA.IrqAsserted || (_ide?.IrqAsserted ?? false) || (_scsi?.IrqAsserted ?? false) || (_a2091?.Scsi.IrqAsserted ?? false) || (_a2065?.IrqAsserted ?? false) || (_pcmcia?.IrqAsserted ?? false));
         CiaA.IrqChanged = updateLevel2Irq;
         if (_ide is not null) _ide.IrqChanged = updateLevel2Irq;
         if (_scsi is not null) _scsi.IrqChanged = updateLevel2Irq;
         if (_a2091 is not null) _a2091.Scsi.IrqChanged = updateLevel2Irq;
+        if (_a2065 is not null) _a2065.IrqChanged = updateLevel2Irq;
         if (_pcmcia is not null) _pcmcia.IrqChanged = updateLevel2Irq;
         CiaB.IrqChanged = active => Custom.SetInterruptSource(13, active);
         CiaA.SerialOutputEnded = Keyboard.Handshake;
@@ -175,7 +182,7 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
     public void OnResetInstruction()
     {
         bool right = Custom.RightMouseButton;
-        Custom.Reset(); CiaA.Reset(); CiaB.Reset(); _autoconfig?.Reset(); _z3Autoconfig?.Reset(); _ramseyAndGary?.SoftReset(); _scsi?.Reset(); _a2091?.Reset(); _ide?.Reset(); _pcmcia?.ResetRegisters();
+        Custom.Reset(); CiaA.Reset(); CiaB.Reset(); _autoconfig?.Reset(); _z3Autoconfig?.Reset(); _ramseyAndGary?.SoftReset(); _scsi?.Reset(); _a2091?.Reset(); _a2065?.Reset(); _picasso2?.Reset(); _picasso4?.Reset(); _ide?.Reset(); _pcmcia?.ResetRegisters();
         SetMouseButtons(_leftButton, right); // the host still holds them
     }
     public AmigaCia8520 CiaA { get; }
@@ -185,6 +192,9 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
     public AmigaRamseyAndGary? RamseyAndGary => _ramseyAndGary;
     public AmigaWd33c93Scsi? Scsi => _scsi;
     public AmigaA2091Card? A2091 => _a2091;
+    public AmigaA2065Card? A2065 => _a2065;
+    public AmigaPicasso2Card? Picasso2 => _picasso2;
+    public AmigaPicasso4Card? Picasso4 => _picasso4;
     public AmigaGayleIde? GayleIde => _ide;
     public AmigaHardDisk? HardDisk => _ide?.Disk ?? _scsi?.Disk ?? _a2091?.Disk;
     public AmigaPcmciaSlot? Pcmcia => _pcmcia;
@@ -206,7 +216,12 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
             if (_z3Autoconfig is not null)
             {
                 if (_z3Autoconfig.ContainsConfiguredAddress(address)) return _fastRam32[(int)(address - _z3Autoconfig.BaseAddress)];
-                if (address >= AmigaZorro3Autoconfig.StartAddress && address < AmigaZorro3Autoconfig.EndAddress) return _z3Autoconfig.ReadByte(address);
+                if (address >= AmigaZorro3Autoconfig.StartAddress && address < AmigaZorro3Autoconfig.EndAddress && _z3Autoconfig.IsPresentInAutoconfigSpace) return _z3Autoconfig.ReadByte(address);
+            }
+            if (_picasso4 is not null)
+            {
+                if (_picasso4.ContainsConfiguredAddress(address)) return _picasso4.PeekByte(address);
+                if (address >= AmigaZorro3Autoconfig.StartAddress && address < AmigaZorro3Autoconfig.EndAddress && _picasso4.IsPresentInAutoconfigSpace) return _picasso4.ReadAutoconfigByte(address);
             }
             return 0xFF;
         }
@@ -218,18 +233,18 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
         if (_autoconfig is not null)
         {
             if (_autoconfig.ContainsConfiguredAddress(address)) return _fastRam[(int)(address - _autoconfig.BaseAddress)];
-            if (address >= AmigaAutoconfig.StartAddress && address < AmigaAutoconfig.EndAddress)
-            {
-                if (_autoconfig.IsPresentInAutoconfigSpace) return _autoconfig.ReadByte(address);
-                if (_a2091 is not null && _a2091.IsPresentInAutoconfigSpace) return _a2091.ReadAutoconfigByte(address);
+            if (address >= AmigaAutoconfig.StartAddress && address < AmigaAutoconfig.EndAddress && _autoconfig.IsPresentInAutoconfigSpace)
                 return _autoconfig.ReadByte(address);
-            }
         }
-        if (_a2091 is not null)
+        if (_a2091 is not null && _a2091.ContainsConfiguredAddress(address)) return _a2091.PeekByte(address);
+        if (_a2065 is not null && _a2065.ContainsConfiguredAddress(address)) return _a2065.PeekByte(address);
+        if (_picasso2 is not null)
         {
-            if (_a2091.ContainsConfiguredAddress(address)) return _a2091.PeekByte(address);
-            if (_a2091.IsPresentInAutoconfigSpace && address >= AmigaAutoconfig.StartAddress && address < AmigaAutoconfig.EndAddress) return _a2091.ReadAutoconfigByte(address);
+            if (_picasso2.MemoryBoard.ContainsConfiguredAddress(address)) return _picasso2.MemoryBoard.ReadByte(address);
+            if (_picasso2.RegisterBoard.ContainsConfiguredAddress(address)) return _picasso2.RegisterBoard.ReadByte(address);
         }
+        if (address >= AmigaAutoconfig.StartAddress && address < AmigaAutoconfig.EndAddress)
+            return ReadNextZorro2Autoconfig(address);
         if (_pcmcia is not null && address >= AmigaPcmciaSlot.CommonMemoryStart && address < AmigaPcmciaSlot.CommonMemoryEnd)
             return _pcmcia.ReadMemoryByte(address);
         if (address < CiaSpaceStart || address >= ChipsetEnd) return 0xFF;
@@ -291,7 +306,12 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
             if (_z3Autoconfig is not null)
             {
                 if (_z3Autoconfig.ContainsConfiguredAddress(address)) return _fastRam32[(int)(address - _z3Autoconfig.BaseAddress)];
-                if (address >= AmigaZorro3Autoconfig.StartAddress && address < AmigaZorro3Autoconfig.EndAddress) return _z3Autoconfig.ReadByte(address);
+                if (address >= AmigaZorro3Autoconfig.StartAddress && address < AmigaZorro3Autoconfig.EndAddress && _z3Autoconfig.IsPresentInAutoconfigSpace) return _z3Autoconfig.ReadByte(address);
+            }
+            if (_picasso4 is not null)
+            {
+                if (_picasso4.ContainsConfiguredAddress(address)) return _picasso4.ReadByte(address);
+                if (address >= AmigaZorro3Autoconfig.StartAddress && address < AmigaZorro3Autoconfig.EndAddress && _picasso4.IsPresentInAutoconfigSpace) return _picasso4.ReadAutoconfigByte(address);
             }
             return 0xFF;
         }
@@ -305,19 +325,18 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
         if (_autoconfig is not null)
         {
             if (_autoconfig.ContainsConfiguredAddress(address)) { isChipBus = false; return _fastRam[(int)(address - _autoconfig.BaseAddress)]; }
-            if (address >= AmigaAutoconfig.StartAddress && address < AmigaAutoconfig.EndAddress)
-            {
-                isChipBus = false;
-                if (_autoconfig.IsPresentInAutoconfigSpace) return _autoconfig.ReadByte(address);
-                if (_a2091 is not null && _a2091.IsPresentInAutoconfigSpace) return _a2091.ReadAutoconfigByte(address);
-                return _autoconfig.ReadByte(address);
-            }
+            if (address >= AmigaAutoconfig.StartAddress && address < AmigaAutoconfig.EndAddress && _autoconfig.IsPresentInAutoconfigSpace)
+            { isChipBus = false; return _autoconfig.ReadByte(address); }
         }
-        if (_a2091 is not null)
+        if (_a2091 is not null && _a2091.ContainsConfiguredAddress(address)) { isChipBus = false; return _a2091.ReadByte(address); }
+        if (_a2065 is not null && _a2065.ContainsConfiguredAddress(address)) { isChipBus = false; return _a2065.ReadByte(address); }
+        if (_picasso2 is not null)
         {
-            if (_a2091.ContainsConfiguredAddress(address)) { isChipBus = false; return _a2091.ReadByte(address); }
-            if (_a2091.IsPresentInAutoconfigSpace && address >= AmigaAutoconfig.StartAddress && address < AmigaAutoconfig.EndAddress) { isChipBus = false; return _a2091.ReadAutoconfigByte(address); }
+            if (_picasso2.MemoryBoard.ContainsConfiguredAddress(address)) { isChipBus = false; return _picasso2.MemoryBoard.ReadByte(address); }
+            if (_picasso2.RegisterBoard.ContainsConfiguredAddress(address)) { isChipBus = false; return _picasso2.RegisterBoard.ReadByte(address); }
         }
+        if (address >= AmigaAutoconfig.StartAddress && address < AmigaAutoconfig.EndAddress)
+        { isChipBus = false; return ReadNextZorro2Autoconfig(address); }
         if (_pcmcia is not null && address >= AmigaPcmciaSlot.CommonMemoryStart && address < AmigaPcmciaSlot.CommonMemoryEnd)
         {
             isChipBus = false;
@@ -356,7 +375,12 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
             if (_z3Autoconfig is not null)
             {
                 if (_z3Autoconfig.ContainsConfiguredAddress(address)) { _fastRam32[(int)(address - _z3Autoconfig.BaseAddress)] = value; return; }
-                if (address >= AmigaZorro3Autoconfig.StartAddress && address < AmigaZorro3Autoconfig.EndAddress) { _z3Autoconfig.WriteByte(address, value); return; }
+                if (address >= AmigaZorro3Autoconfig.StartAddress && address < AmigaZorro3Autoconfig.EndAddress && _z3Autoconfig.IsPresentInAutoconfigSpace) { _z3Autoconfig.WriteByte(address, value); return; }
+            }
+            if (_picasso4 is not null)
+            {
+                if (_picasso4.ContainsConfiguredAddress(address)) { _picasso4.WriteByte(address, value); return; }
+                if (address >= AmigaZorro3Autoconfig.StartAddress && address < AmigaZorro3Autoconfig.EndAddress && _picasso4.IsPresentInAutoconfigSpace) { _picasso4.WriteAutoconfigByte(address, value); return; }
             }
             return;
         }
@@ -370,19 +394,18 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
         if (_autoconfig is not null)
         {
             if (_autoconfig.ContainsConfiguredAddress(address)) { isChipBus = false; _fastRam[(int)(address - _autoconfig.BaseAddress)] = value; return; }
-            if (address >= AmigaAutoconfig.StartAddress && address < AmigaAutoconfig.EndAddress)
-            {
-                isChipBus = false;
-                if (_autoconfig.IsPresentInAutoconfigSpace) _autoconfig.WriteByte(address, value);
-                else if (_a2091 is not null && _a2091.IsPresentInAutoconfigSpace) _a2091.WriteAutoconfigByte(address, value);
-                return;
-            }
+            if (address >= AmigaAutoconfig.StartAddress && address < AmigaAutoconfig.EndAddress && _autoconfig.IsPresentInAutoconfigSpace)
+            { isChipBus = false; _autoconfig.WriteByte(address, value); return; }
         }
-        if (_a2091 is not null)
+        if (_a2091 is not null && _a2091.ContainsConfiguredAddress(address)) { isChipBus = false; _a2091.WriteByte(address, value); return; }
+        if (_a2065 is not null && _a2065.ContainsConfiguredAddress(address)) { isChipBus = false; _a2065.WriteByte(address, value); return; }
+        if (_picasso2 is not null)
         {
-            if (_a2091.ContainsConfiguredAddress(address)) { isChipBus = false; _a2091.WriteByte(address, value); return; }
-            if (_a2091.IsPresentInAutoconfigSpace && address >= AmigaAutoconfig.StartAddress && address < AmigaAutoconfig.EndAddress) { isChipBus = false; _a2091.WriteAutoconfigByte(address, value); return; }
+            if (_picasso2.MemoryBoard.ContainsConfiguredAddress(address)) { isChipBus = false; _picasso2.MemoryBoard.WriteByte(address, value); return; }
+            if (_picasso2.RegisterBoard.ContainsConfiguredAddress(address)) { isChipBus = false; _picasso2.RegisterBoard.WriteByte(address, value); return; }
         }
+        if (address >= AmigaAutoconfig.StartAddress && address < AmigaAutoconfig.EndAddress)
+        { isChipBus = false; WriteNextZorro2Autoconfig(address, value); return; }
         if (_pcmcia is not null && address >= AmigaPcmciaSlot.CommonMemoryStart && address < AmigaPcmciaSlot.CommonMemoryEnd)
         {
             isChipBus = false;
@@ -432,9 +455,15 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
                 return BinaryPrimitives.ReadUInt16BigEndian(_fastRam32.AsSpan((int)(address - _mbFastRamStart), 2));
             if (_z3Autoconfig is not null && _z3Autoconfig.ContainsConfiguredAddress(address) && address - _z3Autoconfig.BaseAddress + 1 < (uint)_fastRam32.Length)
                 return BinaryPrimitives.ReadUInt16BigEndian(_fastRam32.AsSpan((int)(address - _z3Autoconfig.BaseAddress), 2));
+            if (_picasso4 is not null && _picasso4.ContainsConfiguredAddress(address))
+                return _picasso4.ReadWordBigEndian(address);
         }
         if (_a2091 is not null && _a2091.ContainsConfiguredAddress(address))
             return _a2091.ReadWordBigEndian(address);
+        if (_a2065 is not null && _a2065.ContainsConfiguredAddress(address))
+            return _a2065.ReadWordBigEndian(address);
+        if (_picasso2 is not null && _picasso2.MemoryBoard.ContainsConfiguredAddress(address))
+            return _picasso2.MemoryBoard.ReadWordBigEndian(address);
         if (_scsi is not null && address >= AmigaWd33c93Scsi.StartAddress && address < AmigaWd33c93Scsi.EndAddress)
             return _scsi.ReadWordBigEndian(address);
         if (_ide is not null && IsIdeDataPort(address))
@@ -454,9 +483,15 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
                 return BinaryPrimitives.ReadUInt32BigEndian(_fastRam32.AsSpan((int)(address - _mbFastRamStart), 4));
             if (_z3Autoconfig is not null && _z3Autoconfig.ContainsConfiguredAddress(address) && address - _z3Autoconfig.BaseAddress + 3 < (uint)_fastRam32.Length)
                 return BinaryPrimitives.ReadUInt32BigEndian(_fastRam32.AsSpan((int)(address - _z3Autoconfig.BaseAddress), 4));
+            if (_picasso4 is not null && _picasso4.ContainsConfiguredAddress(address))
+                return _picasso4.ReadLongBigEndian(address);
         }
         if (_a2091 is not null && _a2091.ContainsConfiguredAddress(address))
             return _a2091.ReadLongBigEndian(address);
+        if (_a2065 is not null && _a2065.ContainsConfiguredAddress(address))
+            return _a2065.ReadLongBigEndian(address);
+        if (_picasso2 is not null && _picasso2.MemoryBoard.ContainsConfiguredAddress(address))
+            return _picasso2.MemoryBoard.ReadLongBigEndian(address);
         if (_scsi is not null && address >= AmigaWd33c93Scsi.StartAddress && address < AmigaWd33c93Scsi.EndAddress)
             return _scsi.ReadLongBigEndian(address);
         if (_has32BitChipBus && (address & 3) == 0 && (address < ChipSpaceEnd || address >= RomStart && address <= AddressMask))
@@ -482,9 +517,15 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
             { BinaryPrimitives.WriteUInt16BigEndian(_fastRam32.AsSpan((int)(address - _mbFastRamStart), 2), value); return; }
             if (_z3Autoconfig is not null && _z3Autoconfig.ContainsConfiguredAddress(address) && address - _z3Autoconfig.BaseAddress + 1 < (uint)_fastRam32.Length)
             { BinaryPrimitives.WriteUInt16BigEndian(_fastRam32.AsSpan((int)(address - _z3Autoconfig.BaseAddress), 2), value); return; }
+            if (_picasso4 is not null && _picasso4.ContainsConfiguredAddress(address))
+            { _picasso4.WriteWordBigEndian(address, value); return; }
         }
         if (_a2091 is not null && _a2091.ContainsConfiguredAddress(address))
         { _a2091.WriteWordBigEndian(address, value); return; }
+        if (_a2065 is not null && _a2065.ContainsConfiguredAddress(address))
+        { _a2065.WriteWordBigEndian(address, value); return; }
+        if (_picasso2 is not null && _picasso2.MemoryBoard.ContainsConfiguredAddress(address))
+        { _picasso2.MemoryBoard.WriteWordBigEndian(address, value); return; }
         if (_scsi is not null && address >= AmigaWd33c93Scsi.StartAddress && address < AmigaWd33c93Scsi.EndAddress)
         { _scsi.WriteWordBigEndian(address, value); return; }
         if (_ide is not null && IsIdeDataPort(address))
@@ -505,9 +546,15 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
             { BinaryPrimitives.WriteUInt32BigEndian(_fastRam32.AsSpan((int)(address - _mbFastRamStart), 4), value); return; }
             if (_z3Autoconfig is not null && _z3Autoconfig.ContainsConfiguredAddress(address) && address - _z3Autoconfig.BaseAddress + 3 < (uint)_fastRam32.Length)
             { BinaryPrimitives.WriteUInt32BigEndian(_fastRam32.AsSpan((int)(address - _z3Autoconfig.BaseAddress), 4), value); return; }
+            if (_picasso4 is not null && _picasso4.ContainsConfiguredAddress(address))
+            { _picasso4.WriteLongBigEndian(address, value); return; }
         }
         if (_a2091 is not null && _a2091.ContainsConfiguredAddress(address))
         { _a2091.WriteLongBigEndian(address, value); return; }
+        if (_a2065 is not null && _a2065.ContainsConfiguredAddress(address))
+        { _a2065.WriteLongBigEndian(address, value); return; }
+        if (_picasso2 is not null && _picasso2.MemoryBoard.ContainsConfiguredAddress(address))
+        { _picasso2.MemoryBoard.WriteLongBigEndian(address, value); return; }
         if (_scsi is not null && address >= AmigaWd33c93Scsi.StartAddress && address < AmigaWd33c93Scsi.EndAddress)
         { _scsi.WriteLongBigEndian(address, value); return; }
         if (_has32BitChipBus && (address & 3) == 0 && address < ChipSpaceEnd)
@@ -560,12 +607,27 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
     }
     public void Reset()
     {
-        Array.Clear(_chipRam); Array.Clear(_slowRam); Array.Clear(_fastRam); Array.Clear(_fastRam32); _autoconfig?.Reset(); _z3Autoconfig?.Reset(); _ramseyAndGary?.HardReset(); _scsi?.Reset(); _a2091?.Reset(); _ide?.Reset(); _pcmcia?.Reset(); _busError = false; _chipBusAccessCount = 0; _leftButton = _joystickPort1Fire = _joystickPort2Fire = false; Custom.Reset(); Custom.Denise.Reset(); CiaA.Reset(); CiaB.Reset(); Keyboard.Reset(); ParallelPort.Reset();
+        Array.Clear(_chipRam); Array.Clear(_slowRam); Array.Clear(_fastRam); Array.Clear(_fastRam32); _autoconfig?.Reset(); _z3Autoconfig?.Reset(); _ramseyAndGary?.HardReset(); _scsi?.Reset(); _a2091?.Reset(); _a2065?.Reset(); _picasso2?.Reset(); _picasso4?.Reset(); _ide?.Reset(); _pcmcia?.Reset(); _busError = false; _chipBusAccessCount = 0; _leftButton = _joystickPort1Fire = _joystickPort2Fire = false; Custom.Reset(); Custom.Denise.Reset(); CiaA.Reset(); CiaB.Reset(); Keyboard.Reset(); ParallelPort.Reset();
         UpdateCiaAInputs();
         UpdateSerialInputs();
     }
     public void ResetDevices()
-    { _busError = false; _chipBusAccessCount = 0; _autoconfig?.Reset(); _z3Autoconfig?.Reset(); _ramseyAndGary?.HardReset(); _scsi?.Reset(); _a2091?.Reset(); _ide?.Reset(); _pcmcia?.Reset(); Custom.Reset(); Custom.Denise.Reset(); CiaA.Reset(); CiaB.Reset(); Keyboard.Reset(); UpdateCiaAInputs(); }
+    { _busError = false; _chipBusAccessCount = 0; _autoconfig?.Reset(); _z3Autoconfig?.Reset(); _ramseyAndGary?.HardReset(); _scsi?.Reset(); _a2091?.Reset(); _a2065?.Reset(); _picasso2?.Reset(); _picasso4?.Reset(); _ide?.Reset(); _pcmcia?.Reset(); Custom.Reset(); Custom.Denise.Reset(); CiaA.Reset(); CiaB.Reset(); Keyboard.Reset(); UpdateCiaAInputs(); }
+    private byte ReadNextZorro2Autoconfig(uint address)
+    {
+        if (_a2091 is not null && _a2091.IsPresentInAutoconfigSpace) return _a2091.ReadAutoconfigByte(address);
+        if (_a2065 is not null && _a2065.IsPresentInAutoconfigSpace) return _a2065.ReadAutoconfigByte(address);
+        if (_picasso2 is not null && _picasso2.MemoryBoard.IsPresentInAutoconfigSpace) return _picasso2.MemoryBoard.ReadAutoconfigByte(address);
+        if (_picasso2 is not null && _picasso2.RegisterBoard.IsPresentInAutoconfigSpace) return _picasso2.RegisterBoard.ReadAutoconfigByte(address);
+        return 0xFF;
+    }
+    private void WriteNextZorro2Autoconfig(uint address, byte value)
+    {
+        if (_a2091 is not null && _a2091.IsPresentInAutoconfigSpace) { _a2091.WriteAutoconfigByte(address, value); return; }
+        if (_a2065 is not null && _a2065.IsPresentInAutoconfigSpace) { _a2065.WriteAutoconfigByte(address, value); return; }
+        if (_picasso2 is not null && _picasso2.MemoryBoard.IsPresentInAutoconfigSpace) { _picasso2.MemoryBoard.WriteAutoconfigByte(address, value); return; }
+        if (_picasso2 is not null && _picasso2.RegisterBoard.IsPresentInAutoconfigSpace) { _picasso2.RegisterBoard.WriteAutoconfigByte(address, value); }
+    }
     private byte ReadDmaByte(uint address)
     {
         if (address < ChipSpaceEnd) return _chipRam[(int)(address & _chipRamMask)];

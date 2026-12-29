@@ -253,9 +253,12 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
     {
         get
         {
-            string video = _session.VideoOutputMode == AmigaVideoOutputMode.Composite
-                ? Loc.GetString("Amiga_Video_CompositeShort")
-                : Loc.GetString("Amiga_Video_RgbShort");
+            string video = _session.VideoOutputMode switch
+            {
+                AmigaVideoOutputMode.Composite => Loc.GetString("Amiga_Video_CompositeShort"),
+                AmigaVideoOutputMode.Rtg => Loc.GetString("Amiga_Video_RtgShort"),
+                _ => Loc.GetString("Amiga_Video_RgbShort")
+            };
             return _session.ParallelDevice switch
             {
                 AmigaParallelDevice.FourPlayerAdapter => $"{video} · 4P",
@@ -753,6 +756,7 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
     private static string VideoOutputLabelKey(AmigaVideoOutputMode mode) => mode switch
     {
         AmigaVideoOutputMode.Composite => "Amiga_Video_Composite",
+        AmigaVideoOutputMode.Rtg => "Amiga_Video_Rtg",
         _ => "Amiga_Video_Rgb"
     };
 }

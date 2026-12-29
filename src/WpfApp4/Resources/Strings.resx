@@ -3706,6 +3706,16 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Amiga_Slot_Isa8" xml:space="preserve"><value>ISA 8-bit</value></data>
   <data name="Amiga_Slot_Detail_Isa8Bridge" xml:space="preserve"><value>8-bit XT (Bridgeboard)</value></data>
   <data name="Amiga_Slot_ScsiInternal" xml:space="preserve"><value>Internal SCSI</value></data>
+  <data name="Amiga_ProfileA500_1M_A590" xml:space="preserve"><value>Amiga 500 PAL (1M + A590 SCSI)</value></data>
+  <data name="Amiga_ProfileA2000_1M_Expanded" xml:space="preserve"><value>Amiga 2000 PAL (A2091 + A2065 + Picasso II)</value></data>
+  <data name="Amiga_Port_Ethernet" xml:space="preserve"><value>Ethernet (A2065)</value></data>
+  <data name="Amiga_Port_Detail_A2065" xml:space="preserve"><value>AUI / BNC (Am7990 LANCE)</value></data>
+  <data name="Amiga_Port_RtgVideo" xml:space="preserve"><value>RTG Video</value></data>
+  <data name="Amiga_Port_Detail_Picasso2" xml:space="preserve"><value>Picasso II 2 MiB (VGA DB-15)</value></data>
+  <data name="Amiga_ProfileA3000_2M_16M_P4" xml:space="preserve"><value>Amiga 3000 PAL (2M Chip + 16M Fast + Picasso IV)</value></data>
+  <data name="Amiga_Port_Detail_Picasso4" xml:space="preserve"><value>Picasso IV 4 MiB Zorro III (VGA DB-15)</value></data>
+  <data name="Amiga_Video_Rtg" xml:space="preserve"><value>RTG (Picasso)</value></data>
+  <data name="Amiga_Video_RtgShort" xml:space="preserve"><value>RTG</value></data>
   <data name="Nav_X68000" xml:space="preserve"><value>Sharp X68000</value></data>
   <data name="X68000_InputLabel" xml:space="preserve"><value>ASCII text through emulated HLE keyboard</value></data>
   <data name="X68000_SelectIplRom" xml:space="preserve"><value>Select IPL ROM…</value></data>
