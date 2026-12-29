@@ -9,6 +9,8 @@ public enum AmigaChipset
     Aga = 2
 }
 
+public sealed record AmigaPortInfo(string Id, string LabelKey, bool IsAvailable, string? DetailKey = null);
+
 public sealed record AmigaProfile(string Id, string DisplayNameKey, int SlowRamBytes, int CpuClockHz,
     int ChipRamSize = AmigaProfile.ChipRamBytes, AmigaChipset Chipset = AmigaChipset.Ocs, bool HasRtc = false,
     bool HasIde = false, M68kCpuModel CpuModel = M68kCpuModel.Mc68000, bool HasPcmcia = false)
@@ -41,6 +43,30 @@ public sealed record AmigaProfile(string Id, string DisplayNameKey, int SlowRamB
         new("a1200-pal-2m", "Amiga_ProfileA1200_2M", 0, 14_187_580, 2048 * 1024, AmigaChipset.Aga, HasRtc: false, HasIde: true, CpuModel: M68kCpuModel.Mc68ec020, HasPcmcia: true)
     ];
     public double FramesPerSecond => (double)CpuClockHz / ProfileFrameCycles;
+
+    public IReadOnlyList<AmigaPortInfo> GetRearPanelPorts()
+    {
+        bool isA1000 = Id.StartsWith("a1000-", StringComparison.OrdinalIgnoreCase);
+        bool hasColorComposite = isA1000 || HasIde; // A1000, A600, A1200 have color composite RCA; A500/A500+ are mono.
+        List<AmigaPortInfo> ports =
+        [
+            new("joy1", "Amiga_Port_Joystick1", true, "Amiga_Port_Detail_Db9"),
+            new("joy2", "Amiga_Port_Joystick2", true, "Amiga_Port_Detail_Db9"),
+            new("audio", "Amiga_Port_Audio", true, "Amiga_Port_Detail_RcaStereo"),
+            new("floppy_df0", "Amiga_Port_FloppyDf0", true, "Amiga_Port_Detail_InternalFloppy"),
+            new("floppy_ext", "Amiga_Port_FloppyExt", true, "Amiga_Port_Detail_Db23External"),
+            new("serial", "Amiga_Port_Serial", true, "Amiga_Port_Detail_Db25Serial"),
+            new("parallel", "Amiga_Port_Parallel", true, "Amiga_Port_Detail_Db25Parallel"),
+            new("rgb", "Amiga_Port_RgbVideo", true, "Amiga_Port_Detail_Db23Rgb"),
+            new("composite", "Amiga_Port_CompositeVideo", true, hasColorComposite ? "Amiga_Port_Detail_RcaColor" : "Amiga_Port_Detail_RcaMono"),
+            new("keyboard", "Amiga_Port_Keyboard", isA1000, isA1000 ? "Amiga_Port_Detail_ExternalKeyboard" : "Amiga_Port_Detail_IntegratedKeyboard")
+        ];
+        if (HasIde)
+            ports.Add(new("ide", "Amiga_Port_Ide", true, "Amiga_Port_Detail_Ide44"));
+        if (HasPcmcia)
+            ports.Add(new("pcmcia", "Amiga_Port_Pcmcia", true, "Amiga_Port_Detail_Pcmcia"));
+        return ports;
+    }
 
     public bool IsTrapdoorModuleAllowed(AmigaTrapdoorModule module) => module switch
     {

@@ -5,6 +5,12 @@ using WpfApp4.Emu.Runtime;
 
 namespace WpfApp4.Emu.Machines.Amiga;
 
+public enum AmigaVideoOutputMode
+{
+    Rgb = 0,
+    Composite = 1,
+}
+
 public sealed record AmigaMachineSnapshot(CpuSnapshot Cpu, AmigaBusSnapshot Bus, AmigaDeniseSnapshot Denise,
     int Line, int LineCycleRemainder, int EClockRemainder, long TotalFrames, bool LongFrame = true, int ChipCycleRemainder = 0);
 
@@ -20,6 +26,7 @@ public sealed class AmigaMachine : IMachineFrameDisplay
     public ReadOnlySpan<byte> TextCells => ReadOnlySpan<byte>.Empty;
     public long FrameVersion => Clock.TotalFrames;
     public (int Width, int Height) FrameSize => (AmigaProfile.Width, AmigaProfile.Height);
+    public AmigaVideoOutputMode VideoOutputMode { get; set; } = AmigaVideoOutputMode.Rgb;
 
     public static AmigaMachine Create(AmigaProfile profile, byte[] rom, AmigaMemoryConfiguration? memory = null)
     {
@@ -53,7 +60,74 @@ public sealed class AmigaMachine : IMachineFrameDisplay
     public long CopyFrameTo(Span<uint> argb)
     {
         if (argb.Length != AmigaProfile.Width * AmigaProfile.Height) throw new ArgumentException("Frame must be 640x512 pixels.", nameof(argb));
-        Bus.Custom.Denise.Frame.CopyTo(argb); return FrameVersion;
+        ReadOnlySpan<uint> src = Bus.Custom.Denise.Frame;
+        if (VideoOutputMode == AmigaVideoOutputMode.Rgb)
+        {
+            src.CopyTo(argb);
+        }
+        else
+        {
+            ApplyCompositeFilter(src, argb, AmigaProfile.Width, AmigaProfile.Height);
+        }
+        return FrameVersion;
+    }
+
+    private static void ApplyCompositeFilter(ReadOnlySpan<uint> src, Span<uint> dst, int width, int height)
+    {
+        for (int line = 0; line < height; line++)
+        {
+            int rowStart = line * width;
+            bool oddLine = (line & 1) != 0;
+
+            uint c0 = src[rowStart];
+            RgbToYuv(c0, out int currY, out int currU, out int currV);
+            int prevU = currU;
+            int prevV = currV;
+
+            for (int x = 0; x < width; x++)
+            {
+                int nextIndex = x + 1 < width ? rowStart + x + 1 : rowStart + x;
+                RgbToYuv(src[nextIndex], out int nextY, out int nextU, out int nextV);
+
+                // Horizontal chroma softening [1, 2, 1] / 4 (zero-allocation sliding window).
+                int su = (prevU + (currU << 1) + nextU) >> 2;
+                int sv = (prevV + (currV << 1) + nextV) >> 2;
+
+                int y = currY;
+                if (oddLine)
+                {
+                    // Subtle PAL dot-crawl modulation on odd lines strictly along vertical chroma edges.
+                    int chromaEdge = nextV - prevV;
+                    y += ((x & 1) == 0 ? chromaEdge : -chromaEdge) >> 4;
+                }
+
+                dst[rowStart + x] = YuvToArgb(y, su, sv);
+
+                prevU = currU;
+                prevV = currV;
+                currY = nextY;
+                currU = nextU;
+                currV = nextV;
+            }
+        }
+    }
+
+    private static void RgbToYuv(uint argb, out int y, out int u, out int v)
+    {
+        int r = (int)((argb >> 16) & 0xFF);
+        int g = (int)((argb >> 8) & 0xFF);
+        int b = (int)(argb & 0xFF);
+        y = (77 * r + 150 * g + 29 * b) >> 8;
+        u = (-43 * r - 85 * g + 128 * b) >> 8;
+        v = (128 * r - 107 * g - 21 * b) >> 8;
+    }
+
+    private static uint YuvToArgb(int y, int u, int v)
+    {
+        int r = Math.Clamp(y + ((359 * v) >> 8), 0, 255);
+        int g = Math.Clamp(y - ((88 * u + 183 * v) >> 8), 0, 255);
+        int b = Math.Clamp(y + ((454 * u) >> 8), 0, 255);
+        return 0xFF000000u | ((uint)r << 16) | ((uint)g << 8) | (uint)b;
     }
 }
 

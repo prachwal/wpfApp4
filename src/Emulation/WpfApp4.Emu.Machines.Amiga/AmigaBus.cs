@@ -279,7 +279,12 @@ public sealed class AmigaBus : IM68k32BitBus, ICpuStallSource
                 _pcmcia.WriteControlSpaceByte(address, value);
                 return;
             }
-            if (TryCia(address, out AmigaCia8520? cia, out int register)) cia.WriteRegister(register, value);
+            if (TryCia(address, out AmigaCia8520? cia, out int register))
+            {
+                cia.WriteRegister(register, value);
+                if (ReferenceEquals(cia, CiaA) && register == 1 && ParallelPort.Device == AmigaParallelDevice.Printer)
+                    ParallelPort.WriteDataByte(value);
+            }
             return;
         }
         if (address - SlowRamStart < (uint)_slowRam.Length) { isChipBus = true; _slowRam[(int)(address - SlowRamStart)] = value; return; }

@@ -130,4 +130,93 @@ public sealed class AmigaMachineTests
 
         Assert.Throws<ArgumentException>(() => machine.Restore(snapshot with { Line = AmigaProfile.LinesPerLongFrame }));
     }
+
+    [Fact]
+    public void CompositeModeDefaultsToRgbAndCopiesBitExactInRgbMode()
+    {
+        byte[] rom = new byte[256 * 1024];
+        rom[1] = 7; rom[2] = 0xF0; rom[6] = 1;
+        rom[0x100] = 0x60; rom[0x101] = 0xFE;
+        AmigaMachine machine = AmigaMachine.Create(AmigaProfile.All[0], rom);
+
+        Assert.Equal(AmigaVideoOutputMode.Rgb, machine.VideoOutputMode);
+
+        // Set a distinct non-black color in Denise's frame via COLOR00 and render a frame.
+        machine.Bus.Custom.Denise.WriteRegister(0x180, 0x0F00);
+        machine.Clock.Advance(AmigaProfile.FrameCycles);
+
+        uint[] frame = new uint[AmigaProfile.Width * AmigaProfile.Height];
+        machine.CopyFrameTo(frame);
+        Assert.Equal(machine.Bus.Custom.Denise.Frame.ToArray(), frame);
+    }
+
+    [Fact]
+    public void CompositeModePreservesFlatBlackAndWhiteAndSoftensVerticalEdge()
+    {
+        byte[] rom = new byte[256 * 1024];
+        rom[1] = 7; rom[2] = 0xF0; rom[6] = 1;
+        rom[0x100] = 0x60; rom[0x101] = 0xFE;
+        AmigaMachine machine = AmigaMachine.Create(AmigaProfile.All[0], rom);
+        machine.VideoOutputMode = AmigaVideoOutputMode.Composite;
+
+        uint[] output = new uint[AmigaProfile.Width * AmigaProfile.Height];
+
+        // Solid flat black frame remains exact 0xFF000000.
+        machine.Bus.Custom.Denise.WriteRegister(0x180, 0x0000);
+        machine.Clock.Advance(AmigaProfile.FrameCycles);
+        machine.CopyFrameTo(output);
+        Assert.Equal(0xFF000000u, output[0]);
+        Assert.Equal(0xFF000000u, output[AmigaProfile.Width + 10]);
+
+        // Solid flat white frame remains exact 0xFFFFFFFF.
+        machine.Bus.Custom.Denise.WriteRegister(0x180, 0x0FFF);
+        machine.Clock.Advance(AmigaProfile.FrameCycles);
+        machine.CopyFrameTo(output);
+        Assert.Equal(0xFFFFFFFFu, output[0]);
+        Assert.Equal(0xFFFFFFFFu, output[AmigaProfile.Width + 10]);
+
+        // Create a sharp vertical red-to-black edge using Copper mid-line COLOR00 split.
+        // Line 0x40 (row > 0): COLOR00 = red ($0F00), wait HPOS $50, COLOR00 = black ($0000).
+        int row = 20;
+        int line = AmigaProfile.FirstVisibleLine + row;
+        byte[] chip = machine.Bus.ChipRam;
+        int cop = 0x1000;
+        // MOVE $0F00, COLOR00 ($0180)
+        chip[cop + 0] = 0x01; chip[cop + 1] = 0x80; chip[cop + 2] = 0x0F; chip[cop + 3] = 0x00;
+        // WAIT line, hpos $60
+        chip[cop + 4] = (byte)line; chip[cop + 5] = 0x61; chip[cop + 6] = 0xFF; chip[cop + 7] = 0xFE;
+        // MOVE $0000, COLOR00 ($0180)
+        chip[cop + 8] = 0x01; chip[cop + 9] = 0x80; chip[cop + 10] = 0x00; chip[cop + 11] = 0x00;
+        // WAIT end ($FFFF, $FFFE)
+        chip[cop + 12] = 0xFF; chip[cop + 13] = 0xFF; chip[cop + 14] = 0xFF; chip[cop + 15] = 0xFE;
+
+        machine.Bus.Custom.WriteRegister(0x080, 0x0000); // COP1LCH
+        machine.Bus.Custom.WriteRegister(0x082, (ushort)cop); // COP1LCL
+        machine.Bus.Custom.WriteRegister(0x096, 0x8280); // DMAEN | COPEN
+        machine.Clock.Advance(AmigaProfile.FrameCycles);
+
+        uint[] rgb = new uint[AmigaProfile.Width * AmigaProfile.Height];
+        machine.VideoOutputMode = AmigaVideoOutputMode.Rgb;
+        machine.CopyFrameTo(rgb);
+
+        machine.VideoOutputMode = AmigaVideoOutputMode.Composite;
+        machine.CopyFrameTo(output);
+
+        int rowStart = 2 * row * AmigaProfile.Width;
+        int edgeX = -1;
+        for (int x = 1; x < AmigaProfile.Width - 1; x++)
+        {
+            if (rgb[rowStart + x - 1] != rgb[rowStart + x])
+            {
+                edgeX = x;
+                break;
+            }
+        }
+        Assert.True(edgeX > 0, "Expected a sharp vertical color edge in RGB output.");
+
+        // Alpha is always 0xFF across the frame and the edge is horizontally softened relative to RGB.
+        Assert.Equal(0xFF000000u, output[rowStart + edgeX] & 0xFF000000u);
+        Assert.NotEqual(rgb[rowStart + edgeX], output[rowStart + edgeX]);
+        Assert.NotEqual(rgb[rowStart + edgeX - 1], output[rowStart + edgeX - 1]);
+    }
 }
