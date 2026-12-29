@@ -29,7 +29,17 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
     private Func<int, bool>? _isInterruptPending;
     private int _queueRead, _queueWrite, _queueCount;
     private bool _dynamicRateControlEnabled;
-    public bool DynamicRateControlEnabled { get => _dynamicRateControlEnabled; set => _dynamicRateControlEnabled = value; }
+    private double _effectiveSampleRate = 44_100.0;
+    private int _drcUpdateCounter;
+    public bool DynamicRateControlEnabled
+    {
+        get => _dynamicRateControlEnabled;
+        set
+        {
+            _dynamicRateControlEnabled = value;
+            UpdateEffectiveSampleRate();
+        }
+    }
     public int BufferedFrames { get { lock (_queueLock) return _queueCount; } }
     private int _lineCycleRemainder;
     private int _clockMultiplier = 1;
@@ -130,7 +140,7 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
             _lineCycleRemainder = nextLineCycle < AmigaProfile.CpuCyclesPerLine
                 ? (int)nextLineCycle
                 : (int)(nextLineCycle % AmigaProfile.CpuCyclesPerLine);
-            _clockRemainder += cycles * EffectiveSampleRate() / CpuClock;
+            _clockRemainder += cycles * _effectiveSampleRate / CpuClock;
             while (_clockRemainder >= 1.0) { _clockRemainder--; ProduceFrame(); }
             return;
         }
@@ -151,7 +161,7 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
                     c.PeriodRemainder += cycles;
             }
             _cyclesUntilNextEvent -= cycles;
-            _clockRemainder += cycles * EffectiveSampleRate() / CpuClock;
+            _clockRemainder += cycles * _effectiveSampleRate / CpuClock;
             while (_clockRemainder >= 1.0) { _clockRemainder--; ProduceFrame(); }
             return;
         }
@@ -182,7 +192,7 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
                 }
             }
 
-            _clockRemainder += step * SampleRate / CpuClock;
+            _clockRemainder += step * _effectiveSampleRate / CpuClock;
             while (_clockRemainder >= 1.0) { _clockRemainder--; ProduceFrame(); }
 
             int prevLineCycle = _lineCycleRemainder;
@@ -453,13 +463,15 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
         if (_analogFilterEnabled) { _analogLeft = _analogLeft * 0.533 + left * 0.467; _analogRight = _analogRight * 0.533 + right * 0.467; left = (int)_analogLeft; right = (int)_analogRight; }
         if (_filterEnabled) { _filteredLeft = _filteredLeft * 0.634 + left * 0.366; _filteredRight = _filteredRight * 0.634 + right * 0.366; left = (int)_filteredLeft; right = (int)_filteredRight; }
         Enqueue((short)Math.Clamp(left, short.MinValue, short.MaxValue), (short)Math.Clamp(right, short.MinValue, short.MaxValue));
+        if (_dynamicRateControlEnabled && ((++_drcUpdateCounter & 63) == 0))
+            UpdateEffectiveSampleRate();
     }
-    private double EffectiveSampleRate()
+    private void UpdateEffectiveSampleRate()
     {
-        if (!_dynamicRateControlEnabled) return SampleRate;
+        if (!_dynamicRateControlEnabled) { _effectiveSampleRate = SampleRate; return; }
         int queued = Volatile.Read(ref _queueCount);
         double skew = Math.Clamp((TargetQueuedFrames - queued) / (double)TargetQueuedFrames * 0.01, -0.01, 0.01);
-        return SampleRate * (1.0 + skew);
+        _effectiveSampleRate = SampleRate * (1.0 + skew);
     }
 
     private void Enqueue(short left, short right)
@@ -537,11 +549,25 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
             c.DmaState = StateIdle; c.NextWord = 0; c.NextWordReady = false; c.DmaFetchRequested = false; c.ActivePeriod = 0; c.ActivePeriodCycles = 0;
         }
         lock (_queueLock) _queueRead = _queueWrite = _queueCount = 0;
+        _drcUpdateCounter = 0;
+        UpdateEffectiveSampleRate();
         _lineCycleRemainder = 0; _cpuCycleRemainder = 0; _cyclesUntilNextEvent = 0; _clockRemainder = 0; _analogLeft = _analogRight = _filteredLeft = _filteredRight = 0; _dmacon = _adkcon = 0; _lineAudioDmaMask = 0; _clockedSinceLineEnd = false; _anyChannelActive = false;
     }
     public void SetFilterEnabled(bool enabled) => _filterEnabled = enabled;
     public void SetAnalogFilterEnabled(bool enabled) => _analogFilterEnabled = enabled;
-    public AmigaPaulaSnapshot Capture() => new(_channels.Select(c => new AmigaPaulaChannelSnapshot(c.Location, c.Length, c.Period, c.Volume, c.Data, c.CurrentAddress, c.WordsLeft, c.PeriodRemainder, c.Sample, c.DmaActive, c.DataMode, c.DataPhase, c.CpuActive, c.ModulatedVolume, c.ModulatedPeriod, c.ModulatePeriodTurn, c.ModulatedVolumeReady, c.ModulatedPeriodReady, c.DmaState, c.NextWord, c.NextWordReady, c.DmaFetchRequested, c.ActivePeriod, c.ActivePeriodCycles)).ToArray(), _dmacon, _adkcon, _clockRemainder, _queue.ToArray(), _queueRead, _queueWrite, _queueCount, _filterEnabled, _filteredLeft, _filteredRight, _analogFilterEnabled, _analogLeft, _analogRight, _lineCycleRemainder);
+    public AmigaPaulaSnapshot Capture()
+    {
+        short[] pending;
+        int read, write, count;
+        lock (_queueLock)
+        {
+            pending = _queue.ToArray();
+            read = _queueRead;
+            write = _queueWrite;
+            count = _queueCount;
+        }
+        return new(_channels.Select(c => new AmigaPaulaChannelSnapshot(c.Location, c.Length, c.Period, c.Volume, c.Data, c.CurrentAddress, c.WordsLeft, c.PeriodRemainder, c.Sample, c.DmaActive, c.DataMode, c.DataPhase, c.CpuActive, c.ModulatedVolume, c.ModulatedPeriod, c.ModulatePeriodTurn, c.ModulatedVolumeReady, c.ModulatedPeriodReady, c.DmaState, c.NextWord, c.NextWordReady, c.DmaFetchRequested, c.ActivePeriod, c.ActivePeriodCycles)).ToArray(), _dmacon, _adkcon, _clockRemainder, pending, read, write, count, _filterEnabled, _filteredLeft, _filteredRight, _analogFilterEnabled, _analogLeft, _analogRight, _lineCycleRemainder);
+    }
     public void Restore(AmigaPaulaSnapshot s)
     {
         _dmacon = s.Dmacon; _adkcon = s.Adkcon; _clockRemainder = s.ClockRemainder; _lineCycleRemainder = Math.Clamp(s.LineCycleRemainder, 0, AmigaProfile.CpuCyclesPerLine - 1);

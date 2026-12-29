@@ -271,7 +271,7 @@ public sealed partial class AmigaDenise
 
     internal void FlushForCopperWrite(ReadOnlySpan<byte> chipRam, int copperHorizontal, bool bitplaneDma)
     {
-        if (!_inScanline) return;
+        if (!_inScanline || _lineBeam < PalVerticalBlankLines) return;
         int targetDot = Math.Clamp(copperHorizontal * 4 - 258, 0, Width);
         if (targetDot > _lineDrawnDot)
         {

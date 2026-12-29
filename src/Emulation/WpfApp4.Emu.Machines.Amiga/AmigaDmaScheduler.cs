@@ -277,6 +277,8 @@ internal sealed class AmigaDmaScheduler
         }
 
         long blitterSlotsLeft = blitterActive ? Math.Max(1, (blitterRemainingCycles + 1) >> 1) : 0;
+        if (blitterActive && blitterPriority && !blitterHalfBandwidth && blitterSlotsLeft >= maxWaitSlots)
+            return maxWaitSlots << 2;
         byte[] blitterPrefix = blitterPriority ? _prefixPriority1 : _prefixPriority0;
         int waitedEvenSlots = 0;
 
@@ -344,6 +346,8 @@ internal sealed class AmigaDmaScheduler
         const int maxWaitSlots = SlotsPerLine;
         int strideSlots = (int)Math.Clamp(cpuCycles / (2L * accessCount), 1L, maxWaitSlots - 1L);
         long blitterSlotsLeft = blitterActive ? Math.Max(1, (blitterRemainingCycles + 1) >> 1) : 0;
+        if (blitterActive && blitterPriority && !blitterHalfBandwidth && blitterSlotsLeft >= maxWaitSlots)
+            return maxWaitSlots << 1;
         byte[] blitterPrefix = blitterPriority ? _prefixPriority1 : _prefixPriority0;
         int waitedSlots = 0;
         int consecutiveBlitterWaits = 0;
