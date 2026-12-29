@@ -87,6 +87,12 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
         WindowTitle = options.Value.ApplicationTitle;
         RuntimeInfo = RuntimeInformation.FrameworkDescription;
+#if DEBUG
+        IsDebugBuild = true;
+#else
+        IsDebugBuild = false;
+#endif
+        BuildConfigurationLabel = IsDebugBuild ? "DEBUG" : "RELEASE";
 
         _isSyncingSettings = true;
         try
@@ -154,6 +160,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public string WindowTitle { get; }
 
     public string RuntimeInfo { get; }
+
+    public bool IsDebugBuild { get; }
+
+    public string BuildConfigurationLabel { get; }
 
     public ObservableCollection<NavigationItem> NavigationItems { get; } = [];
 
