@@ -53,4 +53,34 @@ public sealed class AmigaFloppyExternalDrivesTests
         Assert.Throws<ArgumentOutOfRangeException>(() => floppy.HasDisk(4));
         Assert.Throws<ArgumentOutOfRangeException>(() => floppy.HasDisk(-1));
     }
+
+    [Fact]
+    public void ConnectedDrivesOneKeepsDf0WorkingAndTreatsDf1ToDf3AsDisconnected()
+    {
+        AmigaFloppy floppy = new() { ConnectedDrives = 1 };
+        byte[] adf = new byte[AmigaFloppy.ImageBytes];
+
+        for (int drive = 0; drive < AmigaFloppy.DriveCount; drive++)
+            floppy.Insert(drive, adf, writeProtected: true);
+
+        Assert.True(floppy.HasDisk(0));
+        Assert.False(floppy.HasDisk(1));
+        Assert.False(floppy.HasDisk(2));
+        Assert.False(floppy.HasDisk(3));
+
+        // DF0 selects normally with motor on.
+        floppy.SetDriveControl(unchecked((byte)(0xFF & ~0x08 & ~0x80)));
+        Assert.True(floppy.IsMotorOn(0));
+        Assert.Equal(0, floppy.CiaAPins & 0x20); // /RDY low while motor on
+
+        // Deselect all, then attempt to select DF1, DF2, DF3 with motor on.
+        floppy.SetDriveControl(0xFF);
+        foreach ((int drive, byte selectMask) in new[] { (1, (byte)0x10), (2, (byte)0x20), (3, (byte)0x40) })
+        {
+            floppy.SetDriveControl(unchecked((byte)(0xFF & ~selectMask & ~0x80)));
+            Assert.False(floppy.IsMotorOn(drive));
+            Assert.Equal(0xFF, floppy.CiaAPins);
+            floppy.SetDriveControl(0xFF);
+        }
+    }
 }

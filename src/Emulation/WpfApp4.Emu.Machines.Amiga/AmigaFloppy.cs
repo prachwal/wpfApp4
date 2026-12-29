@@ -52,6 +52,8 @@ public sealed class AmigaFloppy
     private uint _pointer;
     private ushort _length, _sync, _lastWord;
 
+    /// <summary>Number of drives physically connected (1..4); drives at or above this index behave as absent.</summary>
+    public int ConnectedDrives { get; set; } = DriveCount;
     /// <summary>The CIA-A PRA status pins (bits 5-2, 1 = high) of the selected drive; all high with no drive selected.</summary>
     public byte CiaAPins => _pins;
     internal bool DmaActive => _armed;
@@ -66,13 +68,13 @@ public sealed class AmigaFloppy
         _evenChipMask = chipRam.Length >= 2 ? (uint)(chipRam.Length - 2) : 0;
     }
 
-    public bool HasDisk(int drive) { int d = CheckDrive(drive); return _images[d] is not null || _extended[d] is not null; }
+    public bool HasDisk(int drive) { int d = CheckDrive(drive); return IsConnected(d) && (_images[d] is not null || _extended[d] is not null); }
     public bool IsExtendedImage(int drive) => _extended[CheckDrive(drive)] is not null;
     public static bool IsExtendedAdf(ReadOnlySpan<byte> data) => AmigaExtendedDisk.IsExtendedAdf(data);
     public bool IsWriteProtected(int drive) => _writeProtected[CheckDrive(drive)];
     public bool IsDirty(int drive) => _dirty[CheckDrive(drive)];
-    public bool IsMotorOn(int drive) => _motor[CheckDrive(drive)];
-    public bool IsWriting(int drive) => _selected == CheckDrive(drive) && _armed && _writing;
+    public bool IsMotorOn(int drive) { int d = CheckDrive(drive); return IsConnected(d) && _motor[d]; }
+    public bool IsWriting(int drive) { int d = CheckDrive(drive); return IsConnected(d) && _selected == d && _armed && _writing; }
     public bool ConsumeWriteActivity(int drive)
     {
         int d = CheckDrive(drive);
@@ -171,9 +173,11 @@ public sealed class AmigaFloppy
         int selected = SelectedDrive(pins);
         for (int drive = 0; drive < DriveCount; drive++)
         {
+            if (!IsConnected(drive)) { _motor[drive] = false; continue; }
             // The motor state is latched from /MTR when the drive's /SEL falls; changes of /MTR while selected do nothing.
             if ((previous & SelectBit(drive)) != 0 && (pins & SelectBit(drive)) == 0) _motor[drive] = (pins & Motor) == 0;
         }
+        if (selected >= 0 && !IsConnected(selected)) selected = -1;
         if (selected >= 0 && (previous & Step) == 0 && (pins & Step) != 0) StepHead(selected, (pins & Direction) == 0);
         _selected = selected;
         _spinning = selected >= 0 && _motor[selected];
@@ -267,6 +271,7 @@ public sealed class AmigaFloppy
         _armed = s.Armed; _writing = s.Writing; _awaitingSync = s.AwaitingSync; _lengthWrites = s.LengthWrites; _sync = s.Sync;
         _lastWord = s.LastWord; _byteReady = s.ByteReady; _wordEqual = s.WordEqual;
         _weakPrng = s.WeakPrng == 0 ? 0x9E3779B9u : s.WeakPrng;
+        if (selected >= 0 && !IsConnected(selected)) selected = -1;
         _selected = selected; _spinning = _selected >= 0 && _motor[_selected];
 
         _writeStarted = s.WriteStarted; _writeStart = s.WriteStart; _writeTrack = s.WriteTrack;
@@ -285,6 +290,8 @@ public sealed class AmigaFloppy
         if (_cachedDrive < 0) EnsureTrack();
         RecomputePins();
     }
+
+    private bool IsConnected(int drive) => drive >= 0 && drive < Math.Clamp(ConnectedDrives, 1, DriveCount);
 
     private static int CheckDrive(int drive) => (uint)drive < DriveCount ? drive : throw new ArgumentOutOfRangeException(nameof(drive), "Only DF0 through DF3 are fitted.");
 
@@ -359,7 +366,7 @@ public sealed class AmigaFloppy
     private void RecomputePins()
     {
         byte pins = 0xFF;
-        if (_selected >= 0)
+        if (_selected >= 0 && IsConnected(_selected))
         {
             int drive = _selected;
             // The motor-off RDY is pulled low by external drives (DF1-DF3) only; the internal one leaves it high.
