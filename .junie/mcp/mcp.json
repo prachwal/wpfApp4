@@ -1,0 +1,7 @@
+{
+    "mcpServers": {
+        "wpfapp4-runtime": {
+            "url": "http://127.0.0.1:51923/mcp"
+        }
+    }
+}
