@@ -23,7 +23,9 @@ For response fields, per-machine quirks, serial/network/host-folder consent rule
 
 ## Schema & Scripting Tips (avoid retries)
 - `app_get_state` / `machines_control`: items use `instanceId` and `moduleId` (not `id`/`type`); `machines_control` `add` takes `type` and returns `instanceId`; `open` and `remove` take `instanceId`.
+- On Windows, use `curl.exe` for direct JSON-RPC calls if `Invoke-RestMethod` stalls against the loopback listener. With `EnableSingleInstance=true`, a second `WpfApp4.exe` can forward activation to the existing primary and exit; verify the primary executable path and its `app_get_state` before treating that exit as a runtime failure.
 - `emulator_control` `status`: `screenText` and `isRunning` are nested under `status` (`resp["status"]["screenText"]`).
+- Live raster-machine FPS is in the `TelemetryText` / `PerformanceBadgeText` UI elements; query `ui_inspect_tree` with `maxDepth: 30` because shallower trees omit them. `MachineSpeedToggle` is the selected realtime/unlimited mode, not achieved FPS. `renderer_capture` targets the Raster Display page, not the PC renderer.
 - `emulator_media` `harddisk_insert`: uses `writeProtected: true` for read-only (default writable), not `writable`.
 - Boot/POST verification: switch to `set_speed` `"unlimited"` while polling `screenText`, then restore `"realtime"`.
 - Run verification scripts with `python -u` (unbuffered stdout) and terminate `WpfApp4.exe` in a `finally` block.

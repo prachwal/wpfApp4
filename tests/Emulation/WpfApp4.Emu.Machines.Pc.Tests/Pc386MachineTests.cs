@@ -18,6 +18,51 @@ public sealed class Pc386MachineTests(ITestOutputHelper output)
     private static BuiltMachine Build(Pc386Hardware? hardware = null, ReadOnlyMemory<byte>? bios = null) =>
         Pc386Machine.Create(Profile, bios, (hardware ?? Pc386Hardware.Default) with { CmosDirectory = AtTestSupport.TempCmosDirectory() });
 
+    private readonly record struct Run486Sample(double Milliseconds, long Cycles, ulong Instructions, long AllocatedBytes);
+
+    private static Run486Sample Measure486Run(Machine machine, Cpu80386 cpu, IWideBus bus, long cycleBudget)
+    {
+        var instructionsBefore = Count486RamLoopInstructions(cpu);
+        var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+        var watch = Stopwatch.StartNew();
+        var result = machine.Run(cycleBudget, CancellationToken.None);
+        watch.Stop();
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+        var instructions = Count486RamLoopInstructions(cpu) - instructionsBefore;
+
+        Assert.Equal(StopReason.BudgetReached, result.Reason);
+        Assert.True(result.CyclesExecuted > 0);
+        Assert.True(instructions > 0);
+        Assert.False(cpu.Shutdown);
+        Assert486RamLoopState(cpu, bus);
+        return new Run486Sample(watch.Elapsed.TotalMilliseconds, result.CyclesExecuted, instructions, allocated);
+    }
+
+    private static ulong Count486RamLoopInstructions(Cpu80386 cpu)
+    {
+        var loops = unchecked(0u - (uint)cpu.GetRegister("ECX"));
+        var tail = (uint)cpu.GetRegister("EIP") switch
+        {
+            0x200 => 0u,
+            0x204 => 1u,
+            0x207 => 2u,
+            0x20B => 3u,
+            0x20D => 4u,
+            var eip => throw new InvalidOperationException($"Unexpected 486 RAM-loop EIP: {eip:X8}.")
+        };
+        return (ulong)loops * 5 + tail;
+    }
+
+    private static void Assert486RamLoopState(Cpu80386 cpu, IWideBus bus)
+    {
+        var value = bus.ReadDword(0x0400);
+        var eax = unchecked((uint)cpu.GetRegister("EAX"));
+        if ((uint)cpu.GetRegister("EIP") == 0x207)
+            Assert.Equal(unchecked(value + 1), eax);
+        else
+            Assert.Equal(value, eax);
+    }
+
     [Fact]
     public void Create_ShouldBuildAnAtBusWith80386()
     {
@@ -207,21 +252,20 @@ public sealed class Pc386MachineTests(ITestOutputHelper output)
         built.Machine.Run(200_000, CancellationToken.None);
 
         const long budget = 20_000_000;
-        var bestMs = double.MaxValue;
-        var bytes = long.MaxValue;
+        var samples = new Run486Sample[5];
         for (var run = 0; run < 5; run++)
-        {
-            var allocated = GC.GetAllocatedBytesForCurrentThread();
-            var watch = Stopwatch.StartNew();
-            built.Machine.Run(budget, CancellationToken.None);
-            watch.Stop();
-            bytes = Math.Min(bytes, GC.GetAllocatedBytesForCurrentThread() - allocated);
-            bestMs = Math.Min(bestMs, watch.Elapsed.TotalMilliseconds);
-        }
+            samples[run] = Measure486Run(built.Machine, cpu, bus, budget);
 
-        var mCyclesPerSec = budget / (bestMs * 1000.0);
-        var realtimePct = (mCyclesPerSec * 1_000_000.0 / clockHz) * 100.0;
-        output.WriteLine($"Pc486DX2 20 M cycles (32-bit RAM loop @ 66 MHz): best of 5 = {bestMs:F1} ms, {mCyclesPerSec:F2} M cycles/s ({realtimePct:F1}% real-time), allocations {bytes} B");
+        Array.Sort(samples, static (left, right) => left.Milliseconds.CompareTo(right.Milliseconds));
+        var best = samples[0];
+        var median = samples[2];
+        var bytes = samples.Min(static sample => sample.AllocatedBytes);
+        var mCyclesPerSecBest = best.Cycles / (best.Milliseconds * 1000.0);
+        var mCyclesPerSecMedian = median.Cycles / (median.Milliseconds * 1000.0);
+        var mInstructionsPerSecBest = best.Instructions / (best.Milliseconds * 1000.0);
+        var mInstructionsPerSecMedian = median.Instructions / (median.Milliseconds * 1000.0);
+        var realtimePct = (mCyclesPerSecBest * 1_000_000.0 / clockHz) * 100.0;
+        output.WriteLine($"Pc486DX2 20 M cycles (32-bit RAM loop @ 66 MHz): best/median = {best.Milliseconds:F1}/{median.Milliseconds:F1} ms, {mCyclesPerSecBest:F2}/{mCyclesPerSecMedian:F2} M cycles/s, {mInstructionsPerSecBest:F2}/{mInstructionsPerSecMedian:F2} M instructions/s ({realtimePct:F1}% real-time best), allocations {bytes} B");
         Assert.True(bytes < 4096, $"Run allocated {bytes} B");
     }
 
@@ -266,21 +310,20 @@ public sealed class Pc386MachineTests(ITestOutputHelper output)
         Assert.True(wide.ReadDword(0x0400) > 1000, "Expected V86 paged loop to execute and increment [0x0400].");
 
         const long budget = 20_000_000;
-        var bestMs = double.MaxValue;
-        var bytes = long.MaxValue;
+        var samples = new Run486Sample[5];
         for (var run = 0; run < 5; run++)
-        {
-            var allocated = GC.GetAllocatedBytesForCurrentThread();
-            var watch = Stopwatch.StartNew();
-            built.Machine.Run(budget, CancellationToken.None);
-            watch.Stop();
-            bytes = Math.Min(bytes, GC.GetAllocatedBytesForCurrentThread() - allocated);
-            bestMs = Math.Min(bestMs, watch.Elapsed.TotalMilliseconds);
-        }
+            samples[run] = Measure486Run(built.Machine, cpu, wide, budget);
 
-        var mCyclesPerSec = budget / (bestMs * 1000.0);
-        var realtimePct = (mCyclesPerSec * 1_000_000.0 / clockHz) * 100.0;
-        output.WriteLine($"Pc486DX2 20 M cycles (V86 paged 32-bit RAM loop @ 66 MHz): best of 5 = {bestMs:F1} ms, {mCyclesPerSec:F2} M cycles/s ({realtimePct:F1}% real-time), allocations {bytes} B");
+        Array.Sort(samples, static (left, right) => left.Milliseconds.CompareTo(right.Milliseconds));
+        var best = samples[0];
+        var median = samples[2];
+        var bytes = samples.Min(static sample => sample.AllocatedBytes);
+        var mCyclesPerSecBest = best.Cycles / (best.Milliseconds * 1000.0);
+        var mCyclesPerSecMedian = median.Cycles / (median.Milliseconds * 1000.0);
+        var mInstructionsPerSecBest = best.Instructions / (best.Milliseconds * 1000.0);
+        var mInstructionsPerSecMedian = median.Instructions / (median.Milliseconds * 1000.0);
+        var realtimePct = (mCyclesPerSecBest * 1_000_000.0 / clockHz) * 100.0;
+        output.WriteLine($"Pc486DX2 20 M cycles (V86 paged 32-bit RAM loop @ 66 MHz): best/median = {best.Milliseconds:F1}/{median.Milliseconds:F1} ms, {mCyclesPerSecBest:F2}/{mCyclesPerSecMedian:F2} M cycles/s, {mInstructionsPerSecBest:F2}/{mInstructionsPerSecMedian:F2} M instructions/s ({realtimePct:F1}% real-time best), allocations {bytes} B");
         Assert.True(bytes < 4096, $"Run allocated {bytes} B");
     }
 
