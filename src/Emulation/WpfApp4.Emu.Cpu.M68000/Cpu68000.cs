@@ -63,6 +63,7 @@ public partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatchRunner,
     private ushort _instructionOpcode;
     internal bool _halted;
     internal bool _shutdown;
+    internal bool EnableTraceException { get; set; } = true;
     private bool _irq;
     private int _interruptLevel;
     private bool _interruptPending;
@@ -159,7 +160,7 @@ public partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatchRunner,
                 return new CpuStepResult(_exceptionCycles, _halted);
             }
         }
-        var tracePending = (_sr & 0x8000) != 0;
+        var tracePending = EnableTraceException && (_sr & 0x8000) != 0;
         var opcode = _ird;
         _instructionOpcode = opcode;
         _instructionPc = _pc;

@@ -51,7 +51,7 @@ public sealed class SingleStep68000Tests
                 try
                 {
                     var bus = new VectorBus(initial, initial.Registers[18]);
-                    var cpu = new Cpu68000(bus);
+                    var cpu = new Cpu68000(bus) { EnableTraceException = false };
                     bus.FinishBootstrap();
                     LoadRegisters(cpu, initial);
                     if (vectorFilter == i)
