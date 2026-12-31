@@ -1,5 +1,6 @@
 // Pochodzi z: personal-007/src/Personal.Cpu.Intel8086/Intel8086Cpu.cs (autor: Przemyslaw Rachwal), licencja MIT.
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
@@ -15,7 +16,7 @@ namespace WpfApp4.Emu.Cpu.I8086;
 /// decisions and source links.
 /// was built from (registers/memory, encoding, opcode reference, exact flag/BCD formulas, quirks).
 /// </summary>
-public sealed partial class Cpu8086 : IDebuggableCpu, IInterruptible, ICpuInstructionSlice, ICoprocessorHost
+public sealed partial class Cpu8086 : IDebuggableCpu, IInterruptible, ICpuInstructionSlice, ICpuBatchRunner, ICoprocessorHost
 {
     private const int InterruptServiceCycles = 50;
     private const int HaltedStepCycles = 2;
@@ -651,26 +652,74 @@ public sealed partial class Cpu8086 : IDebuggableCpu, IInterruptible, ICpuInstru
 
     public CpuStepResult Step()
     {
-        _lastStepBusTrace.Clear();
-        _stepTraceTState = 0;
-        _exactStepCyclesFollowTrace = false;
-        ExecuteStep(sliceRepeatingString: false);
-        RefillPrefetchQueue();
-        PrefetchNextOpcode();
+        if (_exactTimingEnabled)
+        {
+            _lastStepBusTrace.Clear();
+            _stepTraceTState = 0;
+            _exactStepCyclesFollowTrace = false;
+            ExecuteStep(sliceRepeatingString: false);
+            RefillPrefetchQueue();
+            PrefetchNextOpcode();
+        }
+        else
+        {
+            ExecuteStep(sliceRepeatingString: false);
+        }
         _coprocessor?.Elapse(LastStepCycles);
         return new CpuStepResult(LastStepCycles, Halted);
     }
 
     public CpuStepResult StepSlice()
     {
-        _lastStepBusTrace.Clear();
-        _stepTraceTState = 0;
-        _exactStepCyclesFollowTrace = false;
-        ExecuteStep(sliceRepeatingString: true);
-        RefillPrefetchQueue();
-        if (!_repContinuation) PrefetchNextOpcode();
+        if (_exactTimingEnabled)
+        {
+            _lastStepBusTrace.Clear();
+            _stepTraceTState = 0;
+            _exactStepCyclesFollowTrace = false;
+            ExecuteStep(sliceRepeatingString: true);
+            RefillPrefetchQueue();
+            if (!_repContinuation) PrefetchNextOpcode();
+        }
+        else
+        {
+            ExecuteStep(sliceRepeatingString: true);
+        }
         _coprocessor?.Elapse(LastStepCycles);
         return new CpuStepResult(LastStepCycles, Halted);
+    }
+
+    // perf-reviewed 2026-12-31: ICpuBatchRunner.StepBatch skips per-step Machine.cs dispatch, trace clear, and prefetch calls in non-exact mode.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public int StepBatch(int maxCycles, out bool halted)
+    {
+        if (maxCycles <= 0) { halted = Halted; return 0; }
+        var cycles = 0;
+        var coproc = _coprocessor;
+        if (_exactTimingEnabled)
+        {
+            while (cycles < maxCycles)
+            {
+                var step = StepSlice();
+                cycles += step.Cycles;
+                if (step.Halted || _repContinuation || _state.PendingNmi || (_state.PendingMaskableInterrupt && _state.IF && !_maskableInterruptShadow))
+                    break;
+                if (step.Cycles == 0) break;
+            }
+            halted = Halted;
+            return cycles;
+        }
+        while (cycles < maxCycles)
+        {
+            ExecuteStep(sliceRepeatingString: true);
+            var stepCycles = LastStepCycles;
+            if (coproc is not null) coproc.Elapse(stepCycles);
+            cycles += stepCycles;
+            if (_state.Halted || _repContinuation || _state.PendingNmi || (_state.PendingMaskableInterrupt && _state.IF && !_maskableInterruptShadow))
+                break;
+            if (stepCycles == 0) break;
+        }
+        halted = Halted;
+        return cycles;
     }
 
     private void ExecuteStep(bool sliceRepeatingString)
