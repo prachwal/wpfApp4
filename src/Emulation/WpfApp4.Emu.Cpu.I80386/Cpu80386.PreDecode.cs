@@ -108,6 +108,11 @@ internal enum FastOp : byte
     MovSregMem16Real,
     Leave16,
     LesLds16Real,
+    Lods16Real,
+    Stos16Real,
+    Pusha16Real,
+    Popa16Real,
+    Pushf16Real,
     // Keep all far-CS-mutating ops at the end so StepBatch uses a single `execKind >= RetFar16Real` check.
     RetFar16Real,
     CallFar16Real,
@@ -639,6 +644,21 @@ public sealed partial class Cpu80386
                     return CacheDecoded(raw8, modeTag, pos, baseCycles, FastOp.MovSregReg16Real, sreg, rmOrBase, 0, BuildAux(0, false, false, addr32), 0, 0, ref target);
                 return CacheDecoded(raw8, modeTag, pos, baseCycles, FastOp.MovSregMem16Real, sreg, rmOrBase, sibAndSeg, BuildAux(0, false, hasSib, addr32), disp, 0, ref target);
             }
+            case 0x60 or 0x61:
+                if (op32 || modeTag != 3) return CacheFallback(raw8, modeTag, pos, ref target);
+                return CacheDecoded(raw8, modeTag, pos, baseCycles, op == 0x60 ? FastOp.Pusha16Real : FastOp.Popa16Real, 0, 0, 0, 0, 0, 0, ref target);
+            case 0x9C:
+                if (op32 || modeTag != 3) return CacheFallback(raw8, modeTag, pos, ref target);
+                return CacheDecoded(raw8, modeTag, pos, baseCycles, FastOp.Pushf16Real, 0, 0, 0, 0, 0, 0, ref target);
+            case 0xAA or 0xAB:
+                if (op32 || modeTag != 3) return CacheFallback(raw8, modeTag, pos, ref target);
+                return CacheDecoded(raw8, modeTag, pos, baseCycles, FastOp.Stos16Real, 0, 0, 0, BuildAux((byte)(op & 1), false, false, addr32), 0, 0, ref target);
+            case 0xAC or 0xAD:
+            {
+                if (op32 || modeTag != 3) return CacheFallback(raw8, modeTag, pos, ref target);
+                var seg = segOverride == Cpu80386SegmentRegister.None ? Cpu80386SegmentRegister.DS : segOverride;
+                return CacheDecoded(raw8, modeTag, pos, baseCycles, FastOp.Lods16Real, 0, 0, (byte)seg, BuildAux((byte)(op & 1), false, false, addr32), 0, 0, ref target);
+            }
             case 0x9A or 0xEA:
             {
                 if (op32 || modeTag != 3) return CacheFallback(raw8, modeTag, pos, ref target);
@@ -779,28 +799,29 @@ public sealed partial class Cpu80386
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private uint ComputeEa(in DecodedInsn insn)
     {
+        ref var gprRef = ref MemoryMarshal.GetArrayDataReference(State.Gpr);
         if ((insn.Aux & 0x80) == 0)
         {
             var off = insn.Disp;
             switch (insn.RmOrBase)
             {
-                case 0: off += (uint)(State.BX + State.SI); break;
-                case 1: off += (uint)(State.BX + State.DI); break;
-                case 2: off += (uint)(State.BP + State.SI); break;
-                case 3: off += (uint)(State.BP + State.DI); break;
-                case 4: off += State.SI; break;
-                case 5: off += State.DI; break;
-                case 6: off += State.BP; break;
-                case 7: off += State.BX; break;
+                case 0: off += (ushort)Unsafe.Add(ref gprRef, 3) + (uint)(ushort)Unsafe.Add(ref gprRef, 6); break;
+                case 1: off += (ushort)Unsafe.Add(ref gprRef, 3) + (uint)(ushort)Unsafe.Add(ref gprRef, 7); break;
+                case 2: off += (ushort)Unsafe.Add(ref gprRef, 5) + (uint)(ushort)Unsafe.Add(ref gprRef, 6); break;
+                case 3: off += (ushort)Unsafe.Add(ref gprRef, 5) + (uint)(ushort)Unsafe.Add(ref gprRef, 7); break;
+                case 4: off += (ushort)Unsafe.Add(ref gprRef, 6); break;
+                case 5: off += (ushort)Unsafe.Add(ref gprRef, 7); break;
+                case 6: off += (ushort)Unsafe.Add(ref gprRef, 5); break;
+                case 7: off += (ushort)Unsafe.Add(ref gprRef, 3); break;
             }
             return unchecked((ushort)off);
         }
         var addr = insn.Disp;
-        if (insn.RmOrBase < 8) addr = unchecked(addr + State.Gpr[insn.RmOrBase]);
+        if (insn.RmOrBase < 8) addr = unchecked(addr + Unsafe.Add(ref gprRef, insn.RmOrBase));
         if ((insn.Aux & 0x40) != 0)
         {
             var sibSeg = insn.SibAndSeg;
-            addr = unchecked(addr + (State.Gpr[(sibSeg >> 3) & 7] << (sibSeg >> 6)));
+            addr = unchecked(addr + (Unsafe.Add(ref gprRef, (sibSeg >> 3) & 7) << (sibSeg >> 6)));
         }
         return addr;
     }
@@ -1506,6 +1527,80 @@ public sealed partial class Cpu80386
                 nextEip = ip;
                 return true;
             }
+
+            case FastOp.Lods16Real:
+            {
+                var is16 = (insn.Aux & 1) != 0;
+                var width = is16 ? 16 : 8;
+                var bytes = is16 ? 2u : 1u;
+                var addr32 = (insn.Aux & 0x80) != 0;
+                var off = addr32 ? gpr[6] : (ushort)gpr[6];
+                var seg = (Cpu80386SegmentRegister)(insn.SibAndSeg & 7);
+                if (!TryCheckedAddress(seg, off, width, write: false, out var addr)) return false;
+                var v = ReadLinear(addr, width);
+                if (is16) State.AX = (ushort)v; else State.AL = (byte)v;
+                var step = (State.SystemEflags & 0x400u) != 0 ? unchecked(0u - bytes) : bytes;
+                var nextOff = unchecked(off + step);
+                gpr[6] = addr32 ? nextOff : (gpr[6] & 0xFFFF0000u) | (ushort)nextOff;
+                return true;
+            }
+
+            case FastOp.Stos16Real:
+            {
+                var is16 = (insn.Aux & 1) != 0;
+                var width = is16 ? 16 : 8;
+                var bytes = is16 ? 2u : 1u;
+                var addr32 = (insn.Aux & 0x80) != 0;
+                var off = addr32 ? gpr[7] : (ushort)gpr[7];
+                if (!TryCheckedAddress(Cpu80386SegmentRegister.ES, off, width, write: true, out var addr)) return false;
+                WriteLinear(addr, width, is16 ? State.AX : State.AL);
+                var step = (State.SystemEflags & 0x400u) != 0 ? unchecked(0u - bytes) : bytes;
+                var nextOff = unchecked(off + step);
+                gpr[7] = addr32 ? nextOff : (gpr[7] & 0xFFFF0000u) | (ushort)nextOff;
+                return true;
+            }
+
+            case FastOp.Pusha16Real:
+            {
+                var origSp = State.SP;
+                var stack = unchecked((ushort)(origSp - 16));
+                if (!TryWriteStack(stack, State.DI, 16)) return false;
+                if (!TryWriteStack(unchecked((ushort)(stack + 2)), State.SI, 16)) return false;
+                if (!TryWriteStack(unchecked((ushort)(stack + 4)), State.BP, 16)) return false;
+                if (!TryWriteStack(unchecked((ushort)(stack + 6)), origSp, 16)) return false;
+                if (!TryWriteStack(unchecked((ushort)(stack + 8)), State.BX, 16)) return false;
+                if (!TryWriteStack(unchecked((ushort)(stack + 10)), State.DX, 16)) return false;
+                if (!TryWriteStack(unchecked((ushort)(stack + 12)), State.CX, 16)) return false;
+                if (!TryWriteStack(unchecked((ushort)(stack + 14)), State.AX, 16)) return false;
+                State.SP = stack;
+                return true;
+            }
+
+            case FastOp.Popa16Real:
+            {
+                var stack = State.SP;
+                if (!TryReadStack(stack, 16, out var di)) return false;
+                if (!TryReadStack(unchecked((ushort)(stack + 2)), 16, out var si)) return false;
+                if (!TryReadStack(unchecked((ushort)(stack + 4)), 16, out var bp)) return false;
+                if (!TryReadStack(unchecked((ushort)(stack + 8)), 16, out var bx)) return false;
+                if (!TryReadStack(unchecked((ushort)(stack + 10)), 16, out var dx)) return false;
+                if (!TryReadStack(unchecked((ushort)(stack + 12)), 16, out var cx)) return false;
+                if (!TryReadStack(unchecked((ushort)(stack + 14)), 16, out var ax)) return false;
+                State.DI = (ushort)di;
+                State.SI = (ushort)si;
+                State.BP = (ushort)bp;
+                State.BX = (ushort)bx;
+                State.DX = (ushort)dx;
+                State.CX = (ushort)cx;
+                State.AX = (ushort)ax;
+                State.SP = unchecked((ushort)(stack + 16));
+                return true;
+            }
+
+            case FastOp.Pushf16Real:
+                if ((State.SystemEflags & 0x20000u) != 0 && ((State.SystemEflags >> 12) & 3) < 3)
+                    return SetPendingFault(13, "PUSHF w V86 wymaga IOPL 3.");
+                return TryPush(State.RawEflags, 16);
 
             case FastOp.CallFar16Real:
                 if (!TryPush(State.CS, 16) || !TryPush(nextEip, 16)) return false;

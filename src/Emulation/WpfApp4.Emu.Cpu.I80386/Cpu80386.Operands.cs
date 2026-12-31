@@ -223,7 +223,9 @@ public sealed partial class Cpu80386
     private bool TryCheckedAddress(Cpu80386SegmentRegister segment, uint offset, int width, bool write, out uint linearAddress)
     {
         ref readonly var cache = ref State.SegmentCaches[(int)segment];
-        if (cache.Valid && (cache.AccessRights & 0x1E) == 0x12 && (ulong)offset + (uint)((width >> 3) - 1) <= cache.Limit)
+        var extra = (uint)((width >> 3) - 1);
+        var limit = cache.Limit;
+        if (cache.Valid && (cache.AccessRights & 0x1E) == 0x12 && limit >= extra && offset <= limit - extra)
         {
             linearAddress = unchecked(cache.Base + offset);
             return (!_is486 || (State.CR0 & 0x40000u) == 0) || CheckAlignmentSlow(linearAddress, width);
