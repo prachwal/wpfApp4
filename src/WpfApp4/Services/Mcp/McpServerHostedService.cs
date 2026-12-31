@@ -1181,6 +1181,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             spectranet = (controller as IEmulatorSpectranetStatus)?.SpectranetStatus,
             printer = controller is IEmulatorPrinterController printer ? new { status = printer.PrinterStatus, savedFiles = printoutFiles } : null,
             pcmWriteDiagnostics = pcmDiagnostics,
+            telemetry = (controller as IEmulatorTelemetryController)?.Telemetry,
             printerFile = (controller as IEmulatorPrinterFileOutput)?.PrinterOutputFile,
             onScreenKeyboard = (controller as IEmulatorOnScreenKeyboard)?.IsOnScreenKeyboardVisible,
             videoConnection = (controller as IEmulatorVideoConnection)?.VideoConnection,

@@ -150,6 +150,15 @@ public interface IEmulatorSpeedController
     bool IsUnlimitedSpeed { get; set; }
 }
 
+/// <summary>Live runtime telemetry snapshot exposed to MCP status.</summary>
+public sealed record EmulatorTelemetrySnapshot(double Fps, int NominalFps, double RealTimePercent, long TotalCycles, int ClockHz);
+
+/// <summary>Optional contract for emulators reporting live FPS and cycle telemetry.</summary>
+public interface IEmulatorTelemetryController
+{
+    EmulatorTelemetrySnapshot? Telemetry { get; }
+}
+
 /// <summary>
 /// Optional contract for machines with joystick ports, used to drive them remotely (MCP).
 /// A remotely set state is held until replaced; pass all <c>false</c> to release.

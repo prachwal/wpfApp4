@@ -24,6 +24,7 @@ public abstract partial class RasterMachineViewModel :
     IEmulatorCaptureController,
     IEmulatorDisplayOptions,
     IEmulatorSpeedController,
+    IEmulatorTelemetryController,
     IEmulatorProfileSelector,
     IEmulatorStateController,
     IEmulatorDebuggerController
@@ -151,6 +152,13 @@ public abstract partial class RasterMachineViewModel :
 
     [ObservableProperty]
     public partial string TelemetryText { get; set; } = string.Empty;
+
+    public EmulatorTelemetrySnapshot? Telemetry => new(
+        Math.Round(_lastFps, 2),
+        _session.FramesPerSecond,
+        _session.FramesPerSecond > 0 ? Math.Round(_lastFps / _session.FramesPerSecond * 100.0, 1) : 0,
+        _session.TotalCycles,
+        _session.ClockHz);
 
     [ObservableProperty]
     public partial string PerformanceBadgeText { get; set; } = "0%";
