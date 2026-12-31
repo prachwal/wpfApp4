@@ -8,7 +8,7 @@ using CycleStatusFlags = WpfApp4.Emu.Cpu.Mos6502.CycleExact.StatusFlags;
 
 namespace WpfApp4.Emu.Cpu.Mos6502;
 
-public sealed class Cpu6502 : IDebuggableCpu, IInterruptible, ICycleSteppedCpu
+public sealed class Cpu6502 : IDebuggableCpu, IInterruptible, ICycleSteppedCpu, ICpuBatchRunner
 {
     private readonly StateMachineCpuCore _engine;
     private readonly BusAdapter _bus;
@@ -121,6 +121,37 @@ public sealed class Cpu6502 : IDebuggableCpu, IInterruptible, ICycleSteppedCpu
         }
 
         return new CpuStepResult(cycles, Halted);
+    }
+
+    // perf-reviewed 2026-12-31: ICpuBatchRunner.StepBatch skips per-step Machine.cs dispatch and EndCycleCapture() when RDY is asserted.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public int StepBatch(int maxCycles, out bool halted)
+    {
+        if (Halted) { halted = true; return 0; }
+        var cycles = 0;
+        _bus.EndCycleCapture();
+        while (cycles < maxCycles && !Halted)
+        {
+            int stepCycles;
+            if (Rdy)
+            {
+                stepCycles = _engine.StepInstruction();
+            }
+            else
+            {
+                stepCycles = 0;
+                do
+                {
+                    ExecuteClockCycle();
+                    stepCycles++;
+                }
+                while (!InstructionBoundary && !Halted);
+            }
+            if (stepCycles <= 0) break;
+            cycles += stepCycles;
+        }
+        halted = Halted;
+        return cycles;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
