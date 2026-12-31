@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Numerics;
 using WpfApp4.Emu.Abstractions;
@@ -6,7 +7,7 @@ using WpfApp4.Emu.Abstractions.Debugging;
 namespace WpfApp4.Emu.Cpu.I8080;
 
 /// <summary>Intel 8080-compatible CPU.</summary>
-public sealed class Cpu8080 : IDebuggableCpu, IInterruptible
+public sealed class Cpu8080 : IDebuggableCpu, IInterruptible, ICpuBatchRunner
 {
     private const byte Sign = 0x80, Zero = 0x40, AuxiliaryCarry = 0x10, Parity = 0x04, Carry = 0x01;
     private const byte FixedFlags = 0x02;
@@ -82,6 +83,43 @@ public sealed class Cpu8080 : IDebuggableCpu, IInterruptible
         var cycles = Execute(opcode);
         if (delayEi && opcode != 0xFB) { _interruptEnabled = true; _eiPending = false; }
         return Complete(cycles, _halted);
+    }
+
+    // perf-reviewed 2026-12-31: ICpuBatchRunner.StepBatch skips per-step Machine.cs dispatch and defers _cycles update until batch exit.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public int StepBatch(int maxCycles, out bool halted)
+    {
+        var cycles = 0;
+        long batchTotal = 0;
+        while (cycles < maxCycles)
+        {
+            if (_irq && _interruptEnabled)
+            {
+                _cycles += batchTotal;
+                batchTotal = 0;
+                var res = Step();
+                cycles += res.Cycles;
+                if (res.Halted) break;
+                continue;
+            }
+            if (_halted)
+            {
+                batchTotal += IdleHaltedCycles;
+                cycles += IdleHaltedCycles;
+                break;
+            }
+            var opcode = Fetch();
+            var delayEi = _eiPending;
+            var stepCycles = Execute(opcode);
+            if (delayEi && opcode != 0xFB) { _interruptEnabled = true; _eiPending = false; }
+            if (stepCycles <= 0) break;
+            batchTotal += stepCycles;
+            cycles += stepCycles;
+            if (_halted) break;
+        }
+        _cycles += batchTotal;
+        halted = _halted;
+        return cycles;
     }
 
     public long GetRegister(string name) => name.ToUpperInvariant() switch
