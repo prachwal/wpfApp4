@@ -222,6 +222,8 @@ public sealed class MediaViewModelTests
         Assert.Contains(registry.Formats, static f => f.Id == "generic-imd");
         Assert.Contains(registry.Formats, static f => f.Id == "x68000-disk");
         Assert.Contains(registry.Formats, static f => f.Id == "mac-dc42");
+        Assert.Contains(registry.Formats, static f => f.Id == "atari-st-hdd");
+        Assert.Contains(registry.Formats, static f => f.Id == "raw-hdd");
     }
 
     [Fact]
@@ -277,13 +279,11 @@ public sealed class MediaViewModelTests
         Assert.True(vm.LoadImageBytes("flux.scp", scp));
         Assert.Equal(160, vm.Entries.Count);
 
-        // Synthetic Amiga HDF (raw and RDB/RDSK).
+        // Synthetic Amiga HDF raw (no RDB).
         byte[] hdf = new byte[32 * 512];
         Assert.True(vm.LoadImageBytes("dh0.hdf", hdf));
         Assert.Contains(vm.ImageProperties, static p => p.Key == "Partitioning" && p.Value == "Single volume / Raw");
-        "RDSK"u8.CopyTo(hdf);
-        Assert.True(vm.LoadImageBytes("rdb.hdf", hdf));
-        Assert.Contains(vm.ImageProperties, static p => p.Key == "Partitioning" && p.Value == "RDB (RDSK)");
+        Assert.False(vm.HasPartitions);
 
         // Synthetic Atari ST (.st 720 KiB and .msa).
         byte[] st = new byte[737_280];
@@ -330,6 +330,142 @@ public sealed class MediaViewModelTests
         Assert.Equal("MACDSK", vm.ImageTitle);
         Assert.Single(vm.Entries);
     }
+
+    [Fact]
+    public void HddFormatsSupportAmigaRdbAtariAhdiAndRawFallback()
+    {
+        ServiceCollection services = new();
+        new MediaModule().RegisterServices(services, new ConfigurationBuilder().Build());
+        using ServiceProvider provider = services.BuildServiceProvider();
+        MediaFormatRegistry registry = provider.GetRequiredService<MediaFormatRegistry>();
+        MediaViewModel vm = new(registry, new StubLocalizationService(), new NoProgramMounts());
+
+        // 1. Amiga RDB (.hdf) with two partitions: DH0 (cyl 1..2, DOS\1) and DH1 (cyl 3..4, DOS\3).
+        byte[] rdb = BuildMinimalAmigaRdbHdf();
+        IMediaFormat? rdbFormat = registry.Detect("workbench.hdf", rdb);
+        Assert.NotNull(rdbFormat);
+        Assert.Equal("amiga-hdf", rdbFormat.Id);
+        Assert.Equal(98, rdbFormat.Probe("workbench.hdf", rdb));
+
+        IMediaPartitionFormat rdbPartFormat = Assert.IsAssignableFrom<IMediaPartitionFormat>(rdbFormat);
+        IReadOnlyList<MediaPartitionInfo> rdbParts = rdbPartFormat.ReadPartitions(rdb);
+        Assert.Equal(2, rdbParts.Count);
+        Assert.Equal("DH0", rdbParts[0].Name);
+        Assert.Equal("FFS (DOS\\1)", rdbParts[0].TypeName);
+        Assert.Equal("DH1", rdbParts[1].Name);
+        Assert.Equal("FFS INTL (DOS\\3)", rdbParts[1].TypeName);
+
+        Assert.True(vm.LoadImageBytes("workbench.hdf", rdb, partition: 1));
+        Assert.True(vm.HasPartitions);
+        Assert.Equal(3, vm.Partitions.Count); // entry 0 + DH0 + DH1
+        Assert.StartsWith("DH0:", vm.Partitions[1].Label, StringComparison.Ordinal);
+        Assert.Equal(0xD0, vm.Image!.ReadSector(0, 0, 0).Span[0]);
+
+        Assert.True(vm.LoadImageBytes("workbench.hdf", rdb, partition: 2));
+        Assert.Equal(0xD1, vm.Image!.ReadSector(0, 0, 0).Span[0]);
+
+        // 2. Atari ST AHDI (.hd) with two partitions: GEM (LBA 1..16) and BGM (LBA 17..32), checksum 0x1234.
+        byte[] ahdi = BuildMinimalAtariAhdiHd();
+        IMediaFormat? ahdiFormat = registry.Detect("atari.hd", ahdi);
+        Assert.NotNull(ahdiFormat);
+        Assert.Equal("atari-st-hdd", ahdiFormat.Id);
+        Assert.Equal(92, ahdiFormat.Probe("atari.hd", ahdi));
+
+        Assert.True(vm.LoadImageBytes("atari.hd", ahdi, partition: 1));
+        Assert.True(vm.HasPartitions);
+        Assert.Equal(0xA1, vm.Image!.ReadSector(0, 0, 0).Span[0]);
+
+        Assert.True(vm.LoadImageBytes("atari.hd", ahdi, partition: 2));
+        Assert.Equal(0xA2, vm.Image!.ReadSector(0, 0, 0).Span[0]);
+
+        // 3. Raw HDD fallback (.hdd, 1 MiB, no MBR/RDB/AHDI).
+        byte[] rawHdd = new byte[1_048_576];
+        rawHdd[0] = 0x5E;
+        IMediaFormat? rawFormat = registry.Detect("blank.hdd", rawHdd);
+        Assert.NotNull(rawFormat);
+        Assert.Equal("raw-hdd", rawFormat.Id);
+        Assert.Equal(30, rawFormat.Probe("blank.hdd", rawHdd));
+        Assert.True(vm.LoadImageBytes("blank.hdd", rawHdd));
+        Assert.Equal(0x5E, vm.Image!.ReadSector(0, 0, 0).Span[0]);
+    }
+
+    private static byte[] BuildMinimalAmigaRdbHdf()
+    {
+        const int sectorSize = 512;
+        const int surfaces = 1;
+        const int blocksPerTrack = 16;
+        // 5 cylinders (0 = RDB/PART, 1..2 = DH0, 3..4 = DH1).
+        byte[] hdf = new byte[5 * surfaces * blocksPerTrack * sectorSize];
+
+        // RDSK at sector 0; partition list starts at sector 1.
+        "RDSK"u8.CopyTo(hdf);
+        WriteUInt32Be(hdf, 28, 1);
+
+        // PART 0 at sector 1 (DH0, cyl 1..2, DOS\1), next = sector 2.
+        WriteRdbPart(hdf, sector: 1, nextSector: 2, name: "DH0", surfaces, blocksPerTrack, lowCyl: 1, highCyl: 2, dosFlag: 1);
+        // PART 1 at sector 2 (DH1, cyl 3..4, DOS\3), next = 0xFFFFFFFF.
+        WriteRdbPart(hdf, sector: 2, nextSector: 0xFFFFFFFFu, name: "DH1", surfaces, blocksPerTrack, lowCyl: 3, highCyl: 4, dosFlag: 3);
+
+        // Marker bytes at start of each partition.
+        hdf[1 * surfaces * blocksPerTrack * sectorSize] = 0xD0;
+        hdf[3 * surfaces * blocksPerTrack * sectorSize] = 0xD1;
+        return hdf;
+    }
+
+    private static void WriteRdbPart(
+        byte[] hdf,
+        int sector,
+        uint nextSector,
+        string name,
+        uint surfaces,
+        uint blocksPerTrack,
+        uint lowCyl,
+        uint highCyl,
+        byte dosFlag)
+    {
+        int offset = sector * 512;
+        "PART"u8.CopyTo(hdf.AsSpan(offset, 4));
+        WriteUInt32Be(hdf, offset + 16, nextSector);
+        hdf[offset + 36] = (byte)name.Length;
+        Encoding.ASCII.GetBytes(name).CopyTo(hdf.AsSpan(offset + 37));
+        WriteUInt32Be(hdf, offset + 128 + 12, surfaces);
+        WriteUInt32Be(hdf, offset + 128 + 20, blocksPerTrack);
+        WriteUInt32Be(hdf, offset + 128 + 36, lowCyl);
+        WriteUInt32Be(hdf, offset + 128 + 40, highCyl);
+        "DOS"u8.CopyTo(hdf.AsSpan(offset + 128 + 64, 3));
+        hdf[offset + 128 + 64 + 3] = dosFlag;
+    }
+
+    private static byte[] BuildMinimalAtariAhdiHd()
+    {
+        const int sectorSize = 512;
+        byte[] hd = new byte[64 * sectorSize];
+
+        // Partition 1: GEM at LBA 1..16.
+        hd[0x1C6] = 0x01;
+        "GEM"u8.CopyTo(hd.AsSpan(0x1C7, 3));
+        WriteUInt32Be(hd, 0x1CA, 1);
+        WriteUInt32Be(hd, 0x1CE, 16);
+
+        // Partition 2: BGM at LBA 17..32.
+        hd[0x1D2] = 0x01;
+        "BGM"u8.CopyTo(hd.AsSpan(0x1D3, 3));
+        WriteUInt32Be(hd, 0x1D6, 17);
+        WriteUInt32Be(hd, 0x1DA, 16);
+
+        // Adjust last word of sector 0 so big-endian 16-bit checksum equals 0x1234.
+        ushort sum = 0;
+        for (int i = 0; i < sectorSize - 2; i += 2)
+            sum += System.Buffers.Binary.BinaryPrimitives.ReadUInt16BigEndian(hd.AsSpan(i, 2));
+        WriteUInt16Be(hd, sectorSize - 2, (ushort)(0x1234 - sum));
+
+        hd[1 * sectorSize] = 0xA1;
+        hd[17 * sectorSize] = 0xA2;
+        return hd;
+    }
+
+    private static void WriteUInt32Be(byte[] buffer, int offset, uint value) =>
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(buffer.AsSpan(offset, 4), value);
 
     private static byte[] BuildMinimalDms(byte track0FirstByte)
     {

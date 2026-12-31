@@ -132,8 +132,8 @@ public interface IMediaFormat
     IMediaImage Open(string fileName, byte[] data);
 }
 
-/// <summary>Opis partycji w obrazie dysku z tablicą partycji (np. MBR).</summary>
-public readonly record struct MediaPartitionInfo(int Number, string TypeName, long StartLba, long Sectors);
+/// <summary>Opis partycji w obrazie dysku z tablicą partycji (np. MBR, Amiga RDB, Atari AHDI).</summary>
+public readonly record struct MediaPartitionInfo(int Number, string TypeName, long StartLba, long Sectors, string? Name = null);
 
 /// <summary>Format z kilkoma wolumenami (dysk twardy z tablicą MBR): <c>partition</c> 1-4 wybiera wpis tablicy, 0 = pierwszy obsługiwany wolumen.</summary>
 public interface IMediaPartitionFormat : IMediaFormat

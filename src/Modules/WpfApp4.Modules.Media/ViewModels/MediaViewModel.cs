@@ -466,13 +466,18 @@ public sealed partial class MediaViewModel : ViewModelBase, IMediaBrowserControl
         Partitions.Clear();
         if (_registry.Detect(fileName, data) is IMediaPartitionFormat partitioned)
         {
-            Partitions.Add(new MediaPartitionChoice(0, _localizationService.GetString("Media_PartitionFirstFat")));
-            foreach (MediaPartitionInfo partition in partitioned.ReadPartitions(data))
+            IReadOnlyList<MediaPartitionInfo> partitions = partitioned.ReadPartitions(data);
+            if (partitions.Count > 0)
             {
-                long megabytes = partition.Sectors * 512 / 1024 / 1024;
-                Partitions.Add(new MediaPartitionChoice(
-                    partition.Number,
-                    _localizationService.Format("Media_PartitionFormat", partition.Number, partition.TypeName, megabytes, partition.StartLba)));
+                Partitions.Add(new MediaPartitionChoice(0, _localizationService.GetString("Media_PartitionFirstFat")));
+                foreach (MediaPartitionInfo partition in partitions)
+                {
+                    long megabytes = partition.Sectors * 512 / 1024 / 1024;
+                    string label = _localizationService.Format("Media_PartitionFormat", partition.Number, partition.TypeName, megabytes, partition.StartLba);
+                    if (!string.IsNullOrWhiteSpace(partition.Name))
+                        label = $"{partition.Name}: {label}";
+                    Partitions.Add(new MediaPartitionChoice(partition.Number, label));
+                }
             }
         }
 

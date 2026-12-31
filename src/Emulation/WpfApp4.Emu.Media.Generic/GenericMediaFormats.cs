@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
 using WpfApp4.Emu.Abstractions.Media;
@@ -364,6 +365,154 @@ public sealed class MacLisaDiskMediaFormat : IMediaFormat
                 int offset = 84 + (track * spt + sector) * 512;
                 if (offset < 0 || offset + 512 > data.Length) return ReadOnlyMemory<byte>.Empty;
                 return data.AsMemory(offset, 512);
+            });
+    }
+}
+
+/// <summary>Atari ST ACSI/AHDI hard disk image viewer with partition table support.</summary>
+public sealed class AtariStHddMediaFormat : IMediaPartitionFormat
+{
+    private const int SectorSize = 512;
+    private const int PartitionTableOffset = 0x1C6;
+    private const int MaxMapTracks = 256;
+    private const int MapSectorsPerTrack = 32;
+
+    public string Id => "atari-st-hdd";
+    public string Name => "AHDI Hard Disk";
+    public string System => "Atari ST";
+    public MediaKind Kind => MediaKind.Disk;
+    public IReadOnlyList<string> Extensions { get; } = [".hd", ".ahdi", ".img"];
+
+    public int Probe(string fileName, ReadOnlySpan<byte> data)
+    {
+        if (data.Length < SectorSize || data.Length % SectorSize != 0) return 0;
+        IReadOnlyList<MediaPartitionInfo> parts = ReadPartitions(data);
+        if (parts.Count == 0) return 0;
+        if (HasValidAhdiChecksum(data)) return 92;
+        return fileName.EndsWith(".hd", StringComparison.OrdinalIgnoreCase)
+            || fileName.EndsWith(".ahdi", StringComparison.OrdinalIgnoreCase) ? 88 : 0;
+    }
+
+    public IReadOnlyList<MediaPartitionInfo> ReadPartitions(ReadOnlySpan<byte> data)
+    {
+        if (data.Length < SectorSize) return [];
+        List<MediaPartitionInfo> partitions = [];
+        for (int i = 0; i < 4; i++)
+        {
+            int entryOffset = PartitionTableOffset + (i * 12);
+            ReadOnlySpan<byte> entry = data.Slice(entryOffset, 12);
+            byte flag = entry[0];
+            if ((flag & 0x01) == 0) continue;
+
+            string id = Encoding.ASCII.GetString(entry.Slice(1, 3));
+            if (id is not ("GEM" or "BGM" or "XGM" or "RAW" or "LNX" or "SWP")) continue;
+
+            uint startLba = BinaryPrimitives.ReadUInt32BigEndian(entry.Slice(4, 4));
+            uint sectors = BinaryPrimitives.ReadUInt32BigEndian(entry.Slice(8, 4));
+            if (sectors == 0 || (long)startLba + sectors > data.Length / SectorSize) continue;
+
+            partitions.Add(new MediaPartitionInfo(partitions.Count + 1, id, startLba, sectors, $"AHDI-{i + 1}"));
+        }
+        return partitions;
+    }
+
+    public IMediaImage Open(string fileName, byte[] data) => OpenPartition(fileName, data, 0);
+
+    public IMediaImage OpenPartition(string fileName, byte[] data, int partition)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        IReadOnlyList<MediaPartitionInfo> partitions = ReadPartitions(data);
+        if (partitions.Count == 0)
+            throw new InvalidDataException("Brak prawidłowych partycji AHDI w sektorze 0 obrazu.");
+
+        MediaPartitionInfo chosen = partition == 0
+            ? partitions[0]
+            : partitions.FirstOrDefault(p => p.Number == partition);
+        if (chosen.Number == 0)
+            throw new InvalidDataException($"Brak partycji {partition} w tablicy AHDI (dostępne: 1..{partitions.Count}).");
+
+        int tracks = Math.Max(1, (int)Math.Min((chosen.Sectors + MapSectorsPerTrack - 1) / MapSectorsPerTrack, MaxMapTracks));
+        List<KeyValuePair<string, string>> properties =
+        [
+            new("Format", "Atari AHDI HDD"),
+            new("Partition", string.Create(CultureInfo.InvariantCulture, $"{chosen.Number} ({chosen.TypeName})")),
+            new("Start LBA", chosen.StartLba.ToString(CultureInfo.InvariantCulture)),
+            new("Sectors", chosen.Sectors.ToString(CultureInfo.InvariantCulture)),
+            new("Size", string.Create(CultureInfo.InvariantCulture, $"{data.Length} B ({data.Length / 1024 / 1024} MiB)"))
+        ];
+
+        return new RawDiskMediaImage(
+            "AHDI",
+            System,
+            chosen.Name ?? Path.GetFileName(fileName),
+            properties,
+            new DiskGeometryInfo(tracks, 1, SectorSize, static (_, _) => MapSectorsPerTrack),
+            (_, track, sector) =>
+            {
+                long relLba = ((long)track * MapSectorsPerTrack) + sector;
+                if (relLba < 0 || relLba >= chosen.Sectors) return ReadOnlyMemory<byte>.Empty;
+                long offset = (chosen.StartLba + relLba) * SectorSize;
+                if (offset < 0 || offset + SectorSize > data.Length) return ReadOnlyMemory<byte>.Empty;
+                return data.AsMemory((int)offset, SectorSize);
+            });
+    }
+
+    private static bool HasValidAhdiChecksum(ReadOnlySpan<byte> data)
+    {
+        if (data.Length < SectorSize) return false;
+        ushort sum = 0;
+        for (int i = 0; i < SectorSize; i += 2)
+            sum += BinaryPrimitives.ReadUInt16BigEndian(data.Slice(i, 2));
+        return sum == 0x1234;
+    }
+}
+
+/// <summary>Fallback LBA viewer for raw hard disk images without MBR/RDB/AHDI partition tables.</summary>
+public sealed class RawHddMediaFormat : IMediaFormat
+{
+    private const int SectorSize = 512;
+    private const int MinSize = 1_048_576; // 1 MiB
+    private const int MaxMapTracks = 256;
+    private const int MapSectorsPerTrack = 32;
+
+    public string Id => "raw-hdd";
+    public string Name => "Raw Hard Disk (LBA)";
+    public string System => "Generic HDD";
+    public MediaKind Kind => MediaKind.Disk;
+    public IReadOnlyList<string> Extensions { get; } = [".img", ".hdd", ".hd"];
+
+    public int Probe(string fileName, ReadOnlySpan<byte> data)
+    {
+        if (data.Length < MinSize || data.Length % SectorSize != 0) return 0;
+        bool knownExt = fileName.EndsWith(".img", StringComparison.OrdinalIgnoreCase)
+            || fileName.EndsWith(".hdd", StringComparison.OrdinalIgnoreCase)
+            || fileName.EndsWith(".hd", StringComparison.OrdinalIgnoreCase);
+        return knownExt ? 30 : 0;
+    }
+
+    public IMediaImage Open(string fileName, byte[] data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        int totalSectors = data.Length / SectorSize;
+        int tracks = Math.Max(1, Math.Min((totalSectors + MapSectorsPerTrack - 1) / MapSectorsPerTrack, MaxMapTracks));
+        List<KeyValuePair<string, string>> properties =
+        [
+            new("Format", "Raw HDD (no partition table)"),
+            new("Size", string.Create(CultureInfo.InvariantCulture, $"{data.Length} B ({data.Length / 1024 / 1024} MiB)")),
+            new("Sectors", totalSectors.ToString(CultureInfo.InvariantCulture))
+        ];
+
+        return new RawDiskMediaImage(
+            "RAW HDD",
+            System,
+            Path.GetFileName(fileName),
+            properties,
+            new DiskGeometryInfo(tracks, 1, SectorSize, static (_, _) => MapSectorsPerTrack),
+            (_, track, sector) =>
+            {
+                long offset = (((long)track * MapSectorsPerTrack) + sector) * SectorSize;
+                if (offset < 0 || offset + SectorSize > data.Length) return ReadOnlyMemory<byte>.Empty;
+                return data.AsMemory((int)offset, SectorSize);
             });
     }
 }

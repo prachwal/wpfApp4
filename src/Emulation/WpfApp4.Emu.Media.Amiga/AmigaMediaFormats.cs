@@ -225,9 +225,14 @@ public sealed class AmigaScpMediaFormat : IMediaFormat
     }
 }
 
-public sealed class AmigaHdfMediaFormat : IMediaFormat
+public sealed class AmigaHdfMediaFormat : IMediaPartitionFormat
 {
     private const int SectorSize = 512;
+    private const int RdbScanSectors = 16;
+    private const int MaxPartitions = 32;
+    private const int MaxMapTracks = 256;
+    private const int MapSectorsPerTrack = 32;
+    private const uint EndOfList = 0xFFFFFFFFu;
 
     public string Id => "amiga-hdf";
     public string Name => "HDF (Amiga Hard Disk)";
@@ -237,38 +242,157 @@ public sealed class AmigaHdfMediaFormat : IMediaFormat
 
     public int Probe(string fileName, ReadOnlySpan<byte> data)
     {
-        if (!fileName.EndsWith(".hdf", StringComparison.OrdinalIgnoreCase)) return 0;
-        return data.Length >= SectorSize && data.Length % SectorSize == 0 ? 90 : 0;
+        if (data.Length < SectorSize || data.Length % SectorSize != 0) return 0;
+        if (FindRdbSector(data) >= 0) return 98;
+        return fileName.EndsWith(".hdf", StringComparison.OrdinalIgnoreCase) ? 90 : 0;
     }
 
-    public IMediaImage Open(string fileName, byte[] data)
+    public IReadOnlyList<MediaPartitionInfo> ReadPartitions(ReadOnlySpan<byte> data)
+    {
+        int rdbSector = FindRdbSector(data);
+        if (rdbSector < 0) return [];
+
+        uint next = BinaryPrimitives.ReadUInt32BigEndian(data.Slice((rdbSector * SectorSize) + 28, 4));
+        List<MediaPartitionInfo> partitions = [];
+        HashSet<uint> visited = [];
+
+        while (next != EndOfList && partitions.Count < MaxPartitions && visited.Add(next))
+        {
+            long offset = (long)next * SectorSize;
+            if (offset < 0 || offset + 256 > data.Length) break;
+            ReadOnlySpan<byte> block = data.Slice((int)offset, 256);
+            if (!block[..4].SequenceEqual("PART"u8)) break;
+
+            string partName = ReadBcplString(block.Slice(36, 32));
+            uint surfaces = BinaryPrimitives.ReadUInt32BigEndian(block.Slice(128 + 12, 4));
+            uint blocksPerTrack = BinaryPrimitives.ReadUInt32BigEndian(block.Slice(128 + 20, 4));
+            uint lowCyl = BinaryPrimitives.ReadUInt32BigEndian(block.Slice(128 + 36, 4));
+            uint highCyl = BinaryPrimitives.ReadUInt32BigEndian(block.Slice(128 + 40, 4));
+            ReadOnlySpan<byte> dosType = block.Slice(128 + 64, 4);
+
+            long cylSectors = (long)surfaces * blocksPerTrack;
+            if (cylSectors > 0 && highCyl >= lowCyl)
+            {
+                long startLba = (long)lowCyl * cylSectors;
+                long sectors = (long)(highCyl - lowCyl + 1) * cylSectors;
+                partitions.Add(new MediaPartitionInfo(
+                    partitions.Count + 1,
+                    FormatDosType(dosType),
+                    startLba,
+                    sectors,
+                    string.IsNullOrWhiteSpace(partName) ? null : partName));
+            }
+
+            next = BinaryPrimitives.ReadUInt32BigEndian(block.Slice(16, 4));
+        }
+
+        return partitions;
+    }
+
+    public IMediaImage Open(string fileName, byte[] data) => OpenPartition(fileName, data, 0);
+
+    public IMediaImage OpenPartition(string fileName, byte[] data, int partition)
     {
         ArgumentNullException.ThrowIfNull(data);
         int totalSectors = data.Length / SectorSize;
-        const int sectorsPerTrack = 32;
-        int tracks = Math.Max(1, Math.Min(totalSectors / sectorsPerTrack, 256));
-        bool isRdb = data.Length >= 4 && data.AsSpan(0, 4).SequenceEqual("RDSK"u8);
+        IReadOnlyList<MediaPartitionInfo> partitions = ReadPartitions(data);
+
+        if (partitions.Count == 0)
+        {
+            if (partition > 0)
+                throw new InvalidDataException($"Brak partycji {partition} — obraz HDF nie zawiera tablicy RDB (RDSK).");
+            return OpenSlice(fileName, data, "Single volume / Raw", 0, totalSectors, null);
+        }
+
+        MediaPartitionInfo chosen = partition == 0
+            ? partitions[0]
+            : partitions.FirstOrDefault(p => p.Number == partition);
+        if (chosen.Number == 0)
+            throw new InvalidDataException($"Brak partycji {partition} w tablicy RDB (dostępne: 1..{partitions.Count}).");
+
+        return OpenSlice(fileName, data, $"RDB (RDSK) • {chosen.TypeName}", chosen.StartLba, chosen.Sectors, chosen);
+    }
+
+    private static RawDiskMediaImage OpenSlice(
+        string fileName,
+        byte[] data,
+        string partitioning,
+        long startLba,
+        long sectorCount,
+        MediaPartitionInfo? selected)
+    {
+        int tracks = Math.Max(1, (int)Math.Min((sectorCount + MapSectorsPerTrack - 1) / MapSectorsPerTrack, MaxMapTracks));
+        string title = !string.IsNullOrWhiteSpace(selected?.Name) ? selected.Value.Name! : Path.GetFileName(fileName);
 
         List<KeyValuePair<string, string>> properties =
         [
             new("Format", "HDF"),
-            new("Partitioning", isRdb ? "RDB (RDSK)" : "Single volume / Raw"),
+            new("Partitioning", partitioning),
             new("Size", string.Create(CultureInfo.InvariantCulture, $"{data.Length} B ({data.Length / 1024 / 1024} MiB)")),
-            new("Sectors", totalSectors.ToString(CultureInfo.InvariantCulture))
+            new("Sectors", sectorCount.ToString(CultureInfo.InvariantCulture)),
+            new("Start LBA", startLba.ToString(CultureInfo.InvariantCulture))
         ];
 
-        DiskGeometryInfo geometry = new(tracks, 1, SectorSize, static (_, _) => sectorsPerTrack);
+        DiskGeometryInfo geometry = new(tracks, 1, SectorSize, static (_, _) => MapSectorsPerTrack);
         return new RawDiskMediaImage(
             "HDF",
             "Commodore Amiga",
-            Path.GetFileName(fileName),
+            title,
             properties,
             geometry,
             (_, track, sector) =>
             {
-                long offset = ((long)track * sectorsPerTrack + sector) * SectorSize;
+                long relLba = ((long)track * MapSectorsPerTrack) + sector;
+                if (relLba < 0 || relLba >= sectorCount) return ReadOnlyMemory<byte>.Empty;
+                long offset = (startLba + relLba) * SectorSize;
                 if (offset < 0 || offset + SectorSize > data.Length) return ReadOnlyMemory<byte>.Empty;
                 return data.AsMemory((int)offset, SectorSize);
             });
+    }
+
+    private static int FindRdbSector(ReadOnlySpan<byte> data)
+    {
+        int maxSectors = Math.Min(RdbScanSectors, data.Length / SectorSize);
+        for (int s = 0; s < maxSectors; s++)
+        {
+            if (data.Slice(s * SectorSize, 4).SequenceEqual("RDSK"u8))
+                return s;
+        }
+        return -1;
+    }
+
+    private static string ReadBcplString(ReadOnlySpan<byte> field)
+    {
+        if (field.IsEmpty) return string.Empty;
+        int len = Math.Min((int)field[0], field.Length - 1);
+        if (len <= 0) return string.Empty;
+        for (int i = 0; i < len; i++)
+        {
+            byte b = field[1 + i];
+            if (b is < 0x20 or > 0x7E) return string.Empty;
+        }
+        return Encoding.ASCII.GetString(field.Slice(1, len));
+    }
+
+    private static string FormatDosType(ReadOnlySpan<byte> dosType)
+    {
+        if (dosType.Length == 4 && dosType[..3].SequenceEqual("DOS"u8))
+        {
+            return dosType[3] switch
+            {
+                0 => "OFS (DOS\\0)",
+                1 => "FFS (DOS\\1)",
+                2 => "OFS INTL (DOS\\2)",
+                3 => "FFS INTL (DOS\\3)",
+                4 => "OFS DC (DOS\\4)",
+                5 => "FFS DC (DOS\\5)",
+                _ => string.Create(CultureInfo.InvariantCulture, $"DOS\\{dosType[3]}")
+            };
+        }
+        if (dosType.Length == 4 && dosType[..3].SequenceEqual("SFS"u8))
+            return string.Create(CultureInfo.InvariantCulture, $"SFS\\{dosType[3]}");
+        if (dosType.Length == 4 && dosType[..3].SequenceEqual("PFS"u8))
+            return string.Create(CultureInfo.InvariantCulture, $"PFS\\{dosType[3]}");
+        return string.Create(CultureInfo.InvariantCulture, $"0x{BinaryPrimitives.ReadUInt32BigEndian(dosType):X8}");
     }
 }
