@@ -1,0 +1,841 @@
+{
+  "schemaVersion": 1,
+  "machineId": "atari800",
+  "profileId": "physical-default",
+  "displayName": "Atari 800 / 800XL (physical default)",
+  "notes": "Derived directly from Atari800Keyboard.cs and POKEY key encoding.",
+  "matrix": {
+    "columns": 8,
+    "rows": 8,
+    "activeLevel": "active-low"
+  },
+  "guestKeys": [
+    {
+      "id": "L",
+      "label": "L",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 0
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "J",
+      "label": "J",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 0
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "SEMICOLON",
+      "label": ";",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 0
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "K",
+      "label": "K",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 0
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "PLUS",
+      "label": "+",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 0
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "ASTERISK",
+      "label": "*",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 0
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "O",
+      "label": "O",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 0
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "P",
+      "label": "P",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 0
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "U",
+      "label": "U",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 1
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "RETURN",
+      "label": "RETURN",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 1
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "I",
+      "label": "I",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 1
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "MINUS",
+      "label": "-",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 1
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "EQUALS",
+      "label": "=",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 1
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "9",
+      "label": "9",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 1
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "0",
+      "label": "0",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 1
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "8",
+      "label": "8",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 1
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "V",
+      "label": "V",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 2
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "C",
+      "label": "C",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 2
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "B",
+      "label": "B",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 2
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "X",
+      "label": "X",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 2
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "SPACE",
+      "label": "SPACE",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 2
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "M",
+      "label": "M",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 2
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "N",
+      "label": "N",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 2
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "Z",
+      "label": "Z",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 2
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "H",
+      "label": "H",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 3
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "F",
+      "label": "F",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 3
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "D",
+      "label": "D",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 3
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "G",
+      "label": "G",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 3
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "S",
+      "label": "S",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 3
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "A",
+      "label": "A",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 3
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "E",
+      "label": "E",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 3
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "W",
+      "label": "W",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 3
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "Q",
+      "label": "Q",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 4
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "TAB",
+      "label": "TAB",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 4
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "R",
+      "label": "R",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 4
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "3",
+      "label": "3",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 4
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "4",
+      "label": "4",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 4
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "2",
+      "label": "2",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 4
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "1",
+      "label": "1",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 4
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "5",
+      "label": "5",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 4
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "BS",
+      "label": "BS",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 5
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "COMMA",
+      "label": ",",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 5
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "PERIOD",
+      "label": ".",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 5
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "SLASH",
+      "label": "/",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 5
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "T",
+      "label": "T",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 5
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "Y",
+      "label": "Y",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 5
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "6",
+      "label": "6",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 5
+      },
+      "source": "Atari800Keyboard.cs"
+    },
+    {
+      "id": "7",
+      "label": "7",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 5
+      },
+      "source": "Atari800Keyboard.cs"
+    }
+  ],
+  "bindings": [
+    {
+      "hostKey": "Space",
+      "modifiers": [],
+      "guestKeys": [
+        "SPACE"
+      ]
+    },
+    {
+      "hostKey": "Enter",
+      "modifiers": [],
+      "guestKeys": [
+        "RETURN"
+      ]
+    },
+    {
+      "hostKey": "Tab",
+      "modifiers": [],
+      "guestKeys": [
+        "TAB"
+      ]
+    },
+    {
+      "hostKey": "D0",
+      "modifiers": [],
+      "guestKeys": [
+        "0"
+      ]
+    },
+    {
+      "hostKey": "D1",
+      "modifiers": [],
+      "guestKeys": [
+        "1"
+      ]
+    },
+    {
+      "hostKey": "D2",
+      "modifiers": [],
+      "guestKeys": [
+        "2"
+      ]
+    },
+    {
+      "hostKey": "D3",
+      "modifiers": [],
+      "guestKeys": [
+        "3"
+      ]
+    },
+    {
+      "hostKey": "D4",
+      "modifiers": [],
+      "guestKeys": [
+        "4"
+      ]
+    },
+    {
+      "hostKey": "D5",
+      "modifiers": [],
+      "guestKeys": [
+        "5"
+      ]
+    },
+    {
+      "hostKey": "D6",
+      "modifiers": [],
+      "guestKeys": [
+        "6"
+      ]
+    },
+    {
+      "hostKey": "D7",
+      "modifiers": [],
+      "guestKeys": [
+        "7"
+      ]
+    },
+    {
+      "hostKey": "D8",
+      "modifiers": [],
+      "guestKeys": [
+        "8"
+      ]
+    },
+    {
+      "hostKey": "D9",
+      "modifiers": [],
+      "guestKeys": [
+        "9"
+      ]
+    },
+    {
+      "hostKey": "A",
+      "modifiers": [],
+      "guestKeys": [
+        "A"
+      ]
+    },
+    {
+      "hostKey": "B",
+      "modifiers": [],
+      "guestKeys": [
+        "B"
+      ]
+    },
+    {
+      "hostKey": "C",
+      "modifiers": [],
+      "guestKeys": [
+        "C"
+      ]
+    },
+    {
+      "hostKey": "D",
+      "modifiers": [],
+      "guestKeys": [
+        "D"
+      ]
+    },
+    {
+      "hostKey": "E",
+      "modifiers": [],
+      "guestKeys": [
+        "E"
+      ]
+    },
+    {
+      "hostKey": "F",
+      "modifiers": [],
+      "guestKeys": [
+        "F"
+      ]
+    },
+    {
+      "hostKey": "G",
+      "modifiers": [],
+      "guestKeys": [
+        "G"
+      ]
+    },
+    {
+      "hostKey": "H",
+      "modifiers": [],
+      "guestKeys": [
+        "H"
+      ]
+    },
+    {
+      "hostKey": "I",
+      "modifiers": [],
+      "guestKeys": [
+        "I"
+      ]
+    },
+    {
+      "hostKey": "J",
+      "modifiers": [],
+      "guestKeys": [
+        "J"
+      ]
+    },
+    {
+      "hostKey": "K",
+      "modifiers": [],
+      "guestKeys": [
+        "K"
+      ]
+    },
+    {
+      "hostKey": "L",
+      "modifiers": [],
+      "guestKeys": [
+        "L"
+      ]
+    },
+    {
+      "hostKey": "M",
+      "modifiers": [],
+      "guestKeys": [
+        "M"
+      ]
+    },
+    {
+      "hostKey": "N",
+      "modifiers": [],
+      "guestKeys": [
+        "N"
+      ]
+    },
+    {
+      "hostKey": "O",
+      "modifiers": [],
+      "guestKeys": [
+        "O"
+      ]
+    },
+    {
+      "hostKey": "P",
+      "modifiers": [],
+      "guestKeys": [
+        "P"
+      ]
+    },
+    {
+      "hostKey": "Q",
+      "modifiers": [],
+      "guestKeys": [
+        "Q"
+      ]
+    },
+    {
+      "hostKey": "R",
+      "modifiers": [],
+      "guestKeys": [
+        "R"
+      ]
+    },
+    {
+      "hostKey": "S",
+      "modifiers": [],
+      "guestKeys": [
+        "S"
+      ]
+    },
+    {
+      "hostKey": "T",
+      "modifiers": [],
+      "guestKeys": [
+        "T"
+      ]
+    },
+    {
+      "hostKey": "U",
+      "modifiers": [],
+      "guestKeys": [
+        "U"
+      ]
+    },
+    {
+      "hostKey": "V",
+      "modifiers": [],
+      "guestKeys": [
+        "V"
+      ]
+    },
+    {
+      "hostKey": "W",
+      "modifiers": [],
+      "guestKeys": [
+        "W"
+      ]
+    },
+    {
+      "hostKey": "X",
+      "modifiers": [],
+      "guestKeys": [
+        "X"
+      ]
+    },
+    {
+      "hostKey": "Y",
+      "modifiers": [],
+      "guestKeys": [
+        "Y"
+      ]
+    },
+    {
+      "hostKey": "Z",
+      "modifiers": [],
+      "guestKeys": [
+        "Z"
+      ]
+    },
+    {
+      "hostKey": "OemSemicolon",
+      "modifiers": [],
+      "guestKeys": [
+        "SEMICOLON"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "OemPlus",
+      "modifiers": [],
+      "guestKeys": [
+        "PLUS"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "OemMinus",
+      "modifiers": [],
+      "guestKeys": [
+        "MINUS"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "OemComma",
+      "modifiers": [],
+      "guestKeys": [
+        "COMMA"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "OemPeriod",
+      "modifiers": [],
+      "guestKeys": [
+        "PERIOD"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "OemQuestion",
+      "modifiers": [],
+      "guestKeys": [
+        "SLASH"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "NumPad0",
+      "modifiers": [],
+      "guestKeys": [
+        "ASTERISK"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "NumPad1",
+      "modifiers": [],
+      "guestKeys": [
+        "EQUALS"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "NumPad2",
+      "modifiers": [],
+      "guestKeys": [
+        "BS"
+      ],
+      "isAlias": true
+    }
+  ]
+}

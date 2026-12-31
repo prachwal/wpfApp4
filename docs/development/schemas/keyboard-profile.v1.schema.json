@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wpfapp4.local/schemas/keyboard-profile.v1.schema.json",
+  "title": "WpfApp4 Keyboard Profile v1",
+  "type": "object",
+  "required": ["schemaVersion", "machineId", "profileId", "guestKeys", "bindings"],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "machineId": { "type": "string", "minLength": 1 },
+    "profileId": { "type": "string", "minLength": 1 },
+    "displayName": { "type": "string" },
+    "notes": { "type": "string" },
+    "matrix": {
+      "type": "object",
+      "required": ["columns", "rows"],
+      "properties": {
+        "columns": { "type": "integer", "minimum": 1 },
+        "rows": { "type": "integer", "minimum": 1 },
+        "activeLevel": { "type": "string", "enum": ["active-low", "active-high"] }
+      }
+    },
+    "guestKeys": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "label", "hardware"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "label": { "type": "string" },
+          "shiftedLabel": { "type": "string" },
+          "kind": { "type": "string", "enum": ["momentary", "toggle"] },
+          "hardware": {
+            "type": "object",
+            "required": ["kind"],
+            "properties": {
+              "kind": { "type": "string", "enum": ["matrix", "scancode", "protocol", "signal", "gamepad"] },
+              "column": { "type": "integer", "minimum": 0 },
+              "row": { "type": "integer", "minimum": 0 },
+              "code": { "type": "string" },
+              "signal": { "type": "string" }
+            }
+          },
+          "source": { "type": "string" },
+          "notes": { "type": "string" }
+        }
+      }
+    },
+    "bindings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["hostKey", "modifiers", "guestKeys"],
+        "properties": {
+          "hostKey": { "type": "string", "minLength": 1 },
+          "modifiers": { "type": "array", "items": { "type": "string" } },
+          "guestKeys": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+          "isAlias": { "type": "boolean" },
+          "notes": { "type": "string" }
+        }
+      }
+    },
+    "textBindings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["text", "guestKeys"],
+        "properties": {
+          "text": { "type": "string", "minLength": 1 },
+          "guestKeys": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+          "notes": { "type": "string" }
+        }
+      }
+    }
+  }
+}

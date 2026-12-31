@@ -1,0 +1,1176 @@
+{
+  "schemaVersion": 1,
+  "machineId": "c64",
+  "profileId": "physical-default",
+  "displayName": "Commodore 64 (physical default)",
+  "notes": "Derived directly from C64Keyboard.cs and standard 8x8 C64 matrix (CIA #1 $DC00/$DC01). RESTORE key is direct NMI line.",
+  "matrix": {
+    "columns": 8,
+    "rows": 8,
+    "activeLevel": "active-low"
+  },
+  "guestKeys": [
+    {
+      "id": "DEL",
+      "label": "INST/DEL",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 0
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "3",
+      "label": "3",
+      "shiftedLabel": "#",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 0
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "5",
+      "label": "5",
+      "shiftedLabel": "%",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 0
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "7",
+      "label": "7",
+      "shiftedLabel": "&",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 0
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "9",
+      "label": "9",
+      "shiftedLabel": "(",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 0
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "PLUS",
+      "label": "+",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 0
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "POUND",
+      "label": "\u00a3",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 0
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "1",
+      "label": "1",
+      "shiftedLabel": "!",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 0
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "RETURN",
+      "label": "RETURN",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 1
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "W",
+      "label": "W",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 1
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "R",
+      "label": "R",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 1
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "Y",
+      "label": "Y",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 1
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "I",
+      "label": "I",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 1
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "P",
+      "label": "P",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 1
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "ASTERISK",
+      "label": "*",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 1
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "ARROW_LEFT",
+      "label": "\u2190",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 1
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "CRSR_LR",
+      "label": "CRSR \u25c4\u25ba",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 2
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "A",
+      "label": "A",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 2
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "D",
+      "label": "D",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 2
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "G",
+      "label": "G",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 2
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "J",
+      "label": "J",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 2
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "L",
+      "label": "L",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 2
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "SEMICOLON",
+      "label": ";",
+      "shiftedLabel": "[",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 2
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "CTRL",
+      "label": "CONTROL",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 2
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "F7",
+      "label": "F7/F8",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 3
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "4",
+      "label": "4",
+      "shiftedLabel": "$",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 3
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "6",
+      "label": "6",
+      "shiftedLabel": "'",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 3
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "8",
+      "label": "8",
+      "shiftedLabel": "(",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 3
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "0",
+      "label": "0",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 3
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "MINUS",
+      "label": "-",
+      "shiftedLabel": "_",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 3
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "HOME",
+      "label": "CLR/HOME",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 3
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "2",
+      "label": "2",
+      "shiftedLabel": "\"",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 3
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "F1",
+      "label": "F1/F2",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 4
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "Z",
+      "label": "Z",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 4
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "C",
+      "label": "C",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 4
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "B",
+      "label": "B",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 4
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "M",
+      "label": "M",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 4
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "PERIOD",
+      "label": ".",
+      "shiftedLabel": ">",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 4
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "SHIFTLOCK",
+      "label": "SHIFTLOCK",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 4
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "SPACE",
+      "label": "SPACE",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 4
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "F3",
+      "label": "F3/F4",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 5
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "S",
+      "label": "S",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 5
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "F",
+      "label": "F",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 5
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "H",
+      "label": "H",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 5
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "K",
+      "label": "K",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 5
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "COLON",
+      "label": ":",
+      "shiftedLabel": "[",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 5
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "EQUALS",
+      "label": "=",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 5
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "CBM",
+      "label": "C=",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 5
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "F5",
+      "label": "F5/F6",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 6
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "E",
+      "label": "E",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 6
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "T",
+      "label": "T",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 6
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "U",
+      "label": "U",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 6
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "O",
+      "label": "O",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 6
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "AT",
+      "label": "@",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 6
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "ARROW_UP",
+      "label": "\u2191",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 6
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "Q",
+      "label": "Q",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 6
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "CRSR_UD",
+      "label": "CRSR \u25b2\u25bc",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 7
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "SHIFT",
+      "label": "SHIFT",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 7
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "X",
+      "label": "X",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 7
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "V",
+      "label": "V",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 7
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "N",
+      "label": "N",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 7
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "COMMA",
+      "label": ",",
+      "shiftedLabel": "<",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 7
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "SLASH",
+      "label": "/",
+      "shiftedLabel": "?",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 7
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "RUNSTOP",
+      "label": "RUN/STOP",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 7
+      },
+      "source": "C64Keyboard.cs"
+    },
+    {
+      "id": "RESTORE",
+      "label": "RESTORE",
+      "hardware": {
+        "kind": "signal",
+        "signal": "NMI"
+      },
+      "source": "C64Keyboard.cs"
+    }
+  ],
+  "bindings": [
+    {
+      "hostKey": "Space",
+      "modifiers": [],
+      "guestKeys": [
+        "SPACE"
+      ]
+    },
+    {
+      "hostKey": "Enter",
+      "modifiers": [],
+      "guestKeys": [
+        "RETURN"
+      ]
+    },
+    {
+      "hostKey": "Delete",
+      "modifiers": [],
+      "guestKeys": [
+        "DEL"
+      ]
+    },
+    {
+      "hostKey": "Left",
+      "modifiers": [],
+      "guestKeys": [
+        "CRSR_LR"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "Right",
+      "modifiers": [],
+      "guestKeys": [
+        "CRSR_LR"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "Up",
+      "modifiers": [],
+      "guestKeys": [
+        "CRSR_UD"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "Down",
+      "modifiers": [],
+      "guestKeys": [
+        "CRSR_UD"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "Home",
+      "modifiers": [],
+      "guestKeys": [
+        "HOME"
+      ]
+    },
+    {
+      "hostKey": "LeftShift",
+      "modifiers": [],
+      "guestKeys": [
+        "SHIFT"
+      ]
+    },
+    {
+      "hostKey": "RightShift",
+      "modifiers": [],
+      "guestKeys": [
+        "SHIFT"
+      ]
+    },
+    {
+      "hostKey": "LeftCtrl",
+      "modifiers": [],
+      "guestKeys": [
+        "CTRL"
+      ]
+    },
+    {
+      "hostKey": "Escape",
+      "modifiers": [],
+      "guestKeys": [
+        "RUNSTOP"
+      ]
+    },
+    {
+      "hostKey": "F1",
+      "modifiers": [],
+      "guestKeys": [
+        "F1"
+      ]
+    },
+    {
+      "hostKey": "F3",
+      "modifiers": [],
+      "guestKeys": [
+        "F3"
+      ]
+    },
+    {
+      "hostKey": "F5",
+      "modifiers": [],
+      "guestKeys": [
+        "F5"
+      ]
+    },
+    {
+      "hostKey": "F7",
+      "modifiers": [],
+      "guestKeys": [
+        "F7"
+      ]
+    },
+    {
+      "hostKey": "D0",
+      "modifiers": [],
+      "guestKeys": [
+        "0"
+      ]
+    },
+    {
+      "hostKey": "D1",
+      "modifiers": [],
+      "guestKeys": [
+        "1"
+      ]
+    },
+    {
+      "hostKey": "D2",
+      "modifiers": [],
+      "guestKeys": [
+        "2"
+      ]
+    },
+    {
+      "hostKey": "D3",
+      "modifiers": [],
+      "guestKeys": [
+        "3"
+      ]
+    },
+    {
+      "hostKey": "D4",
+      "modifiers": [],
+      "guestKeys": [
+        "4"
+      ]
+    },
+    {
+      "hostKey": "D5",
+      "modifiers": [],
+      "guestKeys": [
+        "5"
+      ]
+    },
+    {
+      "hostKey": "D6",
+      "modifiers": [],
+      "guestKeys": [
+        "6"
+      ]
+    },
+    {
+      "hostKey": "D7",
+      "modifiers": [],
+      "guestKeys": [
+        "7"
+      ]
+    },
+    {
+      "hostKey": "D8",
+      "modifiers": [],
+      "guestKeys": [
+        "8"
+      ]
+    },
+    {
+      "hostKey": "D9",
+      "modifiers": [],
+      "guestKeys": [
+        "9"
+      ]
+    },
+    {
+      "hostKey": "A",
+      "modifiers": [],
+      "guestKeys": [
+        "A"
+      ]
+    },
+    {
+      "hostKey": "B",
+      "modifiers": [],
+      "guestKeys": [
+        "B"
+      ]
+    },
+    {
+      "hostKey": "C",
+      "modifiers": [],
+      "guestKeys": [
+        "C"
+      ]
+    },
+    {
+      "hostKey": "D",
+      "modifiers": [],
+      "guestKeys": [
+        "D"
+      ]
+    },
+    {
+      "hostKey": "E",
+      "modifiers": [],
+      "guestKeys": [
+        "E"
+      ]
+    },
+    {
+      "hostKey": "F",
+      "modifiers": [],
+      "guestKeys": [
+        "F"
+      ]
+    },
+    {
+      "hostKey": "G",
+      "modifiers": [],
+      "guestKeys": [
+        "G"
+      ]
+    },
+    {
+      "hostKey": "H",
+      "modifiers": [],
+      "guestKeys": [
+        "H"
+      ]
+    },
+    {
+      "hostKey": "I",
+      "modifiers": [],
+      "guestKeys": [
+        "I"
+      ]
+    },
+    {
+      "hostKey": "J",
+      "modifiers": [],
+      "guestKeys": [
+        "J"
+      ]
+    },
+    {
+      "hostKey": "K",
+      "modifiers": [],
+      "guestKeys": [
+        "K"
+      ]
+    },
+    {
+      "hostKey": "L",
+      "modifiers": [],
+      "guestKeys": [
+        "L"
+      ]
+    },
+    {
+      "hostKey": "M",
+      "modifiers": [],
+      "guestKeys": [
+        "M"
+      ]
+    },
+    {
+      "hostKey": "N",
+      "modifiers": [],
+      "guestKeys": [
+        "N"
+      ]
+    },
+    {
+      "hostKey": "O",
+      "modifiers": [],
+      "guestKeys": [
+        "O"
+      ]
+    },
+    {
+      "hostKey": "P",
+      "modifiers": [],
+      "guestKeys": [
+        "P"
+      ]
+    },
+    {
+      "hostKey": "Q",
+      "modifiers": [],
+      "guestKeys": [
+        "Q"
+      ]
+    },
+    {
+      "hostKey": "R",
+      "modifiers": [],
+      "guestKeys": [
+        "R"
+      ]
+    },
+    {
+      "hostKey": "S",
+      "modifiers": [],
+      "guestKeys": [
+        "S"
+      ]
+    },
+    {
+      "hostKey": "T",
+      "modifiers": [],
+      "guestKeys": [
+        "T"
+      ]
+    },
+    {
+      "hostKey": "U",
+      "modifiers": [],
+      "guestKeys": [
+        "U"
+      ]
+    },
+    {
+      "hostKey": "V",
+      "modifiers": [],
+      "guestKeys": [
+        "V"
+      ]
+    },
+    {
+      "hostKey": "W",
+      "modifiers": [],
+      "guestKeys": [
+        "W"
+      ]
+    },
+    {
+      "hostKey": "X",
+      "modifiers": [],
+      "guestKeys": [
+        "X"
+      ]
+    },
+    {
+      "hostKey": "Y",
+      "modifiers": [],
+      "guestKeys": [
+        "Y"
+      ]
+    },
+    {
+      "hostKey": "Z",
+      "modifiers": [],
+      "guestKeys": [
+        "Z"
+      ]
+    },
+    {
+      "hostKey": "OemPlus",
+      "modifiers": [],
+      "guestKeys": [
+        "PLUS"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "OemTilde",
+      "modifiers": [],
+      "guestKeys": [
+        "POUND"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "OemSemicolon",
+      "modifiers": [],
+      "guestKeys": [
+        "SEMICOLON"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "OemMinus",
+      "modifiers": [],
+      "guestKeys": [
+        "MINUS"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "OemPeriod",
+      "modifiers": [],
+      "guestKeys": [
+        "PERIOD"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "CapsLock",
+      "modifiers": [],
+      "guestKeys": [
+        "SHIFTLOCK"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "LeftAlt",
+      "modifiers": [],
+      "guestKeys": [
+        "CBM"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "OemComma",
+      "modifiers": [],
+      "guestKeys": [
+        "COMMA"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "OemQuestion",
+      "modifiers": [],
+      "guestKeys": [
+        "SLASH"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "Pause",
+      "modifiers": [],
+      "guestKeys": [
+        "RESTORE"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "NumPad0",
+      "modifiers": [],
+      "guestKeys": [
+        "ASTERISK"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "NumPad1",
+      "modifiers": [],
+      "guestKeys": [
+        "ARROW_LEFT"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "NumPad2",
+      "modifiers": [],
+      "guestKeys": [
+        "COLON"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "NumPad3",
+      "modifiers": [],
+      "guestKeys": [
+        "EQUALS"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "NumPad4",
+      "modifiers": [],
+      "guestKeys": [
+        "AT"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "NumPad5",
+      "modifiers": [],
+      "guestKeys": [
+        "ARROW_UP"
+      ],
+      "isAlias": true
+    }
+  ]
+}
