@@ -6,6 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Music.Contracts;
+using WpfApp4.Modules.Music;
 using WpfApp4.Emu.Music.Sid;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
@@ -374,5 +375,69 @@ public sealed class MusicViewModelTests
         Assert.False(vm.HasPlaylistItems);
         Assert.False(vm.PreviousTrackCommand.CanExecute(null));
         Assert.False(vm.NextTrackCommand.CanExecute(null));
+    }
+
+    private sealed class DummyChipTester(string id, string name, string chip) : ISoundChipTester
+    {
+        public string Id => id;
+        public string Name => name;
+        public string Chip => chip;
+        public IReadOnlyList<string> Presets { get; } = ["Default"];
+        public IReadOnlyList<SoundChipParameter> GetParameters() => [];
+        public bool SetParameter(string key, double value) => false;
+        public bool ApplyPreset(string name) => false;
+        public void NoteOn(int midiNote) { }
+        public void NoteOff(int midiNote) { }
+        public void AllNotesOff() { }
+        public void Render(Span<float> destination, int sampleRate) => destination.Clear();
+    }
+
+    [Fact]
+    public void MusicModuleExposesOnlyOneNavItemAndAutoDiscoversFormats()
+    {
+        MusicModule module = new();
+        IReadOnlyList<WpfApp4.Modules.ModuleNavigationDescriptor> nav = module.GetNavigationItems();
+        Assert.Single(nav);
+        Assert.Equal(MusicModule.ModuleId, nav[0].Id);
+
+        ServiceCollection services = new();
+        services.AddSingleton<IUserSettingsService, InMemoryUserSettingsService>();
+        services.AddSingleton<ILocalizationService, StubLocalizationService>();
+        module.RegisterServices(services, new ConfigurationBuilder().Build());
+
+        using ServiceProvider provider = services.BuildServiceProvider();
+        MusicFormatRegistry registry = provider.GetRequiredService<MusicFormatRegistry>();
+        Assert.Contains(registry.Formats, static f => f.Extensions.Contains(".sid"));
+        Assert.Contains(registry.Formats, static f => f.Extensions.Contains(".mod"));
+        Assert.Contains(registry.Formats, static f => f.Extensions.Contains(".imf"));
+        Assert.Contains(registry.Formats, static f => f.Extensions.Contains(".sap"));
+        Assert.Contains(registry.Formats, static f => f.Extensions.Contains(".ym"));
+
+        MusicViewModel vm = provider.GetRequiredService<MusicViewModel>();
+        Assert.True(vm.HasChipTesters);
+        Assert.Single(vm.AvailableChipTesters);
+        Assert.Equal("adlib", vm.AvailableChipTesters[0].Id);
+        Assert.NotNull(vm.SelectedTesterViewModel);
+    }
+
+    [Fact]
+    public void SoundChipTesterRegistryDeduplicatesAndExtendsMusicViewModel()
+    {
+        SoundChipTesterRegistry registry = new(
+        [
+            new DummyChipTester("sid", "SID Tester", "MOS 6581/8580"),
+            new DummyChipTester("SID", "Duplicate", "MOS 6581"),
+            new DummyChipTester("ay", "AY Tester", "AY-3-8910")
+        ]);
+        Assert.Equal(2, registry.Testers.Count);
+
+        using MusicViewModel vm = new(
+            new MusicFormatRegistry([new SidFormat()]),
+            new InMemoryUserSettingsService(),
+            new StubLocalizationService(),
+            testerRegistry: registry);
+        Assert.True(vm.HasChipTesters);
+        Assert.Equal(2, vm.AvailableChipTesters.Count);
+        Assert.Equal("sid", vm.SelectedChipTester!.Id);
     }
 }

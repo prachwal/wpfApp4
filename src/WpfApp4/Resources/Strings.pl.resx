@@ -1055,6 +1055,15 @@
   <data name="Music_Title" xml:space="preserve">
     <value>Odtwarzacz muzyki retro</value>
   </data>
+  <data name="Music_TabPlayer" xml:space="preserve">
+    <value>Odtwarzacz</value>
+  </data>
+  <data name="Music_TabChipTesters" xml:space="preserve">
+    <value>Testery układów dźwiękowych</value>
+  </data>
+  <data name="Music_ChipTesterSelectLabel" xml:space="preserve">
+    <value>Układ dźwiękowy:</value>
+  </data>
   <data name="Music_OpenButton" xml:space="preserve">
     <value>Otwórz utwory</value>
   </data>

@@ -15,6 +15,12 @@ namespace WpfApp4.ViewModels;
 
 public sealed record MusicPlaylistItem(string FilePath, string FileName);
 
+/// <summary>One selectable sound-chip tester inside the Music view's Chip Testers tab.</summary>
+public sealed record ChipTesterOption(string Id, string DisplayName, object ViewModel)
+{
+    public override string ToString() => DisplayName;
+}
+
 public sealed partial class VoiceMeterItem : ObservableObject
 {
     public VoiceMeterItem(string name) => Name = name;
@@ -62,7 +68,9 @@ public sealed partial class MusicViewModel : ViewModelBase, IDisposable, IMusicP
     public MusicViewModel(
         MusicFormatRegistry registry,
         IUserSettingsService userSettingsService,
-        ILocalizationService localizationService)
+        ILocalizationService localizationService,
+        AdLibTesterViewModel? adLibTester = null,
+        SoundChipTesterRegistry? testerRegistry = null)
     {
         ArgumentNullException.ThrowIfNull(registry);
         ArgumentNullException.ThrowIfNull(userSettingsService);
@@ -72,6 +80,23 @@ public sealed partial class MusicViewModel : ViewModelBase, IDisposable, IMusicP
         _userSettingsService = userSettingsService;
         _localizationService = localizationService;
         _audioPlayer = new WinMmMusicStreamPlayer(RenderAudioBlock, sampleRate: 44_100);
+
+        if (adLibTester is not null)
+        {
+            AvailableChipTesters.Add(new ChipTesterOption("adlib", "AdLib / OPL2 (YM3812)", adLibTester));
+        }
+
+        if (testerRegistry is not null)
+        {
+            foreach (ISoundChipTester tester in testerRegistry.Testers)
+            {
+                if (AvailableChipTesters.Any(existing => string.Equals(existing.Id, tester.Id, StringComparison.OrdinalIgnoreCase)))
+                    continue;
+                AvailableChipTesters.Add(new ChipTesterOption(tester.Id, $"{tester.Name} ({tester.Chip})", tester));
+            }
+        }
+
+        SelectedChipTester = AvailableChipTesters.FirstOrDefault();
 
         SupportedFormatsSummary = string.Join("  •  ", _registry.Formats.Select(f => $"{f.Name} ({string.Join('/', f.Extensions)})"));
         SyncAudioFromSettings(_userSettingsService.Current);
@@ -98,6 +123,16 @@ public sealed partial class MusicViewModel : ViewModelBase, IDisposable, IMusicP
     public override string Title => _localizationService.GetString("Music_Title");
 
     public string SupportedFormatsSummary { get; }
+
+    public ObservableCollection<ChipTesterOption> AvailableChipTesters { get; } = [];
+
+    public bool HasChipTesters => AvailableChipTesters.Count > 0;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SelectedTesterViewModel))]
+    public partial ChipTesterOption? SelectedChipTester { get; set; }
+
+    public object? SelectedTesterViewModel => SelectedChipTester?.ViewModel;
 
     public ObservableCollection<MusicPlaylistItem> Playlist { get; } = [];
 
