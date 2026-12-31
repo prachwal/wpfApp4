@@ -98,7 +98,16 @@ internal enum FastOp : byte
     FlagMod,
     CbwCwde,
     CwdCdq,
-    Bswap
+    Bswap,
+    PushSreg16,
+    PopSreg16Real,
+    MovRegSreg16,
+    MovMemSreg16,
+    MovSregReg16Real,
+    MovSregMem16Real,
+    Leave16,
+    RetFar16Real,
+    LesLds16Real
 }
 
 internal struct DecodedInsn
@@ -437,6 +446,10 @@ public sealed partial class Cpu80386
                 var kind = is8 ? FastOp.AluRegImm8 : op32 ? FastOp.AluRegImm32 : FastOp.AluRegImm16;
                 return CacheDecoded(raw8, modeTag, pos, baseCycles, kind, 0, 0, 0, BuildAux((byte)(op >> 3), op32, false, addr32), 0, imm, ref target);
             }
+            if (!op32 && op is 0x06 or 0x0E or 0x16 or 0x1E)
+                return CacheDecoded(raw8, modeTag, pos, baseCycles, FastOp.PushSreg16, (byte)((op >> 3) & 3), 0, 0, 0, 0, 0, ref target);
+            if (!op32 && modeTag == 3 && op is 0x07 or 0x1F)
+                return CacheDecoded(raw8, modeTag, pos, baseCycles, FastOp.PopSreg16Real, (byte)((op >> 3) & 3), 0, 0, 0, 0, 0, ref target);
             return CacheFallback(raw8, modeTag, pos, ref target);
         }
 
@@ -599,6 +612,48 @@ public sealed partial class Cpu80386
                 uint adjust = 0;
                 if (op == 0xC2 && !TryReadImm(raw8, ref pos, 2, out adjust)) return false;
                 return CacheDecoded(raw8, modeTag, pos, baseCycles, op32 ? FastOp.RetNear32 : FastOp.RetNear16, 0, 0, 0, BuildAux(0, op32, false, addr32), 0, adjust, ref target);
+            }
+            case 0x8C:
+            {
+                if (op32) return CacheFallback(raw8, modeTag, pos, ref target);
+                if (!TryReadModRm(raw8, ref pos, addr32, segOverride, out var modRm, out var rmOrBase, out var sibAndSeg, out var disp, out var hasSib))
+                    return false;
+                var sreg = (byte)((modRm >> 3) & 7);
+                if (sreg > 5) return CacheFallback(raw8, modeTag, pos, ref target);
+                if ((modRm >> 6) == 3)
+                    return CacheDecoded(raw8, modeTag, pos, baseCycles, FastOp.MovRegSreg16, sreg, rmOrBase, 0, BuildAux(0, false, false, addr32), 0, 0, ref target);
+                return CacheDecoded(raw8, modeTag, pos, baseCycles, FastOp.MovMemSreg16, sreg, rmOrBase, sibAndSeg, BuildAux(0, false, hasSib, addr32), disp, 0, ref target);
+            }
+            case 0x8E:
+            {
+                if (op32 || modeTag != 3) return CacheFallback(raw8, modeTag, pos, ref target);
+                if (!TryReadModRm(raw8, ref pos, addr32, segOverride, out var modRm, out var rmOrBase, out var sibAndSeg, out var disp, out var hasSib))
+                    return false;
+                var sreg = (byte)((modRm >> 3) & 7);
+                if (sreg > 5 || sreg == 1 || sreg == 2) return CacheFallback(raw8, modeTag, pos, ref target);
+                if ((modRm >> 6) == 3)
+                    return CacheDecoded(raw8, modeTag, pos, baseCycles, FastOp.MovSregReg16Real, sreg, rmOrBase, 0, BuildAux(0, false, false, addr32), 0, 0, ref target);
+                return CacheDecoded(raw8, modeTag, pos, baseCycles, FastOp.MovSregMem16Real, sreg, rmOrBase, sibAndSeg, BuildAux(0, false, hasSib, addr32), disp, 0, ref target);
+            }
+            case 0xC4 or 0xC5:
+            {
+                if (op32 || modeTag != 3) return CacheFallback(raw8, modeTag, pos, ref target);
+                if (!TryReadModRm(raw8, ref pos, addr32, segOverride, out var modRm, out var rmOrBase, out var sibAndSeg, out var disp, out var hasSib))
+                    return false;
+                if ((modRm >> 6) == 3) return CacheFallback(raw8, modeTag, pos, ref target);
+                var reg = (byte)((modRm >> 3) & 7);
+                var dstSreg = op == 0xC4 ? (byte)0 : (byte)3;
+                return CacheDecoded(raw8, modeTag, pos, baseCycles, FastOp.LesLds16Real, reg, rmOrBase, sibAndSeg, BuildAux(dstSreg, false, hasSib, addr32), disp, 0, ref target);
+            }
+            case 0xC9:
+                if (op32 || modeTag != 3) return CacheFallback(raw8, modeTag, pos, ref target);
+                return CacheDecoded(raw8, modeTag, pos, baseCycles, FastOp.Leave16, 0, 0, 0, 0, 0, 0, ref target);
+            case 0xCA or 0xCB:
+            {
+                if (op32 || modeTag != 3) return CacheFallback(raw8, modeTag, pos, ref target);
+                uint adjust = 0;
+                if (op == 0xCA && !TryReadImm(raw8, ref pos, 2, out adjust)) return false;
+                return CacheDecoded(raw8, modeTag, pos, baseCycles, FastOp.RetFar16Real, 0, 0, 0, 0, 0, adjust, ref target);
             }
             case 0xC6 or 0xC7:
             {
@@ -1363,6 +1418,77 @@ public sealed partial class Cpu80386
             case FastOp.Bswap:
                 gpr[insn.Reg] = System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(gpr[insn.Reg]);
                 return true;
+
+            case FastOp.PushSreg16:
+                return TryPush(SegmentSelector(insn.Reg), 16);
+
+            case FastOp.PopSreg16Real:
+            {
+                if (!TryPopSegment(16, out var segVal)) return false;
+                LoadRealSegment(insn.Reg, (ushort)segVal);
+                return true;
+            }
+
+            case FastOp.MovRegSreg16:
+                gpr[insn.RmOrBase] = (gpr[insn.RmOrBase] & 0xFFFF0000u) | SegmentSelector(insn.Reg);
+                return true;
+
+            case FastOp.MovMemSreg16:
+                return WriteFastMem(in insn, 16, SegmentSelector(insn.Reg));
+
+            case FastOp.MovSregReg16Real:
+                LoadRealSegment(insn.Reg, (ushort)gpr[insn.RmOrBase]);
+                return true;
+
+            case FastOp.MovSregMem16Real:
+            {
+                var v = ReadFastMem(in insn, 16, out var ok);
+                if (!ok) return false;
+                LoadRealSegment(insn.Reg, (ushort)v);
+                return true;
+            }
+
+            case FastOp.Leave16:
+            {
+                var frame = State.BP;
+                if (!TryReadStack(frame, 16, out var value)) return false;
+                State.SP = unchecked((ushort)(frame + 2));
+                State.BP = (ushort)value;
+                return true;
+            }
+
+            case FastOp.RetFar16Real:
+            {
+                var sp = State.SP;
+                if (!TryReadStack(sp, 16, out var ip)) return false;
+                if (!TryReadStack(unchecked((ushort)(sp + 2)), 16, out var cs)) return false;
+                State.SP = unchecked((ushort)(sp + 4 + insn.Imm));
+                LoadRealSegment(1, (ushort)cs);
+                nextEip = ip;
+                return true;
+            }
+
+            case FastOp.LesLds16Real:
+            {
+                var seg = (Cpu80386SegmentRegister)(insn.SibAndSeg & 7);
+                var offset = ComputeEa(in insn);
+                var operand = new Cpu80386RmOperand(0, false, 0, seg, offset);
+                uint ptrOff, selector;
+                if (WrapsRealModeFarPointer((insn.Aux & 0x80) != 0, offset, 16))
+                {
+                    ptrOff = ReadWrappedPointer(operand, 0, 16);
+                    selector = ReadWrappedPointer(operand, 2, 16);
+                }
+                else
+                {
+                    if (!TryCheckedAddress(seg, offset, 32, write: false, out var linAddr)) return false;
+                    ptrOff = ReadLinearWord(linAddr);
+                    selector = ReadLinearWord(unchecked(linAddr + 2));
+                }
+                LoadRealSegment(insn.Aux & 7, (ushort)selector);
+                gpr[insn.Reg] = (gpr[insn.Reg] & 0xFFFF0000u) | (ushort)ptrOff;
+                return true;
+            }
 
             default:
                 return false;

@@ -12,6 +12,7 @@ public sealed partial class Cpu80386
     private const byte TlbWritable = 1;
     private const byte TlbUserAccessible = 2;
     private const byte TlbDirty = 4;
+    private const byte TlbDirectRam = 8;
 
     /// <summary>Translates a debugger read without setting page flags or raising a guest fault.</summary>
     public bool TryTranslateDebugLinearAddress(uint linearAddress, out uint physicalAddress)
@@ -100,7 +101,8 @@ public sealed partial class Cpu80386
             }
             if (write && (flags & TlbDirty) == 0)
             {
-                _physicalBus.WriteDword(cached.PteAddress, _physicalBus.ReadDword(cached.PteAddress) | 0x40u);
+                var pteAddress = _tlbPteAddress[slot];
+                _physicalBus.WriteDword(pteAddress, _physicalBus.ReadDword(pteAddress) | 0x40u);
                 cached = cached with { Flags = (byte)(flags | TlbDirty) };
             }
             return cached.PhysicalPage | (linearAddress & 0xFFFu);
@@ -139,11 +141,13 @@ public sealed partial class Cpu80386
             tableEntry |= neededBits;
             _physicalBus.WriteDword(tableAddress, tableEntry);
         }
+        var physicalPage = tableEntry & 0xFFFFF000u;
         var newFlags = (byte)((writable ? TlbWritable : 0)
             | (userAccessible ? TlbUserAccessible : 0)
-            | (write || (tableEntry & 0x40u) != 0 ? TlbDirty : 0));
-        var physicalPage = tableEntry & 0xFFFFF000u;
-        cached = new(_tlbGeneration, linearPage, physicalPage, tableAddress, newFlags);
+            | (write || (tableEntry & 0x40u) != 0 ? TlbDirty : 0)
+            | (IsDirectRam(physicalPage, 4096) ? TlbDirectRam : 0));
+        _tlbPteAddress[slot] = tableAddress;
+        cached = new(_tlbGeneration, linearPage, physicalPage, newFlags);
         return physicalPage | (linearAddress & 0xFFFu);
     }
 

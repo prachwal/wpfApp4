@@ -22,8 +22,9 @@ public sealed partial class Cpu80386 : IDebuggableCpu, IInterruptible, IPicInter
         ("TR3", 32), ("TR4", 32), ("TR5", 32), ("TR6", 32), ("TR7", 32)
     ];
     private readonly RegisterValue[] _registers = new RegisterValue[RegisterDefinitions.Length];
-    private const int TlbEntries = 4096;
+    private const int TlbEntries = 1024;
     private readonly Cpu80386TlbEntry[] _tlb = new Cpu80386TlbEntry[TlbEntries];
+    private readonly uint[] _tlbPteAddress = new uint[TlbEntries];
     private uint _tlbGeneration = 1;
     private uint _codeTlbGeneration;
     private uint _codeTlbLinearPage;
@@ -282,7 +283,7 @@ public sealed partial class Cpu80386 : IDebuggableCpu, IInterruptible, IPicInter
     }
 
     private readonly record struct Cpu80386TlbEntry(
-        uint Generation, uint LinearPage, uint PhysicalPage, uint PteAddress, byte Flags);
+        uint Generation, uint LinearPage, uint PhysicalPage, byte Flags);
 
     private void FlushTlb()
     {

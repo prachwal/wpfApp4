@@ -32,6 +32,7 @@ public sealed partial class Cpu80386
     }
 
     // PRM ADD/ADC/SUB/SBB/CMP, AND/OR/XOR/TEST and Appendix C. No 286 silicon quirks are copied.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private uint Alu(int operation, uint left, uint right, int width)
     {
         var mask = WidthMask(width);
@@ -80,6 +81,7 @@ public sealed partial class Cpu80386
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private uint Increment(uint value, int width, bool decrement)
     {
         var mask = WidthMask(width);

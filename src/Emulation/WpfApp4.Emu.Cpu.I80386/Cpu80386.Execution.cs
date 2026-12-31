@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using WpfApp4.Emu.Abstractions;
 
 namespace WpfApp4.Emu.Cpu.I80386;
@@ -37,6 +38,8 @@ public sealed partial class Cpu80386
         }
     }
 
+    // perf-reviewed 2026-12-31 (H1+H2+H3): StepBatch reuses _cachedPhysCodePage/_cachedCodeBuffer, Unsafe.ReadUnaligned<ulong>, deferred TotalCycles; modeTag=3 real/V86 FastOp (Push/Pop/Mov Sreg, Leave16, RetFar16Real, LesLds16Real); 16-byte L1D-friendly TLB (1024 entries, split _tlbPteAddress) + TlbDirectRam + A20 FlushTlb.
+    // Live Release FreeDOS/Jemm386 DIR C:\ /S >NUL (5s dotnet-trace): StepSliceCore 32.4% -> 14.7% (-54.7%), ExecuteControl 26.0% -> 12.7%, ExecuteControlRare 14.7% -> 9.2%, AtBus.Advance 78.6 -> 129.2 ms (+64.4% work/s). H4 (paged REP MOVS/STOS/SCASB) measured neutral/noise on DIR (14.7% -> 16.3%) and was reverted.
     // perf-reviewed 2026-12-07: 8192-entry 32-byte Direct-Mapped Pre-Decode Cache (64-bit RawBytes & ModeTag validation, hoisted mode invariants + active code-page buffer in StepBatch) + width-agnostic Lazy Flags + cached _cachedA20Enabled;
     // measured Pc486DX2 20M cycles @ 66 MHz (Release, best of 5): 32-bit RAM loop 653.4 ms (30.61 M cyc/s, 46.4%) -> 264.2 ms (75.71 M cyc/s, 114.7%, 40 B), V86 paged 669.6 ms (29.87 M cyc/s, 45.3%) -> 274.7 ms (72.79 M cyc/s, 110.3%, 40 B); Cpu80386 Step 175.1 -> 165.5 ms (0 B), Cpu80486 BSWAP Step 172.4 -> 159.1 ms (0 B).
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
@@ -50,6 +53,8 @@ public sealed partial class Cpu80386
             LastFaultMessage = null;
         }
         RefreshA20();
+        var a20 = _cachedA20Enabled;
+        long fastCycles = 0;
         var activeLinearPage = uint.MaxValue;
         byte[]? activePageBuf = null;
         var activePageOffset = 0;
@@ -70,7 +75,9 @@ public sealed partial class Cpu80386
                     csBase = cs.Base;
                     csLimit = cs.Limit;
                     pagingEnabled = (int)state.CR0 < 0;
-                    modeTag = (state.CR0 & 1u) != 0 && (state.SystemEflags & 0x20000u) == 0 && cs.Default32Bit ? (byte)2 : (byte)1;
+                    modeTag = (state.CR0 & 1u) == 0 || (state.SystemEflags & 0x20000u) != 0
+                        ? (byte)3
+                        : cs.Default32Bit ? (byte)2 : (byte)1;
                     canRunFast = true;
                     return;
                 }
@@ -87,6 +94,7 @@ public sealed partial class Cpu80386
                 {
                     if (cycles > 0)
                     {
+                        TotalCycles += fastCycles;
                         halted = state.Halted;
                         return cycles;
                     }
@@ -114,11 +122,13 @@ public sealed partial class Cpu80386
                                         ? _codeTlbPhysicalPage
                                         : ResolvePagedCodePage(linearAddr, linearPage, user);
                                 }
-                                if (_directRamBus!.TryGetCodePage(physPage, out var buf, out var off))
+                                if (_cachedPhysCodePage != physPage || _cachedPhysCodeA20 != a20)
+                                    ResolveCodePageBuffer(physPage, a20);
+                                if (_cachedCodeBuffer is { } cachedBuf)
                                 {
                                     activeLinearPage = linearPage;
-                                    activePageBuf = buf;
-                                    activePageOffset = off;
+                                    activePageBuf = cachedBuf;
+                                    activePageOffset = _cachedCodePageOffset;
                                     activePhysPage = physPage;
                                 }
                                 else
@@ -130,7 +140,7 @@ public sealed partial class Cpu80386
                             if (activePageBuf is not null)
                             {
                                 var pageOffset = (int)(linearAddr & 0xFFFu);
-                                var raw8 = BitConverter.ToUInt64(activePageBuf, activePageOffset + pageOffset);
+                                var raw8 = Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(activePageBuf), activePageOffset + pageOffset));
                                 var physAddr = activePhysPage | (uint)pageOffset;
                                 ref var insn = ref _decodeCache[(int)((physAddr ^ (physAddr >> 11)) & (DecodeCacheSize - 1))];
                                 if (insn.ModeTag != modeTag || (raw8 & insn.ByteMask) != insn.RawBytes)
@@ -143,12 +153,18 @@ public sealed partial class Cpu80386
                                     var insnCycles = ExecuteFast(in insn, startEip);
                                     if (insnCycles == 0)
                                     {
+                                        TotalCycles += fastCycles;
                                         var faultRes = HandleFault(_pendingFaultVector, _pendingFaultMessage!, _pendingFaultErrorCode);
                                         halted = faultRes.Halted;
                                         return cycles + faultRes.Cycles;
                                     }
+                                    if (insn.ExecKind == (byte)FastOp.RetFar16Real)
+                                    {
+                                        csBase = state.SegmentCaches[1].Base;
+                                        csLimit = state.SegmentCaches[1].Limit;
+                                    }
                                     _interruptShadow = false;
-                                    TotalCycles += insnCycles;
+                                    fastCycles += insnCycles;
                                     if (_coprocessorActive) ElapseCoprocessor(insnCycles);
                                     cycles += insnCycles;
                                     continue;
@@ -164,7 +180,13 @@ public sealed partial class Cpu80386
 #if DEBUG
                 if (!canRunFast) DebugIneligibleFallbacks++;
 #endif
+                if (fastCycles != 0)
+                {
+                    TotalCycles += fastCycles;
+                    fastCycles = 0;
+                }
                 var step = StepSliceCore(maxCycles - cycles);
+                a20 = _cachedA20Enabled;
                 activeLinearPage = uint.MaxValue;
                 activePageBuf = null;
                 cycles += step.Cycles;
@@ -181,11 +203,13 @@ public sealed partial class Cpu80386
                 RefreshFastMode();
             }
             while (cycles < maxCycles);
+            TotalCycles += fastCycles;
             halted = false;
             return cycles;
         }
         catch (Cpu80386FaultException fault)
         {
+            TotalCycles += fastCycles;
             var faultResult = HandleFault(fault.Vector, fault.Message, fault.ErrorCode);
             halted = faultResult.Halted;
             return cycles + faultResult.Cycles;
@@ -1489,20 +1513,25 @@ public sealed partial class Cpu80386
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool TryPush(uint value, int width)
     {
-        var mask = StackAddressMask;
-        var sp = unchecked((StackPointer - (uint)(width >> 3)) & mask);
+        var is32 = (State.CR0 & 1u) != 0 && State.SsCache.Default32Bit;
+        var mask = is32 ? uint.MaxValue : 0xFFFFu;
+        var esp = State.Gpr[4];
+        var sp = unchecked(((is32 ? esp : (ushort)esp) - (uint)(width >> 3)) & mask);
         if (!TryWriteStack(sp, value, width)) return false;
-        SetStackPointer(sp);
+        State.Gpr[4] = is32 ? sp : (esp & 0xFFFF0000u) | (ushort)sp;
         return true;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool TryPop(int width, out uint value)
     {
-        var mask = StackAddressMask;
-        var sp = StackPointer;
+        var is32 = (State.CR0 & 1u) != 0 && State.SsCache.Default32Bit;
+        var mask = is32 ? uint.MaxValue : 0xFFFFu;
+        var esp = State.Gpr[4];
+        var sp = is32 ? esp : (ushort)esp;
         if (!TryReadStack(sp, width, out value)) return false;
-        SetStackPointer(unchecked((sp + (uint)(width >> 3)) & mask));
+        var nextSp = unchecked((sp + (uint)(width >> 3)) & mask);
+        State.Gpr[4] = is32 ? nextSp : (esp & 0xFFFF0000u) | (ushort)nextSp;
         return true;
     }
 

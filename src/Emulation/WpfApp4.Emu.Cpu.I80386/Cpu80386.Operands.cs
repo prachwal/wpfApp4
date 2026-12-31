@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using WpfApp4.Emu.Abstractions;
 
 namespace WpfApp4.Emu.Cpu.I80386;
@@ -15,7 +16,11 @@ public sealed partial class Cpu80386
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void RefreshA20()
     {
-        if (_directRamBus is not null) _cachedA20Enabled = _directRamBus.A20Enabled;
+        if (_directRamBus is null) return;
+        var enabled = _directRamBus.A20Enabled;
+        if (enabled == _cachedA20Enabled) return;
+        _cachedA20Enabled = enabled;
+        FlushTlb();
     }
 
     // perf-reviewed 2026-12-07: direct dense RAM accesses for physical data; best stage run real 639.6 -> 615.0 ms and V86 paged 701.8 -> 665.2 ms; final confirmation 639.6 -> 634.4 ms and 701.8 -> 673.0 ms, 40 B each.
@@ -25,21 +30,21 @@ public sealed partial class Cpu80386
             || (address >= _highRamStart && (ulong)address + size <= (uint)ram.Length && _cachedA20Enabled));
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private byte ReadPhysicalByte(uint address) => IsDirectRam(address, 1) ? _denseRam![address] : _physicalBus.Read(address);
+    private byte ReadPhysicalByte(uint address) => IsDirectRam(address, 1) ? Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_denseRam!), (nint)address) : _physicalBus.Read(address);
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private ushort ReadPhysicalWord(uint address) => IsDirectRam(address, 2) ? BinaryPrimitives.ReadUInt16LittleEndian(_denseRam.AsSpan((int)address, 2)) : _physicalBus.ReadWord(address);
+    private ushort ReadPhysicalWord(uint address) => IsDirectRam(address, 2) ? Unsafe.ReadUnaligned<ushort>(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_denseRam!), (nint)address)) : _physicalBus.ReadWord(address);
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private uint ReadPhysicalDword(uint address) => IsDirectRam(address, 4) ? BinaryPrimitives.ReadUInt32LittleEndian(_denseRam.AsSpan((int)address, 4)) : _physicalBus.ReadDword(address);
+    private uint ReadPhysicalDword(uint address) => IsDirectRam(address, 4) ? Unsafe.ReadUnaligned<uint>(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_denseRam!), (nint)address)) : _physicalBus.ReadDword(address);
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private ulong ReadPhysicalQword(uint address) => IsDirectRam(address, 8)
-        ? BinaryPrimitives.ReadUInt64LittleEndian(_denseRam.AsSpan((int)address, 8))
+        ? Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_denseRam!), (nint)address))
         : _physicalBus.ReadDword(address) | ((ulong)_physicalBus.ReadDword(unchecked(address + 4)) << 32);
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void WritePhysicalByte(uint address, byte value) { if (IsDirectRam(address, 1)) _denseRam![address] = value; else _physicalBus.Write(address, value); }
+    private void WritePhysicalByte(uint address, byte value) { if (IsDirectRam(address, 1)) Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_denseRam!), (nint)address) = value; else _physicalBus.Write(address, value); }
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void WritePhysicalWord(uint address, ushort value) { if (IsDirectRam(address, 2)) BinaryPrimitives.WriteUInt16LittleEndian(_denseRam.AsSpan((int)address, 2), value); else _physicalBus.WriteWord(address, value); }
+    private void WritePhysicalWord(uint address, ushort value) { if (IsDirectRam(address, 2)) Unsafe.WriteUnaligned(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_denseRam!), (nint)address), value); else _physicalBus.WriteWord(address, value); }
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void WritePhysicalDword(uint address, uint value) { if (IsDirectRam(address, 4)) BinaryPrimitives.WriteUInt32LittleEndian(_denseRam.AsSpan((int)address, 4), value); else _physicalBus.WriteDword(address, value); }
+    private void WritePhysicalDword(uint address, uint value) { if (IsDirectRam(address, 4)) Unsafe.WriteUnaligned(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_denseRam!), (nint)address), value); else _physicalBus.WriteDword(address, value); }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private byte ReadSystemByte(uint address) => ReadPhysicalByte((int)State.CR0 >= 0 ? address : TranslateLinearReadPaged(address, supervisor: true));
@@ -324,46 +329,106 @@ public sealed partial class Cpu80386
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private byte ReadLinearByte(uint address)
-        => ReadPhysicalByte((int)State.CR0 >= 0 ? address : TranslateLinearReadPaged(address, supervisor: false));
+    {
+        if ((int)State.CR0 >= 0) return ReadPhysicalByte(address);
+        var user = IsUserPagingMode;
+        var linearPage = address >> 12;
+        ref readonly var cached = ref _tlb[(int)(linearPage & (TlbEntries - 1))];
+        var required = user ? (byte)(TlbUserAccessible | TlbDirectRam) : TlbDirectRam;
+        if (cached.Generation == _tlbGeneration && cached.LinearPage == linearPage && (cached.Flags & required) == required)
+            return Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_denseRam!), (nint)(cached.PhysicalPage | (address & 0xFFFu)));
+        return ReadPhysicalByte(TranslateLinearReadPaged(address, supervisor: false));
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private ushort ReadLinearWord(uint address)
     {
         if ((int)State.CR0 >= 0) return ReadPhysicalWord(address);
-        return (address & 0xFFFu) <= 0xFFEu
-            ? ReadPhysicalWord(TranslateLinearReadPaged(address, supervisor: false))
-            : _pagedLinearBus.ReadWord(address);
+        var off = address & 0xFFFu;
+        if (off > 0xFFEu) return _pagedLinearBus.ReadWord(address);
+        var user = IsUserPagingMode;
+        var linearPage = address >> 12;
+        ref readonly var cached = ref _tlb[(int)(linearPage & (TlbEntries - 1))];
+        var required = user ? (byte)(TlbUserAccessible | TlbDirectRam) : TlbDirectRam;
+        if (cached.Generation == _tlbGeneration && cached.LinearPage == linearPage && (cached.Flags & required) == required)
+            return Unsafe.ReadUnaligned<ushort>(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_denseRam!), (nint)(cached.PhysicalPage | off)));
+        return ReadPhysicalWord(TranslateLinearReadPaged(address, supervisor: false));
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private uint ReadLinearDword(uint address)
     {
         if ((int)State.CR0 >= 0) return ReadPhysicalDword(address);
-        return (address & 0xFFFu) <= 0xFFCu
-            ? ReadPhysicalDword(TranslateLinearReadPaged(address, supervisor: false))
-            : _pagedLinearBus.ReadDword(address);
+        var off = address & 0xFFFu;
+        if (off > 0xFFCu) return _pagedLinearBus.ReadDword(address);
+        var user = IsUserPagingMode;
+        var linearPage = address >> 12;
+        ref readonly var cached = ref _tlb[(int)(linearPage & (TlbEntries - 1))];
+        var required = user ? (byte)(TlbUserAccessible | TlbDirectRam) : TlbDirectRam;
+        if (cached.Generation == _tlbGeneration && cached.LinearPage == linearPage && (cached.Flags & required) == required)
+            return Unsafe.ReadUnaligned<uint>(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_denseRam!), (nint)(cached.PhysicalPage | off)));
+        return ReadPhysicalDword(TranslateLinearReadPaged(address, supervisor: false));
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void WriteLinearByte(uint address, byte value)
-        => WritePhysicalByte((int)State.CR0 >= 0 ? address : TranslateLinearWritePaged(address, supervisor: false), value);
+    {
+        if ((int)State.CR0 >= 0) { WritePhysicalByte(address, value); return; }
+        var user = IsUserPagingMode;
+        var linearPage = address >> 12;
+        ref readonly var cached = ref _tlb[(int)(linearPage & (TlbEntries - 1))];
+        var required = user
+            ? (byte)(TlbUserAccessible | TlbWritable | TlbDirty | TlbDirectRam)
+            : (_is486 && (State.CR0 & 0x10000u) != 0 ? (byte)(TlbWritable | TlbDirty | TlbDirectRam) : (byte)(TlbDirty | TlbDirectRam));
+        if (cached.Generation == _tlbGeneration && cached.LinearPage == linearPage && (cached.Flags & required) == required)
+        {
+            Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_denseRam!), (nint)(cached.PhysicalPage | (address & 0xFFFu))) = value;
+            return;
+        }
+        WritePhysicalByte(TranslateLinearWritePaged(address, supervisor: false), value);
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void WriteLinearWord(uint address, ushort value)
     {
         if ((int)State.CR0 >= 0) { WritePhysicalWord(address, value); return; }
-        if ((address & 0xFFFu) <= 0xFFEu) WritePhysicalWord(TranslateLinearWritePaged(address, supervisor: false), value);
-        else _pagedLinearBus.WriteWord(address, value);
+        var off = address & 0xFFFu;
+        if (off > 0xFFEu) { _pagedLinearBus.WriteWord(address, value); return; }
+        var user = IsUserPagingMode;
+        var linearPage = address >> 12;
+        ref readonly var cached = ref _tlb[(int)(linearPage & (TlbEntries - 1))];
+        var required = user
+            ? (byte)(TlbUserAccessible | TlbWritable | TlbDirty | TlbDirectRam)
+            : (_is486 && (State.CR0 & 0x10000u) != 0 ? (byte)(TlbWritable | TlbDirty | TlbDirectRam) : (byte)(TlbDirty | TlbDirectRam));
+        if (cached.Generation == _tlbGeneration && cached.LinearPage == linearPage && (cached.Flags & required) == required)
+        {
+            Unsafe.WriteUnaligned(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_denseRam!), (nint)(cached.PhysicalPage | off)), value);
+            return;
+        }
+        WritePhysicalWord(TranslateLinearWritePaged(address, supervisor: false), value);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void WriteLinearDword(uint address, uint value)
     {
         if ((int)State.CR0 >= 0) { WritePhysicalDword(address, value); return; }
-        if ((address & 0xFFFu) <= 0xFFCu) WritePhysicalDword(TranslateLinearWritePaged(address, supervisor: false), value);
-        else _pagedLinearBus.WriteDword(address, value);
+        var off = address & 0xFFFu;
+        if (off > 0xFFCu) { _pagedLinearBus.WriteDword(address, value); return; }
+        var user = IsUserPagingMode;
+        var linearPage = address >> 12;
+        ref readonly var cached = ref _tlb[(int)(linearPage & (TlbEntries - 1))];
+        var required = user
+            ? (byte)(TlbUserAccessible | TlbWritable | TlbDirty | TlbDirectRam)
+            : (_is486 && (State.CR0 & 0x10000u) != 0 ? (byte)(TlbWritable | TlbDirty | TlbDirectRam) : (byte)(TlbDirty | TlbDirectRam));
+        if (cached.Generation == _tlbGeneration && cached.LinearPage == linearPage && (cached.Flags & required) == required)
+        {
+            Unsafe.WriteUnaligned(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_denseRam!), (nint)(cached.PhysicalPage | off)), value);
+            return;
+        }
+        WritePhysicalDword(TranslateLinearWritePaged(address, supervisor: false), value);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private uint ReadLinear(uint address, int width) => width switch
     {
         8 => ReadLinearByte(address),
@@ -371,6 +436,7 @@ public sealed partial class Cpu80386
         _ => ReadLinearDword(address)
     };
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void WriteLinear(uint address, int width, uint value)
     {
         switch (width)
