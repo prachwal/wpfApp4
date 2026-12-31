@@ -1,0 +1,659 @@
+{
+  "schemaVersion": 1,
+  "machineId": "x68000",
+  "profileId": "physical-default",
+  "displayName": "Sharp X68000 (HLE subset from X68000Keyboard.cs)",
+  "notes": "Derived directly from X68000Keyboard.cs (HLE ASCII-to-key scan codes; Shift=0x70).",
+  "guestKeys": [
+    {
+      "id": "1",
+      "label": "1",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x02"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "2",
+      "label": "2",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x03"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "3",
+      "label": "3",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x04"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "4",
+      "label": "4",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x05"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "5",
+      "label": "5",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x06"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "6",
+      "label": "6",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x07"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "7",
+      "label": "7",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x08"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "8",
+      "label": "8",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x09"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "9",
+      "label": "9",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x0A"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "0",
+      "label": "0",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x0B"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "Q",
+      "label": "Q",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x11"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "W",
+      "label": "W",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x12"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "E",
+      "label": "E",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x13"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "R",
+      "label": "R",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x14"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "T",
+      "label": "T",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x15"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "Y",
+      "label": "Y",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x16"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "U",
+      "label": "U",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x17"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "I",
+      "label": "I",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x18"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "O",
+      "label": "O",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x19"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "P",
+      "label": "P",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x1A"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "A",
+      "label": "A",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x1E"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "S",
+      "label": "S",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x1F"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "D",
+      "label": "D",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x20"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "F",
+      "label": "F",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x21"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "G",
+      "label": "G",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x22"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "H",
+      "label": "H",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x23"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "J",
+      "label": "J",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x24"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "K",
+      "label": "K",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x25"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "L",
+      "label": "L",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x26"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "Z",
+      "label": "Z",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x2C"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "X",
+      "label": "X",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x2D"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "C",
+      "label": "C",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x2E"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "V",
+      "label": "V",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x2F"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "B",
+      "label": "B",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x30"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "N",
+      "label": "N",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x31"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "M",
+      "label": "M",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x32"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "SPACE",
+      "label": "Space",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x35"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "RETURN",
+      "label": "Return",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x1D"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "BACKSPACE",
+      "label": "BS",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x07"
+      },
+      "source": "X68000Keyboard.cs"
+    },
+    {
+      "id": "SHIFT",
+      "label": "Shift",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x70"
+      },
+      "source": "X68000Keyboard.cs"
+    }
+  ],
+  "bindings": [
+    {
+      "hostKey": "D1",
+      "modifiers": [],
+      "guestKeys": [
+        "1"
+      ]
+    },
+    {
+      "hostKey": "D2",
+      "modifiers": [],
+      "guestKeys": [
+        "2"
+      ]
+    },
+    {
+      "hostKey": "D3",
+      "modifiers": [],
+      "guestKeys": [
+        "3"
+      ]
+    },
+    {
+      "hostKey": "D4",
+      "modifiers": [],
+      "guestKeys": [
+        "4"
+      ]
+    },
+    {
+      "hostKey": "D5",
+      "modifiers": [],
+      "guestKeys": [
+        "5"
+      ]
+    },
+    {
+      "hostKey": "D6",
+      "modifiers": [],
+      "guestKeys": [
+        "6"
+      ]
+    },
+    {
+      "hostKey": "D7",
+      "modifiers": [],
+      "guestKeys": [
+        "7"
+      ]
+    },
+    {
+      "hostKey": "D8",
+      "modifiers": [],
+      "guestKeys": [
+        "8"
+      ]
+    },
+    {
+      "hostKey": "D9",
+      "modifiers": [],
+      "guestKeys": [
+        "9"
+      ]
+    },
+    {
+      "hostKey": "D0",
+      "modifiers": [],
+      "guestKeys": [
+        "0"
+      ]
+    },
+    {
+      "hostKey": "Q",
+      "modifiers": [],
+      "guestKeys": [
+        "Q"
+      ]
+    },
+    {
+      "hostKey": "W",
+      "modifiers": [],
+      "guestKeys": [
+        "W"
+      ]
+    },
+    {
+      "hostKey": "E",
+      "modifiers": [],
+      "guestKeys": [
+        "E"
+      ]
+    },
+    {
+      "hostKey": "R",
+      "modifiers": [],
+      "guestKeys": [
+        "R"
+      ]
+    },
+    {
+      "hostKey": "T",
+      "modifiers": [],
+      "guestKeys": [
+        "T"
+      ]
+    },
+    {
+      "hostKey": "Y",
+      "modifiers": [],
+      "guestKeys": [
+        "Y"
+      ]
+    },
+    {
+      "hostKey": "U",
+      "modifiers": [],
+      "guestKeys": [
+        "U"
+      ]
+    },
+    {
+      "hostKey": "I",
+      "modifiers": [],
+      "guestKeys": [
+        "I"
+      ]
+    },
+    {
+      "hostKey": "O",
+      "modifiers": [],
+      "guestKeys": [
+        "O"
+      ]
+    },
+    {
+      "hostKey": "P",
+      "modifiers": [],
+      "guestKeys": [
+        "P"
+      ]
+    },
+    {
+      "hostKey": "A",
+      "modifiers": [],
+      "guestKeys": [
+        "A"
+      ]
+    },
+    {
+      "hostKey": "S",
+      "modifiers": [],
+      "guestKeys": [
+        "S"
+      ]
+    },
+    {
+      "hostKey": "D",
+      "modifiers": [],
+      "guestKeys": [
+        "D"
+      ]
+    },
+    {
+      "hostKey": "F",
+      "modifiers": [],
+      "guestKeys": [
+        "F"
+      ]
+    },
+    {
+      "hostKey": "G",
+      "modifiers": [],
+      "guestKeys": [
+        "G"
+      ]
+    },
+    {
+      "hostKey": "H",
+      "modifiers": [],
+      "guestKeys": [
+        "H"
+      ]
+    },
+    {
+      "hostKey": "J",
+      "modifiers": [],
+      "guestKeys": [
+        "J"
+      ]
+    },
+    {
+      "hostKey": "K",
+      "modifiers": [],
+      "guestKeys": [
+        "K"
+      ]
+    },
+    {
+      "hostKey": "L",
+      "modifiers": [],
+      "guestKeys": [
+        "L"
+      ]
+    },
+    {
+      "hostKey": "Z",
+      "modifiers": [],
+      "guestKeys": [
+        "Z"
+      ]
+    },
+    {
+      "hostKey": "X",
+      "modifiers": [],
+      "guestKeys": [
+        "X"
+      ]
+    },
+    {
+      "hostKey": "C",
+      "modifiers": [],
+      "guestKeys": [
+        "C"
+      ]
+    },
+    {
+      "hostKey": "V",
+      "modifiers": [],
+      "guestKeys": [
+        "V"
+      ]
+    },
+    {
+      "hostKey": "B",
+      "modifiers": [],
+      "guestKeys": [
+        "B"
+      ]
+    },
+    {
+      "hostKey": "N",
+      "modifiers": [],
+      "guestKeys": [
+        "N"
+      ]
+    },
+    {
+      "hostKey": "M",
+      "modifiers": [],
+      "guestKeys": [
+        "M"
+      ]
+    },
+    {
+      "hostKey": "Space",
+      "modifiers": [],
+      "guestKeys": [
+        "SPACE"
+      ]
+    },
+    {
+      "hostKey": "Enter",
+      "modifiers": [],
+      "guestKeys": [
+        "RETURN"
+      ]
+    },
+    {
+      "hostKey": "Backspace",
+      "modifiers": [],
+      "guestKeys": [
+        "BACKSPACE"
+      ]
+    },
+    {
+      "hostKey": "LeftShift",
+      "modifiers": [],
+      "guestKeys": [
+        "SHIFT"
+      ]
+    },
+    {
+      "hostKey": "RightShift",
+      "modifiers": [],
+      "guestKeys": [
+        "SHIFT"
+      ],
+      "isAlias": true
+    }
+  ]
+}

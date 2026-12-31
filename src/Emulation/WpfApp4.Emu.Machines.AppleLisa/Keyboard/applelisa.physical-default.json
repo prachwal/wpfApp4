@@ -1,0 +1,995 @@
+{
+  "schemaVersion": 1,
+  "machineId": "applelisa",
+  "profileId": "physical-default",
+  "displayName": "Apple Lisa (physical default)",
+  "notes": "Derived directly from LisaKeyboard.cs (COPS event bytes, bit 7 = down) and AppleLisaKeyboardMap.cs.",
+  "guestKeys": [
+    {
+      "id": "GRAVE",
+      "label": "`",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x40"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "1",
+      "label": "1",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x44"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "2",
+      "label": "2",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x45"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "3",
+      "label": "3",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x46"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "4",
+      "label": "4",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x47"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "5",
+      "label": "5",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x48"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "6",
+      "label": "6",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x49"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "7",
+      "label": "7",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x4A"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "8",
+      "label": "8",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x4B"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "9",
+      "label": "9",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x4C"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "0",
+      "label": "0",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x4D"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "MINUS",
+      "label": "-",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x4E"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "EQUALS",
+      "label": "=",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x5F"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "BACKSPACE",
+      "label": "Backspace",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x4F"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "TAB",
+      "label": "Tab",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x5E"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "Q",
+      "label": "Q",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x50"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "W",
+      "label": "W",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x51"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "E",
+      "label": "E",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x52"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "R",
+      "label": "R",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x53"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "T",
+      "label": "T",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x41"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "Y",
+      "label": "Y",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x42"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "U",
+      "label": "U",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x5A"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "I",
+      "label": "I",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x5B"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "O",
+      "label": "O",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x5C"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "P",
+      "label": "P",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x5D"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "LBRACKET",
+      "label": "[",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x54"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "RBRACKET",
+      "label": "]",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x55"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "BACKSLASH",
+      "label": "\\",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x77"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "A",
+      "label": "A",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x70"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "S",
+      "label": "S",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x71"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "D",
+      "label": "D",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x72"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "F",
+      "label": "F",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x73"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "G",
+      "label": "G",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x61"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "H",
+      "label": "H",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x62"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "J",
+      "label": "J",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x63"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "K",
+      "label": "K",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x65"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "L",
+      "label": "L",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x66"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "SEMICOLON",
+      "label": ";",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x64"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "QUOTE",
+      "label": "'",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x74"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "RETURN",
+      "label": "Return",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x76"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "Z",
+      "label": "Z",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x60"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "X",
+      "label": "X",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x67"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "C",
+      "label": "C",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x68"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "V",
+      "label": "V",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x69"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "B",
+      "label": "B",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x6A"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "N",
+      "label": "N",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x6B"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "M",
+      "label": "M",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x6C"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "COMMA",
+      "label": ",",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x6D"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "PERIOD",
+      "label": ".",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x6E"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "SLASH",
+      "label": "/",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x75"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "SPACE",
+      "label": "Space",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x6F"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "CLEAR",
+      "label": "Clear/Esc",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x20"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "LEFT",
+      "label": "Left",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x2B"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "RIGHT",
+      "label": "Right",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x2C"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "UP",
+      "label": "Up",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x2D"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "DOWN",
+      "label": "Down",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x2E"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "SHIFT",
+      "label": "Shift",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x7E"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "CAPSLOCK",
+      "label": "Caps Lock",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x57"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "OPTION",
+      "label": "Option",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x7A"
+      },
+      "source": "LisaKeyboard.cs"
+    },
+    {
+      "id": "COMMAND",
+      "label": "Command",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x79"
+      },
+      "source": "LisaKeyboard.cs"
+    }
+  ],
+  "bindings": [
+    {
+      "hostKey": "OemTilde",
+      "modifiers": [],
+      "guestKeys": [
+        "GRAVE"
+      ]
+    },
+    {
+      "hostKey": "D1",
+      "modifiers": [],
+      "guestKeys": [
+        "1"
+      ]
+    },
+    {
+      "hostKey": "D2",
+      "modifiers": [],
+      "guestKeys": [
+        "2"
+      ]
+    },
+    {
+      "hostKey": "D3",
+      "modifiers": [],
+      "guestKeys": [
+        "3"
+      ]
+    },
+    {
+      "hostKey": "D4",
+      "modifiers": [],
+      "guestKeys": [
+        "4"
+      ]
+    },
+    {
+      "hostKey": "D5",
+      "modifiers": [],
+      "guestKeys": [
+        "5"
+      ]
+    },
+    {
+      "hostKey": "D6",
+      "modifiers": [],
+      "guestKeys": [
+        "6"
+      ]
+    },
+    {
+      "hostKey": "D7",
+      "modifiers": [],
+      "guestKeys": [
+        "7"
+      ]
+    },
+    {
+      "hostKey": "D8",
+      "modifiers": [],
+      "guestKeys": [
+        "8"
+      ]
+    },
+    {
+      "hostKey": "D9",
+      "modifiers": [],
+      "guestKeys": [
+        "9"
+      ]
+    },
+    {
+      "hostKey": "D0",
+      "modifiers": [],
+      "guestKeys": [
+        "0"
+      ]
+    },
+    {
+      "hostKey": "OemMinus",
+      "modifiers": [],
+      "guestKeys": [
+        "MINUS"
+      ]
+    },
+    {
+      "hostKey": "OemPlus",
+      "modifiers": [],
+      "guestKeys": [
+        "EQUALS"
+      ]
+    },
+    {
+      "hostKey": "Backspace",
+      "modifiers": [],
+      "guestKeys": [
+        "BACKSPACE"
+      ]
+    },
+    {
+      "hostKey": "Tab",
+      "modifiers": [],
+      "guestKeys": [
+        "TAB"
+      ]
+    },
+    {
+      "hostKey": "Q",
+      "modifiers": [],
+      "guestKeys": [
+        "Q"
+      ]
+    },
+    {
+      "hostKey": "W",
+      "modifiers": [],
+      "guestKeys": [
+        "W"
+      ]
+    },
+    {
+      "hostKey": "E",
+      "modifiers": [],
+      "guestKeys": [
+        "E"
+      ]
+    },
+    {
+      "hostKey": "R",
+      "modifiers": [],
+      "guestKeys": [
+        "R"
+      ]
+    },
+    {
+      "hostKey": "T",
+      "modifiers": [],
+      "guestKeys": [
+        "T"
+      ]
+    },
+    {
+      "hostKey": "Y",
+      "modifiers": [],
+      "guestKeys": [
+        "Y"
+      ]
+    },
+    {
+      "hostKey": "U",
+      "modifiers": [],
+      "guestKeys": [
+        "U"
+      ]
+    },
+    {
+      "hostKey": "I",
+      "modifiers": [],
+      "guestKeys": [
+        "I"
+      ]
+    },
+    {
+      "hostKey": "O",
+      "modifiers": [],
+      "guestKeys": [
+        "O"
+      ]
+    },
+    {
+      "hostKey": "P",
+      "modifiers": [],
+      "guestKeys": [
+        "P"
+      ]
+    },
+    {
+      "hostKey": "OemOpenBrackets",
+      "modifiers": [],
+      "guestKeys": [
+        "LBRACKET"
+      ]
+    },
+    {
+      "hostKey": "OemCloseBrackets",
+      "modifiers": [],
+      "guestKeys": [
+        "RBRACKET"
+      ]
+    },
+    {
+      "hostKey": "OemPipe",
+      "modifiers": [],
+      "guestKeys": [
+        "BACKSLASH"
+      ]
+    },
+    {
+      "hostKey": "A",
+      "modifiers": [],
+      "guestKeys": [
+        "A"
+      ]
+    },
+    {
+      "hostKey": "S",
+      "modifiers": [],
+      "guestKeys": [
+        "S"
+      ]
+    },
+    {
+      "hostKey": "D",
+      "modifiers": [],
+      "guestKeys": [
+        "D"
+      ]
+    },
+    {
+      "hostKey": "F",
+      "modifiers": [],
+      "guestKeys": [
+        "F"
+      ]
+    },
+    {
+      "hostKey": "G",
+      "modifiers": [],
+      "guestKeys": [
+        "G"
+      ]
+    },
+    {
+      "hostKey": "H",
+      "modifiers": [],
+      "guestKeys": [
+        "H"
+      ]
+    },
+    {
+      "hostKey": "J",
+      "modifiers": [],
+      "guestKeys": [
+        "J"
+      ]
+    },
+    {
+      "hostKey": "K",
+      "modifiers": [],
+      "guestKeys": [
+        "K"
+      ]
+    },
+    {
+      "hostKey": "L",
+      "modifiers": [],
+      "guestKeys": [
+        "L"
+      ]
+    },
+    {
+      "hostKey": "OemSemicolon",
+      "modifiers": [],
+      "guestKeys": [
+        "SEMICOLON"
+      ]
+    },
+    {
+      "hostKey": "OemQuotes",
+      "modifiers": [],
+      "guestKeys": [
+        "QUOTE"
+      ]
+    },
+    {
+      "hostKey": "Enter",
+      "modifiers": [],
+      "guestKeys": [
+        "RETURN"
+      ]
+    },
+    {
+      "hostKey": "Z",
+      "modifiers": [],
+      "guestKeys": [
+        "Z"
+      ]
+    },
+    {
+      "hostKey": "X",
+      "modifiers": [],
+      "guestKeys": [
+        "X"
+      ]
+    },
+    {
+      "hostKey": "C",
+      "modifiers": [],
+      "guestKeys": [
+        "C"
+      ]
+    },
+    {
+      "hostKey": "V",
+      "modifiers": [],
+      "guestKeys": [
+        "V"
+      ]
+    },
+    {
+      "hostKey": "B",
+      "modifiers": [],
+      "guestKeys": [
+        "B"
+      ]
+    },
+    {
+      "hostKey": "N",
+      "modifiers": [],
+      "guestKeys": [
+        "N"
+      ]
+    },
+    {
+      "hostKey": "M",
+      "modifiers": [],
+      "guestKeys": [
+        "M"
+      ]
+    },
+    {
+      "hostKey": "OemComma",
+      "modifiers": [],
+      "guestKeys": [
+        "COMMA"
+      ]
+    },
+    {
+      "hostKey": "OemPeriod",
+      "modifiers": [],
+      "guestKeys": [
+        "PERIOD"
+      ]
+    },
+    {
+      "hostKey": "OemQuestion",
+      "modifiers": [],
+      "guestKeys": [
+        "SLASH"
+      ]
+    },
+    {
+      "hostKey": "Space",
+      "modifiers": [],
+      "guestKeys": [
+        "SPACE"
+      ]
+    },
+    {
+      "hostKey": "Escape",
+      "modifiers": [],
+      "guestKeys": [
+        "CLEAR"
+      ]
+    },
+    {
+      "hostKey": "Left",
+      "modifiers": [],
+      "guestKeys": [
+        "LEFT"
+      ]
+    },
+    {
+      "hostKey": "Right",
+      "modifiers": [],
+      "guestKeys": [
+        "RIGHT"
+      ]
+    },
+    {
+      "hostKey": "Up",
+      "modifiers": [],
+      "guestKeys": [
+        "UP"
+      ]
+    },
+    {
+      "hostKey": "Down",
+      "modifiers": [],
+      "guestKeys": [
+        "DOWN"
+      ]
+    },
+    {
+      "hostKey": "LeftShift",
+      "modifiers": [],
+      "guestKeys": [
+        "SHIFT"
+      ]
+    },
+    {
+      "hostKey": "CapsLock",
+      "modifiers": [],
+      "guestKeys": [
+        "CAPSLOCK"
+      ]
+    },
+    {
+      "hostKey": "LeftAlt",
+      "modifiers": [],
+      "guestKeys": [
+        "OPTION"
+      ]
+    },
+    {
+      "hostKey": "LeftMeta",
+      "modifiers": [],
+      "guestKeys": [
+        "COMMAND"
+      ]
+    },
+    {
+      "hostKey": "RightShift",
+      "modifiers": [],
+      "guestKeys": [
+        "SHIFT"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "RightAlt",
+      "modifiers": [],
+      "guestKeys": [
+        "OPTION"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "RightMeta",
+      "modifiers": [],
+      "guestKeys": [
+        "COMMAND"
+      ],
+      "isAlias": true
+    }
+  ]
+}

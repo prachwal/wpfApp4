@@ -1,0 +1,915 @@
+{
+  "schemaVersion": 1,
+  "machineId": "macintosh",
+  "profileId": "physical-default",
+  "displayName": "Macintosh Classic (physical default)",
+  "notes": "Derived directly from MacintoshKeyboardMap.cs (M0110/M0110A raw key codes, Apple drawing 062-0161-B).",
+  "guestKeys": [
+    {
+      "id": "A",
+      "label": "A",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x01"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "S",
+      "label": "S",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x03"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "D",
+      "label": "D",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x05"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "F",
+      "label": "F",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x07"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "H",
+      "label": "H",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x09"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "G",
+      "label": "G",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x0B"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "Z",
+      "label": "Z",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x0D"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "X",
+      "label": "X",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x0F"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "C",
+      "label": "C",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x11"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "V",
+      "label": "V",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x13"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "B",
+      "label": "B",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x17"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "Q",
+      "label": "Q",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x19"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "W",
+      "label": "W",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x1B"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "E",
+      "label": "E",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x1D"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "R",
+      "label": "R",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x1F"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "Y",
+      "label": "Y",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x21"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "T",
+      "label": "T",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x23"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "I",
+      "label": "I",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x45"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "U",
+      "label": "U",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x41"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "O",
+      "label": "O",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x3F"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "P",
+      "label": "P",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x47"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "J",
+      "label": "J",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x4D"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "K",
+      "label": "K",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x51"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "L",
+      "label": "L",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x4B"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "N",
+      "label": "N",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x5B"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "M",
+      "label": "M",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x5D"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "1",
+      "label": "1",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x25"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "2",
+      "label": "2",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x27"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "3",
+      "label": "3",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x29"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "4",
+      "label": "4",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x2B"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "5",
+      "label": "5",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x2F"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "6",
+      "label": "6",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x2D"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "7",
+      "label": "7",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x35"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "8",
+      "label": "8",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x39"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "9",
+      "label": "9",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x33"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "0",
+      "label": "0",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x3B"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "MINUS",
+      "label": "-",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x37"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "EQUALS",
+      "label": "=",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x31"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "LBRACKET",
+      "label": "[",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x43"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "RBRACKET",
+      "label": "]",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x3D"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "SEMICOLON",
+      "label": ";",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x53"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "QUOTE",
+      "label": "'",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x4F"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "COMMA",
+      "label": ",",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x57"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "PERIOD",
+      "label": ".",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x5F"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "SLASH",
+      "label": "/",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x59"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "BACKSLASH",
+      "label": "\\",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x55"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "SHIFT",
+      "label": "Shift",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x71"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "COMMAND",
+      "label": "Command",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x6F"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "OPTION",
+      "label": "Option",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x75"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "CAPSLOCK",
+      "label": "Caps Lock",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x73"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "SPACE",
+      "label": "Space",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x63"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "TAB",
+      "label": "Tab",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x61"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "RETURN",
+      "label": "Return",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x49"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    },
+    {
+      "id": "BACKSPACE",
+      "label": "Backspace",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x67"
+      },
+      "source": "MacintoshKeyboardMap.cs"
+    }
+  ],
+  "bindings": [
+    {
+      "hostKey": "A",
+      "modifiers": [],
+      "guestKeys": [
+        "A"
+      ]
+    },
+    {
+      "hostKey": "S",
+      "modifiers": [],
+      "guestKeys": [
+        "S"
+      ]
+    },
+    {
+      "hostKey": "D",
+      "modifiers": [],
+      "guestKeys": [
+        "D"
+      ]
+    },
+    {
+      "hostKey": "F",
+      "modifiers": [],
+      "guestKeys": [
+        "F"
+      ]
+    },
+    {
+      "hostKey": "H",
+      "modifiers": [],
+      "guestKeys": [
+        "H"
+      ]
+    },
+    {
+      "hostKey": "G",
+      "modifiers": [],
+      "guestKeys": [
+        "G"
+      ]
+    },
+    {
+      "hostKey": "Z",
+      "modifiers": [],
+      "guestKeys": [
+        "Z"
+      ]
+    },
+    {
+      "hostKey": "X",
+      "modifiers": [],
+      "guestKeys": [
+        "X"
+      ]
+    },
+    {
+      "hostKey": "C",
+      "modifiers": [],
+      "guestKeys": [
+        "C"
+      ]
+    },
+    {
+      "hostKey": "V",
+      "modifiers": [],
+      "guestKeys": [
+        "V"
+      ]
+    },
+    {
+      "hostKey": "B",
+      "modifiers": [],
+      "guestKeys": [
+        "B"
+      ]
+    },
+    {
+      "hostKey": "Q",
+      "modifiers": [],
+      "guestKeys": [
+        "Q"
+      ]
+    },
+    {
+      "hostKey": "W",
+      "modifiers": [],
+      "guestKeys": [
+        "W"
+      ]
+    },
+    {
+      "hostKey": "E",
+      "modifiers": [],
+      "guestKeys": [
+        "E"
+      ]
+    },
+    {
+      "hostKey": "R",
+      "modifiers": [],
+      "guestKeys": [
+        "R"
+      ]
+    },
+    {
+      "hostKey": "Y",
+      "modifiers": [],
+      "guestKeys": [
+        "Y"
+      ]
+    },
+    {
+      "hostKey": "T",
+      "modifiers": [],
+      "guestKeys": [
+        "T"
+      ]
+    },
+    {
+      "hostKey": "I",
+      "modifiers": [],
+      "guestKeys": [
+        "I"
+      ]
+    },
+    {
+      "hostKey": "U",
+      "modifiers": [],
+      "guestKeys": [
+        "U"
+      ]
+    },
+    {
+      "hostKey": "O",
+      "modifiers": [],
+      "guestKeys": [
+        "O"
+      ]
+    },
+    {
+      "hostKey": "P",
+      "modifiers": [],
+      "guestKeys": [
+        "P"
+      ]
+    },
+    {
+      "hostKey": "J",
+      "modifiers": [],
+      "guestKeys": [
+        "J"
+      ]
+    },
+    {
+      "hostKey": "K",
+      "modifiers": [],
+      "guestKeys": [
+        "K"
+      ]
+    },
+    {
+      "hostKey": "L",
+      "modifiers": [],
+      "guestKeys": [
+        "L"
+      ]
+    },
+    {
+      "hostKey": "N",
+      "modifiers": [],
+      "guestKeys": [
+        "N"
+      ]
+    },
+    {
+      "hostKey": "M",
+      "modifiers": [],
+      "guestKeys": [
+        "M"
+      ]
+    },
+    {
+      "hostKey": "D1",
+      "modifiers": [],
+      "guestKeys": [
+        "1"
+      ]
+    },
+    {
+      "hostKey": "D2",
+      "modifiers": [],
+      "guestKeys": [
+        "2"
+      ]
+    },
+    {
+      "hostKey": "D3",
+      "modifiers": [],
+      "guestKeys": [
+        "3"
+      ]
+    },
+    {
+      "hostKey": "D4",
+      "modifiers": [],
+      "guestKeys": [
+        "4"
+      ]
+    },
+    {
+      "hostKey": "D5",
+      "modifiers": [],
+      "guestKeys": [
+        "5"
+      ]
+    },
+    {
+      "hostKey": "D6",
+      "modifiers": [],
+      "guestKeys": [
+        "6"
+      ]
+    },
+    {
+      "hostKey": "D7",
+      "modifiers": [],
+      "guestKeys": [
+        "7"
+      ]
+    },
+    {
+      "hostKey": "D8",
+      "modifiers": [],
+      "guestKeys": [
+        "8"
+      ]
+    },
+    {
+      "hostKey": "D9",
+      "modifiers": [],
+      "guestKeys": [
+        "9"
+      ]
+    },
+    {
+      "hostKey": "D0",
+      "modifiers": [],
+      "guestKeys": [
+        "0"
+      ]
+    },
+    {
+      "hostKey": "OemMinus",
+      "modifiers": [],
+      "guestKeys": [
+        "MINUS"
+      ]
+    },
+    {
+      "hostKey": "OemPlus",
+      "modifiers": [],
+      "guestKeys": [
+        "EQUALS"
+      ]
+    },
+    {
+      "hostKey": "OemOpenBrackets",
+      "modifiers": [],
+      "guestKeys": [
+        "LBRACKET"
+      ]
+    },
+    {
+      "hostKey": "OemCloseBrackets",
+      "modifiers": [],
+      "guestKeys": [
+        "RBRACKET"
+      ]
+    },
+    {
+      "hostKey": "OemSemicolon",
+      "modifiers": [],
+      "guestKeys": [
+        "SEMICOLON"
+      ]
+    },
+    {
+      "hostKey": "OemQuotes",
+      "modifiers": [],
+      "guestKeys": [
+        "QUOTE"
+      ]
+    },
+    {
+      "hostKey": "OemComma",
+      "modifiers": [],
+      "guestKeys": [
+        "COMMA"
+      ]
+    },
+    {
+      "hostKey": "OemPeriod",
+      "modifiers": [],
+      "guestKeys": [
+        "PERIOD"
+      ]
+    },
+    {
+      "hostKey": "OemQuestion",
+      "modifiers": [],
+      "guestKeys": [
+        "SLASH"
+      ]
+    },
+    {
+      "hostKey": "OemPipe",
+      "modifiers": [],
+      "guestKeys": [
+        "BACKSLASH"
+      ]
+    },
+    {
+      "hostKey": "LeftShift",
+      "modifiers": [],
+      "guestKeys": [
+        "SHIFT"
+      ]
+    },
+    {
+      "hostKey": "LeftCtrl",
+      "modifiers": [],
+      "guestKeys": [
+        "COMMAND"
+      ]
+    },
+    {
+      "hostKey": "LeftAlt",
+      "modifiers": [],
+      "guestKeys": [
+        "OPTION"
+      ]
+    },
+    {
+      "hostKey": "CapsLock",
+      "modifiers": [],
+      "guestKeys": [
+        "CAPSLOCK"
+      ]
+    },
+    {
+      "hostKey": "Space",
+      "modifiers": [],
+      "guestKeys": [
+        "SPACE"
+      ]
+    },
+    {
+      "hostKey": "Tab",
+      "modifiers": [],
+      "guestKeys": [
+        "TAB"
+      ]
+    },
+    {
+      "hostKey": "Enter",
+      "modifiers": [],
+      "guestKeys": [
+        "RETURN"
+      ]
+    },
+    {
+      "hostKey": "Backspace",
+      "modifiers": [],
+      "guestKeys": [
+        "BACKSPACE"
+      ]
+    },
+    {
+      "hostKey": "RightShift",
+      "modifiers": [],
+      "guestKeys": [
+        "SHIFT"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "RightCtrl",
+      "modifiers": [],
+      "guestKeys": [
+        "COMMAND"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "LeftMeta",
+      "modifiers": [],
+      "guestKeys": [
+        "COMMAND"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "RightMeta",
+      "modifiers": [],
+      "guestKeys": [
+        "COMMAND"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "RightAlt",
+      "modifiers": [],
+      "guestKeys": [
+        "OPTION"
+      ],
+      "isAlias": true
+    }
+  ]
+}

@@ -1,0 +1,683 @@
+{
+  "schemaVersion": 1,
+  "machineId": "pc",
+  "profileId": "physical-default",
+  "displayName": "IBM PC / XT / AT (Set 1, PcKeyboardMap)",
+  "notes": "Derived directly from PcKeyboardMap.cs (IBM PC/XT Set 1 scan codes). Digits/punctuation arrive via text input path.",
+  "guestKeys": [
+    {
+      "id": "A",
+      "label": "A",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x1E"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "B",
+      "label": "B",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x30"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "C",
+      "label": "C",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x2E"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "D",
+      "label": "D",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x20"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "E",
+      "label": "E",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x12"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "F",
+      "label": "F",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x21"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "G",
+      "label": "G",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x22"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "H",
+      "label": "H",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x23"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "I",
+      "label": "I",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x17"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "J",
+      "label": "J",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x24"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "K",
+      "label": "K",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x25"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "L",
+      "label": "L",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x26"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "M",
+      "label": "M",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x32"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "N",
+      "label": "N",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x31"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "O",
+      "label": "O",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x18"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "P",
+      "label": "P",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x19"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "Q",
+      "label": "Q",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x10"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "R",
+      "label": "R",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x13"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "S",
+      "label": "S",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x1F"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "T",
+      "label": "T",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x14"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "U",
+      "label": "U",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x16"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "V",
+      "label": "V",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x2F"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "W",
+      "label": "W",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x11"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "X",
+      "label": "X",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x2D"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "Y",
+      "label": "Y",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x15"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "Z",
+      "label": "Z",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x2C"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "F1",
+      "label": "F1",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x3B"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "F2",
+      "label": "F2",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x3C"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "F3",
+      "label": "F3",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x3D"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "F4",
+      "label": "F4",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x3E"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "F5",
+      "label": "F5",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x3F"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "F6",
+      "label": "F6",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x40"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "F7",
+      "label": "F7",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x41"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "F8",
+      "label": "F8",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x42"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "F9",
+      "label": "F9",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x43"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "F10",
+      "label": "F10",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x44"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "UP",
+      "label": "Up",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x48"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "LEFT",
+      "label": "Left",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x4B"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "RIGHT",
+      "label": "Right",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x4D"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "DOWN",
+      "label": "Down",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x50"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "LCTRL",
+      "label": "Left Ctrl",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x1D"
+      },
+      "source": "PcKeyboardMap.cs"
+    },
+    {
+      "id": "LALT",
+      "label": "Left Alt",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x38"
+      },
+      "source": "PcKeyboardMap.cs"
+    }
+  ],
+  "bindings": [
+    {
+      "hostKey": "A",
+      "modifiers": [],
+      "guestKeys": [
+        "A"
+      ]
+    },
+    {
+      "hostKey": "B",
+      "modifiers": [],
+      "guestKeys": [
+        "B"
+      ]
+    },
+    {
+      "hostKey": "C",
+      "modifiers": [],
+      "guestKeys": [
+        "C"
+      ]
+    },
+    {
+      "hostKey": "D",
+      "modifiers": [],
+      "guestKeys": [
+        "D"
+      ]
+    },
+    {
+      "hostKey": "E",
+      "modifiers": [],
+      "guestKeys": [
+        "E"
+      ]
+    },
+    {
+      "hostKey": "F",
+      "modifiers": [],
+      "guestKeys": [
+        "F"
+      ]
+    },
+    {
+      "hostKey": "G",
+      "modifiers": [],
+      "guestKeys": [
+        "G"
+      ]
+    },
+    {
+      "hostKey": "H",
+      "modifiers": [],
+      "guestKeys": [
+        "H"
+      ]
+    },
+    {
+      "hostKey": "I",
+      "modifiers": [],
+      "guestKeys": [
+        "I"
+      ]
+    },
+    {
+      "hostKey": "J",
+      "modifiers": [],
+      "guestKeys": [
+        "J"
+      ]
+    },
+    {
+      "hostKey": "K",
+      "modifiers": [],
+      "guestKeys": [
+        "K"
+      ]
+    },
+    {
+      "hostKey": "L",
+      "modifiers": [],
+      "guestKeys": [
+        "L"
+      ]
+    },
+    {
+      "hostKey": "M",
+      "modifiers": [],
+      "guestKeys": [
+        "M"
+      ]
+    },
+    {
+      "hostKey": "N",
+      "modifiers": [],
+      "guestKeys": [
+        "N"
+      ]
+    },
+    {
+      "hostKey": "O",
+      "modifiers": [],
+      "guestKeys": [
+        "O"
+      ]
+    },
+    {
+      "hostKey": "P",
+      "modifiers": [],
+      "guestKeys": [
+        "P"
+      ]
+    },
+    {
+      "hostKey": "Q",
+      "modifiers": [],
+      "guestKeys": [
+        "Q"
+      ]
+    },
+    {
+      "hostKey": "R",
+      "modifiers": [],
+      "guestKeys": [
+        "R"
+      ]
+    },
+    {
+      "hostKey": "S",
+      "modifiers": [],
+      "guestKeys": [
+        "S"
+      ]
+    },
+    {
+      "hostKey": "T",
+      "modifiers": [],
+      "guestKeys": [
+        "T"
+      ]
+    },
+    {
+      "hostKey": "U",
+      "modifiers": [],
+      "guestKeys": [
+        "U"
+      ]
+    },
+    {
+      "hostKey": "V",
+      "modifiers": [],
+      "guestKeys": [
+        "V"
+      ]
+    },
+    {
+      "hostKey": "W",
+      "modifiers": [],
+      "guestKeys": [
+        "W"
+      ]
+    },
+    {
+      "hostKey": "X",
+      "modifiers": [],
+      "guestKeys": [
+        "X"
+      ]
+    },
+    {
+      "hostKey": "Y",
+      "modifiers": [],
+      "guestKeys": [
+        "Y"
+      ]
+    },
+    {
+      "hostKey": "Z",
+      "modifiers": [],
+      "guestKeys": [
+        "Z"
+      ]
+    },
+    {
+      "hostKey": "F1",
+      "modifiers": [],
+      "guestKeys": [
+        "F1"
+      ]
+    },
+    {
+      "hostKey": "F2",
+      "modifiers": [],
+      "guestKeys": [
+        "F2"
+      ]
+    },
+    {
+      "hostKey": "F3",
+      "modifiers": [],
+      "guestKeys": [
+        "F3"
+      ]
+    },
+    {
+      "hostKey": "F4",
+      "modifiers": [],
+      "guestKeys": [
+        "F4"
+      ]
+    },
+    {
+      "hostKey": "F5",
+      "modifiers": [],
+      "guestKeys": [
+        "F5"
+      ]
+    },
+    {
+      "hostKey": "F6",
+      "modifiers": [],
+      "guestKeys": [
+        "F6"
+      ]
+    },
+    {
+      "hostKey": "F7",
+      "modifiers": [],
+      "guestKeys": [
+        "F7"
+      ]
+    },
+    {
+      "hostKey": "F8",
+      "modifiers": [],
+      "guestKeys": [
+        "F8"
+      ]
+    },
+    {
+      "hostKey": "F9",
+      "modifiers": [],
+      "guestKeys": [
+        "F9"
+      ]
+    },
+    {
+      "hostKey": "F10",
+      "modifiers": [],
+      "guestKeys": [
+        "F10"
+      ]
+    },
+    {
+      "hostKey": "Up",
+      "modifiers": [],
+      "guestKeys": [
+        "UP"
+      ]
+    },
+    {
+      "hostKey": "Left",
+      "modifiers": [],
+      "guestKeys": [
+        "LEFT"
+      ]
+    },
+    {
+      "hostKey": "Right",
+      "modifiers": [],
+      "guestKeys": [
+        "RIGHT"
+      ]
+    },
+    {
+      "hostKey": "Down",
+      "modifiers": [],
+      "guestKeys": [
+        "DOWN"
+      ]
+    },
+    {
+      "hostKey": "LeftCtrl",
+      "modifiers": [],
+      "guestKeys": [
+        "LCTRL"
+      ]
+    },
+    {
+      "hostKey": "LeftAlt",
+      "modifiers": [],
+      "guestKeys": [
+        "LALT"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,928 @@
+{
+  "schemaVersion": 1,
+  "machineId": "coco",
+  "profileId": "physical-default",
+  "displayName": "TRS-80 CoCo / Dragon (physical default)",
+  "notes": "Derived directly from CoCoBus.cs CoCoKeyMatrix (7x8) and CoCoKeyboardMapper.cs.",
+  "matrix": {
+    "columns": 8,
+    "rows": 7,
+    "activeLevel": "active-low"
+  },
+  "guestKeys": [
+    {
+      "id": "AT",
+      "label": "AT",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 0
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "A",
+      "label": "A",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 0
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "B",
+      "label": "B",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 0
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "C",
+      "label": "C",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 0
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "D",
+      "label": "D",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 0
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "E",
+      "label": "E",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 0
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "F",
+      "label": "F",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 0
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "G",
+      "label": "G",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 0
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "H",
+      "label": "H",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 1
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "I",
+      "label": "I",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 1
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "J",
+      "label": "J",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 1
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "K",
+      "label": "K",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 1
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "L",
+      "label": "L",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 1
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "M",
+      "label": "M",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 1
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "N",
+      "label": "N",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 1
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "O",
+      "label": "O",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 1
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "P",
+      "label": "P",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 2
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "Q",
+      "label": "Q",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 2
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "R",
+      "label": "R",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 2
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "S",
+      "label": "S",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 2
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "T",
+      "label": "T",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 2
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "U",
+      "label": "U",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 2
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "V",
+      "label": "V",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 2
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "W",
+      "label": "W",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 2
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "X",
+      "label": "X",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 3
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "Y",
+      "label": "Y",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 3
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "Z",
+      "label": "Z",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 3
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "UP",
+      "label": "UP",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 3
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "DOWN",
+      "label": "DOWN",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 3
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "LEFT",
+      "label": "LEFT",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 3
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "RIGHT",
+      "label": "RIGHT",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 3
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "SPACE",
+      "label": "SPACE",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 3
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "0",
+      "label": "0",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 4
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "1",
+      "label": "1",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 4
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "2",
+      "label": "2",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 4
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "3",
+      "label": "3",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 4
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "4",
+      "label": "4",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 4
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "5",
+      "label": "5",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 4
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "6",
+      "label": "6",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 4
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "7",
+      "label": "7",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 4
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "8",
+      "label": "8",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 5
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "9",
+      "label": "9",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 5
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "COLON",
+      "label": "COLON",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 5
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "SEMICOLON",
+      "label": "SEMICOLON",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 5
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "COMMA",
+      "label": "COMMA",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 5
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "MINUS",
+      "label": "MINUS",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 5
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "PERIOD",
+      "label": "PERIOD",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 5
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "SLASH",
+      "label": "SLASH",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 5
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "ENTER",
+      "label": "ENTER",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 6
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "CLEAR",
+      "label": "CLEAR",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 6
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "BREAK",
+      "label": "BREAK",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 6
+      },
+      "source": "CoCoBus.cs"
+    },
+    {
+      "id": "SHIFT",
+      "label": "SHIFT",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 6
+      },
+      "source": "CoCoBus.cs"
+    }
+  ],
+  "bindings": [
+    {
+      "hostKey": "D2",
+      "modifiers": [
+        "Shift"
+      ],
+      "guestKeys": [
+        "AT"
+      ]
+    },
+    {
+      "hostKey": "A",
+      "modifiers": [],
+      "guestKeys": [
+        "A"
+      ]
+    },
+    {
+      "hostKey": "B",
+      "modifiers": [],
+      "guestKeys": [
+        "B"
+      ]
+    },
+    {
+      "hostKey": "C",
+      "modifiers": [],
+      "guestKeys": [
+        "C"
+      ]
+    },
+    {
+      "hostKey": "D",
+      "modifiers": [],
+      "guestKeys": [
+        "D"
+      ]
+    },
+    {
+      "hostKey": "E",
+      "modifiers": [],
+      "guestKeys": [
+        "E"
+      ]
+    },
+    {
+      "hostKey": "F",
+      "modifiers": [],
+      "guestKeys": [
+        "F"
+      ]
+    },
+    {
+      "hostKey": "G",
+      "modifiers": [],
+      "guestKeys": [
+        "G"
+      ]
+    },
+    {
+      "hostKey": "H",
+      "modifiers": [],
+      "guestKeys": [
+        "H"
+      ]
+    },
+    {
+      "hostKey": "I",
+      "modifiers": [],
+      "guestKeys": [
+        "I"
+      ]
+    },
+    {
+      "hostKey": "J",
+      "modifiers": [],
+      "guestKeys": [
+        "J"
+      ]
+    },
+    {
+      "hostKey": "K",
+      "modifiers": [],
+      "guestKeys": [
+        "K"
+      ]
+    },
+    {
+      "hostKey": "L",
+      "modifiers": [],
+      "guestKeys": [
+        "L"
+      ]
+    },
+    {
+      "hostKey": "M",
+      "modifiers": [],
+      "guestKeys": [
+        "M"
+      ]
+    },
+    {
+      "hostKey": "N",
+      "modifiers": [],
+      "guestKeys": [
+        "N"
+      ]
+    },
+    {
+      "hostKey": "O",
+      "modifiers": [],
+      "guestKeys": [
+        "O"
+      ]
+    },
+    {
+      "hostKey": "P",
+      "modifiers": [],
+      "guestKeys": [
+        "P"
+      ]
+    },
+    {
+      "hostKey": "Q",
+      "modifiers": [],
+      "guestKeys": [
+        "Q"
+      ]
+    },
+    {
+      "hostKey": "R",
+      "modifiers": [],
+      "guestKeys": [
+        "R"
+      ]
+    },
+    {
+      "hostKey": "S",
+      "modifiers": [],
+      "guestKeys": [
+        "S"
+      ]
+    },
+    {
+      "hostKey": "T",
+      "modifiers": [],
+      "guestKeys": [
+        "T"
+      ]
+    },
+    {
+      "hostKey": "U",
+      "modifiers": [],
+      "guestKeys": [
+        "U"
+      ]
+    },
+    {
+      "hostKey": "V",
+      "modifiers": [],
+      "guestKeys": [
+        "V"
+      ]
+    },
+    {
+      "hostKey": "W",
+      "modifiers": [],
+      "guestKeys": [
+        "W"
+      ]
+    },
+    {
+      "hostKey": "X",
+      "modifiers": [],
+      "guestKeys": [
+        "X"
+      ]
+    },
+    {
+      "hostKey": "Y",
+      "modifiers": [],
+      "guestKeys": [
+        "Y"
+      ]
+    },
+    {
+      "hostKey": "Z",
+      "modifiers": [],
+      "guestKeys": [
+        "Z"
+      ]
+    },
+    {
+      "hostKey": "Up",
+      "modifiers": [],
+      "guestKeys": [
+        "UP"
+      ]
+    },
+    {
+      "hostKey": "Down",
+      "modifiers": [],
+      "guestKeys": [
+        "DOWN"
+      ]
+    },
+    {
+      "hostKey": "Left",
+      "modifiers": [],
+      "guestKeys": [
+        "LEFT"
+      ]
+    },
+    {
+      "hostKey": "Right",
+      "modifiers": [],
+      "guestKeys": [
+        "RIGHT"
+      ]
+    },
+    {
+      "hostKey": "Space",
+      "modifiers": [],
+      "guestKeys": [
+        "SPACE"
+      ]
+    },
+    {
+      "hostKey": "D0",
+      "modifiers": [],
+      "guestKeys": [
+        "0"
+      ]
+    },
+    {
+      "hostKey": "D1",
+      "modifiers": [],
+      "guestKeys": [
+        "1"
+      ]
+    },
+    {
+      "hostKey": "D2",
+      "modifiers": [],
+      "guestKeys": [
+        "2"
+      ]
+    },
+    {
+      "hostKey": "D3",
+      "modifiers": [],
+      "guestKeys": [
+        "3"
+      ]
+    },
+    {
+      "hostKey": "D4",
+      "modifiers": [],
+      "guestKeys": [
+        "4"
+      ]
+    },
+    {
+      "hostKey": "D5",
+      "modifiers": [],
+      "guestKeys": [
+        "5"
+      ]
+    },
+    {
+      "hostKey": "D6",
+      "modifiers": [],
+      "guestKeys": [
+        "6"
+      ]
+    },
+    {
+      "hostKey": "D7",
+      "modifiers": [],
+      "guestKeys": [
+        "7"
+      ]
+    },
+    {
+      "hostKey": "D8",
+      "modifiers": [],
+      "guestKeys": [
+        "8"
+      ]
+    },
+    {
+      "hostKey": "D9",
+      "modifiers": [],
+      "guestKeys": [
+        "9"
+      ]
+    },
+    {
+      "hostKey": "OemSemicolon",
+      "modifiers": [
+        "Shift"
+      ],
+      "guestKeys": [
+        "COLON"
+      ]
+    },
+    {
+      "hostKey": "OemSemicolon",
+      "modifiers": [],
+      "guestKeys": [
+        "SEMICOLON"
+      ]
+    },
+    {
+      "hostKey": "OemComma",
+      "modifiers": [],
+      "guestKeys": [
+        "COMMA"
+      ]
+    },
+    {
+      "hostKey": "OemMinus",
+      "modifiers": [],
+      "guestKeys": [
+        "MINUS"
+      ]
+    },
+    {
+      "hostKey": "OemPeriod",
+      "modifiers": [],
+      "guestKeys": [
+        "PERIOD"
+      ]
+    },
+    {
+      "hostKey": "OemQuestion",
+      "modifiers": [],
+      "guestKeys": [
+        "SLASH"
+      ]
+    },
+    {
+      "hostKey": "Enter",
+      "modifiers": [],
+      "guestKeys": [
+        "ENTER"
+      ]
+    },
+    {
+      "hostKey": "Home",
+      "modifiers": [],
+      "guestKeys": [
+        "CLEAR"
+      ]
+    },
+    {
+      "hostKey": "Escape",
+      "modifiers": [],
+      "guestKeys": [
+        "BREAK"
+      ]
+    },
+    {
+      "hostKey": "LeftShift",
+      "modifiers": [],
+      "guestKeys": [
+        "SHIFT"
+      ]
+    },
+    {
+      "hostKey": "RightShift",
+      "modifiers": [],
+      "guestKeys": [
+        "SHIFT"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "Pause",
+      "modifiers": [],
+      "guestKeys": [
+        "BREAK"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "Backspace",
+      "modifiers": [],
+      "guestKeys": [
+        "LEFT"
+      ],
+      "isAlias": true
+    }
+  ]
+}

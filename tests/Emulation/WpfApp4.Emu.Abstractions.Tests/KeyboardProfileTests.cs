@@ -24,35 +24,27 @@ public sealed class KeyboardProfileTests
     }
 
     [Theory]
-    [InlineData("c64", "Commodore 64")]
-    [InlineData("amstrad", "Amstrad CPC")]
-    [InlineData("msx", "MSX1")]
-    [InlineData("zxspectrum", "ZX Spectrum")]
-    [InlineData("atari800", "Atari 800")]
-    [InlineData("trs80", "TRS-80")]
-    [InlineData("vic20", "VIC-20")]
-    [InlineData("plus4", "Plus/4")]
-    [InlineData("pet", "PET")]
-    [InlineData("zx80", "ZX80")]
-    [InlineData("zx81", "ZX81")]
-    public void BatchProfiles_ShouldDeserializeAndValidateWithNoErrors(string machineId, string machineName)
+    [InlineData("c64", "Commodore 64", "WpfApp4.Emu.Machines.C64")]
+    [InlineData("amstrad", "Amstrad CPC", "WpfApp4.Emu.Machines.Cpc")]
+    [InlineData("msx", "MSX1", "WpfApp4.Emu.Machines.Msx")]
+    [InlineData("zxspectrum", "ZX Spectrum", "WpfApp4.Emu.Machines.ZxSpectrum")]
+    [InlineData("atari800", "Atari 800", "WpfApp4.Emu.Machines.Atari800")]
+    [InlineData("trs80", "TRS-80", "WpfApp4.Emu.Machines.Trs80")]
+    [InlineData("vic20", "VIC-20", "WpfApp4.Emu.Machines.Vic20")]
+    [InlineData("plus4", "Plus/4", "WpfApp4.Emu.Machines.Plus4")]
+    [InlineData("pet", "PET", "WpfApp4.Emu.Machines.Pet")]
+    [InlineData("zx80", "ZX80", "WpfApp4.Emu.Machines.Zx80")]
+    [InlineData("zx81", "ZX81", "WpfApp4.Emu.Machines.Zx81")]
+    [InlineData("kaypro", "Kaypro II", "WpfApp4.Emu.Machines.Kaypro")]
+    [InlineData("pc", "IBM PC", "WpfApp4.Emu.Machines.Pc")]
+    [InlineData("macintosh", "Macintosh", "WpfApp4.Emu.Machines.Macintosh")]
+    [InlineData("atarist", "Atari ST", "WpfApp4.Emu.Machines.AtariSt")]
+    [InlineData("applelisa", "Apple Lisa", "WpfApp4.Emu.Machines.AppleLisa")]
+    [InlineData("amiga", "Amiga", "WpfApp4.Emu.Machines.Amiga")]
+    [InlineData("x68000", "X68000", "WpfApp4.Emu.Machines.X68000")]
+    [InlineData("coco", "CoCo", "WpfApp4.Emu.Machines.CoCo")]
+    public void BatchProfiles_ShouldDeserializeAndValidateWithNoErrors(string machineId, string machineName, string folder)
     {
-        var folder = machineId switch
-        {
-            "c64" => "WpfApp4.Emu.Machines.C64",
-            "amstrad" => "WpfApp4.Emu.Machines.Cpc",
-            "msx" => "WpfApp4.Emu.Machines.Msx",
-            "zxspectrum" => "WpfApp4.Emu.Machines.ZxSpectrum",
-            "atari800" => "WpfApp4.Emu.Machines.Atari800",
-            "trs80" => "WpfApp4.Emu.Machines.Trs80",
-            "vic20" => "WpfApp4.Emu.Machines.Vic20",
-            "plus4" => "WpfApp4.Emu.Machines.Plus4",
-            "pet" => "WpfApp4.Emu.Machines.Pet",
-            "zx80" => "WpfApp4.Emu.Machines.Zx80",
-            "zx81" => "WpfApp4.Emu.Machines.Zx81",
-            _ => throw new ArgumentException(machineId)
-        };
-
         var path = Path.GetFullPath(Path.Combine(
             AppContext.BaseDirectory,
             "..", "..", "..", "..", "..", "..",
@@ -65,6 +57,7 @@ public sealed class KeyboardProfileTests
         Assert.True(result.IsValid, $"{machineName} validation failed: {string.Join("; ", result.Errors)}");
         Assert.Empty(result.Warnings);
         Assert.Equal(machineId, profile.MachineId);
+        Assert.True(profile.GuestKeys.Count >= 35, $"{machineName} has only {profile.GuestKeys.Count} guestKeys — stub profiles are not allowed.");
     }
 
     [Fact]

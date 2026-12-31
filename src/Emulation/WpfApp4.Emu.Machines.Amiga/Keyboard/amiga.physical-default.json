@@ -1,0 +1,1411 @@
+{
+  "schemaVersion": 1,
+  "machineId": "amiga",
+  "profileId": "physical-default",
+  "displayName": "Amiga 500 (physical default)",
+  "notes": "Derived directly from AmigaKeyMap.cs (A500 raw key codes, Hardware Reference Manual Appendix G).",
+  "guestKeys": [
+    {
+      "id": "A",
+      "label": "A",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x20"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "B",
+      "label": "B",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x35"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "C",
+      "label": "C",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x33"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "D",
+      "label": "D",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x22"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "E",
+      "label": "E",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x12"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "F",
+      "label": "F",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x23"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "G",
+      "label": "G",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x24"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "H",
+      "label": "H",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x25"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "I",
+      "label": "I",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x17"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "J",
+      "label": "J",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x26"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "K",
+      "label": "K",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x27"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "L",
+      "label": "L",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x28"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "M",
+      "label": "M",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x37"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "N",
+      "label": "N",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x36"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "O",
+      "label": "O",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x18"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "P",
+      "label": "P",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x19"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "Q",
+      "label": "Q",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x10"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "R",
+      "label": "R",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x13"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "S",
+      "label": "S",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x21"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "T",
+      "label": "T",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x14"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "U",
+      "label": "U",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x16"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "V",
+      "label": "V",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x34"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "W",
+      "label": "W",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x11"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "X",
+      "label": "X",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x32"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "Y",
+      "label": "Y",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x15"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "Z",
+      "label": "Z",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x31"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "1",
+      "label": "1",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x01"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "2",
+      "label": "2",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x02"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "3",
+      "label": "3",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x03"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "4",
+      "label": "4",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x04"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "5",
+      "label": "5",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x05"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "6",
+      "label": "6",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x06"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "7",
+      "label": "7",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x07"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "8",
+      "label": "8",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x08"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "9",
+      "label": "9",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x09"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "F1",
+      "label": "F1",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x50"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "F2",
+      "label": "F2",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x51"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "F3",
+      "label": "F3",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x52"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "F4",
+      "label": "F4",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x53"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "F5",
+      "label": "F5",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x54"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "F6",
+      "label": "F6",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x55"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "F7",
+      "label": "F7",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x56"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "F8",
+      "label": "F8",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x57"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "F9",
+      "label": "F9",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x58"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "F10",
+      "label": "F10",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x59"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "0",
+      "label": "0",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x0A"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "GRAVE",
+      "label": "`",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x00"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "MINUS",
+      "label": "-",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x0B"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "EQUALS",
+      "label": "=",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x0C"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "BACKSLASH",
+      "label": "\\",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x0D"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "LBRACKET",
+      "label": "[",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x1A"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "RBRACKET",
+      "label": "]",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x1B"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "SEMICOLON",
+      "label": ";",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x29"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "QUOTE",
+      "label": "'",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x2A"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "COMMA",
+      "label": ",",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x38"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "PERIOD",
+      "label": ".",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x39"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "SLASH",
+      "label": "/",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x3A"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "NP0",
+      "label": "KP0",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x0F"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "NP1",
+      "label": "KP1",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x1D"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "NP2",
+      "label": "KP2",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x1E"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "NP3",
+      "label": "KP3",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x1F"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "NP4",
+      "label": "KP4",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x2D"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "NP5",
+      "label": "KP5",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x2E"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "NP6",
+      "label": "KP6",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x2F"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "NP7",
+      "label": "KP7",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x3D"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "NP8",
+      "label": "KP8",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x3E"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "NP9",
+      "label": "KP9",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x3F"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "SPACE",
+      "label": "Space",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x40"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "BACKSPACE",
+      "label": "Backspace",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x41"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "TAB",
+      "label": "Tab",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x42"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "RETURN",
+      "label": "Return",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x44"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "ESC",
+      "label": "Esc",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x45"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "DEL",
+      "label": "Del",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x46"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "UP",
+      "label": "Up",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x4C"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "DOWN",
+      "label": "Down",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x4D"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "RIGHT",
+      "label": "Right",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x4E"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "LEFT",
+      "label": "Left",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x4F"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "HELP",
+      "label": "Help",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x5F"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "LSHIFT",
+      "label": "Left Shift",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x60"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "RSHIFT",
+      "label": "Right Shift",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x61"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "CAPSLOCK",
+      "label": "Caps Lock",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x62"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "CTRL",
+      "label": "Ctrl",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x63"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "LALT",
+      "label": "Left Alt",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x64"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "RALT",
+      "label": "Right Alt",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x65"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "LAMIGA",
+      "label": "Left Amiga",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x66"
+      },
+      "source": "AmigaKeyMap.cs"
+    },
+    {
+      "id": "RAMIGA",
+      "label": "Right Amiga",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x67"
+      },
+      "source": "AmigaKeyMap.cs"
+    }
+  ],
+  "bindings": [
+    {
+      "hostKey": "A",
+      "modifiers": [],
+      "guestKeys": [
+        "A"
+      ]
+    },
+    {
+      "hostKey": "B",
+      "modifiers": [],
+      "guestKeys": [
+        "B"
+      ]
+    },
+    {
+      "hostKey": "C",
+      "modifiers": [],
+      "guestKeys": [
+        "C"
+      ]
+    },
+    {
+      "hostKey": "D",
+      "modifiers": [],
+      "guestKeys": [
+        "D"
+      ]
+    },
+    {
+      "hostKey": "E",
+      "modifiers": [],
+      "guestKeys": [
+        "E"
+      ]
+    },
+    {
+      "hostKey": "F",
+      "modifiers": [],
+      "guestKeys": [
+        "F"
+      ]
+    },
+    {
+      "hostKey": "G",
+      "modifiers": [],
+      "guestKeys": [
+        "G"
+      ]
+    },
+    {
+      "hostKey": "H",
+      "modifiers": [],
+      "guestKeys": [
+        "H"
+      ]
+    },
+    {
+      "hostKey": "I",
+      "modifiers": [],
+      "guestKeys": [
+        "I"
+      ]
+    },
+    {
+      "hostKey": "J",
+      "modifiers": [],
+      "guestKeys": [
+        "J"
+      ]
+    },
+    {
+      "hostKey": "K",
+      "modifiers": [],
+      "guestKeys": [
+        "K"
+      ]
+    },
+    {
+      "hostKey": "L",
+      "modifiers": [],
+      "guestKeys": [
+        "L"
+      ]
+    },
+    {
+      "hostKey": "M",
+      "modifiers": [],
+      "guestKeys": [
+        "M"
+      ]
+    },
+    {
+      "hostKey": "N",
+      "modifiers": [],
+      "guestKeys": [
+        "N"
+      ]
+    },
+    {
+      "hostKey": "O",
+      "modifiers": [],
+      "guestKeys": [
+        "O"
+      ]
+    },
+    {
+      "hostKey": "P",
+      "modifiers": [],
+      "guestKeys": [
+        "P"
+      ]
+    },
+    {
+      "hostKey": "Q",
+      "modifiers": [],
+      "guestKeys": [
+        "Q"
+      ]
+    },
+    {
+      "hostKey": "R",
+      "modifiers": [],
+      "guestKeys": [
+        "R"
+      ]
+    },
+    {
+      "hostKey": "S",
+      "modifiers": [],
+      "guestKeys": [
+        "S"
+      ]
+    },
+    {
+      "hostKey": "T",
+      "modifiers": [],
+      "guestKeys": [
+        "T"
+      ]
+    },
+    {
+      "hostKey": "U",
+      "modifiers": [],
+      "guestKeys": [
+        "U"
+      ]
+    },
+    {
+      "hostKey": "V",
+      "modifiers": [],
+      "guestKeys": [
+        "V"
+      ]
+    },
+    {
+      "hostKey": "W",
+      "modifiers": [],
+      "guestKeys": [
+        "W"
+      ]
+    },
+    {
+      "hostKey": "X",
+      "modifiers": [],
+      "guestKeys": [
+        "X"
+      ]
+    },
+    {
+      "hostKey": "Y",
+      "modifiers": [],
+      "guestKeys": [
+        "Y"
+      ]
+    },
+    {
+      "hostKey": "Z",
+      "modifiers": [],
+      "guestKeys": [
+        "Z"
+      ]
+    },
+    {
+      "hostKey": "D1",
+      "modifiers": [],
+      "guestKeys": [
+        "1"
+      ]
+    },
+    {
+      "hostKey": "D2",
+      "modifiers": [],
+      "guestKeys": [
+        "2"
+      ]
+    },
+    {
+      "hostKey": "D3",
+      "modifiers": [],
+      "guestKeys": [
+        "3"
+      ]
+    },
+    {
+      "hostKey": "D4",
+      "modifiers": [],
+      "guestKeys": [
+        "4"
+      ]
+    },
+    {
+      "hostKey": "D5",
+      "modifiers": [],
+      "guestKeys": [
+        "5"
+      ]
+    },
+    {
+      "hostKey": "D6",
+      "modifiers": [],
+      "guestKeys": [
+        "6"
+      ]
+    },
+    {
+      "hostKey": "D7",
+      "modifiers": [],
+      "guestKeys": [
+        "7"
+      ]
+    },
+    {
+      "hostKey": "D8",
+      "modifiers": [],
+      "guestKeys": [
+        "8"
+      ]
+    },
+    {
+      "hostKey": "D9",
+      "modifiers": [],
+      "guestKeys": [
+        "9"
+      ]
+    },
+    {
+      "hostKey": "F1",
+      "modifiers": [],
+      "guestKeys": [
+        "F1"
+      ]
+    },
+    {
+      "hostKey": "F2",
+      "modifiers": [],
+      "guestKeys": [
+        "F2"
+      ]
+    },
+    {
+      "hostKey": "F3",
+      "modifiers": [],
+      "guestKeys": [
+        "F3"
+      ]
+    },
+    {
+      "hostKey": "F4",
+      "modifiers": [],
+      "guestKeys": [
+        "F4"
+      ]
+    },
+    {
+      "hostKey": "F5",
+      "modifiers": [],
+      "guestKeys": [
+        "F5"
+      ]
+    },
+    {
+      "hostKey": "F6",
+      "modifiers": [],
+      "guestKeys": [
+        "F6"
+      ]
+    },
+    {
+      "hostKey": "F7",
+      "modifiers": [],
+      "guestKeys": [
+        "F7"
+      ]
+    },
+    {
+      "hostKey": "F8",
+      "modifiers": [],
+      "guestKeys": [
+        "F8"
+      ]
+    },
+    {
+      "hostKey": "F9",
+      "modifiers": [],
+      "guestKeys": [
+        "F9"
+      ]
+    },
+    {
+      "hostKey": "F10",
+      "modifiers": [],
+      "guestKeys": [
+        "F10"
+      ]
+    },
+    {
+      "hostKey": "D0",
+      "modifiers": [],
+      "guestKeys": [
+        "0"
+      ]
+    },
+    {
+      "hostKey": "OemTilde",
+      "modifiers": [],
+      "guestKeys": [
+        "GRAVE"
+      ]
+    },
+    {
+      "hostKey": "OemMinus",
+      "modifiers": [],
+      "guestKeys": [
+        "MINUS"
+      ]
+    },
+    {
+      "hostKey": "OemPlus",
+      "modifiers": [],
+      "guestKeys": [
+        "EQUALS"
+      ]
+    },
+    {
+      "hostKey": "OemPipe",
+      "modifiers": [],
+      "guestKeys": [
+        "BACKSLASH"
+      ]
+    },
+    {
+      "hostKey": "OemOpenBrackets",
+      "modifiers": [],
+      "guestKeys": [
+        "LBRACKET"
+      ]
+    },
+    {
+      "hostKey": "OemCloseBrackets",
+      "modifiers": [],
+      "guestKeys": [
+        "RBRACKET"
+      ]
+    },
+    {
+      "hostKey": "OemSemicolon",
+      "modifiers": [],
+      "guestKeys": [
+        "SEMICOLON"
+      ]
+    },
+    {
+      "hostKey": "OemQuotes",
+      "modifiers": [],
+      "guestKeys": [
+        "QUOTE"
+      ]
+    },
+    {
+      "hostKey": "OemComma",
+      "modifiers": [],
+      "guestKeys": [
+        "COMMA"
+      ]
+    },
+    {
+      "hostKey": "OemPeriod",
+      "modifiers": [],
+      "guestKeys": [
+        "PERIOD"
+      ]
+    },
+    {
+      "hostKey": "OemQuestion",
+      "modifiers": [],
+      "guestKeys": [
+        "SLASH"
+      ]
+    },
+    {
+      "hostKey": "NumPad0",
+      "modifiers": [],
+      "guestKeys": [
+        "NP0"
+      ]
+    },
+    {
+      "hostKey": "NumPad1",
+      "modifiers": [],
+      "guestKeys": [
+        "NP1"
+      ]
+    },
+    {
+      "hostKey": "NumPad2",
+      "modifiers": [],
+      "guestKeys": [
+        "NP2"
+      ]
+    },
+    {
+      "hostKey": "NumPad3",
+      "modifiers": [],
+      "guestKeys": [
+        "NP3"
+      ]
+    },
+    {
+      "hostKey": "NumPad4",
+      "modifiers": [],
+      "guestKeys": [
+        "NP4"
+      ]
+    },
+    {
+      "hostKey": "NumPad5",
+      "modifiers": [],
+      "guestKeys": [
+        "NP5"
+      ]
+    },
+    {
+      "hostKey": "NumPad6",
+      "modifiers": [],
+      "guestKeys": [
+        "NP6"
+      ]
+    },
+    {
+      "hostKey": "NumPad7",
+      "modifiers": [],
+      "guestKeys": [
+        "NP7"
+      ]
+    },
+    {
+      "hostKey": "NumPad8",
+      "modifiers": [],
+      "guestKeys": [
+        "NP8"
+      ]
+    },
+    {
+      "hostKey": "NumPad9",
+      "modifiers": [],
+      "guestKeys": [
+        "NP9"
+      ]
+    },
+    {
+      "hostKey": "Space",
+      "modifiers": [],
+      "guestKeys": [
+        "SPACE"
+      ]
+    },
+    {
+      "hostKey": "Backspace",
+      "modifiers": [],
+      "guestKeys": [
+        "BACKSPACE"
+      ]
+    },
+    {
+      "hostKey": "Tab",
+      "modifiers": [],
+      "guestKeys": [
+        "TAB"
+      ]
+    },
+    {
+      "hostKey": "Enter",
+      "modifiers": [],
+      "guestKeys": [
+        "RETURN"
+      ]
+    },
+    {
+      "hostKey": "Escape",
+      "modifiers": [],
+      "guestKeys": [
+        "ESC"
+      ]
+    },
+    {
+      "hostKey": "Delete",
+      "modifiers": [],
+      "guestKeys": [
+        "DEL"
+      ]
+    },
+    {
+      "hostKey": "Up",
+      "modifiers": [],
+      "guestKeys": [
+        "UP"
+      ]
+    },
+    {
+      "hostKey": "Down",
+      "modifiers": [],
+      "guestKeys": [
+        "DOWN"
+      ]
+    },
+    {
+      "hostKey": "Right",
+      "modifiers": [],
+      "guestKeys": [
+        "RIGHT"
+      ]
+    },
+    {
+      "hostKey": "Left",
+      "modifiers": [],
+      "guestKeys": [
+        "LEFT"
+      ]
+    },
+    {
+      "hostKey": "Insert",
+      "modifiers": [],
+      "guestKeys": [
+        "HELP"
+      ]
+    },
+    {
+      "hostKey": "LeftShift",
+      "modifiers": [],
+      "guestKeys": [
+        "LSHIFT"
+      ]
+    },
+    {
+      "hostKey": "RightShift",
+      "modifiers": [],
+      "guestKeys": [
+        "RSHIFT"
+      ]
+    },
+    {
+      "hostKey": "CapsLock",
+      "modifiers": [],
+      "guestKeys": [
+        "CAPSLOCK"
+      ]
+    },
+    {
+      "hostKey": "LeftCtrl",
+      "modifiers": [],
+      "guestKeys": [
+        "CTRL"
+      ]
+    },
+    {
+      "hostKey": "LeftAlt",
+      "modifiers": [],
+      "guestKeys": [
+        "LALT"
+      ]
+    },
+    {
+      "hostKey": "RightAlt",
+      "modifiers": [],
+      "guestKeys": [
+        "RALT"
+      ]
+    },
+    {
+      "hostKey": "LeftMeta",
+      "modifiers": [],
+      "guestKeys": [
+        "LAMIGA"
+      ]
+    },
+    {
+      "hostKey": "RightMeta",
+      "modifiers": [],
+      "guestKeys": [
+        "RAMIGA"
+      ]
+    },
+    {
+      "hostKey": "RightCtrl",
+      "modifiers": [],
+      "guestKeys": [
+        "CTRL"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "PageUp",
+      "modifiers": [],
+      "guestKeys": [
+        "LAMIGA"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "PageDown",
+      "modifiers": [],
+      "guestKeys": [
+        "RAMIGA"
+      ],
+      "isAlias": true
+    }
+  ]
+}

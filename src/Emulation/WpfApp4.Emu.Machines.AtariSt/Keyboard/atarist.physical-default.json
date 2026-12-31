@@ -1,0 +1,1371 @@
+{
+  "schemaVersion": 1,
+  "machineId": "atarist",
+  "profileId": "physical-default",
+  "displayName": "Atari ST (physical default)",
+  "notes": "Derived directly from AtariStKeyboardMap.cs (IKBD scan codes).",
+  "guestKeys": [
+    {
+      "id": "A",
+      "label": "A",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x1E"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "B",
+      "label": "B",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x30"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "C",
+      "label": "C",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x2E"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "D",
+      "label": "D",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x20"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "E",
+      "label": "E",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x12"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "F",
+      "label": "F",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x21"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "G",
+      "label": "G",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x22"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "H",
+      "label": "H",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x23"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "I",
+      "label": "I",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x17"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "J",
+      "label": "J",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x24"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "K",
+      "label": "K",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x25"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "L",
+      "label": "L",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x26"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "M",
+      "label": "M",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x32"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "N",
+      "label": "N",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x31"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "O",
+      "label": "O",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x18"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "P",
+      "label": "P",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x19"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "Q",
+      "label": "Q",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x10"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "R",
+      "label": "R",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x13"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "S",
+      "label": "S",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x1F"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "T",
+      "label": "T",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x14"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "U",
+      "label": "U",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x16"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "V",
+      "label": "V",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x2F"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "W",
+      "label": "W",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x11"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "X",
+      "label": "X",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x2D"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "Y",
+      "label": "Y",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x15"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "Z",
+      "label": "Z",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x2C"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "0",
+      "label": "0",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x0B"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "1",
+      "label": "1",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x02"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "2",
+      "label": "2",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x03"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "3",
+      "label": "3",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x04"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "4",
+      "label": "4",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x05"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "5",
+      "label": "5",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x06"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "6",
+      "label": "6",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x07"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "7",
+      "label": "7",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x08"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "8",
+      "label": "8",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x09"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "9",
+      "label": "9",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x0A"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "NP0",
+      "label": "KP0",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x70"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "NP1",
+      "label": "KP1",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x6D"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "NP2",
+      "label": "KP2",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x6E"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "NP3",
+      "label": "KP3",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x6F"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "NP4",
+      "label": "KP4",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x6A"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "NP5",
+      "label": "KP5",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x6B"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "NP6",
+      "label": "KP6",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x6C"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "NP7",
+      "label": "KP7",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x67"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "NP8",
+      "label": "KP8",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x68"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "NP9",
+      "label": "KP9",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x69"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "F1",
+      "label": "F1",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x3B"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "F2",
+      "label": "F2",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x3C"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "F3",
+      "label": "F3",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x3D"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "F4",
+      "label": "F4",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x3E"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "F5",
+      "label": "F5",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x3F"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "F6",
+      "label": "F6",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x40"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "F7",
+      "label": "F7",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x41"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "F8",
+      "label": "F8",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x42"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "F9",
+      "label": "F9",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x43"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "F10",
+      "label": "F10",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x44"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "ESC",
+      "label": "Esc",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x01"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "BACKSPACE",
+      "label": "Backspace",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x0E"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "TAB",
+      "label": "Tab",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x0F"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "RETURN",
+      "label": "Return",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x1C"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "CTRL",
+      "label": "Control",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x1D"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "LSHIFT",
+      "label": "Left Shift",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x2A"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "RSHIFT",
+      "label": "Right Shift",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x36"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "ALT",
+      "label": "Alternate",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x38"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "CAPSLOCK",
+      "label": "Caps Lock",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x3A"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "SPACE",
+      "label": "Space",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x39"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "HOME",
+      "label": "Clr/Home",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x47"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "UP",
+      "label": "Up",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x48"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "LEFT",
+      "label": "Left",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x4B"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "RIGHT",
+      "label": "Right",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x4D"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "DOWN",
+      "label": "Down",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x50"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "INSERT",
+      "label": "Insert",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x52"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "DELETE",
+      "label": "Delete",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x53"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "TILDE",
+      "label": "~",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x29"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "MINUS",
+      "label": "-",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x0C"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "EQUALS",
+      "label": "=",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x0D"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "BACKSLASH",
+      "label": "\\",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x2B"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "LBRACKET",
+      "label": "[",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x1A"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "RBRACKET",
+      "label": "]",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x1B"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "SEMICOLON",
+      "label": ";",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x27"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "QUOTE",
+      "label": "'",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x28"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "COMMA",
+      "label": ",",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x33"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "PERIOD",
+      "label": ".",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x34"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    },
+    {
+      "id": "SLASH",
+      "label": "/",
+      "hardware": {
+        "kind": "scancode",
+        "code": "0x35"
+      },
+      "source": "AtariStKeyboardMap.cs"
+    }
+  ],
+  "bindings": [
+    {
+      "hostKey": "A",
+      "modifiers": [],
+      "guestKeys": [
+        "A"
+      ]
+    },
+    {
+      "hostKey": "B",
+      "modifiers": [],
+      "guestKeys": [
+        "B"
+      ]
+    },
+    {
+      "hostKey": "C",
+      "modifiers": [],
+      "guestKeys": [
+        "C"
+      ]
+    },
+    {
+      "hostKey": "D",
+      "modifiers": [],
+      "guestKeys": [
+        "D"
+      ]
+    },
+    {
+      "hostKey": "E",
+      "modifiers": [],
+      "guestKeys": [
+        "E"
+      ]
+    },
+    {
+      "hostKey": "F",
+      "modifiers": [],
+      "guestKeys": [
+        "F"
+      ]
+    },
+    {
+      "hostKey": "G",
+      "modifiers": [],
+      "guestKeys": [
+        "G"
+      ]
+    },
+    {
+      "hostKey": "H",
+      "modifiers": [],
+      "guestKeys": [
+        "H"
+      ]
+    },
+    {
+      "hostKey": "I",
+      "modifiers": [],
+      "guestKeys": [
+        "I"
+      ]
+    },
+    {
+      "hostKey": "J",
+      "modifiers": [],
+      "guestKeys": [
+        "J"
+      ]
+    },
+    {
+      "hostKey": "K",
+      "modifiers": [],
+      "guestKeys": [
+        "K"
+      ]
+    },
+    {
+      "hostKey": "L",
+      "modifiers": [],
+      "guestKeys": [
+        "L"
+      ]
+    },
+    {
+      "hostKey": "M",
+      "modifiers": [],
+      "guestKeys": [
+        "M"
+      ]
+    },
+    {
+      "hostKey": "N",
+      "modifiers": [],
+      "guestKeys": [
+        "N"
+      ]
+    },
+    {
+      "hostKey": "O",
+      "modifiers": [],
+      "guestKeys": [
+        "O"
+      ]
+    },
+    {
+      "hostKey": "P",
+      "modifiers": [],
+      "guestKeys": [
+        "P"
+      ]
+    },
+    {
+      "hostKey": "Q",
+      "modifiers": [],
+      "guestKeys": [
+        "Q"
+      ]
+    },
+    {
+      "hostKey": "R",
+      "modifiers": [],
+      "guestKeys": [
+        "R"
+      ]
+    },
+    {
+      "hostKey": "S",
+      "modifiers": [],
+      "guestKeys": [
+        "S"
+      ]
+    },
+    {
+      "hostKey": "T",
+      "modifiers": [],
+      "guestKeys": [
+        "T"
+      ]
+    },
+    {
+      "hostKey": "U",
+      "modifiers": [],
+      "guestKeys": [
+        "U"
+      ]
+    },
+    {
+      "hostKey": "V",
+      "modifiers": [],
+      "guestKeys": [
+        "V"
+      ]
+    },
+    {
+      "hostKey": "W",
+      "modifiers": [],
+      "guestKeys": [
+        "W"
+      ]
+    },
+    {
+      "hostKey": "X",
+      "modifiers": [],
+      "guestKeys": [
+        "X"
+      ]
+    },
+    {
+      "hostKey": "Y",
+      "modifiers": [],
+      "guestKeys": [
+        "Y"
+      ]
+    },
+    {
+      "hostKey": "Z",
+      "modifiers": [],
+      "guestKeys": [
+        "Z"
+      ]
+    },
+    {
+      "hostKey": "D0",
+      "modifiers": [],
+      "guestKeys": [
+        "0"
+      ]
+    },
+    {
+      "hostKey": "D1",
+      "modifiers": [],
+      "guestKeys": [
+        "1"
+      ]
+    },
+    {
+      "hostKey": "D2",
+      "modifiers": [],
+      "guestKeys": [
+        "2"
+      ]
+    },
+    {
+      "hostKey": "D3",
+      "modifiers": [],
+      "guestKeys": [
+        "3"
+      ]
+    },
+    {
+      "hostKey": "D4",
+      "modifiers": [],
+      "guestKeys": [
+        "4"
+      ]
+    },
+    {
+      "hostKey": "D5",
+      "modifiers": [],
+      "guestKeys": [
+        "5"
+      ]
+    },
+    {
+      "hostKey": "D6",
+      "modifiers": [],
+      "guestKeys": [
+        "6"
+      ]
+    },
+    {
+      "hostKey": "D7",
+      "modifiers": [],
+      "guestKeys": [
+        "7"
+      ]
+    },
+    {
+      "hostKey": "D8",
+      "modifiers": [],
+      "guestKeys": [
+        "8"
+      ]
+    },
+    {
+      "hostKey": "D9",
+      "modifiers": [],
+      "guestKeys": [
+        "9"
+      ]
+    },
+    {
+      "hostKey": "NumPad0",
+      "modifiers": [],
+      "guestKeys": [
+        "NP0"
+      ]
+    },
+    {
+      "hostKey": "NumPad1",
+      "modifiers": [],
+      "guestKeys": [
+        "NP1"
+      ]
+    },
+    {
+      "hostKey": "NumPad2",
+      "modifiers": [],
+      "guestKeys": [
+        "NP2"
+      ]
+    },
+    {
+      "hostKey": "NumPad3",
+      "modifiers": [],
+      "guestKeys": [
+        "NP3"
+      ]
+    },
+    {
+      "hostKey": "NumPad4",
+      "modifiers": [],
+      "guestKeys": [
+        "NP4"
+      ]
+    },
+    {
+      "hostKey": "NumPad5",
+      "modifiers": [],
+      "guestKeys": [
+        "NP5"
+      ]
+    },
+    {
+      "hostKey": "NumPad6",
+      "modifiers": [],
+      "guestKeys": [
+        "NP6"
+      ]
+    },
+    {
+      "hostKey": "NumPad7",
+      "modifiers": [],
+      "guestKeys": [
+        "NP7"
+      ]
+    },
+    {
+      "hostKey": "NumPad8",
+      "modifiers": [],
+      "guestKeys": [
+        "NP8"
+      ]
+    },
+    {
+      "hostKey": "NumPad9",
+      "modifiers": [],
+      "guestKeys": [
+        "NP9"
+      ]
+    },
+    {
+      "hostKey": "F1",
+      "modifiers": [],
+      "guestKeys": [
+        "F1"
+      ]
+    },
+    {
+      "hostKey": "F2",
+      "modifiers": [],
+      "guestKeys": [
+        "F2"
+      ]
+    },
+    {
+      "hostKey": "F3",
+      "modifiers": [],
+      "guestKeys": [
+        "F3"
+      ]
+    },
+    {
+      "hostKey": "F4",
+      "modifiers": [],
+      "guestKeys": [
+        "F4"
+      ]
+    },
+    {
+      "hostKey": "F5",
+      "modifiers": [],
+      "guestKeys": [
+        "F5"
+      ]
+    },
+    {
+      "hostKey": "F6",
+      "modifiers": [],
+      "guestKeys": [
+        "F6"
+      ]
+    },
+    {
+      "hostKey": "F7",
+      "modifiers": [],
+      "guestKeys": [
+        "F7"
+      ]
+    },
+    {
+      "hostKey": "F8",
+      "modifiers": [],
+      "guestKeys": [
+        "F8"
+      ]
+    },
+    {
+      "hostKey": "F9",
+      "modifiers": [],
+      "guestKeys": [
+        "F9"
+      ]
+    },
+    {
+      "hostKey": "F10",
+      "modifiers": [],
+      "guestKeys": [
+        "F10"
+      ]
+    },
+    {
+      "hostKey": "Escape",
+      "modifiers": [],
+      "guestKeys": [
+        "ESC"
+      ]
+    },
+    {
+      "hostKey": "Backspace",
+      "modifiers": [],
+      "guestKeys": [
+        "BACKSPACE"
+      ]
+    },
+    {
+      "hostKey": "Tab",
+      "modifiers": [],
+      "guestKeys": [
+        "TAB"
+      ]
+    },
+    {
+      "hostKey": "Enter",
+      "modifiers": [],
+      "guestKeys": [
+        "RETURN"
+      ]
+    },
+    {
+      "hostKey": "LeftCtrl",
+      "modifiers": [],
+      "guestKeys": [
+        "CTRL"
+      ]
+    },
+    {
+      "hostKey": "LeftShift",
+      "modifiers": [],
+      "guestKeys": [
+        "LSHIFT"
+      ]
+    },
+    {
+      "hostKey": "RightShift",
+      "modifiers": [],
+      "guestKeys": [
+        "RSHIFT"
+      ]
+    },
+    {
+      "hostKey": "LeftAlt",
+      "modifiers": [],
+      "guestKeys": [
+        "ALT"
+      ]
+    },
+    {
+      "hostKey": "CapsLock",
+      "modifiers": [],
+      "guestKeys": [
+        "CAPSLOCK"
+      ]
+    },
+    {
+      "hostKey": "Space",
+      "modifiers": [],
+      "guestKeys": [
+        "SPACE"
+      ]
+    },
+    {
+      "hostKey": "Home",
+      "modifiers": [],
+      "guestKeys": [
+        "HOME"
+      ]
+    },
+    {
+      "hostKey": "Up",
+      "modifiers": [],
+      "guestKeys": [
+        "UP"
+      ]
+    },
+    {
+      "hostKey": "Left",
+      "modifiers": [],
+      "guestKeys": [
+        "LEFT"
+      ]
+    },
+    {
+      "hostKey": "Right",
+      "modifiers": [],
+      "guestKeys": [
+        "RIGHT"
+      ]
+    },
+    {
+      "hostKey": "Down",
+      "modifiers": [],
+      "guestKeys": [
+        "DOWN"
+      ]
+    },
+    {
+      "hostKey": "Insert",
+      "modifiers": [],
+      "guestKeys": [
+        "INSERT"
+      ]
+    },
+    {
+      "hostKey": "Delete",
+      "modifiers": [],
+      "guestKeys": [
+        "DELETE"
+      ]
+    },
+    {
+      "hostKey": "OemTilde",
+      "modifiers": [],
+      "guestKeys": [
+        "TILDE"
+      ]
+    },
+    {
+      "hostKey": "OemMinus",
+      "modifiers": [],
+      "guestKeys": [
+        "MINUS"
+      ]
+    },
+    {
+      "hostKey": "OemPlus",
+      "modifiers": [],
+      "guestKeys": [
+        "EQUALS"
+      ]
+    },
+    {
+      "hostKey": "OemPipe",
+      "modifiers": [],
+      "guestKeys": [
+        "BACKSLASH"
+      ]
+    },
+    {
+      "hostKey": "OemOpenBrackets",
+      "modifiers": [],
+      "guestKeys": [
+        "LBRACKET"
+      ]
+    },
+    {
+      "hostKey": "OemCloseBrackets",
+      "modifiers": [],
+      "guestKeys": [
+        "RBRACKET"
+      ]
+    },
+    {
+      "hostKey": "OemSemicolon",
+      "modifiers": [],
+      "guestKeys": [
+        "SEMICOLON"
+      ]
+    },
+    {
+      "hostKey": "OemQuotes",
+      "modifiers": [],
+      "guestKeys": [
+        "QUOTE"
+      ]
+    },
+    {
+      "hostKey": "OemComma",
+      "modifiers": [],
+      "guestKeys": [
+        "COMMA"
+      ]
+    },
+    {
+      "hostKey": "OemPeriod",
+      "modifiers": [],
+      "guestKeys": [
+        "PERIOD"
+      ]
+    },
+    {
+      "hostKey": "OemQuestion",
+      "modifiers": [],
+      "guestKeys": [
+        "SLASH"
+      ]
+    },
+    {
+      "hostKey": "RightCtrl",
+      "modifiers": [],
+      "guestKeys": [
+        "CTRL"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "RightAlt",
+      "modifiers": [],
+      "guestKeys": [
+        "ALT"
+      ],
+      "isAlias": true
+    }
+  ]
+}
