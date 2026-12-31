@@ -1,0 +1,139 @@
+{
+  "schemaVersion": 1,
+  "machineId": "megadrive",
+  "profileId": "physical-default",
+  "displayName": "Mega Drive (3-button gamepad)",
+  "notes": "Matches MegaDriveGamepad.cs (3-button controller).",
+  "guestKeys": [
+    {
+      "id": "UP",
+      "label": "Up",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "DPAD_UP"
+      },
+      "source": "MegaDriveGamepad.cs"
+    },
+    {
+      "id": "DOWN",
+      "label": "Down",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "DPAD_DOWN"
+      },
+      "source": "MegaDriveGamepad.cs"
+    },
+    {
+      "id": "LEFT",
+      "label": "Left",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "DPAD_LEFT"
+      },
+      "source": "MegaDriveGamepad.cs"
+    },
+    {
+      "id": "RIGHT",
+      "label": "Right",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "DPAD_RIGHT"
+      },
+      "source": "MegaDriveGamepad.cs"
+    },
+    {
+      "id": "A",
+      "label": "A",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "BTN_A"
+      },
+      "source": "MegaDriveGamepad.cs"
+    },
+    {
+      "id": "B",
+      "label": "B",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "BTN_B"
+      },
+      "source": "MegaDriveGamepad.cs"
+    },
+    {
+      "id": "C",
+      "label": "C",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "BTN_C"
+      },
+      "source": "MegaDriveGamepad.cs"
+    },
+    {
+      "id": "START",
+      "label": "Start",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "BTN_START"
+      },
+      "source": "MegaDriveGamepad.cs"
+    }
+  ],
+  "bindings": [
+    {
+      "hostKey": "Up",
+      "modifiers": [],
+      "guestKeys": [
+        "UP"
+      ]
+    },
+    {
+      "hostKey": "Down",
+      "modifiers": [],
+      "guestKeys": [
+        "DOWN"
+      ]
+    },
+    {
+      "hostKey": "Left",
+      "modifiers": [],
+      "guestKeys": [
+        "LEFT"
+      ]
+    },
+    {
+      "hostKey": "Right",
+      "modifiers": [],
+      "guestKeys": [
+        "RIGHT"
+      ]
+    },
+    {
+      "hostKey": "A",
+      "modifiers": [],
+      "guestKeys": [
+        "A"
+      ]
+    },
+    {
+      "hostKey": "S",
+      "modifiers": [],
+      "guestKeys": [
+        "B"
+      ]
+    },
+    {
+      "hostKey": "D",
+      "modifiers": [],
+      "guestKeys": [
+        "C"
+      ]
+    },
+    {
+      "hostKey": "Enter",
+      "modifiers": [],
+      "guestKeys": [
+        "START"
+      ]
+    }
+  ]
+}

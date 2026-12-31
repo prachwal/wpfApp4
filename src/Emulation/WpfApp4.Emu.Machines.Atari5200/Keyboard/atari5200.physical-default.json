@@ -1,0 +1,347 @@
+{
+  "schemaVersion": 1,
+  "machineId": "atari5200",
+  "profileId": "physical-default",
+  "displayName": "Atari 5200 (controller + keypad)",
+  "notes": "Standard Atari 5200 controller profile (D-pad, 2 fire, Start/Pause/Reset, 12-key keypad).",
+  "guestKeys": [
+    {
+      "id": "UP",
+      "label": "Up",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "DPAD_UP"
+      },
+      "source": "Atari5200Bus.cs"
+    },
+    {
+      "id": "DOWN",
+      "label": "Down",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "DPAD_DOWN"
+      },
+      "source": "Atari5200Bus.cs"
+    },
+    {
+      "id": "LEFT",
+      "label": "Left",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "DPAD_LEFT"
+      },
+      "source": "Atari5200Bus.cs"
+    },
+    {
+      "id": "RIGHT",
+      "label": "Right",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "DPAD_RIGHT"
+      },
+      "source": "Atari5200Bus.cs"
+    },
+    {
+      "id": "FIRE1",
+      "label": "Fire 1",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "BTN_FIRE1"
+      },
+      "source": "Atari5200Bus.cs"
+    },
+    {
+      "id": "FIRE2",
+      "label": "Fire 2",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "BTN_FIRE2"
+      },
+      "source": "Atari5200Bus.cs"
+    },
+    {
+      "id": "START",
+      "label": "Start",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "BTN_START"
+      },
+      "source": "Atari5200Bus.cs"
+    },
+    {
+      "id": "PAUSE",
+      "label": "Pause",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "BTN_PAUSE"
+      },
+      "source": "Atari5200Bus.cs"
+    },
+    {
+      "id": "RESET",
+      "label": "Reset",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "BTN_RESET"
+      },
+      "source": "Atari5200Bus.cs"
+    },
+    {
+      "id": "STAR",
+      "label": "*",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "KEY_STAR"
+      },
+      "source": "Atari5200Bus.cs"
+    },
+    {
+      "id": "POUND",
+      "label": "#",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "KEY_POUND"
+      },
+      "source": "Atari5200Bus.cs"
+    },
+    {
+      "id": "KEY_0",
+      "label": "0",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "KEY_0"
+      },
+      "source": "Atari5200Bus.cs"
+    },
+    {
+      "id": "KEY_1",
+      "label": "1",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "KEY_1"
+      },
+      "source": "Atari5200Bus.cs"
+    },
+    {
+      "id": "KEY_2",
+      "label": "2",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "KEY_2"
+      },
+      "source": "Atari5200Bus.cs"
+    },
+    {
+      "id": "KEY_3",
+      "label": "3",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "KEY_3"
+      },
+      "source": "Atari5200Bus.cs"
+    },
+    {
+      "id": "KEY_4",
+      "label": "4",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "KEY_4"
+      },
+      "source": "Atari5200Bus.cs"
+    },
+    {
+      "id": "KEY_5",
+      "label": "5",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "KEY_5"
+      },
+      "source": "Atari5200Bus.cs"
+    },
+    {
+      "id": "KEY_6",
+      "label": "6",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "KEY_6"
+      },
+      "source": "Atari5200Bus.cs"
+    },
+    {
+      "id": "KEY_7",
+      "label": "7",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "KEY_7"
+      },
+      "source": "Atari5200Bus.cs"
+    },
+    {
+      "id": "KEY_8",
+      "label": "8",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "KEY_8"
+      },
+      "source": "Atari5200Bus.cs"
+    },
+    {
+      "id": "KEY_9",
+      "label": "9",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "KEY_9"
+      },
+      "source": "Atari5200Bus.cs"
+    }
+  ],
+  "bindings": [
+    {
+      "hostKey": "Up",
+      "modifiers": [],
+      "guestKeys": [
+        "UP"
+      ]
+    },
+    {
+      "hostKey": "Down",
+      "modifiers": [],
+      "guestKeys": [
+        "DOWN"
+      ]
+    },
+    {
+      "hostKey": "Left",
+      "modifiers": [],
+      "guestKeys": [
+        "LEFT"
+      ]
+    },
+    {
+      "hostKey": "Right",
+      "modifiers": [],
+      "guestKeys": [
+        "RIGHT"
+      ]
+    },
+    {
+      "hostKey": "Z",
+      "modifiers": [],
+      "guestKeys": [
+        "FIRE1"
+      ]
+    },
+    {
+      "hostKey": "X",
+      "modifiers": [],
+      "guestKeys": [
+        "FIRE2"
+      ]
+    },
+    {
+      "hostKey": "Enter",
+      "modifiers": [],
+      "guestKeys": [
+        "START"
+      ]
+    },
+    {
+      "hostKey": "Pause",
+      "modifiers": [],
+      "guestKeys": [
+        "PAUSE"
+      ]
+    },
+    {
+      "hostKey": "F12",
+      "modifiers": [],
+      "guestKeys": [
+        "RESET"
+      ]
+    },
+    {
+      "hostKey": "OemMinus",
+      "modifiers": [],
+      "guestKeys": [
+        "STAR"
+      ]
+    },
+    {
+      "hostKey": "OemPlus",
+      "modifiers": [],
+      "guestKeys": [
+        "POUND"
+      ]
+    },
+    {
+      "hostKey": "D0",
+      "modifiers": [],
+      "guestKeys": [
+        "KEY_0"
+      ]
+    },
+    {
+      "hostKey": "D1",
+      "modifiers": [],
+      "guestKeys": [
+        "KEY_1"
+      ]
+    },
+    {
+      "hostKey": "D2",
+      "modifiers": [],
+      "guestKeys": [
+        "KEY_2"
+      ]
+    },
+    {
+      "hostKey": "D3",
+      "modifiers": [],
+      "guestKeys": [
+        "KEY_3"
+      ]
+    },
+    {
+      "hostKey": "D4",
+      "modifiers": [],
+      "guestKeys": [
+        "KEY_4"
+      ]
+    },
+    {
+      "hostKey": "D5",
+      "modifiers": [],
+      "guestKeys": [
+        "KEY_5"
+      ]
+    },
+    {
+      "hostKey": "D6",
+      "modifiers": [],
+      "guestKeys": [
+        "KEY_6"
+      ]
+    },
+    {
+      "hostKey": "D7",
+      "modifiers": [],
+      "guestKeys": [
+        "KEY_7"
+      ]
+    },
+    {
+      "hostKey": "D8",
+      "modifiers": [],
+      "guestKeys": [
+        "KEY_8"
+      ]
+    },
+    {
+      "hostKey": "D9",
+      "modifiers": [],
+      "guestKeys": [
+        "KEY_9"
+      ]
+    }
+  ]
+}

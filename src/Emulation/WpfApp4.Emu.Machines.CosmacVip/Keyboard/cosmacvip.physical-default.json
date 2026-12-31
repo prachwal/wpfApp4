@@ -1,0 +1,267 @@
+{
+  "schemaVersion": 1,
+  "machineId": "cosmacvip",
+  "profileId": "physical-default",
+  "displayName": "COSMAC VIP (16-key hex keypad)",
+  "notes": "Derived from CosmacVipKeypadAndSound.cs (4x4 hex keypad 0x0..0xF).",
+  "guestKeys": [
+    {
+      "id": "HEX_0",
+      "label": "0",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "0x0"
+      },
+      "source": "CosmacVipKeypadAndSound.cs"
+    },
+    {
+      "id": "HEX_1",
+      "label": "1",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "0x1"
+      },
+      "source": "CosmacVipKeypadAndSound.cs"
+    },
+    {
+      "id": "HEX_2",
+      "label": "2",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "0x2"
+      },
+      "source": "CosmacVipKeypadAndSound.cs"
+    },
+    {
+      "id": "HEX_3",
+      "label": "3",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "0x3"
+      },
+      "source": "CosmacVipKeypadAndSound.cs"
+    },
+    {
+      "id": "HEX_4",
+      "label": "4",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "0x4"
+      },
+      "source": "CosmacVipKeypadAndSound.cs"
+    },
+    {
+      "id": "HEX_5",
+      "label": "5",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "0x5"
+      },
+      "source": "CosmacVipKeypadAndSound.cs"
+    },
+    {
+      "id": "HEX_6",
+      "label": "6",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "0x6"
+      },
+      "source": "CosmacVipKeypadAndSound.cs"
+    },
+    {
+      "id": "HEX_7",
+      "label": "7",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "0x7"
+      },
+      "source": "CosmacVipKeypadAndSound.cs"
+    },
+    {
+      "id": "HEX_8",
+      "label": "8",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "0x8"
+      },
+      "source": "CosmacVipKeypadAndSound.cs"
+    },
+    {
+      "id": "HEX_9",
+      "label": "9",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "0x9"
+      },
+      "source": "CosmacVipKeypadAndSound.cs"
+    },
+    {
+      "id": "HEX_A",
+      "label": "A",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "0xA"
+      },
+      "source": "CosmacVipKeypadAndSound.cs"
+    },
+    {
+      "id": "HEX_B",
+      "label": "B",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "0xB"
+      },
+      "source": "CosmacVipKeypadAndSound.cs"
+    },
+    {
+      "id": "HEX_C",
+      "label": "C",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "0xC"
+      },
+      "source": "CosmacVipKeypadAndSound.cs"
+    },
+    {
+      "id": "HEX_D",
+      "label": "D",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "0xD"
+      },
+      "source": "CosmacVipKeypadAndSound.cs"
+    },
+    {
+      "id": "HEX_E",
+      "label": "E",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "0xE"
+      },
+      "source": "CosmacVipKeypadAndSound.cs"
+    },
+    {
+      "id": "HEX_F",
+      "label": "F",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "0xF"
+      },
+      "source": "CosmacVipKeypadAndSound.cs"
+    }
+  ],
+  "bindings": [
+    {
+      "hostKey": "D0",
+      "modifiers": [],
+      "guestKeys": [
+        "HEX_0"
+      ]
+    },
+    {
+      "hostKey": "D1",
+      "modifiers": [],
+      "guestKeys": [
+        "HEX_1"
+      ]
+    },
+    {
+      "hostKey": "D2",
+      "modifiers": [],
+      "guestKeys": [
+        "HEX_2"
+      ]
+    },
+    {
+      "hostKey": "D3",
+      "modifiers": [],
+      "guestKeys": [
+        "HEX_3"
+      ]
+    },
+    {
+      "hostKey": "D4",
+      "modifiers": [],
+      "guestKeys": [
+        "HEX_4"
+      ]
+    },
+    {
+      "hostKey": "D5",
+      "modifiers": [],
+      "guestKeys": [
+        "HEX_5"
+      ]
+    },
+    {
+      "hostKey": "D6",
+      "modifiers": [],
+      "guestKeys": [
+        "HEX_6"
+      ]
+    },
+    {
+      "hostKey": "D7",
+      "modifiers": [],
+      "guestKeys": [
+        "HEX_7"
+      ]
+    },
+    {
+      "hostKey": "D8",
+      "modifiers": [],
+      "guestKeys": [
+        "HEX_8"
+      ]
+    },
+    {
+      "hostKey": "D9",
+      "modifiers": [],
+      "guestKeys": [
+        "HEX_9"
+      ]
+    },
+    {
+      "hostKey": "A",
+      "modifiers": [],
+      "guestKeys": [
+        "HEX_A"
+      ]
+    },
+    {
+      "hostKey": "B",
+      "modifiers": [],
+      "guestKeys": [
+        "HEX_B"
+      ]
+    },
+    {
+      "hostKey": "C",
+      "modifiers": [],
+      "guestKeys": [
+        "HEX_C"
+      ]
+    },
+    {
+      "hostKey": "D",
+      "modifiers": [],
+      "guestKeys": [
+        "HEX_D"
+      ]
+    },
+    {
+      "hostKey": "E",
+      "modifiers": [],
+      "guestKeys": [
+        "HEX_E"
+      ]
+    },
+    {
+      "hostKey": "F",
+      "modifiers": [],
+      "guestKeys": [
+        "HEX_F"
+      ]
+    }
+  ]
+}

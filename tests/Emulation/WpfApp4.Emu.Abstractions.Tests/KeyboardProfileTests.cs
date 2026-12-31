@@ -50,6 +50,15 @@ public sealed class KeyboardProfileTests
     [InlineData("bbcmicro", "BBC Micro", "WpfApp4.Emu.Machines.BbcMicro")]
     [InlineData("einstein", "Tatung Einstein", "WpfApp4.Emu.Machines.Einstein")]
     [InlineData("oric", "Oric-1/Atmos", "WpfApp4.Emu.Machines.Oric")]
+    [InlineData("sinclairql", "Sinclair QL", "WpfApp4.Emu.Machines.SinclairQl")]
+    [InlineData("c128", "Commodore 128", "WpfApp4.Emu.Machines.C128")]
+    [InlineData("apple1", "Apple I", "WpfApp4.Emu.Machines.Apple1")]
+    [InlineData("apple2", "Apple II", "WpfApp4.Emu.Machines.Apple2")]
+    [InlineData("apple2e", "Apple IIe", "WpfApp4.Emu.Machines.Apple2e")]
+    [InlineData("console1802", "CDP1802 Console", "WpfApp4.Emu.Machines.Console1802")]
+    [InlineData("console6502", "6502 Console", "WpfApp4.Emu.Machines.Console6502")]
+    [InlineData("console68000", "68000 Console", "WpfApp4.Emu.Machines.Console68000")]
+    [InlineData("cpm", "CP/M", "WpfApp4.Emu.Machines.Cpm")]
     public void BatchProfiles_ShouldDeserializeAndValidateWithNoErrors(string machineId, string machineName, string folder)
     {
         var path = Path.GetFullPath(Path.Combine(
@@ -65,6 +74,32 @@ public sealed class KeyboardProfileTests
         Assert.Empty(result.Warnings);
         Assert.Equal(machineId, profile.MachineId);
         Assert.True(profile.GuestKeys.Count >= 35, $"{machineName} has only {profile.GuestKeys.Count} guestKeys — stub profiles are not allowed.");
+    }
+
+    [Theory]
+    [InlineData("cosmacvip", "COSMAC VIP", "WpfApp4.Emu.Machines.CosmacVip", 16)]
+    [InlineData("gameboy", "Game Boy", "WpfApp4.Emu.Machines.GameBoy", 8)]
+    [InlineData("nes", "NES", "WpfApp4.Emu.Machines.Nes", 8)]
+    [InlineData("mastersystem", "Master System", "WpfApp4.Emu.Machines.MasterSystem", 7)]
+    [InlineData("sg1000", "SG-1000", "WpfApp4.Emu.Machines.Sg1000", 6)]
+    [InlineData("megadrive", "Mega Drive", "WpfApp4.Emu.Machines.MegaDrive", 8)]
+    [InlineData("colecovision", "ColecoVision", "WpfApp4.Emu.Machines.ColecoVision", 18)]
+    [InlineData("atari5200", "Atari 5200", "WpfApp4.Emu.Machines.Atari5200", 21)]
+    public void ConsoleGamepadProfiles_ShouldDeserializeAndValidateWithExactButtonCounts(string machineId, string machineName, string folder, int expectedCount)
+    {
+        var path = Path.GetFullPath(Path.Combine(
+            AppContext.BaseDirectory,
+            "..", "..", "..", "..", "..", "..",
+            "src", "Emulation", folder, "Keyboard", $"{machineId}.physical-default.json"));
+        Assert.True(File.Exists(path), $"Missing console profile for {machineName}: {path}");
+
+        var profile = KeyboardProfileSerializer.Deserialize(File.ReadAllText(path));
+        var result = KeyboardProfileSerializer.Validate(profile);
+
+        Assert.True(result.IsValid, $"{machineName} validation failed: {string.Join("; ", result.Errors)}");
+        Assert.Empty(result.Warnings);
+        Assert.Equal(machineId, profile.MachineId);
+        Assert.Equal(expectedCount, profile.GuestKeys.Count);
     }
 
     [Fact]

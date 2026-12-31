@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 1,
+  "machineId": "sg1000",
+  "profileId": "physical-default",
+  "displayName": "SG-1000 (controller)",
+  "notes": "Matches Sg1000EmulatorSession.SetKeyboardButtons (6 buttons).",
+  "guestKeys": [
+    {
+      "id": "UP",
+      "label": "Up",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "DPAD_UP"
+      },
+      "source": "Sg1000EmulatorSession.cs"
+    },
+    {
+      "id": "DOWN",
+      "label": "Down",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "DPAD_DOWN"
+      },
+      "source": "Sg1000EmulatorSession.cs"
+    },
+    {
+      "id": "LEFT",
+      "label": "Left",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "DPAD_LEFT"
+      },
+      "source": "Sg1000EmulatorSession.cs"
+    },
+    {
+      "id": "RIGHT",
+      "label": "Right",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "DPAD_RIGHT"
+      },
+      "source": "Sg1000EmulatorSession.cs"
+    },
+    {
+      "id": "BUTTON1",
+      "label": "Button 1",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "BTN_1"
+      },
+      "source": "Sg1000EmulatorSession.cs"
+    },
+    {
+      "id": "BUTTON2",
+      "label": "Button 2",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "BTN_2"
+      },
+      "source": "Sg1000EmulatorSession.cs"
+    }
+  ],
+  "bindings": [
+    {
+      "hostKey": "Up",
+      "modifiers": [],
+      "guestKeys": [
+        "UP"
+      ]
+    },
+    {
+      "hostKey": "Down",
+      "modifiers": [],
+      "guestKeys": [
+        "DOWN"
+      ]
+    },
+    {
+      "hostKey": "Left",
+      "modifiers": [],
+      "guestKeys": [
+        "LEFT"
+      ]
+    },
+    {
+      "hostKey": "Right",
+      "modifiers": [],
+      "guestKeys": [
+        "RIGHT"
+      ]
+    },
+    {
+      "hostKey": "Z",
+      "modifiers": [],
+      "guestKeys": [
+        "BUTTON1"
+      ]
+    },
+    {
+      "hostKey": "X",
+      "modifiers": [],
+      "guestKeys": [
+        "BUTTON2"
+      ]
+    }
+  ]
+}

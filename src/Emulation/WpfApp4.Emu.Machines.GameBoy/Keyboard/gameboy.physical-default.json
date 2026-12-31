@@ -1,0 +1,139 @@
+{
+  "schemaVersion": 1,
+  "machineId": "gameboy",
+  "profileId": "physical-default",
+  "displayName": "Game Boy (joypad)",
+  "notes": "Standard DMG joypad profile (8 buttons).",
+  "guestKeys": [
+    {
+      "id": "UP",
+      "label": "Up",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "DPAD_UP"
+      },
+      "source": "GameBoyBus.cs"
+    },
+    {
+      "id": "DOWN",
+      "label": "Down",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "DPAD_DOWN"
+      },
+      "source": "GameBoyBus.cs"
+    },
+    {
+      "id": "LEFT",
+      "label": "Left",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "DPAD_LEFT"
+      },
+      "source": "GameBoyBus.cs"
+    },
+    {
+      "id": "RIGHT",
+      "label": "Right",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "DPAD_RIGHT"
+      },
+      "source": "GameBoyBus.cs"
+    },
+    {
+      "id": "A",
+      "label": "A",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "BTN_A"
+      },
+      "source": "GameBoyBus.cs"
+    },
+    {
+      "id": "B",
+      "label": "B",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "BTN_B"
+      },
+      "source": "GameBoyBus.cs"
+    },
+    {
+      "id": "START",
+      "label": "Start",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "BTN_START"
+      },
+      "source": "GameBoyBus.cs"
+    },
+    {
+      "id": "SELECT",
+      "label": "Select",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "BTN_SELECT"
+      },
+      "source": "GameBoyBus.cs"
+    }
+  ],
+  "bindings": [
+    {
+      "hostKey": "Up",
+      "modifiers": [],
+      "guestKeys": [
+        "UP"
+      ]
+    },
+    {
+      "hostKey": "Down",
+      "modifiers": [],
+      "guestKeys": [
+        "DOWN"
+      ]
+    },
+    {
+      "hostKey": "Left",
+      "modifiers": [],
+      "guestKeys": [
+        "LEFT"
+      ]
+    },
+    {
+      "hostKey": "Right",
+      "modifiers": [],
+      "guestKeys": [
+        "RIGHT"
+      ]
+    },
+    {
+      "hostKey": "Z",
+      "modifiers": [],
+      "guestKeys": [
+        "A"
+      ]
+    },
+    {
+      "hostKey": "X",
+      "modifiers": [],
+      "guestKeys": [
+        "B"
+      ]
+    },
+    {
+      "hostKey": "Enter",
+      "modifiers": [],
+      "guestKeys": [
+        "START"
+      ]
+    },
+    {
+      "hostKey": "RightShift",
+      "modifiers": [],
+      "guestKeys": [
+        "SELECT"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,139 @@
+{
+  "schemaVersion": 1,
+  "machineId": "nes",
+  "profileId": "physical-default",
+  "displayName": "NES (controller)",
+  "notes": "Standard NES controller profile (8 buttons).",
+  "guestKeys": [
+    {
+      "id": "UP",
+      "label": "Up",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "DPAD_UP"
+      },
+      "source": "NesBus.cs"
+    },
+    {
+      "id": "DOWN",
+      "label": "Down",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "DPAD_DOWN"
+      },
+      "source": "NesBus.cs"
+    },
+    {
+      "id": "LEFT",
+      "label": "Left",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "DPAD_LEFT"
+      },
+      "source": "NesBus.cs"
+    },
+    {
+      "id": "RIGHT",
+      "label": "Right",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "DPAD_RIGHT"
+      },
+      "source": "NesBus.cs"
+    },
+    {
+      "id": "A",
+      "label": "A",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "BTN_A"
+      },
+      "source": "NesBus.cs"
+    },
+    {
+      "id": "B",
+      "label": "B",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "BTN_B"
+      },
+      "source": "NesBus.cs"
+    },
+    {
+      "id": "START",
+      "label": "Start",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "BTN_START"
+      },
+      "source": "NesBus.cs"
+    },
+    {
+      "id": "SELECT",
+      "label": "Select",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "BTN_SELECT"
+      },
+      "source": "NesBus.cs"
+    }
+  ],
+  "bindings": [
+    {
+      "hostKey": "Up",
+      "modifiers": [],
+      "guestKeys": [
+        "UP"
+      ]
+    },
+    {
+      "hostKey": "Down",
+      "modifiers": [],
+      "guestKeys": [
+        "DOWN"
+      ]
+    },
+    {
+      "hostKey": "Left",
+      "modifiers": [],
+      "guestKeys": [
+        "LEFT"
+      ]
+    },
+    {
+      "hostKey": "Right",
+      "modifiers": [],
+      "guestKeys": [
+        "RIGHT"
+      ]
+    },
+    {
+      "hostKey": "Z",
+      "modifiers": [],
+      "guestKeys": [
+        "A"
+      ]
+    },
+    {
+      "hostKey": "X",
+      "modifiers": [],
+      "guestKeys": [
+        "B"
+      ]
+    },
+    {
+      "hostKey": "Enter",
+      "modifiers": [],
+      "guestKeys": [
+        "START"
+      ]
+    },
+    {
+      "hostKey": "RightShift",
+      "modifiers": [],
+      "guestKeys": [
+        "SELECT"
+      ]
+    }
+  ]
+}

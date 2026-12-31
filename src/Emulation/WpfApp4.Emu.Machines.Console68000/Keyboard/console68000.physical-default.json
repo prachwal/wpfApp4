@@ -1,0 +1,843 @@
+{
+  "schemaVersion": 1,
+  "machineId": "console68000",
+  "profileId": "physical-default",
+  "displayName": "68000 Console (serial ASCII)",
+  "notes": "Serial terminal ASCII input profile.",
+  "guestKeys": [
+    {
+      "id": "A",
+      "label": "A",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x61"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "B",
+      "label": "B",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x62"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "C",
+      "label": "C",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x63"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "D",
+      "label": "D",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x64"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "E",
+      "label": "E",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x65"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "F",
+      "label": "F",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x66"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "G",
+      "label": "G",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x67"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "H",
+      "label": "H",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x68"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "I",
+      "label": "I",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x69"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "J",
+      "label": "J",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x6A"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "K",
+      "label": "K",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x6B"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "L",
+      "label": "L",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x6C"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "M",
+      "label": "M",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x6D"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "N",
+      "label": "N",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x6E"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "O",
+      "label": "O",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x6F"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "P",
+      "label": "P",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x70"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "Q",
+      "label": "Q",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x71"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "R",
+      "label": "R",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x72"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "S",
+      "label": "S",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x73"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "T",
+      "label": "T",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x74"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "U",
+      "label": "U",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x75"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "V",
+      "label": "V",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x76"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "W",
+      "label": "W",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x77"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "X",
+      "label": "X",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x78"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "Y",
+      "label": "Y",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x79"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "Z",
+      "label": "Z",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x7A"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "0",
+      "label": "0",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x30"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "1",
+      "label": "1",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x31"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "2",
+      "label": "2",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x32"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "3",
+      "label": "3",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x33"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "4",
+      "label": "4",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x34"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "5",
+      "label": "5",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x35"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "6",
+      "label": "6",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x36"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "7",
+      "label": "7",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x37"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "8",
+      "label": "8",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x38"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "9",
+      "label": "9",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x39"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "SPACE",
+      "label": "Space",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x20"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "RETURN",
+      "label": "CR",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x0D"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "BACKSPACE",
+      "label": "BS",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x08"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "TAB",
+      "label": "TAB",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x09"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "ESC",
+      "label": "ESC",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x1B"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "MINUS",
+      "label": "-",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x2D"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "EQUALS",
+      "label": "=",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x3D"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "LBRACKET",
+      "label": "[",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x5B"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "RBRACKET",
+      "label": "]",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x5D"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "BACKSLASH",
+      "label": "\\",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x5C"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "SEMICOLON",
+      "label": ";",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x3B"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "QUOTE",
+      "label": "'",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x27"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "COMMA",
+      "label": ",",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x2C"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "PERIOD",
+      "label": ".",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x2E"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "SLASH",
+      "label": "/",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x2F"
+      },
+      "source": "Console68000Bus.cs"
+    },
+    {
+      "id": "GRAVE",
+      "label": "`",
+      "hardware": {
+        "kind": "protocol",
+        "code": "0x60"
+      },
+      "source": "Console68000Bus.cs"
+    }
+  ],
+  "bindings": [
+    {
+      "hostKey": "A",
+      "modifiers": [],
+      "guestKeys": [
+        "A"
+      ]
+    },
+    {
+      "hostKey": "B",
+      "modifiers": [],
+      "guestKeys": [
+        "B"
+      ]
+    },
+    {
+      "hostKey": "C",
+      "modifiers": [],
+      "guestKeys": [
+        "C"
+      ]
+    },
+    {
+      "hostKey": "D",
+      "modifiers": [],
+      "guestKeys": [
+        "D"
+      ]
+    },
+    {
+      "hostKey": "E",
+      "modifiers": [],
+      "guestKeys": [
+        "E"
+      ]
+    },
+    {
+      "hostKey": "F",
+      "modifiers": [],
+      "guestKeys": [
+        "F"
+      ]
+    },
+    {
+      "hostKey": "G",
+      "modifiers": [],
+      "guestKeys": [
+        "G"
+      ]
+    },
+    {
+      "hostKey": "H",
+      "modifiers": [],
+      "guestKeys": [
+        "H"
+      ]
+    },
+    {
+      "hostKey": "I",
+      "modifiers": [],
+      "guestKeys": [
+        "I"
+      ]
+    },
+    {
+      "hostKey": "J",
+      "modifiers": [],
+      "guestKeys": [
+        "J"
+      ]
+    },
+    {
+      "hostKey": "K",
+      "modifiers": [],
+      "guestKeys": [
+        "K"
+      ]
+    },
+    {
+      "hostKey": "L",
+      "modifiers": [],
+      "guestKeys": [
+        "L"
+      ]
+    },
+    {
+      "hostKey": "M",
+      "modifiers": [],
+      "guestKeys": [
+        "M"
+      ]
+    },
+    {
+      "hostKey": "N",
+      "modifiers": [],
+      "guestKeys": [
+        "N"
+      ]
+    },
+    {
+      "hostKey": "O",
+      "modifiers": [],
+      "guestKeys": [
+        "O"
+      ]
+    },
+    {
+      "hostKey": "P",
+      "modifiers": [],
+      "guestKeys": [
+        "P"
+      ]
+    },
+    {
+      "hostKey": "Q",
+      "modifiers": [],
+      "guestKeys": [
+        "Q"
+      ]
+    },
+    {
+      "hostKey": "R",
+      "modifiers": [],
+      "guestKeys": [
+        "R"
+      ]
+    },
+    {
+      "hostKey": "S",
+      "modifiers": [],
+      "guestKeys": [
+        "S"
+      ]
+    },
+    {
+      "hostKey": "T",
+      "modifiers": [],
+      "guestKeys": [
+        "T"
+      ]
+    },
+    {
+      "hostKey": "U",
+      "modifiers": [],
+      "guestKeys": [
+        "U"
+      ]
+    },
+    {
+      "hostKey": "V",
+      "modifiers": [],
+      "guestKeys": [
+        "V"
+      ]
+    },
+    {
+      "hostKey": "W",
+      "modifiers": [],
+      "guestKeys": [
+        "W"
+      ]
+    },
+    {
+      "hostKey": "X",
+      "modifiers": [],
+      "guestKeys": [
+        "X"
+      ]
+    },
+    {
+      "hostKey": "Y",
+      "modifiers": [],
+      "guestKeys": [
+        "Y"
+      ]
+    },
+    {
+      "hostKey": "Z",
+      "modifiers": [],
+      "guestKeys": [
+        "Z"
+      ]
+    },
+    {
+      "hostKey": "D0",
+      "modifiers": [],
+      "guestKeys": [
+        "0"
+      ]
+    },
+    {
+      "hostKey": "D1",
+      "modifiers": [],
+      "guestKeys": [
+        "1"
+      ]
+    },
+    {
+      "hostKey": "D2",
+      "modifiers": [],
+      "guestKeys": [
+        "2"
+      ]
+    },
+    {
+      "hostKey": "D3",
+      "modifiers": [],
+      "guestKeys": [
+        "3"
+      ]
+    },
+    {
+      "hostKey": "D4",
+      "modifiers": [],
+      "guestKeys": [
+        "4"
+      ]
+    },
+    {
+      "hostKey": "D5",
+      "modifiers": [],
+      "guestKeys": [
+        "5"
+      ]
+    },
+    {
+      "hostKey": "D6",
+      "modifiers": [],
+      "guestKeys": [
+        "6"
+      ]
+    },
+    {
+      "hostKey": "D7",
+      "modifiers": [],
+      "guestKeys": [
+        "7"
+      ]
+    },
+    {
+      "hostKey": "D8",
+      "modifiers": [],
+      "guestKeys": [
+        "8"
+      ]
+    },
+    {
+      "hostKey": "D9",
+      "modifiers": [],
+      "guestKeys": [
+        "9"
+      ]
+    },
+    {
+      "hostKey": "Space",
+      "modifiers": [],
+      "guestKeys": [
+        "SPACE"
+      ]
+    },
+    {
+      "hostKey": "Enter",
+      "modifiers": [],
+      "guestKeys": [
+        "RETURN"
+      ]
+    },
+    {
+      "hostKey": "Backspace",
+      "modifiers": [],
+      "guestKeys": [
+        "BACKSPACE"
+      ]
+    },
+    {
+      "hostKey": "Tab",
+      "modifiers": [],
+      "guestKeys": [
+        "TAB"
+      ]
+    },
+    {
+      "hostKey": "Escape",
+      "modifiers": [],
+      "guestKeys": [
+        "ESC"
+      ]
+    },
+    {
+      "hostKey": "OemMinus",
+      "modifiers": [],
+      "guestKeys": [
+        "MINUS"
+      ]
+    },
+    {
+      "hostKey": "OemPlus",
+      "modifiers": [],
+      "guestKeys": [
+        "EQUALS"
+      ]
+    },
+    {
+      "hostKey": "OemOpenBrackets",
+      "modifiers": [],
+      "guestKeys": [
+        "LBRACKET"
+      ]
+    },
+    {
+      "hostKey": "OemCloseBrackets",
+      "modifiers": [],
+      "guestKeys": [
+        "RBRACKET"
+      ]
+    },
+    {
+      "hostKey": "OemPipe",
+      "modifiers": [],
+      "guestKeys": [
+        "BACKSLASH"
+      ]
+    },
+    {
+      "hostKey": "OemSemicolon",
+      "modifiers": [],
+      "guestKeys": [
+        "SEMICOLON"
+      ]
+    },
+    {
+      "hostKey": "OemQuotes",
+      "modifiers": [],
+      "guestKeys": [
+        "QUOTE"
+      ]
+    },
+    {
+      "hostKey": "OemComma",
+      "modifiers": [],
+      "guestKeys": [
+        "COMMA"
+      ]
+    },
+    {
+      "hostKey": "OemPeriod",
+      "modifiers": [],
+      "guestKeys": [
+        "PERIOD"
+      ]
+    },
+    {
+      "hostKey": "OemQuestion",
+      "modifiers": [],
+      "guestKeys": [
+        "SLASH"
+      ]
+    },
+    {
+      "hostKey": "OemTilde",
+      "modifiers": [],
+      "guestKeys": [
+        "GRAVE"
+      ]
+    }
+  ]
+}

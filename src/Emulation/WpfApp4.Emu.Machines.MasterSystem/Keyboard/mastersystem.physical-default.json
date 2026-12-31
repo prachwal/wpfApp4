@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 1,
+  "machineId": "mastersystem",
+  "profileId": "physical-default",
+  "displayName": "Master System / Game Gear (controller)",
+  "notes": "Standard SMS/GG controller profile (7 buttons).",
+  "guestKeys": [
+    {
+      "id": "UP",
+      "label": "Up",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "DPAD_UP"
+      },
+      "source": "SmsBus.cs"
+    },
+    {
+      "id": "DOWN",
+      "label": "Down",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "DPAD_DOWN"
+      },
+      "source": "SmsBus.cs"
+    },
+    {
+      "id": "LEFT",
+      "label": "Left",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "DPAD_LEFT"
+      },
+      "source": "SmsBus.cs"
+    },
+    {
+      "id": "RIGHT",
+      "label": "Right",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "DPAD_RIGHT"
+      },
+      "source": "SmsBus.cs"
+    },
+    {
+      "id": "BUTTON1",
+      "label": "Button 1",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "BTN_1"
+      },
+      "source": "SmsBus.cs"
+    },
+    {
+      "id": "BUTTON2",
+      "label": "Button 2",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "BTN_2"
+      },
+      "source": "SmsBus.cs"
+    },
+    {
+      "id": "PAUSE",
+      "label": "Pause/Start",
+      "hardware": {
+        "kind": "gamepad",
+        "code": "BTN_PAUSE"
+      },
+      "source": "SmsBus.cs"
+    }
+  ],
+  "bindings": [
+    {
+      "hostKey": "Up",
+      "modifiers": [],
+      "guestKeys": [
+        "UP"
+      ]
+    },
+    {
+      "hostKey": "Down",
+      "modifiers": [],
+      "guestKeys": [
+        "DOWN"
+      ]
+    },
+    {
+      "hostKey": "Left",
+      "modifiers": [],
+      "guestKeys": [
+        "LEFT"
+      ]
+    },
+    {
+      "hostKey": "Right",
+      "modifiers": [],
+      "guestKeys": [
+        "RIGHT"
+      ]
+    },
+    {
+      "hostKey": "Z",
+      "modifiers": [],
+      "guestKeys": [
+        "BUTTON1"
+      ]
+    },
+    {
+      "hostKey": "X",
+      "modifiers": [],
+      "guestKeys": [
+        "BUTTON2"
+      ]
+    },
+    {
+      "hostKey": "Enter",
+      "modifiers": [],
+      "guestKeys": [
+        "PAUSE"
+      ]
+    }
+  ]
+}
