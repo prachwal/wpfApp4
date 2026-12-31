@@ -35,6 +35,38 @@ public sealed class Cpu80286PerformanceTests(ITestOutputHelper output)
         Assert.Equal(0, allocated);
     }
 
+    [Fact]
+    public void StepBatch_LoopOfAluOps_ShouldAllocateNothingAndReportThroughput()
+    {
+        var bus = new FlatBus();
+        // F000:0000: INC AX; ADD BX,AX; JMP short 0
+        byte[] program = [0x40, 0x01, 0xC3, 0xEB, 0xFB];
+        for (var index = 0; index < program.Length; index++) bus.Memory[0xF0000 + index] = program[index];
+        var cpu = new Cpu80286(bus, new NullPorts());
+        cpu.SetRegister("CS", 0xF000);
+        cpu.SetRegister("IP", 0);
+
+        cpu.StepBatch(10_000, out _);
+
+        const int targetCycles = 5_000_000;
+        var bestTicks = long.MaxValue;
+        var bestAlloc = long.MaxValue;
+        for (var pass = 0; pass < 3; pass++)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var start = Stopwatch.GetTimestamp();
+            cpu.StepBatch(targetCycles, out _);
+            var elapsed = Stopwatch.GetTimestamp() - start;
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            if (elapsed < bestTicks) bestTicks = elapsed;
+            if (allocated < bestAlloc) bestAlloc = allocated;
+        }
+
+        var ms = bestTicks * 1000d / Stopwatch.Frequency;
+        output.WriteLine($"80286 StepBatch best of 3: {ms:F1} ms / {targetCycles:N0} cykli ({targetCycles / (ms / 1000d) / 1e6:F2} M cyc/s), alokacje {bestAlloc} B");
+        Assert.Equal(0, bestAlloc);
+    }
+
     private sealed class FlatBus : IBus
     {
         public readonly byte[] Memory = new byte[0x110000];
