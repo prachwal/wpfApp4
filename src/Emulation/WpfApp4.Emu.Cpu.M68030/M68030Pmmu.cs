@@ -35,6 +35,13 @@ public sealed class M68030Pmmu
 
     private readonly AtcEntry[] _atc = new AtcEntry[AtcSize];
     private readonly int[] _ti = new int[4];
+    private uint _lastLogicalPage;
+    private uint _lastPhysicalPage;
+    private uint _lastPageMask;
+    private byte _lastFc;
+    private bool _lastWriteProtected;
+    private bool _lastModified;
+    private bool _lastValid;
 
     public uint Tc { get; set; }
     public ulong Srp { get; set; }
@@ -58,12 +65,14 @@ public sealed class M68030Pmmu
 
     public void FlushAll()
     {
+        _lastValid = false;
         for (var i = 0; i < AtcSize; i++)
             _atc[i].Valid = false;
     }
 
     public void Flush(uint logicalAddress, byte fc, byte fcMask, bool matchAddress)
     {
+        _lastValid = false;
         if (!matchAddress && fcMask == 0)
         {
             FlushAll();
@@ -126,9 +135,23 @@ public sealed class M68030Pmmu
         return true;
     }
 
+    // perf-reviewed 2026-12-31 (M68k30-01): 1-entry ATC fast-path before TT/page-mask/ATC index lookup; invalidated in FlushAll/Flush.
     public uint Translate(uint logicalAddress, M68kFunctionCode fc, bool isWrite, Func<uint, uint> readLong, Action<uint, uint>? writeLong, out bool fault)
     {
         fault = false;
+        var fcByte = (byte)fc;
+        if (_lastValid && Enabled && ((Tt0 | Tt1) & 0x8000u) == 0
+            && (logicalAddress & _lastPageMask) == _lastLogicalPage
+            && _lastFc == fcByte)
+        {
+            if (isWrite && _lastWriteProtected)
+            {
+                fault = true;
+                return 0;
+            }
+            if (!isWrite || _lastModified)
+                return _lastPhysicalPage | (logicalAddress & ~_lastPageMask);
+        }
         if (TryTransparentTranslate(logicalAddress, fc, isWrite, out var ttWpFault))
         {
             if (ttWpFault) { fault = true; return 0; }
@@ -147,7 +170,6 @@ public sealed class M68030Pmmu
 
         var pageMask = ~((1u << ps) - 1u);
         var logicalPage = logicalAddress & pageMask;
-        var fcByte = (byte)fc;
         var atcIndex = (int)(((logicalPage >> ps) ^ fcByte) & (AtcSize - 1));
 
         ref var entry = ref _atc[atcIndex];
@@ -160,6 +182,13 @@ public sealed class M68030Pmmu
             }
             if (isWrite && !entry.Modified)
                 entry.Modified = true;
+            _lastLogicalPage = logicalPage;
+            _lastPhysicalPage = entry.PhysicalPage;
+            _lastPageMask = pageMask;
+            _lastFc = fcByte;
+            _lastWriteProtected = entry.WriteProtected;
+            _lastModified = entry.Modified;
+            _lastValid = true;
             return entry.PhysicalPage | (logicalAddress & ~pageMask);
         }
 
