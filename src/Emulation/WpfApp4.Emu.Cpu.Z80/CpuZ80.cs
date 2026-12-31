@@ -9,7 +9,7 @@ using IPortBus = WpfApp4.Emu.Abstractions.IPortBus;
 namespace WpfApp4.Emu.Cpu.Z80;
 
 // perf-reviewed 2026-12-02: Z80 +61% (commit 80f5d4f, perf: optimize Z80 ...).
-public sealed class CpuZ80 : IDebuggableCpu, IInterruptible, IMemoryBus, CycleEngine.IPortBus
+public sealed class CpuZ80 : IDebuggableCpu, IInterruptible, IMemoryBus, CycleEngine.IPortBus, ICpuBatchRunner
 {
     private static readonly JsonSerializerOptions SnapshotOptions = new() { IncludeFields = true };
     private readonly IBus _bus;
@@ -87,6 +87,23 @@ public sealed class CpuZ80 : IDebuggableCpu, IInterruptible, IMemoryBus, CycleEn
         if (_core.Jammed) return new CpuStepResult(0, true);
         int cycles = _core.StepInstruction();
         return new CpuStepResult(cycles, _core.Halted);
+    }
+
+    // perf-reviewed 2026-12-31: ICpuBatchRunner.StepBatch runs Z80Core.StepInstruction() in a tight loop when batchDevices is enabled.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public int StepBatch(int maxCycles, out bool halted)
+    {
+        var cycles = 0;
+        var core = _core;
+        while (cycles < maxCycles && !core.Jammed)
+        {
+            var stepCycles = core.StepInstruction();
+            if (stepCycles <= 0) break;
+            cycles += stepCycles;
+            if (core.Halted) break;
+        }
+        halted = core.Halted || core.Jammed;
+        return cycles;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
