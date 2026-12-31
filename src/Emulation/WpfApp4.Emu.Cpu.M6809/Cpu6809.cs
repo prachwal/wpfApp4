@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
@@ -5,7 +6,7 @@ using WpfApp4.Emu.Abstractions.Debugging;
 namespace WpfApp4.Emu.Cpu.M6809;
 
 /// <summary>Instruction-level MC6809 core. Bus accesses are visible; individual bus phases are not.</summary>
-public sealed partial class Cpu6809 : IDebuggableCpu, IInterruptible, ICpuInstructionSlice
+public sealed partial class Cpu6809 : IDebuggableCpu, IInterruptible, ICpuInstructionSlice, ICpuBatchRunner
 {
     private const byte E = 0x80, F = 0x40, H = 0x20, I = 0x10, N = 0x08, Z = 0x04, V = 0x02, C = 0x01;
     private readonly IBus _bus;
@@ -46,6 +47,7 @@ public sealed partial class Cpu6809 : IDebuggableCpu, IInterruptible, ICpuInstru
 
     public CpuStepResult Step() => StepSlice();
 
+    // perf-reviewed 2026-12-31: removed per-instruction UpdateRegisters() (Registers getter updates lazily) + added ICpuBatchRunner.StepBatch.
     public CpuStepResult StepSlice()
     {
         var cycles = ServiceInterrupt();
@@ -62,8 +64,36 @@ public sealed partial class Cpu6809 : IDebuggableCpu, IInterruptible, ICpuInstru
             }
         }
         _totalCycles += cycles;
-        UpdateRegisters();
         return new CpuStepResult(cycles, false);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public int StepBatch(int maxCycles, out bool halted)
+    {
+        var cycles = 0;
+        long batchTotal = 0;
+        while (cycles < maxCycles)
+        {
+            var stepCycles = ServiceInterrupt();
+            if (stepCycles == 0)
+            {
+                if (_cwai)
+                    stepCycles = 1;
+                else if (_sync && !_irq && !_firq && !_nmiPending)
+                    stepCycles = 1;
+                else
+                {
+                    _sync = false;
+                    stepCycles = Execute(Fetch8());
+                }
+            }
+            if (stepCycles <= 0) break;
+            batchTotal += stepCycles;
+            cycles += stepCycles;
+        }
+        _totalCycles += batchTotal;
+        halted = false;
+        return cycles;
     }
 
     public long GetRegister(string name) => name.ToUpperInvariant() switch
