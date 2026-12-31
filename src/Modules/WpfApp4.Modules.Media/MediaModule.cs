@@ -37,8 +37,9 @@ public sealed class MediaModule : IAppModule
 
     private static void RegisterDiscoveredFormats(IServiceCollection services)
     {
-        // Touch the referenced media assemblies so their IMediaFormat implementations are loaded
-        // and auto-discovered without maintaining a manual list per format.
+        // Load into the module's own AssemblyLoadContext so transitive dependencies (e.g. WpfApp4.Emu.Machines.Amiga)
+        // resolve from the module directory instead of failing in AssemblyLoadContext.Default.
+        AssemblyLoadContext loadContext = AssemblyLoadContext.GetLoadContext(typeof(MediaModule).Assembly) ?? AssemblyLoadContext.Default;
         string? moduleDir = Path.GetDirectoryName(typeof(MediaModule).Assembly.Location);
         if (!string.IsNullOrWhiteSpace(moduleDir) && Directory.Exists(moduleDir))
         {
@@ -46,7 +47,7 @@ public sealed class MediaModule : IAppModule
             {
                 try
                 {
-                    _ = AssemblyLoadContext.Default.LoadFromAssemblyPath(dllPath);
+                    _ = loadContext.LoadFromAssemblyPath(dllPath);
                 }
                 catch (Exception ex) when (ex is IOException or BadImageFormatException or FileLoadException)
                 {
