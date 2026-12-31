@@ -1292,6 +1292,30 @@ public sealed partial class Cpu80286 : IDebuggableCpu, IInterruptible, IPicInter
         }
 
     dispatch:
+        if (!_exactTimingEnabled && !_instructionHadPrefix)
+        {
+            switch (opcode)
+            {
+                case 0x90: // NOP
+                    LastStepCycles = 3;
+                    TotalCycles += 3;
+                    return;
+                case 0xEB: // JMP rel8
+                {
+                    var rel = (sbyte)ReadImm8();
+                    var target = unchecked((ushort)(_state.IP + rel));
+                    if (!_state.ProtectedModeEnabled || target <= _state.CsCache.Limit)
+                    {
+                        _state.IP = target;
+                        LastStepCycles = 7;
+                        TotalCycles += 7;
+                        return;
+                    }
+                    _state.IP = unchecked((ushort)(_state.IP - 1));
+                    break;
+                }
+            }
+        }
         try
         {
             if (!Opcodes.TryResolve(opcode, out var handler)) RaiseUndefinedOpcode();
