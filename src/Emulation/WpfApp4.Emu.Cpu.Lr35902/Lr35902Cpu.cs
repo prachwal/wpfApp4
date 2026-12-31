@@ -1,11 +1,12 @@
 using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
 
 namespace WpfApp4.Emu.Cpu.Lr35902;
 
 /// <summary>Sharp LR35902 (DMG) instruction core. Cycle counts are T-cycles; bus accesses occur in instruction order.</summary>
-public sealed class Lr35902Cpu : IDebuggableCpu
+public sealed class Lr35902Cpu : IDebuggableCpu, ICpuBatchRunner
 {
     private const byte Z = 0x80, N = 0x40, H = 0x20, C = 0x10;
     private const int SnapshotVersion = 1;
@@ -109,6 +110,22 @@ public sealed class Lr35902Cpu : IDebuggableCpu
         _f &= 0xF0;
         if (_imeDelay > 0 && --_imeDelay == 0) _ime = true;
         return Count(cycles, Halted);
+    }
+
+    // perf-reviewed 2026-12-31: ICpuBatchRunner.StepBatch skips per-step Machine.cs dispatch when batchDevices is enabled.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public int StepBatch(int maxCycles, out bool halted)
+    {
+        var cycles = 0;
+        while (cycles < maxCycles)
+        {
+            var step = Step();
+            if (step.Cycles <= 0) break;
+            cycles += step.Cycles;
+            if (step.Halted) break;
+        }
+        halted = Halted;
+        return cycles;
     }
 
     private CpuStepResult ServiceInterrupt(byte pending)
