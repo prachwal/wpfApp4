@@ -1300,6 +1300,27 @@ public sealed partial class Cpu80286 : IDebuggableCpu, IInterruptible, IPicInter
                     LastStepCycles = 3;
                     TotalCycles += 3;
                     return;
+                case >= 0x40 and <= 0x47: // INC reg16
+                {
+                    var reg = opcode & 7;
+                    SetReg16(reg, Inc16(GetReg16(reg)));
+                    LastStepCycles = 2;
+                    TotalCycles += 2;
+                    return;
+                }
+                case >= 0x48 and <= 0x4F: // DEC reg16
+                {
+                    var reg = opcode & 7;
+                    SetReg16(reg, Dec16(GetReg16(reg)));
+                    LastStepCycles = 2;
+                    TotalCycles += 2;
+                    return;
+                }
+                case >= 0xB8 and <= 0xBF: // MOV reg16,imm16
+                    SetReg16(opcode & 7, ReadImm16());
+                    LastStepCycles = 2;
+                    TotalCycles += 2;
+                    return;
                 case 0xEB: // JMP rel8
                 {
                     var rel = (sbyte)ReadImm8();
