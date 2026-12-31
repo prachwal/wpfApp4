@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace WpfApp4.Emu.Cpu.I80386;
 
@@ -887,7 +888,7 @@ public sealed partial class Cpu80386
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool ExecuteFastCore(in DecodedInsn insn, ref uint nextEip, ref int insnCycles)
     {
-        var gpr = State.Gpr;
+        ref var gprRef = ref MemoryMarshal.GetArrayDataReference(State.Gpr);
         switch ((FastOp)insn.ExecKind)
         {
             case FastOp.Nop:
@@ -897,20 +898,26 @@ public sealed partial class Cpu80386
                 WriteRegister(insn.Reg, 8, insn.Imm);
                 return true;
             case FastOp.MovRegImm16:
-                gpr[insn.Reg] = (gpr[insn.Reg] & 0xFFFF0000u) | (ushort)insn.Imm;
+            {
+                ref var r = ref Unsafe.Add(ref gprRef, insn.Reg);
+                r = (r & 0xFFFF0000u) | (ushort)insn.Imm;
                 return true;
+            }
             case FastOp.MovRegImm32:
-                gpr[insn.Reg] = insn.Imm;
+                Unsafe.Add(ref gprRef, insn.Reg) = insn.Imm;
                 return true;
 
             case FastOp.MovRegReg8:
                 WriteRegister(insn.Reg, 8, ReadRegister(insn.RmOrBase, 8));
                 return true;
             case FastOp.MovRegReg16:
-                gpr[insn.Reg] = (gpr[insn.Reg] & 0xFFFF0000u) | (ushort)gpr[insn.RmOrBase];
+            {
+                ref var r = ref Unsafe.Add(ref gprRef, insn.Reg);
+                r = (r & 0xFFFF0000u) | (ushort)Unsafe.Add(ref gprRef, insn.RmOrBase);
                 return true;
+            }
             case FastOp.MovRegReg32:
-                gpr[insn.Reg] = gpr[insn.RmOrBase];
+                Unsafe.Add(ref gprRef, insn.Reg) = Unsafe.Add(ref gprRef, insn.RmOrBase);
                 return true;
 
             case FastOp.MovRegMem8:
@@ -924,24 +931,191 @@ public sealed partial class Cpu80386
             {
                 var v = ReadFastMem(in insn, 16, out var ok);
                 if (!ok) return false;
-                gpr[insn.Reg] = (gpr[insn.Reg] & 0xFFFF0000u) | (ushort)v;
+                ref var r = ref Unsafe.Add(ref gprRef, insn.Reg);
+                r = (r & 0xFFFF0000u) | (ushort)v;
                 return true;
             }
             case FastOp.MovRegMem32:
             {
                 var v = ReadFastMem(in insn, 32, out var ok);
                 if (!ok) return false;
-                gpr[insn.Reg] = v;
+                Unsafe.Add(ref gprRef, insn.Reg) = v;
                 return true;
             }
 
             case FastOp.MovMemReg8:
                 return WriteFastMem(in insn, 8, ReadRegister(insn.Reg, 8));
             case FastOp.MovMemReg16:
-                return WriteFastMem(in insn, 16, (ushort)gpr[insn.Reg]);
+                return WriteFastMem(in insn, 16, (ushort)Unsafe.Add(ref gprRef, insn.Reg));
             case FastOp.MovMemReg32:
-                return WriteFastMem(in insn, 32, gpr[insn.Reg]);
+                return WriteFastMem(in insn, 32, Unsafe.Add(ref gprRef, insn.Reg));
 
+            case FastOp.AluRegReg16:
+            {
+                var aluOp = insn.Aux & 0x0F;
+                ref var r = ref Unsafe.Add(ref gprRef, insn.Reg);
+                var res = Alu(aluOp == 8 ? 4 : aluOp, (ushort)r, (ushort)Unsafe.Add(ref gprRef, insn.RmOrBase), 16);
+                if (aluOp < 7) r = (r & 0xFFFF0000u) | (ushort)res;
+                return true;
+            }
+            case FastOp.AluRegReg32:
+            {
+                var aluOp = insn.Aux & 0x0F;
+                ref var r = ref Unsafe.Add(ref gprRef, insn.Reg);
+                var left = r;
+                var right = Unsafe.Add(ref gprRef, insn.RmOrBase);
+                if (aluOp == 0)
+                {
+                    var sum = unchecked(left + right);
+                    r = sum;
+                    State.SetLazyAdd(left, right, sum, 0);
+                    return true;
+                }
+                if (aluOp is 5 or 7)
+                {
+                    var diff = unchecked(left - right);
+                    if (aluOp == 5) r = diff;
+                    State.SetLazySub(left, right, diff, 0);
+                    return true;
+                }
+                var res = Alu(aluOp == 8 ? 4 : aluOp, left, right, 32);
+                if (aluOp < 7) r = res;
+                return true;
+            }
+
+            case FastOp.AluRegImm16:
+            {
+                var aluOp = insn.Aux & 0x0F;
+                ref var r = ref Unsafe.Add(ref gprRef, insn.Reg);
+                var res = Alu(aluOp == 8 ? 4 : aluOp, (ushort)r, insn.Imm, 16);
+                if (aluOp < 7) r = (r & 0xFFFF0000u) | (ushort)res;
+                return true;
+            }
+            case FastOp.AluRegImm32:
+            {
+                var aluOp = insn.Aux & 0x0F;
+                ref var r = ref Unsafe.Add(ref gprRef, insn.Reg);
+                var res = Alu(aluOp == 8 ? 4 : aluOp, r, insn.Imm, 32);
+                if (aluOp < 7) r = res;
+                return true;
+            }
+
+            case FastOp.IncReg16:
+            {
+                ref var r = ref Unsafe.Add(ref gprRef, insn.Reg);
+                var val = (ushort)r;
+                var res = (ushort)(val + 1u);
+                r = (r & 0xFFFF0000u) | res;
+                State.SetLazyIncDec(val, res, 16, LazyFlagOp.Inc);
+                return true;
+            }
+            case FastOp.DecReg16:
+            {
+                ref var r = ref Unsafe.Add(ref gprRef, insn.Reg);
+                var val = (ushort)r;
+                var res = (ushort)(val - 1u);
+                r = (r & 0xFFFF0000u) | res;
+                State.SetLazyIncDec(val, res, 16, LazyFlagOp.Dec);
+                return true;
+            }
+            case FastOp.IncReg32:
+            {
+                ref var r = ref Unsafe.Add(ref gprRef, insn.Reg);
+                var val = r;
+                var res = unchecked(val + 1u);
+                r = res;
+                State.SetLazyIncDec(val, res, 0, LazyFlagOp.Inc);
+                return true;
+            }
+            case FastOp.DecReg32:
+            {
+                ref var r = ref Unsafe.Add(ref gprRef, insn.Reg);
+                var val = r;
+                var res = unchecked(val - 1u);
+                r = res;
+                State.SetLazyIncDec(val, res, 0, LazyFlagOp.Dec);
+                return true;
+            }
+
+            case FastOp.PushReg16:
+                return TryPush((ushort)Unsafe.Add(ref gprRef, insn.Reg), 16);
+            case FastOp.PushReg32:
+                return TryPush(Unsafe.Add(ref gprRef, insn.Reg), 32);
+            case FastOp.PopReg16:
+            {
+                if (!TryPop(16, out var popped)) return false;
+                ref var r = ref Unsafe.Add(ref gprRef, insn.Reg);
+                r = (r & 0xFFFF0000u) | (ushort)popped;
+                return true;
+            }
+            case FastOp.PopReg32:
+            {
+                if (!TryPop(32, out var popped)) return false;
+                Unsafe.Add(ref gprRef, insn.Reg) = popped;
+                return true;
+            }
+
+            case FastOp.Jcc16:
+                if (State.EvaluateCondition(insn.Aux & 15))
+                {
+                    insnCycles += _is486 ? 2 : 4;
+                    nextEip = MaskNextEip(nextEip, unchecked(nextEip + insn.Imm), op32: false);
+                }
+                return true;
+            case FastOp.Jcc32:
+                if (State.EvaluateCondition(insn.Aux & 15))
+                {
+                    insnCycles += _is486 ? 2 : 4;
+                    nextEip = unchecked(nextEip + insn.Imm);
+                }
+                return true;
+
+            case FastOp.JmpRel16:
+                nextEip = MaskNextEip(nextEip, unchecked(nextEip + insn.Imm), op32: false);
+                return true;
+            case FastOp.JmpRel32:
+                nextEip = unchecked(nextEip + insn.Imm);
+                return true;
+
+            case FastOp.CallRel16:
+                if (!TryPush(nextEip, 16)) return false;
+                nextEip = MaskNextEip(nextEip, unchecked(nextEip + insn.Imm), op32: false);
+                return true;
+            case FastOp.CallRel32:
+                if (!TryPush(nextEip, 32)) return false;
+                nextEip = unchecked(nextEip + insn.Imm);
+                return true;
+
+            case FastOp.RetNear16:
+            {
+                var sp = StackPointer;
+                if (!TryReadStack(sp, 16, out var ip)) return false;
+                if (ip > State.CsCache.Limit) return SetPendingFault(13, "Powrót przekracza limit CS.");
+                SetStackPointer(unchecked((sp + 2u + insn.Imm) & StackAddressMask));
+                nextEip = ip;
+                return true;
+            }
+            case FastOp.RetNear32:
+            {
+                var sp = StackPointer;
+                if (!TryReadStack(sp, 32, out var ip)) return false;
+                if (ip > State.CsCache.Limit) return SetPendingFault(13, "Powrót przekracza limit CS.");
+                SetStackPointer(unchecked((sp + 4u + insn.Imm) & StackAddressMask));
+                nextEip = ip;
+                return true;
+            }
+
+            default:
+                return ExecuteFastRare(in insn, ref nextEip, ref insnCycles);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private bool ExecuteFastRare(in DecodedInsn insn, ref uint nextEip, ref int insnCycles)
+    {
+        var gpr = State.Gpr;
+        switch ((FastOp)insn.ExecKind)
+        {
             case FastOp.MovMemImm8:
                 return WriteFastMem(in insn, 8, insn.Imm);
             case FastOp.MovMemImm16:
@@ -1014,36 +1188,6 @@ public sealed partial class Cpu80386
                 if (aluOp < 7) WriteRegister(insn.Reg, 8, res);
                 return true;
             }
-            case FastOp.AluRegReg16:
-            {
-                var aluOp = insn.Aux & 0x0F;
-                var res = Alu(aluOp == 8 ? 4 : aluOp, (ushort)gpr[insn.Reg], (ushort)gpr[insn.RmOrBase], 16);
-                if (aluOp < 7) gpr[insn.Reg] = (gpr[insn.Reg] & 0xFFFF0000u) | (ushort)res;
-                return true;
-            }
-            case FastOp.AluRegReg32:
-            {
-                var aluOp = insn.Aux & 0x0F;
-                var left = gpr[insn.Reg];
-                var right = gpr[insn.RmOrBase];
-                if (aluOp == 0)
-                {
-                    var sum = unchecked(left + right);
-                    gpr[insn.Reg] = sum;
-                    State.SetLazyAdd(left, right, sum, 0);
-                    return true;
-                }
-                if (aluOp is 5 or 7)
-                {
-                    var diff = unchecked(left - right);
-                    if (aluOp == 5) gpr[insn.Reg] = diff;
-                    State.SetLazySub(left, right, diff, 0);
-                    return true;
-                }
-                var res = Alu(aluOp == 8 ? 4 : aluOp, left, right, 32);
-                if (aluOp < 7) gpr[insn.Reg] = res;
-                return true;
-            }
 
             case FastOp.AluRegImm8:
             {
@@ -1052,21 +1196,6 @@ public sealed partial class Cpu80386
                 if (aluOp < 7) WriteRegister(insn.Reg, 8, res);
                 return true;
             }
-            case FastOp.AluRegImm16:
-            {
-                var aluOp = insn.Aux & 0x0F;
-                var res = Alu(aluOp == 8 ? 4 : aluOp, (ushort)gpr[insn.Reg], insn.Imm, 16);
-                if (aluOp < 7) gpr[insn.Reg] = (gpr[insn.Reg] & 0xFFFF0000u) | (ushort)res;
-                return true;
-            }
-            case FastOp.AluRegImm32:
-            {
-                var aluOp = insn.Aux & 0x0F;
-                var res = Alu(aluOp == 8 ? 4 : aluOp, gpr[insn.Reg], insn.Imm, 32);
-                if (aluOp < 7) gpr[insn.Reg] = res;
-                return true;
-            }
-
             case FastOp.AluRegMem8:
             {
                 var right = ReadFastMem(in insn, 8, out var ok);
@@ -1128,39 +1257,6 @@ public sealed partial class Cpu80386
                 WriteRegister(insn.Reg, 8, Increment(ReadRegister(insn.Reg, 8), 8, dec));
                 return true;
             }
-            case FastOp.IncReg16:
-            {
-                var val = (ushort)gpr[insn.Reg];
-                var res = (ushort)(val + 1u);
-                gpr[insn.Reg] = (gpr[insn.Reg] & 0xFFFF0000u) | res;
-                State.SetLazyIncDec(val, res, 16, LazyFlagOp.Inc);
-                return true;
-            }
-            case FastOp.DecReg16:
-            {
-                var val = (ushort)gpr[insn.Reg];
-                var res = (ushort)(val - 1u);
-                gpr[insn.Reg] = (gpr[insn.Reg] & 0xFFFF0000u) | res;
-                State.SetLazyIncDec(val, res, 16, LazyFlagOp.Dec);
-                return true;
-            }
-            case FastOp.IncReg32:
-            {
-                var val = gpr[insn.Reg];
-                var res = unchecked(val + 1u);
-                gpr[insn.Reg] = res;
-                State.SetLazyIncDec(val, res, 0, LazyFlagOp.Inc);
-                return true;
-            }
-            case FastOp.DecReg32:
-            {
-                var val = gpr[insn.Reg];
-                var res = unchecked(val - 1u);
-                gpr[insn.Reg] = res;
-                State.SetLazyIncDec(val, res, 0, LazyFlagOp.Dec);
-                return true;
-            }
-
             case FastOp.IncMem8:
             case FastOp.DecMem8:
             case FastOp.IncMem16:
@@ -1262,22 +1358,6 @@ public sealed partial class Cpu80386
                 return true;
             }
 
-            case FastOp.PushReg16:
-                return TryPush((ushort)gpr[insn.Reg], 16);
-            case FastOp.PushReg32:
-                return TryPush(gpr[insn.Reg], 32);
-            case FastOp.PopReg16:
-            {
-                if (!TryPop(16, out var popped)) return false;
-                gpr[insn.Reg] = (gpr[insn.Reg] & 0xFFFF0000u) | (ushort)popped;
-                return true;
-            }
-            case FastOp.PopReg32:
-            {
-                if (!TryPop(32, out var popped)) return false;
-                gpr[insn.Reg] = popped;
-                return true;
-            }
             case FastOp.PushImm16:
                 return TryPush(insn.Imm, 16);
             case FastOp.PushImm32:
@@ -1292,28 +1372,6 @@ public sealed partial class Cpu80386
                 var v = ReadFastMem(in insn, 32, out var ok);
                 return ok && TryPush(v, 32);
             }
-
-            case FastOp.Jcc16:
-                if (State.EvaluateCondition(insn.Aux & 15))
-                {
-                    insnCycles += _is486 ? 2 : 4;
-                    nextEip = MaskNextEip(nextEip, unchecked(nextEip + insn.Imm), op32: false);
-                }
-                return true;
-            case FastOp.Jcc32:
-                if (State.EvaluateCondition(insn.Aux & 15))
-                {
-                    insnCycles += _is486 ? 2 : 4;
-                    nextEip = unchecked(nextEip + insn.Imm);
-                }
-                return true;
-
-            case FastOp.JmpRel16:
-                nextEip = MaskNextEip(nextEip, unchecked(nextEip + insn.Imm), op32: false);
-                return true;
-            case FastOp.JmpRel32:
-                nextEip = unchecked(nextEip + insn.Imm);
-                return true;
 
             case FastOp.JmpNearInd16:
             {
@@ -1332,15 +1390,6 @@ public sealed partial class Cpu80386
                 return true;
             }
 
-            case FastOp.CallRel16:
-                if (!TryPush(nextEip, 16)) return false;
-                nextEip = MaskNextEip(nextEip, unchecked(nextEip + insn.Imm), op32: false);
-                return true;
-            case FastOp.CallRel32:
-                if (!TryPush(nextEip, 32)) return false;
-                nextEip = unchecked(nextEip + insn.Imm);
-                return true;
-
             case FastOp.CallNearInd16:
             {
                 uint target;
@@ -1357,25 +1406,6 @@ public sealed partial class Cpu80386
                 else { target = ReadFastMem(in insn, 32, out var ok); if (!ok) return false; }
                 if (!TryPush(nextEip, 32)) return false;
                 nextEip = target;
-                return true;
-            }
-
-            case FastOp.RetNear16:
-            {
-                var sp = StackPointer;
-                if (!TryReadStack(sp, 16, out var ip)) return false;
-                if (ip > State.CsCache.Limit) return SetPendingFault(13, "Powrót przekracza limit CS.");
-                SetStackPointer(unchecked((sp + 2u + insn.Imm) & StackAddressMask));
-                nextEip = ip;
-                return true;
-            }
-            case FastOp.RetNear32:
-            {
-                var sp = StackPointer;
-                if (!TryReadStack(sp, 32, out var ip)) return false;
-                if (ip > State.CsCache.Limit) return SetPendingFault(13, "Powrót przekracza limit CS.");
-                SetStackPointer(unchecked((sp + 4u + insn.Imm) & StackAddressMask));
-                nextEip = ip;
                 return true;
             }
 
