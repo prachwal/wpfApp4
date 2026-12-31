@@ -25,7 +25,7 @@ foreach ($link in $requiredLinks) {
 
 $documents = Get-ChildItem -LiteralPath $docsRoot -Recurse -File -Filter '*.md'
 $invalidNames = Get-ChildItem -LiteralPath $docsRoot -Recurse -File | Where-Object {
-    $_.Name -cnotmatch '^(README\.md|[a-z0-9]+(?:-[a-z0-9]+)*\.(md|json))$'
+    $_.Name -cnotmatch '^(README\.md|[a-z0-9]+(?:-[a-z0-9]+)*(?:\.v\d+)?(?:\.schema)?\.(md|json))$'
 }
 if ($invalidNames) {
     $names = $invalidNames | ForEach-Object { [IO.Path]::GetRelativePath($docsRoot, $_.FullName) }
