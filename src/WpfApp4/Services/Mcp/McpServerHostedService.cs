@@ -35,6 +35,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
     private static readonly string PrinterSaveMachineIds = string.Join(", ", ["c64", "vic20", "plus4", "pet", "cpm", "trs80", "amstrad", "msx", "zxspectrum", "kaypro", "atari800", "pc", "apple2", "sordm5"]);
     private const string IecPrinterMachines = "c64, vic20 and plus4";
     private const string ProtocolVersion = "2024-11-05";
+    public const int MaxRequestBodyBytes = 4 * 1024 * 1024;
 
     private static readonly JsonSerializerOptions SerializerOptions = new()
     {
@@ -306,10 +307,36 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 return;
             }
 
+            if (!IsAllowedOrigin(context.Request.Headers["Origin"]))
+            {
+                await WriteHttpResponseAsync(context.Response, 403, "application/json; charset=utf-8", "{\"error\":\"Forbidden origin. Only loopback origins are allowed.\"}", cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
+            if (context.Request.ContentLength64 > MaxRequestBodyBytes)
+            {
+                await WriteHttpResponseAsync(context.Response, 413, "application/json; charset=utf-8", "{\"error\":\"Request body exceeds maximum allowed size.\"}", cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
             string body;
             using (StreamReader reader = new(context.Request.InputStream, context.Request.ContentEncoding ?? Encoding.UTF8))
             {
-                body = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+                char[] buffer = new char[8192];
+                StringBuilder sb = new();
+                int totalChars = 0;
+                int read;
+                while ((read = await reader.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken).ConfigureAwait(false)) > 0)
+                {
+                    totalChars += read;
+                    if (totalChars > MaxRequestBodyBytes)
+                    {
+                        await WriteHttpResponseAsync(context.Response, 413, "application/json; charset=utf-8", "{\"error\":\"Request body exceeds maximum allowed size.\"}", cancellationToken).ConfigureAwait(false);
+                        return;
+                    }
+                    sb.Append(buffer, 0, read);
+                }
+                body = sb.ToString();
             }
 
             string responseJson = await HandleJsonRpcAsync(body, cancellationToken).ConfigureAwait(false);
@@ -2630,6 +2657,26 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         response.ContentLength64 = bytes.Length;
         await response.OutputStream.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
         response.Close();
+    }
+
+    public static bool IsAllowedOrigin(string? origin)
+    {
+        if (string.IsNullOrWhiteSpace(origin))
+        {
+            return true;
+        }
+
+        if (!Uri.TryCreate(origin, UriKind.Absolute, out Uri? uri))
+        {
+            return false;
+        }
+
+        if (uri.Scheme is not ("http" or "https"))
+        {
+            return false;
+        }
+
+        return uri.IsLoopback;
     }
 
     private static string NormalizeLoopbackHost(string? host)

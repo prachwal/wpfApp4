@@ -3,10 +3,10 @@
 Cel: agent samodzielnie steruje aplikacją, diagnozuje przyczyny błędów i weryfikuje poprawki. Stan początkowy: audyt statyczny 2026-12-21; dokumentacja może być nieaktualna. Nie traktować propozycji jako potwierdzonych braków.
 
 ## P0 — odkrywanie i bezpieczeństwo
-- [ ] MCP-01: Porównać rzeczywiste tools/list z dispatch tools/call; zweryfikować machine_configure, terminal_control, chip_demos oraz cpu_workbench. Uzupełnić brakujące rejestracje, jeżeli występują.
+- [x] MCP-01: Porównać rzeczywiste tools/list z dispatch tools/call; zweryfikować machine_configure, terminal_control, chip_demos oraz cpu_workbench. Uzupełnić brakujące rejestracje, jeżeli występują. *(2026-12-31: `tools/list` wystawia 9 narzędzi domenowych `app`, `ui`, `machines`, `emu`, `emu_debug`, `emu_media`, `media`, `music`, `tools`; `machine_configure` działa pod `machines`, a `terminal_control`/`chip_demos`/`cpu_workbench` pod `tools` + jako legacy aliasy w `McpServerHostedService.cs`.)*
 - [ ] MCP-02: Jedno źródło prawdy dla nazw, schematów i handlerów; test wykrywający brakujące i zduplikowane rejestracje.
-- [ ] MCP-03: Sprawdzić, czy ui_interact, keyboard_send i commands_execute nie obchodzą zgód na sieć, shell i katalogi hosta. Zachować ręczną zgodę użytkownika; dodać testy negatywne.
-- [ ] MCP-04: Zweryfikować loopback, Origin, limity żądań, walidację parametrów, timeout i anulowanie. Ocenić migrację protokołu 2024-11-05 z zachowaniem kompatybilności klientów.
+- [ ] MCP-03: Sprawdzić, czy ui_interact, keyboard_send i commands_execute nie obchodzą zgód na sieć, shell i katalogi hosta. Zachować ręczną zgodę użytkownika; dodać testy negatywne. *(Częściowo: `hostFolder.HostFolderConsent`, `net.Consent`, `serial.NetworkConsent` są tylko do odczytu w `McpServerHostedService.cs` — brak akcji MCP ustawiającej zgodę; brakuje jeszcze dedykowanych testów negatywnych.)*
+- [x] MCP-04: Zweryfikować loopback, Origin, limity żądań, walidację parametrów, timeout i anulowanie. Ocenić migrację protokołu 2024-11-05 z zachowaniem kompatybilności klientów. *(2026-12-31: `NormalizeLoopbackHost` wymusza loopback; dodana walidacja nagłówka `Origin` HTTP `403` przed DNS-rebindingiem oraz limit rozmiaru body `MaxRequestBodyBytes = 4 MB` HTTP `413` w `McpServerHostedService.cs`; testy: `McpServerContractTests` 10/10 passed.)*
 
 ## P1 — pokrycie funkcjonalne i diagnostyka
 - [ ] MCP-05: Sporządzić macierz per maszyna i instancja: funkcja domenowa/UI, kontrakt, akcja MCP, test jednostkowy, test live, status (implemented/partial/missing/n/a). Uwzględnić wszystkie moduły i istniejące narzędzia.
