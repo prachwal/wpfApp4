@@ -59,6 +59,8 @@ public sealed partial class Cpu80386
         byte[]? activePageBuf = null;
         var activePageOffset = 0;
         uint activePhysPage = 0;
+        uint pageStartEip = 0;
+        uint pageSafeLimit = 0;
         uint csBase = 0;
         uint csLimit = 0;
         byte modeTag = 0;
@@ -110,45 +112,64 @@ public sealed partial class Cpu80386
 
                 _interruptShadow = false;
                 eip = state.EIP;
+                ref var pageDataRef = ref Unsafe.NullRef<byte>();
+                if (activePageBuf is not null)
+                    pageDataRef = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(activePageBuf), activePageOffset);
                 while (cycles < maxCycles)
                 {
-                    if (eip > csLimit) break;
-                    var linearAddr = unchecked(csBase + eip);
-                    var pageOffset = (int)(linearAddr & 0xFFFu);
-                    if ((uint)pageOffset > 0xFF0u) break;
-                    var linearPage = linearAddr >> 12;
-                    if (linearPage != activeLinearPage)
+                    var pageOffset = unchecked(eip - pageStartEip);
+                    if (activePageBuf is null || pageOffset > pageSafeLimit)
                     {
-                        uint physPage;
-                        if (!pagingEnabled)
+                        if (eip > csLimit) break;
+                        var linearAddr = unchecked(csBase + eip);
+                        pageOffset = linearAddr & 0xFFFu;
+                        if (pageOffset > 0xFF0u) break;
+                        var linearPage = linearAddr >> 12;
+                        if (linearPage != activeLinearPage)
                         {
-                            physPage = linearAddr & 0xFFFFF000u;
+                            uint physPage;
+                            if (!pagingEnabled)
+                            {
+                                physPage = linearAddr & 0xFFFFF000u;
+                            }
+                            else
+                            {
+                                var user = IsUserPagingMode;
+                                physPage = (_codeTlbGeneration == _tlbGeneration && _codeTlbLinearPage == linearPage && _codeTlbUser == user)
+                                    ? _codeTlbPhysicalPage
+                                    : ResolvePagedCodePage(linearAddr, linearPage, user);
+                            }
+                            if (_cachedPhysCodePage != physPage || _cachedPhysCodeA20 != a20)
+                                ResolveCodePageBuffer(physPage, a20);
+                            if (_cachedCodeBuffer is { } cachedBuf)
+                            {
+                                activeLinearPage = linearPage;
+                                activePageBuf = cachedBuf;
+                                activePageOffset = _cachedCodePageOffset;
+                                activePhysPage = physPage;
+                                pageDataRef = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(cachedBuf), activePageOffset);
+                            }
+                            else
+                            {
+                                activeLinearPage = uint.MaxValue;
+                                activePageBuf = null;
+                                pageSafeLimit = 0;
+                                break;
+                            }
                         }
+                        pageStartEip = unchecked(eip - pageOffset);
+                        var remLimit = csLimit - pageStartEip;
+                        if (remLimit >= 0xFF7u)
+                            pageSafeLimit = 0xFF0u;
+                        else if (remLimit >= 7u)
+                            pageSafeLimit = remLimit - 7u;
                         else
-                        {
-                            var user = IsUserPagingMode;
-                            physPage = (_codeTlbGeneration == _tlbGeneration && _codeTlbLinearPage == linearPage && _codeTlbUser == user)
-                                ? _codeTlbPhysicalPage
-                                : ResolvePagedCodePage(linearAddr, linearPage, user);
-                        }
-                        if (_cachedPhysCodePage != physPage || _cachedPhysCodeA20 != a20)
-                            ResolveCodePageBuffer(physPage, a20);
-                        if (_cachedCodeBuffer is { } cachedBuf)
-                        {
-                            activeLinearPage = linearPage;
-                            activePageBuf = cachedBuf;
-                            activePageOffset = _cachedCodePageOffset;
-                            activePhysPage = physPage;
-                        }
-                        else
-                        {
-                            activeLinearPage = uint.MaxValue;
-                            activePageBuf = null;
                             break;
-                        }
+                        if (pageOffset > pageSafeLimit)
+                            break;
                     }
-                    var raw8 = Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(activePageBuf!), activePageOffset + pageOffset));
-                    var physAddr = activePhysPage | (uint)pageOffset;
+                    var raw8 = Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref pageDataRef, (nint)pageOffset));
+                    var physAddr = activePhysPage | pageOffset;
                     ref var insn = ref Unsafe.Add(ref cacheBase, (int)((physAddr ^ (physAddr >> 11)) & (DecodeCacheSize - 1)));
                     if (insn.ModeTag != modeTag || (raw8 & insn.ByteMask) != insn.RawBytes)
                     {
@@ -156,10 +177,10 @@ public sealed partial class Cpu80386
                             break;
                     }
                     var execKind = insn.ExecKind;
-                    if (execKind == (byte)FastOp.Fallback || (ulong)eip + insn.Length - 1UL > csLimit)
+                    if (execKind == (byte)FastOp.Fallback)
                     {
 #if DEBUG
-                        if (execKind == (byte)FastOp.Fallback) DebugDecodeFallbacks[(byte)raw8]++;
+                        DebugDecodeFallbacks[(byte)raw8]++;
 #endif
                         break;
                     }
@@ -179,6 +200,9 @@ public sealed partial class Cpu80386
                     {
                         csBase = state.SegmentCaches[1].Base;
                         csLimit = state.SegmentCaches[1].Limit;
+                        activeLinearPage = uint.MaxValue;
+                        activePageBuf = null;
+                        pageSafeLimit = 0;
                     }
                     fastCycles += insnCycles;
                     cycles += insnCycles;
@@ -207,6 +231,7 @@ public sealed partial class Cpu80386
                 coprocActive = _coprocessorActive;
                 activeLinearPage = uint.MaxValue;
                 activePageBuf = null;
+                pageSafeLimit = 0;
                 cycles += step.Cycles;
                 if (step.Halted || state.Shutdown || IsInstructionSliceContinuation)
                 {
