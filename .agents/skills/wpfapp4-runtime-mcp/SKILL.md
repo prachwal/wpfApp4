@@ -11,13 +11,25 @@ Do not use the external `mcp__wpfapp_emulator` tool for this project. It control
 
 The app's `HttpListener` may fail to start inside the restricted shell. When that happens, start the already-built app outside the sandbox and verify MCP in the same live process session. Do not use UI automation or a different emulator MCP server as a substitute.
 
-Verify the connection with `GET /health`, then JSON-RPC `initialize`, `tools/list`, and `tools/call` with `app_get_state`. A successful health response alone does not verify tool calls. Keep the app process alive while issuing MCP requests. If process lifetime is tied to the launching command, run startup and the MCP calls in one elevated command/session.
+Verify the connection with `GET /health`, then JSON-RPC `initialize`, `tools/list`, and `tools/call` with `app` (`{"action":"state"}`). A successful health response alone does not verify tool calls. Keep the app process alive while issuing MCP requests. If process lifetime is tied to the launching command, run startup and the MCP calls in one elevated command/session.
 
-For runtime checks, use a temporary machine instance through `machines_control`, verify behavior with `emulator_control` or `emulator_media`, then remove the temporary instance. Check logs through `logs_read` if startup or a tool call fails.
+For runtime checks, use a temporary machine instance through `machines`, verify behavior with `emu`, `emu_debug`, or `emu_media`, then remove the temporary instance. Check logs through `app` (`{"action":"logs"}`) if startup or a tool call fails.
 
-## Tool catalog
+## Tool catalog (9 grouped domain tools)
 
-Available tools: `app_get_state`, `windows_list` / `window_control`, `ui_inspect_tree` / `ui_interact`, `keyboard_send` / `commands_execute`, `emulator_control`, `emulator_media`, `machines_control`, `machine_configure`, `screen_screenshot` / `renderer_capture`, `raster_display`, `logs_read`, `file_dialog`, `terminal_control`, `chip_demos`. Their argument shapes are in the MCP tool schemas.
+`tools/list` advertises 9 compact domain tools (detailed per-machine notes live in `MCP-TOOLS.md`, not in the schemas):
+
+- `app`: `state`, `command`, `logs`, `profiler_start`, `profiler_status`
+- `ui`: `windows`, `window` (`subAction`), `tree`, `interact` (`subAction`), `keys`, `file_dialog` (`subAction`), `screenshot`, `renderer_capture`
+- `machines`: `list`, `add`, `open`, `remove`, `configure` (`subAction`), `firmware` (`subAction`), `verify_profile`
+- `emu`: power, execution, reset, input, display, speed, save states, PNG/WAV capture, expansions, serial, printer, PCM diagnostics
+- `emu_debug`: `debug_open`, `debug_close`, `debug_step`, `debug_bp_toggle`, `debug_bp_clear`, `debug_inspect`, `debug_read_memory`, `nes_ppu_*`
+- `emu_media`: floppy, hard disk, CD-ROM, tape, cartridge, Microdrive, and raw program slots
+- `media`: Media Explorer (`state`, `open`, `create_image`, `partition`, `select`, `read_entry`, `write_file`, `delete_file`, `segment`, `sector`, `extract`, `mount_program`, `run_program`)
+- `music`: `target` `"player"` (default) or `"adlib"` + `action`
+- `tools`: `target` `"raster"`, `"terminal"`, `"chip_demos"`, or `"cpu_workbench"` + `action`
+
+Legacy flat tool names remain temporarily as unlisted aliases in `tools/call` for older scripts, but new code and prompts must use the 9 grouped tools above.
 
 For response fields, per-machine quirks, serial/network/host-folder consent rules and media rules, read `MCP-TOOLS.md` in this skill's directory (`C:\Users\przem\source\wpfApp4\.agents\skills\wpfapp4-runtime-mcp\MCP-TOOLS.md`).
 

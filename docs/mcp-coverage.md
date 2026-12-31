@@ -1,5 +1,7 @@
 # Pokrycie dokumentacji przez MCP runtime
 
+> **Struktura MCP (`tools/list`)**: serwer udostępnia **9 zgrupowanych narzędzi domenowych** (`app`, `ui`, `machines`, `emu`, `emu_debug`, `emu_media`, `media`, `music`, `tools`) z krótkimi opisami; szczegóły per maszyna znajdują się w `.agents/skills/wpfapp4-runtime-mcp/SKILL.md` i `MCP-TOOLS.md`. Stare płaskie nazwy (`app_get_state`, `emulator_control`, `emulator_media`, `media_browser` itd.) działają jeszcze jako niewylistowane aliasy w `tools/call` dla starszych skryptów.
+
 Weryfikacja profili PC jest dostępna przez `profile_verify`. Narzędzie odczytuje
 lokalny raport L0/L2 dla istniejącej kopii maszyny i sprawdza odcisk konfiguracji.
 Brak pełnego raportu pozostawia profil niezweryfikowany. Szczegóły opisuje
@@ -8,6 +10,8 @@ Brak pełnego raportu pozostawia profil niezweryfikowany. Szczegóły opisuje
 MTX FDX udostępnia ustawienia napędów w `emulator_media` przez `disk_configure` i `driveConfigurations`. Szczegóły testu rozruchu oraz ograniczenia opisuje [dokumentacja FDX/HDX](emulation/plans/peripheral-gaps/mtx-fdx-hdx.md).
 
 Profil Dragon 32 udostępnia adapter Maplin przez `set_expansion` z `expansionId: dragon-maplin-rs232`. Po podłączeniu działają akcje `serial_*`. [Odbiór adaptera](emulation/plans/peripheral-gaps/coco-dragon-maplin-serial.md).
+
+PC udostępnia diagnostykę zapisów PCM przez `emulator_control`: `pcm_diagnostics_enable` zeruje i włącza liczniki, `pcm_diagnostics_snapshot` odczytuje liczniki i histogram bloków span, a `pcm_diagnostics_disable` wyłącza pomiar i zwraca końcowy snapshot. Snapshot rozróżnia głośnik, PCM Sound Blaster, FM Sound Blaster lub AdLib oraz Covox, jeśli są obecne; czas monotoniczny pozwala obliczyć tempo zapisów i próbek.
 
 Macierz porównuje funkcje i obszary opisane w `docs/` z serwerem `wpfapp4-runtime` skonfigurowanym w `.mcp.json`. Źródłem prawdy o narzędziach jest `src/WpfApp4/Services/Mcp/McpServerHostedService.cs` oraz wyspecjalizowane handlery MCP. Serwer działa pod `http://127.0.0.1:51923/mcp`.
 

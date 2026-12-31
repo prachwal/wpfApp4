@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Net;
@@ -55,6 +56,9 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
     private HttpListener? _listener;
     private CancellationTokenSource? _cts;
     private Task? _listenLoopTask;
+    private Process? _profilerProcess;
+    private string? _profilerTracePath;
+    private Task<string>? _profilerStderrTask;
     private bool _disposed;
 
     public McpServerHostedService(
@@ -351,333 +355,280 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         _serviceProvider.GetServices<ExpansionInfo>().Where(info => info.MachineId == machineId && info.McpNote is not null)
             .Select(info => $"'{info.Id}' ({info.McpNote})"));
 
-    private JsonObject HandleToolsList()
+    private static JsonObject HandleToolsList()
     {
-        string c64ExpansionIds = DescribeExpansions("c64");
         JsonArray tools =
         [
-            BuildToolSchema("app_get_state", "Get overall application state: version, culture, theme, loaded modules, active ViewModel, and registered commands.", new JsonObject
+            BuildToolSchema("app", "Inspect app state, run commands, read logs, or collect a profiler trace. Details: wpfapp4-runtime-mcp skill.", new JsonObject
             {
                 ["type"] = "object",
-                ["properties"] = new JsonObject()
-            }),
-            BuildToolSchema("windows_list", "List all open WPF windows with bounds, state, title, and DataContext type.", new JsonObject
-            {
-                ["type"] = "object",
-                ["properties"] = new JsonObject()
-            }),
-            BuildToolSchema("window_control", "Control an open WPF window: activate, minimize, maximize, restore, close, move_resize, fullscreen, exit_fullscreen, or capture a PNG screenshot.", new JsonObject
-            {
-                ["type"] = "object",
+                ["additionalProperties"] = true,
                 ["properties"] = new JsonObject
                 {
-                    ["windowIndex"] = new JsonObject { ["type"] = "integer", ["description"] = "0-based window index from windows_list." },
-                    ["titleContains"] = new JsonObject { ["type"] = "string", ["description"] = "Case-insensitive substring match against window title." },
-                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("activate", "minimize", "maximize", "restore", "close", "move_resize", "fullscreen", "exit_fullscreen", "screenshot") },
-                    ["left"] = new JsonObject { ["type"] = "number" },
-                    ["top"] = new JsonObject { ["type"] = "number" },
-                    ["width"] = new JsonObject { ["type"] = "number" },
-                    ["height"] = new JsonObject { ["type"] = "number" },
-                    ["outputPath"] = new JsonObject { ["type"] = "string", ["description"] = "Optional PNG file path for screenshot action." }
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("state", "command", "logs", "profiler_start", "profiler_status") },
+                    ["commandId"] = new JsonObject { ["type"] = "string" },
+                    ["minLevel"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("Trace", "Debug", "Information", "Warning", "Error", "Critical") },
+                    ["exactLevel"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("Trace", "Debug", "Information", "Warning", "Error", "Critical") },
+                    ["category"] = new JsonObject { ["type"] = "string" },
+                    ["search"] = new JsonObject { ["type"] = "string" },
+                    ["offset"] = new JsonObject { ["type"] = "integer", ["default"] = 0 },
+                    ["limit"] = new JsonObject { ["type"] = "integer", ["default"] = 100 },
+                    ["order"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("desc", "asc"), ["default"] = "desc" },
+                    ["durationSeconds"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = 120, ["default"] = 12 }
                 },
                 ["required"] = new JsonArray("action")
             }),
-            BuildToolSchema("ui_inspect_tree", "Inspect every WPF element in a window visual tree with elementPath, type, name, automationId, text, state, bounds, and DataContext.", new JsonObject
+            BuildToolSchema("ui", "List/control WPF windows, inspect or interact with UI elements, send keys, answer file dialogs, or capture screenshots.", new JsonObject
             {
                 ["type"] = "object",
+                ["additionalProperties"] = true,
                 ["properties"] = new JsonObject
                 {
-                    ["windowIndex"] = new JsonObject { ["type"] = "integer" },
-                    ["titleContains"] = new JsonObject { ["type"] = "string" },
-                    ["maxDepth"] = new JsonObject { ["type"] = "integer", ["default"] = 14 },
-                    ["typeFilter"] = new JsonObject { ["type"] = "string" },
-                    ["nameFilter"] = new JsonObject { ["type"] = "string" },
-                    ["textFilter"] = new JsonObject { ["type"] = "string" },
-                    ["onlyInteractive"] = new JsonObject { ["type"] = "boolean", ["default"] = false }
-                }
-            }),
-            BuildToolSchema("ui_interact", "Interact with any UI element by elementPath, name, automationId, or text: click, set_text, select_item, toggle, focus, or get_properties.", new JsonObject
-            {
-                ["type"] = "object",
-                ["properties"] = new JsonObject
-                {
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("windows", "window", "tree", "interact", "keys", "file_dialog", "screenshot", "renderer_capture") },
+                    ["subAction"] = new JsonObject { ["type"] = "string", ["description"] = "Action for window, interact, or file_dialog." },
                     ["windowIndex"] = new JsonObject { ["type"] = "integer" },
                     ["titleContains"] = new JsonObject { ["type"] = "string" },
                     ["elementPath"] = new JsonObject { ["type"] = "string" },
                     ["name"] = new JsonObject { ["type"] = "string" },
                     ["automationId"] = new JsonObject { ["type"] = "string" },
                     ["text"] = new JsonObject { ["type"] = "string" },
-                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("click", "set_text", "select_item", "toggle", "focus", "get_properties") },
-                    ["value"] = new JsonObject { ["type"] = "string", ["description"] = "Text to set or item substring to select." },
-                    ["itemIndex"] = new JsonObject { ["type"] = "integer", ["description"] = "0-based item index for select_item." }
+                    ["keys"] = new JsonObject { ["type"] = "string" },
+                    ["value"] = new JsonObject { ["type"] = "string" },
+                    ["filePath"] = new JsonObject { ["type"] = "string" },
+                    ["outputPath"] = new JsonObject { ["type"] = "string" },
+                    ["mode"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("window", "desktop") },
+                    ["maxDepth"] = new JsonObject { ["type"] = "integer", ["default"] = 14 },
+                    ["onlyInteractive"] = new JsonObject { ["type"] = "boolean", ["default"] = false },
+                    ["toElement"] = new JsonObject { ["type"] = "boolean", ["default"] = false },
+                    ["holdMs"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = MaxKeyHoldMs, ["default"] = DefaultKeyHoldMs },
+                    ["includeBase64"] = new JsonObject { ["type"] = "boolean" },
+                    ["applyPixelAspect"] = new JsonObject { ["type"] = "boolean", ["default"] = true },
+                    ["scale"] = new JsonObject { ["type"] = "integer", ["default"] = 2 }
                 },
                 ["required"] = new JsonArray("action")
             }),
-            BuildToolSchema("keyboard_send", "Send keyboard key chords (e.g. 'Ctrl+4', 'Ctrl+K', 'Enter', 'Tab', 'Escape') and/or text input to a window.", new JsonObject
+            BuildToolSchema("machines", "List, add, open, remove, configure, verify profiles, or manage firmware for machine instances.", new JsonObject
             {
                 ["type"] = "object",
+                ["additionalProperties"] = true,
                 ["properties"] = new JsonObject
                 {
-                    ["windowIndex"] = new JsonObject { ["type"] = "integer" },
-                    ["titleContains"] = new JsonObject { ["type"] = "string" },
-                    ["keys"] = new JsonObject { ["type"] = "string", ["description"] = "Key chord such as 'Ctrl+4', 'Enter', 'Escape', 'Alt+F4'." },
-                    ["text"] = new JsonObject { ["type"] = "string", ["description"] = "Optional text string to type into the focused control." },
-                    ["holdMs"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = MaxKeyHoldMs, ["default"] = DefaultKeyHoldMs, ["description"] = "With toElement: how long the key stays down, so an emulated machine can see it." },
-                    ["toElement"] = new JsonObject { ["type"] = "boolean", ["default"] = false, ["description"] = "Skip application shortcuts and send 'keys' to the focused element, e.g. a focused emulator screen (Ctrl+1 reaches the emulated machine)." }
-                }
-            }),
-            BuildToolSchema("commands_execute", "Execute a registered application command by commandId (e.g. 'nav.raster-display', 'nav.settings').", new JsonObject
-            {
-                ["type"] = "object",
-                ["properties"] = new JsonObject
-                {
-                    ["commandId"] = new JsonObject { ["type"] = "string" }
-                },
-                ["required"] = new JsonArray("commandId")
-            }),
-            BuildToolSchema("screen_screenshot", "Capture a PNG screenshot of an application window or the primary desktop screen.", new JsonObject
-            {
-                ["type"] = "object",
-                ["properties"] = new JsonObject
-                {
-                    ["mode"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("window", "desktop"), ["default"] = "window" },
-                    ["windowIndex"] = new JsonObject { ["type"] = "integer" },
-                    ["titleContains"] = new JsonObject { ["type"] = "string" },
-                    ["outputPath"] = new JsonObject { ["type"] = "string", ["description"] = "Optional PNG destination path." },
-                    ["includeBase64"] = new JsonObject { ["type"] = "boolean", ["description"] = "Include base64 PNG in response (default true when outputPath is omitted)." }
-                }
-            }),
-            BuildToolSchema("renderer_capture", "Capture the live raster renderer framebuffer directly from IRasterDisplaySurface as PNG (raw or PAR-corrected) along with display geometry and telemetry.", new JsonObject
-            {
-                ["type"] = "object",
-                ["properties"] = new JsonObject
-                {
-                    ["outputPath"] = new JsonObject { ["type"] = "string", ["description"] = "Optional PNG destination path." },
-                    ["applyPixelAspect"] = new JsonObject { ["type"] = "boolean", ["default"] = true, ["description"] = "Scale output image to reflect true pixel aspect ratio (PAR)." },
-                    ["scale"] = new JsonObject { ["type"] = "integer", ["default"] = 2, ["description"] = "Integer scale multiplier (1..8)." },
-                    ["includeBase64"] = new JsonObject { ["type"] = "boolean", ["description"] = "Include base64 PNG in response (default true when outputPath is omitted)." }
-                }
-            }),
-            TerminalControlTool.Schema(_serviceProvider.GetService<ITerminalController>()),
-            ChipDemosControlTool.Schema(_serviceProvider.GetService<IChipDemosController>()),
-            CpuWorkbenchTool.Schema(),
-            MachineConfigureTool.Schema(_serviceProvider.GetServices<ConfigurationCatalog>()),
-            BuildToolSchema("profile_verify", "Check the selected machine configuration against its local profile verification report. Reports without complete L0 and L2 results remain unverified.", new JsonObject
-            {
-                ["type"] = "object",
-                ["properties"] = new JsonObject
-                {
-                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Existing configured machine instance, such as pc or pc-2." }
-                },
-                ["required"] = new JsonArray("machineId")
-            }),
-            BuildToolSchema("machine_firmware", "Read or select Apple II firmware for a machine copy. Local files stay at their chosen paths. Select an 8 KiB main ROM, one of the four 2 KiB E000/E800/F000/F800 pages, the 2 KiB Programmer's Aid ROM mapped at D000, Disk II P5/P6 PROMs (256 bytes each), or optional card ROMs for the Super Serial Card and Silentype. Language Card RAM takes priority when enabled.", new JsonObject
-            {
-                ["type"] = "object",
-                ["properties"] = new JsonObject
-                {
-                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Apple II machine or copy id, such as apple2 or apple2-2. Defaults to the active machine." },
-                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "diagnostic", "select_main", "select_page", "select_aid", "clear_aid", "disk2_select_p5", "disk2_select_p6", "disk2_clear", "card_select_rom", "card_clear_rom") },
-                    ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "Absolute local ROM file path for select_main (8 KiB), select_page/select_aid/card_select_rom (2 KiB), or disk2_select_p5/disk2_select_p6 (256 bytes)." },
-                    ["cardId"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("super-serial", "silentype", "parallel-printer", "memory-slinky", "thunderclock", "eighty-column", "grappler-plus", "mouse"), ["description"] = "card_select_rom/card_clear_rom: expansion card whose local firmware path to set or clear." },
-                    ["pageId"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("E000", "E800", "F000", "F800"), ["description"] = "select_page: destination page." }
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("list", "add", "open", "remove", "configure", "firmware", "verify_profile") },
+                    ["subAction"] = new JsonObject { ["type"] = "string", ["description"] = "Action for configure or firmware." },
+                    ["type"] = new JsonObject { ["type"] = "string" },
+                    ["instanceId"] = new JsonObject { ["type"] = "string" },
+                    ["machineId"] = new JsonObject { ["type"] = "string" },
+                    ["force"] = new JsonObject { ["type"] = "boolean" },
+                    ["filePath"] = new JsonObject { ["type"] = "string" },
+                    ["cardId"] = new JsonObject { ["type"] = "string" },
+                    ["pageId"] = new JsonObject { ["type"] = "string" },
+                    ["parameter"] = new JsonObject { ["type"] = "string" },
+                    ["value"] = new JsonObject { ["type"] = "string" }
                 },
                 ["required"] = new JsonArray("action")
             }),
-            BuildToolSchema("raster_display", "Control the raster display demo source (Raster Display page): action status, start, stop or set. set changes the pattern, refresh loop, FPS limit, delay (for delayedscene), sampling filter and CRT look; a refused value changes nothing. The response reports the current state and the option lists.", new JsonObject
+            BuildToolSchema("emu", "Control emulator power, execution, reset, input, display, speed, save states, capture, expansions, serial, and printer. Details: MCP-TOOLS.md.", new JsonObject
             {
                 ["type"] = "object",
+                ["additionalProperties"] = true,
                 ["properties"] = new JsonObject
                 {
-                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray(RasterActions.Select(a => (JsonNode?)JsonValue.Create(a)).ToArray()), ["default"] = "status" },
-                    ["pattern"] = new JsonObject { ["type"] = "string", ["enum"] = OptionSchema<RasterTestPattern>(), ["description"] = "set: test pattern." },
-                    ["refreshMode"] = new JsonObject { ["type"] = "string", ["enum"] = OptionSchema<RasterRefreshMode>(), ["description"] = "set: paced (fpsLimit frames a second) or unlimited (no pacing)." },
-                    ["fpsLimit"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = IRasterDisplayController.MaxFrameRateLimit, ["description"] = "set: frames a second when paced (default 60)." },
-                    ["delayFrames"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = IRasterDisplayController.MaxDelayFrames, ["description"] = "set: frames of delay for the delayedscene pattern (default 30)." },
-                    ["filter"] = new JsonObject { ["type"] = "string", ["enum"] = OptionSchema<RasterFilterMode>(), ["description"] = "set: sampling filter; sharpbilinear scales to the device size (CPU in managed, GPU in shader)." },
-                    ["renderer"] = new JsonObject { ["type"] = "string", ["enum"] = OptionSchema<RasterRendererMode>(), ["description"] = "set: managed (CPU, default) or shader (GPU pixel shaders for sharp bilinear and CRT; falls back to managed, see rendererReason)." },
-                    ["crtStrength"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = RasterDisplayConfig.MaxCrtStrength, ["description"] = "set: CRT look (scanlines and colour bleed), 0 = off (default)." }
-                }
-            }),
-            BuildToolSchema("logs_read","Read application logs filtered by minimum or exact LogLevel, time range (fromTimestamp/toTimestamp), category, search query, and offset/limit range.", new JsonObject
-            {
-                ["type"] = "object",
-                ["properties"] = new JsonObject
-                {
-                    ["minLevel"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("Trace", "Debug", "Information", "Warning", "Error", "Critical") },
-                    ["exactLevel"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("Trace", "Debug", "Information", "Warning", "Error", "Critical") },
-                    ["fromTimestamp"] = new JsonObject { ["type"] = "string", ["description"] = "ISO-8601 start timestamp (inclusive)." },
-                    ["toTimestamp"] = new JsonObject { ["type"] = "string", ["description"] = "ISO-8601 end timestamp (inclusive)." },
-                    ["category"] = new JsonObject { ["type"] = "string" },
-                    ["search"] = new JsonObject { ["type"] = "string" },
-                    ["offset"] = new JsonObject { ["type"] = "integer", ["default"] = 0 },
-                    ["limit"] = new JsonObject { ["type"] = "integer", ["default"] = 100 },
-                    ["order"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("desc", "asc"), ["default"] = "desc" }
-                }
-            }),
-            BuildToolSchema("machines_control", "The machines on the start page: list them (with the types that can be added), add one (the same type may be added many times), open its page, or remove it.", new JsonObject
-            {
-                ["type"] = "object",
-                ["properties"] = new JsonObject
-                {
-                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("list", "add", "open", "remove") },
-                    ["type"] = new JsonObject { ["type"] = "string", ["description"] = "add: a machine type from 'types' in the response, such as 'vic20' or 'c64'." },
-                    ["instanceId"] = new JsonObject { ["type"] = "string", ["description"] = "open, remove: an id from 'machines', such as 'vic20-2'." },
-                    ["force"] = new JsonObject { ["type"] = "boolean", ["description"] = "remove: required for a machine that is running or paused; its memory and unsaved media are lost." }
+                    ["machineId"] = new JsonObject { ["type"] = "string" },
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "power_on", "power_off", "start", "stop", "reset", "send_text", "select_profile", "set_speed", "set_display", "set_video_connection", "set_joystick", "set_mouse", "set_light_pen", "get_pointer", "move_pointer", "onscreen_keyboard", "user_port_set", "user_port_strobe", "nes_set_buttons", "set_expansion", "set_cia_revision", "quicksave", "quickload", "save_state", "load_state", "screenshot", "wav_start", "wav_stop", "serial_attach", "serial_send", "serial_read", "serial_clear", "serial_configure", "serial_interface", "printer_raw", "printer_save", "printer_clear", "printer_file_attach", "printer_file_detach", "pcm_diagnostics_enable", "pcm_diagnostics_snapshot", "pcm_diagnostics_disable") },
+                    ["text"] = new JsonObject { ["type"] = "string" },
+                    ["filePath"] = new JsonObject { ["type"] = "string" },
+                    ["profileId"] = new JsonObject { ["type"] = "string" },
+                    ["speed"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("realtime", "unlimited") },
+                    ["expansionId"] = new JsonObject { ["type"] = "string" },
+                    ["attached"] = new JsonObject { ["type"] = "boolean" },
+                    ["port"] = new JsonObject { ["type"] = "integer", ["default"] = 1 },
+                    ["buttons"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("up", "down", "left", "right", "fire") } },
+                    ["nesButtons"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("A", "B", "Select", "Start", "Up", "Down", "Left", "Right") } },
+                    ["peripheralId"] = new JsonObject { ["type"] = "string" },
+                    ["baud"] = new JsonObject { ["type"] = "integer", ["enum"] = new JsonArray(SerialLineOptions.BaudRates.Select(b => (JsonNode?)JsonValue.Create(b)).ToArray()) },
+                    ["format"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray(SerialLineOptions.Formats.Select(f => (JsonNode?)JsonValue.Create(f)).ToArray()) },
+                    ["flow"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("none", "rtscts") },
+                    ["serialPort"] = new JsonObject { ["type"] = "string" },
+                    ["interfaceId"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray(SerialInterfaceIds.C64.Select(id => (JsonNode?)JsonValue.Create(id)).ToArray()) },
+                    ["ciaRevision"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("6526", "6526a") },
+                    ["videoConnection"] = new JsonObject { ["type"] = "string" }
                 },
                 ["required"] = new JsonArray("action")
             }),
-            BuildToolSchema("music_control", "The music player: 'state' (track, playing, loop, subtune, position, last status); 'load' a music file by full path; 'play', 'pause', 'stop', 'restart', 'next_subtune', 'previous_subtune'; 'loop' with enabled true or false (repeat the track when it ends). Needs the Music module.", new JsonObject
+            BuildToolSchema("emu_debug", "Step CPU, manage breakpoints, inspect registers/disassembly/memory, and read NES PPU memory.", new JsonObject
             {
                 ["type"] = "object",
+                ["additionalProperties"] = true,
                 ["properties"] = new JsonObject
                 {
-                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("state", "load", "play", "pause", "stop", "restart", "next_subtune", "previous_subtune", "loop") },
-                    ["path"] = new JsonObject { ["type"] = "string", ["description"] = "load: full path to a supported music file; the extensions the player accepts are listed in state.supportedExtensions." },
-                    ["enabled"] = new JsonObject { ["type"] = "boolean", ["description"] = "loop: true repeats the track after its end." }
-                },
-                ["required"] = new JsonArray("action")
-            }),
-            BuildToolSchema("adlib_tester", "The AdLib (YM3812) instrument tester: read its state (presets, both operators, the nine voices, audio error) or change it. The actions and their fields are listed in the schema. Needs the Music module.", new JsonObject
-            {
-                ["type"] = "object",
-                ["properties"] = new JsonObject
-                {
-                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("state", "preset", "operator", "feedback", "additive", "octave", "volume", "note_on", "note_off", "all_notes_off") },
-                    ["name"] = new JsonObject { ["type"] = "string", ["description"] = "preset: a preset name from state.presets (case ignored)." },
-                    ["role"] = new JsonObject { ["type"] = "string", ["enum"] = EnumValues<AdLibOperatorRole>(), ["description"] = "operator: which operator to change." },
-                    ["parameter"] = new JsonObject { ["type"] = "string", ["enum"] = EnumValues<AdLibOperatorParameter>(), ["description"] = "operator: the parameter. The on/off ones take value 0 or 1." },
-                    ["value"] = new JsonObject { ["type"] = "number", ["description"] = "operator, feedback, octave, volume: the number to set. A value outside the allowed range is refused and the error names the range." },
-                    ["enabled"] = new JsonObject { ["type"] = "boolean", ["description"] = "additive: true connects the operators additively (no FM)." },
-                    ["note"] = new JsonObject { ["type"] = "integer", ["description"] = "note_on, note_off: MIDI note number 0-127 (60 is C4)." }
-                },
-                ["required"] = new JsonArray("action")
-            }),
-            BuildToolSchema("media_browser", "The disk and tape browser. 'state' returns the open image, its partitions, entries, selected entry, tape segment count and the sector under the sector map (limit: most entries, default 200). 'open' an image by full path with an optional 'partition'; 'create_image' creates and opens a new formatted image (e.g. ProDOS .hdv/.po); 'partition' switches the partition; 'select' an entry by 'index'; 'read_entry' returns preview text and size for the selected (or 'index') entry; 'write_file' writes/overwrites a file ('name', 'text' or 'base64', optional 'fileType') to a writable image; 'delete_file' deletes a file by 'name'; 'segment' selects a tape segment; 'sector' selects a disk sector; 'extract' writes the selected entry to 'path'; 'mount_program'/'run_program' runs a C64 PRG. Needs the Media module.", new JsonObject
-            {
-                ["type"] = "object",
-                ["properties"] = new JsonObject
-                {
-                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("state", "open", "create_image", "partition", "select", "read_entry", "write_file", "delete_file", "segment", "sector", "extract", "mount_program", "run_program") },
-                    ["path"] = new JsonObject { ["type"] = "string", ["description"] = "open, create_image: full path of the image; extract: full path of the file to write." },
-                    ["volumeName"] = new JsonObject { ["type"] = "string", ["description"] = "create_image: volume label (e.g. APPLE2E)." },
-                    ["blocks"] = new JsonObject { ["type"] = "integer", ["minimum"] = 16, ["description"] = "create_image: block count (512 B each, default 32768 = 16 MiB)." },
-                    ["name"] = new JsonObject { ["type"] = "string", ["description"] = "write_file, delete_file: entry file name inside the image." },
-                    ["text"] = new JsonObject { ["type"] = "string", ["description"] = "write_file: ASCII/UTF-8 text contents." },
-                    ["base64"] = new JsonObject { ["type"] = "string", ["description"] = "write_file: base64-encoded binary contents (alternative to text)." },
-                    ["fileType"] = new JsonObject { ["type"] = "string", ["description"] = "write_file: optional file type hint (e.g. TXT, BIN)." },
-                    ["partition"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 4, ["description"] = "open, partition: 0 = first FAT volume, 1-4 = MBR entry of a hard disk image." },
-                    ["index"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["description"] = "select, read_entry: entry index from state.entries; segment: segment number." },
-                    ["side"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["description"] = "sector: side." },
-                    ["track"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["description"] = "sector: track." },
-                    ["sector"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["description"] = "sector: sector number." },
-                    ["limit"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = 5000, ["description"] = "state: most entries to return." }
-                },
-                ["required"] = new JsonArray("action")
-            }),
-            BuildToolSchema("file_dialog", "Native file and folder dialogs cannot be clicked. Call 'answer' first, then click the button that opens the dialog: it takes the answer and is not shown. Covers every file dialog in the application. 'status' says what the last one did.", new JsonObject
-            {
-                ["type"] = "object",
-                ["properties"] = new JsonObject
-                {
-                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("answer", "cancel_next", "status", "clear") },
-                    ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "answer: absolute path of the file or folder to choose. An open dialog needs an existing one." },
-                    ["overwrite"] = new JsonObject { ["type"] = "boolean", ["description"] = "answer: allow a save dialog to replace an existing file." }
-                },
-                ["required"] = new JsonArray("action")
-            }),
-            BuildToolSchema("emulator_media", "Control floppy disk, IBM PC hard disk, IBM PC 386 CD-ROM, cassette tape, cartridge and Microdrive slots on an active or named emulator (C64, Amstrad CPC, IBM PC, etc.).", new JsonObject
-            {
-                ["type"] = "object",
-                ["properties"] = new JsonObject
-                {
-                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800', 'console6502', 'apple1', 'apple2', 'cpm', 'trs80', 'pc' (IBM PC/XT), 'vic20', 'plus4', 'pet', 'gameboy', 'nes'). A second copy on the start page is 'vic20-2', 'gameboy-2', 'nes-2' and so on (see 'machines' in app_get_state); an action on a type that is not on the start page adds it, a read-only one (status, screenshot, serial_read, debug_inspect, debug_read_memory) is refused. Defaults to the active emulator view." },
-                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "disk_insert", "disk_eject", "disk_save", "disk_configure", "tape_load", "tape_play", "tape_record", "tape_stop", "tape_save", "tape_rewind", "tape_eject", "cartridge_insert", "cartridge_eject", "microdrive_insert", "microdrive_eject", "microdrive_new", "microdrive_save", "microdrive_protect", "harddisk_insert", "harddisk_eject", "cdrom_insert", "cdrom_eject", "program_load") },
-                    ["driveConfiguration"] = new JsonObject
-                    {
-                        ["type"] = "object",
-                        ["description"] = "disk_configure: physical floppy drive wiring. All fields are required.",
-                        ["properties"] = new JsonObject
-                        {
-                            ["eightInch"] = new JsonObject { ["type"] = "boolean" },
-                            ["doubleSided"] = new JsonObject { ["type"] = "boolean" },
-                            ["doubleTrack"] = new JsonObject { ["type"] = "boolean" },
-                            ["stepRate"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 3 }
-                        },
-                        ["required"] = new JsonArray("eightInch", "doubleSided", "doubleTrack", "stepRate")
-                    },
-                    ["loadAddress"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 65535, ["description"] = "program_load: RAM address for the raw program (console6502: below $8000; cpm: a .COM file at 256)." },
-                    ["startAddress"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 65535, ["description"] = "program_load: start address; defaults to loadAddress." },
-                    ["writeProtected"] = new JsonObject { ["type"] = "boolean", ["description"] = "microdrive_protect: set or clear the cartridge write protection. harddisk_insert: true opens the hard disk read-only (default: writable)." },
-                    ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "Absolute path to a disk (.do/.po: Apple II 16-sector 140 KiB DOS/ProDOS order; .d13: Apple II 13-sector DOS 3.2 raw order, exactly 116480 bytes and requiring the matching 341-0009/0010 Disk II PROM pair; .dsk/.trd/.d64/.atr; Amiga: an .adf image of exactly 901120 bytes, DF0 or DF1 by driveIndex; cpm: a folder; IBM PC: a floppy image .img/.ima/.dsk/.raw of 160 KB to 1.44 MB (format from the file size), or a raw hard disk image for harddisk_insert; Generic PC 386: a CD image for cdrom_insert, .iso or a raw MODE1/2352 .bin, read only so the same file may be in several machines), tape (.cdt/.tap/.t64), cartridge (.crt/.rom/.car; Game Boy DMG: .gb/.gbc; NES: .nes) or Microdrive (.mdr) image." },
-                    ["driveIndex"] = new JsonObject { ["type"] = "integer", ["default"] = 0, ["description"] = "Drive number. Apple II: 0 or 1 for Disk II; accepts .do/.po with 16-sector PROMs or .d13 with matching 13-sector PROMs. trs80: 0-3 (fit it first with set_expansion). IBM PC: 0 = A:, 1 = B: for disk_insert and disk_eject. Amiga: 0 = DF0, 1 = DF1 for disk_insert, disk_eject and disk_save (disk_save writes the unsaved changes of that drive back to its .adf). Macintosh: 0 = internal drive, 1 = external drive (same three actions; a raw image of only zero bytes is a blank, unformatted disk the System offers to initialize)." }
-                },
-                ["required"] = new JsonArray("action")
-            }),
-            BuildToolSchema("emulator_control", "Control power, execution, reset, profile, speed, display options, joystick, save states, PNG/WAV capture, text input and the CPU debugger (including memory reads) on an active or named emulator. printer_raw returns the captured printer bytes as base64 in printerRaw. NES also supports named pad buttons and read-only PPU state, palette, OAM, nametable and pattern memory captures (byte arrays encoded as base64). The response also reports, read only, the network card of the Generic PC 386 ('network': NE2000 port, IRQ, MAC, backend net-none or, only while the user has ticked the consent box in the panel, net-hub or net-slirp; requestedBackend; consent; allowLocalTargets and allowPrivateTargets from the settings file; frame counters; host: SLIRP connections, bytes and refusals by reason). The consent and the exceptions are never set from MCP.", new JsonObject
-            {
-                ["type"] = "object",
-                ["properties"] = new JsonObject
-                {
-                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800', 'console6502', 'apple1', 'apple2', 'cpm', 'trs80', 'pc' (IBM PC/XT), 'vic20', 'plus4', 'pet', 'gameboy', 'nes'). A second copy on the start page is 'vic20-2', 'gameboy-2', 'nes-2' and so on (see 'machines' in app_get_state); an action on a type that is not on the start page adds it, a read-only one (status, screenshot, serial_read, printer_raw, debug_inspect, debug_read_memory, nes_ppu_state, nes_ppu_palette, nes_ppu_oam, nes_ppu_nametables, nes_ppu_patterns) is refused. Defaults to the active emulator view." },
-                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "power_on", "power_off", "start", "stop", "send_text", "reset", "screenshot", "wav_start", "wav_stop", "select_profile", "quicksave", "quickload", "save_state", "load_state", "debug_open", "debug_close", "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect", "debug_read_memory", "set_display", "set_speed", "set_joystick", "user_port_set", "user_port_strobe", "nes_set_buttons", "nes_ppu_state", "nes_ppu_palette", "nes_ppu_oam", "nes_ppu_nametables", "nes_ppu_patterns", "set_expansion", "serial_attach", "serial_send", "serial_read", "serial_clear", "serial_configure", "serial_interface", "set_cia_revision", "printer_raw", "printer_save", "printer_clear", "printer_file_attach", "printer_file_detach", "set_video_connection", "set_mouse", "set_light_pen", "get_pointer", "move_pointer", "onscreen_keyboard") },
-                    ["text"] = new JsonObject { ["type"] = "string", ["description"] = "Text/command to type into the emulator (e.g. '|CPM\\r' or 'DIR\\r'). c64, amstrad, msx and kaypro queue at most 256 characters: a longer text, or one that does not fit what is still waiting, is refused whole (success false). apple1: also pastes whole listings; '\\f' presses CLEAR SCREEN. trs80: '\\f' is the CLEAR key, '\\u001b' BREAK. vic20 and plus4: '\\f' is CLR, '\\u001b' RUN/STOP, arrow characters move the cursor; keys without a character in braces: {F1}..{F8}, {HELP}, {HOME}, {CLR}, {DEL}, {INST}, {UP}, {DOWN}, {LEFT}, {RIGHT}, {CTRL+x}, {CBM+x}. pet: the same '\\f', '\\u001b' and arrows, {HOME}, {CLR}, {DEL}, {INST}; it has no CTRL or C=, so a text with those is refused. Profile superpet-6809 starts the Waterloo menu (type a language name, e.g. 'basic\\r', with its language disk inserted); its screenText is ASCII. In Waterloo capital letters are typed with Shift for you; in microAPL send APL symbols as Unicode (e.g. '+/\u2373 4'), screenText shows them the same way." },
-                    ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = $"Target file path for screenshot (.png), wav_start (.wav), or save_state/load_state; printer_file_attach (Kaypro): the host file the printer appends to, created if missing; printer_save: the base name, pages are written next to it as name-0001.png, name-0002.png... ({PrinterSaveMachineIds} with a printer attached; kaypro always has its Centronics printer rendered as an Epson FX-80)" },
-                    ["profileId"] = new JsonObject { ["type"] = "string", ["description"] = "Model or ROM profile ID for select_profile. IBM PC: 'pc5150-<card>' or 'pc5160-<card>', where card is cga, mda, hercules, ega or vga; or 'pc5170-ega' / 'pc5170-vga' for the IBM PC/AT 5170, or 'pc386-vga' for the Generic PC 386 (80386, Bochs legacy BIOS from roms/ibm-pc-386/) (changing it loads that configuration and starts the machine again; the old 'ibm-pc-*' ids are gone). VGA needs roms/ibm-vga/vgabios-lgpl-8086.bin." },
+                    ["machineId"] = new JsonObject { ["type"] = "string" },
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("debug_open", "debug_close", "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect", "debug_read_memory", "nes_ppu_state", "nes_ppu_palette", "nes_ppu_oam", "nes_ppu_nametables", "nes_ppu_patterns") },
                     ["address"] = new JsonObject
                     {
                         ["anyOf"] = new JsonArray(
                             new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = uint.MaxValue },
-                            new JsonObject { ["type"] = "string", ["pattern"] = @"^\$[0-9A-Fa-f]{1,8}$" }),
-                        ["description"] = "Address for debug_bp_toggle, debug_read_memory, and disassembly start. Use a decimal integer or hex string (e.g. '$FC0000'). The maximum depends on the machine."
+                            new JsonObject { ["type"] = "string", ["pattern"] = @"^\$[0-9A-Fa-f]{1,8}$" })
                     },
-                    ["userPortValue"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 255, ["description"] = "user_port_set: input byte." },
-                    ["length"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = MaxMemoryReadLength, ["default"] = 64, ["description"] = "Byte count for debug_read_memory (stops at the end of the machine's address space)." },
-                    ["showScanlines"] = new JsonObject { ["type"] = "boolean", ["description"] = "set_display: CRT scanlines." },
-                    ["frameBlending"] = new JsonObject { ["type"] = "boolean", ["description"] = "set_display: 50/50 CRT frame blending." },
-                    ["phosphorMode"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("color", "green", "amber", "monochrome"), ["description"] = "set_display: monitor phosphor." },
-                    ["scalingMode"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("integer", "fit"), ["description"] = "set_display: monitor scaling mode ('integer' for exact physical pixel multiples, 'fit' for 4:3 smooth scaling)." },
-                    ["crtStrength"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = CrtColorFilter.MaxStrength, ["description"] = "set_display: CRT colour effect intensity, 0 = off (default)." },
-                    ["colorBleed"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = CrtColorFilter.MaxBleed, ["description"] = "set_display: horizontal colour bleed, 0 = none (default)." },
-                    ["saturation"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = CrtColorFilter.MaxSaturation, ["description"] = "set_display: colour saturation in percent, 100 = unchanged (default)." },
-                    ["phosphorDecay"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 100, ["description"] = "set_display: exponential CRT phosphor afterglow decay intensity, 0 = off (default)." },
-                    ["crtCurvature"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 100, ["description"] = "set_display: CRT barrel curvature intensity, 0 = off (default)." },
-                    ["crtGlow"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 100, ["description"] = "set_display: CRT bloom, vignette and glass reflection intensity, 0 = off (default)." },
-                    ["videoConnection"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray(Enum.GetNames<AtariVideoConnection>().Select(name => name.ToLowerInvariant()).Concat(["40-column", "80-column", "vdp", "svi806"]).Select(name => (JsonNode?)JsonValue.Create(name)).ToArray()), ["description"] = "set_video_connection: video output for the selected machine. The machine's 'videoConnection' in the response is the current one." },
-                    ["speed"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("realtime", "unlimited"), ["description"] = "set_speed value." },
-                    ["expansionId"] = new JsonObject { ["type"] = "string", ["description"] = $"set_expansion: device id from 'expansions' in the response (IBM PC: 'hdc' XT-IDE card, which resets the machine, and 'drive-a-write' / 'drive-b-write' floppy write enable; ZX:'kempston', 'melodik', 'interface1', 'zxnet', 'spectranet', and 'zxprinter' (ZX Printer on 16K/48K/Spectrum+); 'zxprinter' attaches without resetting; Spectranet is a network card on 16K/48K/128K, not with interface1; state in 'spectranet'; its NMI button is the element ZxSpectranetNmiButton; save states are refused while it is fitted); apple1 memory: 'ram8', 'ram16', 'ram32', 'ram48'; apple2: 'printer-fx80' adds the Parallel Printer card in slot 1 and FX-80 byte capture; PR#1 needs a local 341-0019 PROM; 'super-serial' adds the slot-2 6551 card and serial_* port; 'silentype' adds the separate slot-1 interface and local ROM is managed by machine_firmware; Silentype paper/protocol output is not emulated; cpm: 'drive-a-write' lets programs change files, without a reset, and Centronics printers {CentronicsPrinterExpansionIds}; amstrad and kaypro: 'drive-a-write' / 'drive-b-write' enable writes to inserted disks without reset; amstrad: Centronics printers 'printer-fx80'/'printer-fx100'; msx: Centronics printers 'printer-fx80'/'printer-fx100'; trs80: 'expansion-interface', 'ram4', 'ram16', 'ram32', drives 'drive-0'..'drive-3' and their write enable 'drive-0-write'..'drive-3-write', and Centronics printers 'printer-fx80'/'printer-fx100' when the interface is fitted; the inserted disk shows in the drive\'s name; vic20: RAM blocks 'ram-0400', 'ram-2000', 'ram-4000', 'ram-a000' (reset the machine) and 'disk-write' lets SAVE change the .d64, without a reset; plus4: 'disk-write' and the printers, the model is the profile and joystickPorts are 1 and 2; pet: 'printer-mps801'/'printer-mps803' on IEEE-488 primary address 4, plus 'disk-write'; no joystick or cartridge; atari800: 'fujinet' connects SIO to a local FujiNet-PC over NetSIO on UDP 127.0.0.1:9997, state in 'fujiNet'; save states are refused while it is attached; 'printer-fx80' adds an Epson FX-80 on SIO device $40 and takes priority over FujiNet for P:; on the IEC bus ({IecPrinterMachines}, not the exact 1541 mode): a printer, {IecPrinterExpansionIds}, one at a time, no reset, state in 'printer'; not with the exact 1541 mode); c64: {c64ExpansionIds}; save states are refused while a second SID or REU is fitted." },
-                    ["peripheralId"] = new JsonObject { ["type"] = "string", ["description"] = "serial_attach: device from 'serial.devices' in the response ('terminal', 'loopback', 'bbs' (a built-in text bulletin board that greets at once and asks for a name; it does not echo what you type), 'modem', 'modem-tcp' which may dial host:port over TCP, 'file' which appends the computer's bytes to a host file and sends a host file's bytes to it: the files are chosen in the serial panel with a file dialog, answered through file_dialog over MCP); empty unplugs. Machines with a serial port: c64, kaypro, vic20, plus4 (Plus/4 profiles), pet (SuperPET profiles), ibm-pc (COM1 must be fitted first with set_expansion expansionId=com1). serial_send types 'text' into the terminal; serial_read returns what the computer sent in 'serial.output'." },
-                    ["baud"] = new JsonObject { ["type"] = "integer", ["enum"] = new JsonArray(SerialLineOptions.BaudRates.Select(b => (JsonNode?)JsonValue.Create(b)).ToArray()), ["description"] = "serial_configure: line speed of the far end in bits per second; only the panel's values are accepted (see enum); omitted keeps the current value." },
-                    ["format"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray(SerialLineOptions.Formats.Select(f => (JsonNode?)JsonValue.Create(f)).ToArray()), ["description"] = "serial_configure: data bits, parity and stop bits in the usual short form; only the panel's values are accepted (see enum); omitted keeps the current value." },
-                    ["flow"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("none", "rtscts"), ["description"] = "serial_configure: RTS/CTS flow control; omitted keeps the current value." },
-                    ["serialPort"] = new JsonObject { ["type"] = "string", ["description"] = "Serial actions on a machine with multiple cables: select a key from serialPorts (MTX: a or b). Defaults to the first port." },
-                    ["interfaceId"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray(SerialInterfaceIds.C64.Select(id => (JsonNode?)JsonValue.Create(id)).ToArray()), ["description"] = "serial_interface: C64 serial interface from 'serial.interfaces' in the response. Choosing one rebuilds the machine; a SwiftLink or Turbo232 takes the expansion port and removes a game cartridge; a game cartridge inserted later sets it to 'none'." },
-                    ["ciaRevision"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("6526", "6526a"), ["description"] = "set_cia_revision: CIA chip version from 'ciaRevision.available' in the response: '6526' (old chip, interrupt shows one cycle late; default) or '6526a'. Rebuilds the machine, so the disk, tape and cartridge are lost (C64)." },
-                    ["attached"] = new JsonObject { ["type"] = "boolean", ["description"] = "set_expansion: plug or unplug the device; many expansions reset the machine, but zxprinter does not." },
-                    ["deltaX"] = new JsonObject { ["type"] = "integer", ["description"] = "set_mouse: horizontal motion: counts of the C64 1351 mouse (its counter wraps at 64), or pixels for the IBM PC's Microsoft serial mouse on COM1, or mouse counts of the Macintosh (one count per screen pixel at the Mac's tracking speed; it moves a few counts per 8,000 CPU cycles, so send big moves in several calls)." },
-                    ["deltaY"] = new JsonObject { ["type"] = "integer", ["description"] = "set_mouse: vertical motion, in the same units as deltaX." },
-                    ["leftButton"] = new JsonObject { ["type"] = "boolean", ["description"] = "set_mouse: left button (1351, Macintosh); held until the next call." },
-                    ["pointerX"] = new JsonObject { ["type"] = "integer", ["description"] = "move_pointer: target column in the guest's own pixels (Macintosh: 0-511), 0 at the left edge of its picture. Give pointerX and pointerY, or hostX and hostY." },
-                    ["pointerY"] = new JsonObject { ["type"] = "integer", ["description"] = "move_pointer: target row in the guest's own pixels (Macintosh: 0-341), 0 at the top." },
-                    ["hostX"] = new JsonObject { ["type"] = "number", ["description"] = "move_pointer: target as a Windows desktop pixel (the x of the Windows pointer, as get_pointer reports it); it is mapped onto the machine's picture and refused outside it or while the page is not shown." },
-                    ["hostY"] = new JsonObject { ["type"] = "number", ["description"] = "move_pointer: target as a Windows desktop pixel (y)." },
-                    ["lightPenX"] = new JsonObject { ["type"] = "integer", ["description"] = "set_light_pen: pixel column of the visible picture, 0 at the left edge." },
-                    ["lightPenY"] = new JsonObject { ["type"] = "integer", ["description"] = "set_light_pen: pixel row of the visible picture, 0 at the top." },
-                    ["lightPenPressed"] = new JsonObject { ["type"] = "boolean", ["description"] = "set_light_pen: the pen's button; the pen latches its position while the button is down." },
-                    ["keyId"] = new JsonObject { ["type"] = "string", ["description"] = "onscreen_keyboard: a key of the C64 on-screen keyboard, e.g. 'A', 'D1', 'RETURN', 'RUN_STOP', 'F2', 'SHIFT' (a latch: each press toggles it). The key is held for the real hold time. Unknown ids are refused." },
-                    ["visible"] = new JsonObject { ["type"] = "boolean", ["description"] = "onscreen_keyboard: show (true) or hide (false) the on-screen keyboard panel; the response carries onScreenKeyboard with the state." },
-                    ["port"] = new JsonObject { ["type"] = "integer", ["default"] = 1, ["description"] = "set_joystick port; for nes_set_buttons, NES pad port 1 or 2." },
-                    ["buttons"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("up", "down", "left", "right", "fire") }, ["description"] = "set_joystick: held buttons, kept until the next call; [] releases." },
-                    ["nesButtons"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("A", "B", "Select", "Start", "Up", "Down", "Left", "Right") }, ["description"] = "nes_set_buttons: complete state of a NES pad; [] releases every button. Buttons stay held until the next call." },
-                    ["nesPpuData"] = new JsonObject { ["type"] = "string", ["description"] = "Base64 byte array returned by nes_ppu_palette (32 bytes), nes_ppu_oam (256 bytes), nes_ppu_nametables (4096 bytes) or nes_ppu_patterns (8192 bytes)." },
-                    ["codeBitness"] = new JsonObject { ["type"] = "integer", ["enum"] = new JsonArray(16, 32), ["description"] = "PC disassembly instruction size for debug_inspect. Omit to use the current code segment when available." },
-                    ["count"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = 64, ["default"] = 10, ["description"] = "Number of disassembly lines for debug_* actions." }
+                    ["length"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = MaxMemoryReadLength, ["default"] = 64 },
+                    ["count"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = 64, ["default"] = 10 },
+                    ["codeBitness"] = new JsonObject { ["type"] = "integer", ["enum"] = new JsonArray(16, 32) }
                 },
                 ["required"] = new JsonArray("action")
+            }),
+            BuildToolSchema("emu_media", "Insert, eject, save, or configure floppy, hard disk, CD-ROM, tape, cartridge, Microdrive, and raw program slots.", new JsonObject
+            {
+                ["type"] = "object",
+                ["additionalProperties"] = true,
+                ["properties"] = new JsonObject
+                {
+                    ["machineId"] = new JsonObject { ["type"] = "string" },
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "disk_insert", "disk_eject", "disk_save", "disk_configure", "tape_load", "tape_play", "tape_record", "tape_stop", "tape_save", "tape_rewind", "tape_eject", "cartridge_insert", "cartridge_eject", "microdrive_insert", "microdrive_eject", "microdrive_new", "microdrive_save", "microdrive_protect", "harddisk_insert", "harddisk_eject", "cdrom_insert", "cdrom_eject", "program_load") },
+                    ["filePath"] = new JsonObject { ["type"] = "string" },
+                    ["driveIndex"] = new JsonObject { ["type"] = "integer", ["default"] = 0 },
+                    ["writeProtected"] = new JsonObject { ["type"] = "boolean" },
+                    ["loadAddress"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 65535 },
+                    ["startAddress"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 65535 },
+                    ["driveConfiguration"] = new JsonObject { ["type"] = "object" }
+                },
+                ["required"] = new JsonArray("action")
+            }),
+            BuildToolSchema("media", "Browse, inspect, create, partition, edit, and extract files from disk and tape images in Media Explorer.", new JsonObject
+            {
+                ["type"] = "object",
+                ["additionalProperties"] = true,
+                ["properties"] = new JsonObject
+                {
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("state", "open", "create_image", "partition", "select", "read_entry", "write_file", "delete_file", "segment", "sector", "extract", "mount_program", "run_program") },
+                    ["path"] = new JsonObject { ["type"] = "string" },
+                    ["partition"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 32 },
+                    ["index"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0 },
+                    ["limit"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = 5000 },
+                    ["side"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0 },
+                    ["track"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0 },
+                    ["sector"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0 },
+                    ["name"] = new JsonObject { ["type"] = "string" },
+                    ["text"] = new JsonObject { ["type"] = "string" },
+                    ["base64"] = new JsonObject { ["type"] = "string" },
+                    ["fileType"] = new JsonObject { ["type"] = "string" },
+                    ["volumeName"] = new JsonObject { ["type"] = "string" },
+                    ["blocks"] = new JsonObject { ["type"] = "integer", ["minimum"] = 16 }
+                },
+                ["required"] = new JsonArray("action")
+            }),
+            BuildToolSchema("music", "Control the Music player or AdLib (YM3812) instrument tester.", new JsonObject
+            {
+                ["type"] = "object",
+                ["additionalProperties"] = true,
+                ["properties"] = new JsonObject
+                {
+                    ["target"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("player", "adlib"), ["default"] = "player" },
+                    ["action"] = new JsonObject { ["type"] = "string" },
+                    ["path"] = new JsonObject { ["type"] = "string" },
+                    ["enabled"] = new JsonObject { ["type"] = "boolean" },
+                    ["name"] = new JsonObject { ["type"] = "string" },
+                    ["role"] = new JsonObject { ["type"] = "string", ["enum"] = EnumValues<AdLibOperatorRole>() },
+                    ["parameter"] = new JsonObject { ["type"] = "string", ["enum"] = EnumValues<AdLibOperatorParameter>() },
+                    ["value"] = new JsonObject { ["type"] = "number" },
+                    ["note"] = new JsonObject { ["type"] = "integer" }
+                },
+                ["required"] = new JsonArray("action")
+            }),
+            BuildToolSchema("tools", "Control auxiliary workspace tools: Raster Display, Terminal, Chip Demos, and CPU Workbench.", new JsonObject
+            {
+                ["type"] = "object",
+                ["additionalProperties"] = true,
+                ["properties"] = new JsonObject
+                {
+                    ["target"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("raster", "terminal", "chip_demos", "cpu_workbench") },
+                    ["action"] = new JsonObject { ["type"] = "string" }
+                },
+                ["required"] = new JsonArray("target", "action")
             })
         ];
 
         return new JsonObject { ["tools"] = tools };
+    }
+
+    private static JsonObject CloneArgsWithAction(JsonObject args, string? action)
+    {
+        JsonObject clone = [];
+        foreach (KeyValuePair<string, JsonNode?> kv in args)
+        {
+            if (string.Equals(kv.Key, "subAction", StringComparison.Ordinal)) continue;
+            clone[kv.Key] = kv.Value?.DeepClone();
+        }
+        if (action is not null) clone["action"] = action;
+        return clone;
+    }
+
+    private async Task<object> DispatchGroupedAppAsync(JsonObject args, CancellationToken cancellationToken)
+    {
+        string action = GetOptionalString(args, "action") ?? throw new ArgumentException("Parameter 'action' is required for app.");
+        return action switch
+        {
+            "state" => BuildAppStatePayload(),
+            "command" => await RunOnUiAsync(() => HandleCommandsExecute(args), cancellationToken).ConfigureAwait(false),
+            "logs" => await HandleLogsReadAsync(args, cancellationToken).ConfigureAwait(false),
+            "profiler_start" => HandleProfiler(CloneArgsWithAction(args, "start")),
+            "profiler_status" => HandleProfiler(CloneArgsWithAction(args, "status")),
+            _ => throw new ArgumentException($"Unsupported app action '{action}'.")
+        };
+    }
+
+    private async Task<object> DispatchGroupedUiAsync(JsonObject args, CancellationToken cancellationToken)
+    {
+        string action = GetOptionalString(args, "action") ?? throw new ArgumentException("Parameter 'action' is required for ui.");
+        string? subAction = GetOptionalString(args, "subAction");
+        return action switch
+        {
+            "windows" => await WpfUiAutomationBridge.ListWindowsAsync(cancellationToken).ConfigureAwait(false),
+            "window" => await HandleWindowControlAsync(CloneArgsWithAction(args, subAction ?? throw new ArgumentException("Parameter 'subAction' is required for ui.window.")), cancellationToken).ConfigureAwait(false),
+            "tree" => await HandleInspectTreeAsync(args, cancellationToken).ConfigureAwait(false),
+            "interact" => await HandleUiInteractAsync(CloneArgsWithAction(args, subAction ?? throw new ArgumentException("Parameter 'subAction' is required for ui.interact.")), cancellationToken).ConfigureAwait(false),
+            "keys" => await HandleKeyboardSendAsync(args, cancellationToken).ConfigureAwait(false),
+            "file_dialog" => HandleFileDialog(CloneArgsWithAction(args, subAction ?? throw new ArgumentException("Parameter 'subAction' is required for ui.file_dialog."))),
+            "screenshot" => await HandleScreenScreenshotAsync(args, cancellationToken).ConfigureAwait(false),
+            "renderer_capture" => HandleRendererCapture(args),
+            _ => throw new ArgumentException($"Unsupported ui action '{action}'.")
+        };
+    }
+
+    private async Task<object> DispatchGroupedMachinesAsync(JsonObject args, CancellationToken cancellationToken)
+    {
+        string action = GetOptionalString(args, "action") ?? throw new ArgumentException("Parameter 'action' is required for machines.");
+        string? subAction = GetOptionalString(args, "subAction");
+        return action switch
+        {
+            "list" or "add" or "open" or "remove" => await RunOnUiAsync(() => HandleMachinesControl(args), cancellationToken).ConfigureAwait(false),
+            "configure" => await RunOnUiAsync(() => HandleMachineConfigure(CloneArgsWithAction(args, subAction ?? throw new ArgumentException("Parameter 'subAction' is required for machines.configure."))), cancellationToken).ConfigureAwait(false),
+            "firmware" => await RunOnUiAsync(() => HandleMachineFirmwareAsync(CloneArgsWithAction(args, subAction ?? throw new ArgumentException("Parameter 'subAction' is required for machines.firmware."))), cancellationToken).ConfigureAwait(false),
+            "verify_profile" => await RunOnUiAsync(() => HandleProfileVerify(args), cancellationToken).ConfigureAwait(false),
+            _ => throw new ArgumentException($"Unsupported machines action '{action}'.")
+        };
+    }
+
+    private async Task<object> DispatchGroupedMusicAsync(JsonObject args, CancellationToken cancellationToken)
+    {
+        string target = GetOptionalString(args, "target") ?? "player";
+        return target switch
+        {
+            "player" => await RunOnUiAsync(() => HandleMusicControl(args), cancellationToken).ConfigureAwait(false),
+            "adlib" => await RunOnUiAsync(() => HandleAdLibTester(args), cancellationToken).ConfigureAwait(false),
+            _ => throw new ArgumentException($"Unsupported music target '{target}'.")
+        };
+    }
+
+    private async Task<object> DispatchGroupedToolsAsync(JsonObject args, CancellationToken cancellationToken)
+    {
+        string target = GetOptionalString(args, "target") ?? throw new ArgumentException("Parameter 'target' is required for tools.");
+        return target switch
+        {
+            "raster" => await RunOnUiAsync(() => HandleRasterDisplay(args), cancellationToken).ConfigureAwait(false),
+            "terminal" => await RunOnUiAsync(() => TerminalControlTool.Handle(TerminalControlTool.Resolve(_serviceProvider), args), cancellationToken).ConfigureAwait(false),
+            "chip_demos" => await RunOnUiAsync(() => ChipDemosControlTool.Handle(ChipDemosControlTool.Resolve(_serviceProvider), args), cancellationToken).ConfigureAwait(false),
+            "cpu_workbench" => await RunOnUiAsync(() => CpuWorkbenchTool.Handle(_serviceProvider, args), cancellationToken).ConfigureAwait(false),
+            _ => throw new ArgumentException($"Unsupported tools target '{target}'.")
+        };
     }
 
     private async Task<JsonObject> HandleToolsCallAsync(JsonObject? @params, CancellationToken cancellationToken)
@@ -694,6 +645,17 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         {
             object payload = toolName switch
             {
+                // Grouped domain tools (advertised in tools/list).
+                "app" => await DispatchGroupedAppAsync(args, cancellationToken).ConfigureAwait(false),
+                "ui" => await DispatchGroupedUiAsync(args, cancellationToken).ConfigureAwait(false),
+                "machines" => await DispatchGroupedMachinesAsync(args, cancellationToken).ConfigureAwait(false),
+                "emu" or "emu_debug" => await RunOnUiAsync(() => HandleEmulatorControl(args), cancellationToken).ConfigureAwait(false),
+                "emu_media" => await RunOnUiAsync(() => HandleEmulatorMedia(args), cancellationToken).ConfigureAwait(false),
+                "media" => await RunOnUiAsync(() => HandleMediaBrowser(args), cancellationToken).ConfigureAwait(false),
+                "music" => await DispatchGroupedMusicAsync(args, cancellationToken).ConfigureAwait(false),
+                "tools" => await DispatchGroupedToolsAsync(args, cancellationToken).ConfigureAwait(false),
+
+                // Legacy flat aliases (kept unlisted for backwards compatibility with existing scripts).
                 "app_get_state" => BuildAppStatePayload(),
                 "windows_list" => await WpfUiAutomationBridge.ListWindowsAsync(cancellationToken).ConfigureAwait(false),
                 "window_control" => await HandleWindowControlAsync(args, cancellationToken).ConfigureAwait(false),
@@ -717,6 +679,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 "chip_demos" => await RunOnUiAsync(() => ChipDemosControlTool.Handle(ChipDemosControlTool.Resolve(_serviceProvider), args), cancellationToken).ConfigureAwait(false),
                 "cpu_workbench" => await RunOnUiAsync(() => CpuWorkbenchTool.Handle(_serviceProvider, args), cancellationToken).ConfigureAwait(false),
                 "machine_configure" => await RunOnUiAsync(() => HandleMachineConfigure(args), cancellationToken).ConfigureAwait(false),
+                "profiler" => HandleProfiler(args),
                 "profile_verify" => await RunOnUiAsync(() => HandleProfileVerify(args), cancellationToken).ConfigureAwait(false),
                 _ => throw new KeyNotFoundException($"Unknown MCP tool '{toolName}'.")
             };
@@ -753,6 +716,77 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
     }
 
     private const int MaxMemoryReadLength = 4096;
+
+    private object HandleProfiler(JsonObject args)
+    {
+        string action = GetOptionalString(args, "action") ?? throw new ArgumentException("Parameter 'action' is required.");
+        if (action == "start")
+        {
+            int durationSeconds = args["durationSeconds"]?.GetValue<int>() ?? 12;
+            if (durationSeconds is < 1 or > 120)
+            {
+                throw new ArgumentException("Profiler duration must be from 1 to 120 seconds.");
+            }
+
+            if (_profilerProcess is { HasExited: false })
+            {
+                throw new InvalidOperationException("A profiler trace is already running.");
+            }
+
+            _profilerProcess?.Dispose();
+            string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WpfApp4", "Profiles");
+            Directory.CreateDirectory(directory);
+            _profilerTracePath = Path.Combine(directory, $"wpfapp4-{DateTime.UtcNow:yyyyMMdd-HHmmssfff}.nettrace");
+
+            ProcessStartInfo startInfo = new("dotnet-trace")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            startInfo.ArgumentList.Add("collect");
+            startInfo.ArgumentList.Add("--process-id");
+            startInfo.ArgumentList.Add(Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
+            startInfo.ArgumentList.Add("--profile");
+            startInfo.ArgumentList.Add("dotnet-sampled-thread-time");
+            startInfo.ArgumentList.Add("--providers");
+            startInfo.ArgumentList.Add("Microsoft-Windows-DotNETRuntime:0x4000:5");
+            startInfo.ArgumentList.Add("--duration");
+            startInfo.ArgumentList.Add(TimeSpan.FromSeconds(durationSeconds).ToString("c", CultureInfo.InvariantCulture));
+            startInfo.ArgumentList.Add("--output");
+            startInfo.ArgumentList.Add(_profilerTracePath);
+
+            _profilerProcess = Process.Start(startInfo) ?? throw new InvalidOperationException("Could not start dotnet-trace.");
+            _ = _profilerProcess.StandardOutput.ReadToEndAsync();
+            _profilerStderrTask = _profilerProcess.StandardError.ReadToEndAsync();
+            return new { status = "started", processId = Environment.ProcessId, durationSeconds, tracePath = _profilerTracePath };
+        }
+
+        if (action != "status")
+        {
+            throw new ArgumentException("Profiler action must be 'start' or 'status'.");
+        }
+
+        Process? process = _profilerProcess;
+        if (process is null)
+        {
+            return new { status = "idle", tracePath = (string?)null };
+        }
+
+        if (!process.HasExited)
+        {
+            return new { status = "collecting", processId = process.Id, tracePath = _profilerTracePath };
+        }
+
+        return new
+        {
+            status = process.ExitCode == 0 ? "complete" : "failed",
+            exitCode = process.ExitCode,
+            tracePath = _profilerTracePath,
+            standardError = _profilerStderrTask?.GetAwaiter().GetResult()
+        };
+    }
 
     // Several 50 Hz frames: emulated keyboards are scanned once per frame.
     private const int DefaultKeyHoldMs = 100;
@@ -973,6 +1007,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         EmulatorNesPpuState? nesPpuState = null;
         byte[]? nesPpuData = null;
         byte[]? printerRaw = null;
+        EmulatorPcmWriteSnapshot? pcmDiagnostics = null;
 
         bool ok = action.ToLowerInvariant() switch
         {
@@ -985,6 +1020,9 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 ? controller.SendText(text)
                 : throw new ArgumentException("Parameter 'text' is required for send_text."),
             "reset" => controller.Reset(),
+            "pcm_diagnostics_enable" => EnablePcmDiagnostics(controller, ref pcmDiagnostics),
+            "pcm_diagnostics_snapshot" => (pcmDiagnostics = Require<IEmulatorPcmWriteDiagnostics>(controller).GetPcmWriteSnapshot()) is not null,
+            "pcm_diagnostics_disable" => DisablePcmDiagnostics(controller, ref pcmDiagnostics),
             "screenshot" => controller is IEmulatorCaptureController capShot && !string.IsNullOrWhiteSpace(filePath)
                 ? capShot.SaveScreenshotToFile(filePath)
                 : throw new ArgumentException("Emulator must implement IEmulatorCaptureController and 'filePath' is required."),
@@ -1130,6 +1168,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             fujiNet = (controller as IEmulatorFujiNetStatus)?.FujiNetStatus,
             spectranet = (controller as IEmulatorSpectranetStatus)?.SpectranetStatus,
             printer = controller is IEmulatorPrinterController printer ? new { status = printer.PrinterStatus, savedFiles = printoutFiles } : null,
+            pcmWriteDiagnostics = pcmDiagnostics,
             printerFile = (controller as IEmulatorPrinterFileOutput)?.PrinterOutputFile,
             onScreenKeyboard = (controller as IEmulatorOnScreenKeyboard)?.IsOnScreenKeyboardVisible,
             videoConnection = (controller as IEmulatorVideoConnection)?.VideoConnection,
@@ -1558,7 +1597,23 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
     // Looking at a machine must not change the start page.
     private static bool IsReadOnlyAction(string action) =>
         action.ToLowerInvariant() is "status" or "screenshot" or "serial_read" or "printer_raw" or "debug_inspect" or "debug_read_memory"
-            or "nes_ppu_state" or "nes_ppu_palette" or "nes_ppu_oam" or "nes_ppu_nametables" or "nes_ppu_patterns";
+            or "nes_ppu_state" or "nes_ppu_palette" or "nes_ppu_oam" or "nes_ppu_nametables" or "nes_ppu_patterns" or "pcm_diagnostics_snapshot";
+
+    private static bool EnablePcmDiagnostics(IEmulatorRuntimeController controller, ref EmulatorPcmWriteSnapshot? snapshot)
+    {
+        var diagnostics = Require<IEmulatorPcmWriteDiagnostics>(controller);
+        diagnostics.SetPcmWriteDiagnostics(enabled: true, reset: true);
+        snapshot = diagnostics.GetPcmWriteSnapshot();
+        return true;
+    }
+
+    private static bool DisablePcmDiagnostics(IEmulatorRuntimeController controller, ref EmulatorPcmWriteSnapshot? snapshot)
+    {
+        var diagnostics = Require<IEmulatorPcmWriteDiagnostics>(controller);
+        diagnostics.SetPcmWriteDiagnostics(enabled: false, reset: false);
+        snapshot = diagnostics.GetPcmWriteSnapshot();
+        return true;
+    }
 
     private IEmulatorRuntimeController ResolveEmulatorController(JsonObject args, bool mayAdd)
     {
@@ -2636,6 +2691,12 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         }
 
         _disposed = true;
+        if (_profilerProcess is { HasExited: false } process)
+        {
+            process.Kill(entireProcessTree: true);
+        }
+
+        _profilerProcess?.Dispose();
         _cts?.Dispose();
         _listener?.Close();
     }

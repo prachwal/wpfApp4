@@ -208,19 +208,17 @@ public sealed class McpServerTests
         JsonArray tools = JsonNode.Parse(toolsResponse)!["result"]!["tools"]!.AsArray();
         string[] names = tools.Select(t => t!["name"]!.GetValue<string>()).ToArray();
 
-        Assert.Contains("app_get_state", names);
-        Assert.Contains("windows_list", names);
-        Assert.Contains("window_control", names);
-        Assert.Contains("ui_inspect_tree", names);
-        Assert.Contains("adlib_tester", names);
-        Assert.Contains("music_control", names);
-        Assert.Contains("media_browser", names);
-        Assert.Contains("ui_interact", names);
-        Assert.Contains("keyboard_send", names);
-        Assert.Contains("commands_execute", names);
-        Assert.Contains("screen_screenshot", names);
-        Assert.Contains("renderer_capture", names);
-        Assert.Contains("logs_read", names);
+        Assert.Collection(
+            names,
+            n => Assert.Equal("app", n),
+            n => Assert.Equal("ui", n),
+            n => Assert.Equal("machines", n),
+            n => Assert.Equal("emu", n),
+            n => Assert.Equal("emu_debug", n),
+            n => Assert.Equal("emu_media", n),
+            n => Assert.Equal("media", n),
+            n => Assert.Equal("music", n),
+            n => Assert.Equal("tools", n));
     }
 
     [Fact]
@@ -230,7 +228,7 @@ public sealed class McpServerTests
 
         string response = await server.HandleJsonRpcAsync("""{"jsonrpc":"2.0","id":5,"method":"tools/list"}""");
         JsonObject tool = JsonNode.Parse(response)!["result"]!["tools"]!.AsArray()
-            .Select(t => t!.AsObject()).Single(t => t["name"]!.GetValue<string>() == "emulator_control");
+            .Select(t => t!.AsObject()).Single(t => t["name"]!.GetValue<string>() == "emu");
 
         string[] enumValues = tool["inputSchema"]!["properties"]!["interfaceId"]!["enum"]!.AsArray()
             .Select(a => a!.GetValue<string>()).ToArray();
@@ -257,51 +255,37 @@ public sealed class McpServerTests
 
         string response = await server.HandleJsonRpcAsync("""{"jsonrpc":"2.0","id":4,"method":"tools/list"}""");
         JsonArray tools = JsonNode.Parse(response)!["result"]!["tools"]!.AsArray();
-        JsonObject tool = tools.Select(t => t!.AsObject()).Single(t => t["name"]!.GetValue<string>() == "emulator_control");
+        JsonObject emuTool = tools.Select(t => t!.AsObject()).Single(t => t["name"]!.GetValue<string>() == "emu");
+        JsonObject debugTool = tools.Select(t => t!.AsObject()).Single(t => t["name"]!.GetValue<string>() == "emu_debug");
 
-        JsonObject schema = tool["inputSchema"]!.AsObject();
-        JsonArray actions = schema["properties"]!["action"]!["enum"]!.AsArray();
-        string[] actionValues = actions.Select(a => a!.GetValue<string>()).ToArray();
+        string[] emuActions = emuTool["inputSchema"]!["properties"]!["action"]!["enum"]!.AsArray()
+            .Select(a => a!.GetValue<string>()).ToArray();
         foreach (string expected in new[]
                  {
-                     "quicksave", "quickload", "save_state", "load_state", "debug_open", "debug_close",
-                     "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect",
-                     "debug_read_memory", "set_display", "set_speed", "set_joystick", "nes_set_buttons",
-                     "nes_ppu_state", "nes_ppu_palette", "nes_ppu_oam", "nes_ppu_nametables", "nes_ppu_patterns", "set_expansion", "printer_raw"
+                     "quicksave", "quickload", "save_state", "load_state",
+                     "set_display", "set_speed", "set_joystick", "nes_set_buttons",
+                     "set_expansion", "printer_raw"
                  })
         {
-            Assert.Contains(expected, actionValues);
+            Assert.Contains(expected, emuActions);
         }
 
-        JsonObject properties = schema["properties"]!.AsObject();
-        Assert.True(properties.ContainsKey("address"));
-        Assert.True(properties.ContainsKey("count"));
-        string expansionDescription = properties["expansionId"]!["description"]!.GetValue<string>();
-        Assert.Contains("c64, vic20 and plus4", expansionDescription, StringComparison.Ordinal);
-        Assert.Contains("printer-mps801", expansionDescription, StringComparison.Ordinal);
-        Assert.Contains("printer-1520", expansionDescription, StringComparison.Ordinal);
-        Assert.Contains("cpm: 'drive-a-write'", expansionDescription, StringComparison.Ordinal);
-        Assert.Contains("'printer-fx80'", expansionDescription, StringComparison.Ordinal);
-        Assert.Contains("'printer-fx100'", expansionDescription, StringComparison.Ordinal);
-        Assert.Contains("amstrad: Centronics printers", expansionDescription, StringComparison.Ordinal);
-        Assert.Contains("msx: Centronics printers", expansionDescription, StringComparison.Ordinal);
-        Assert.Contains("apple2: 'printer-fx80' adds the Parallel Printer card in slot 1", expansionDescription, StringComparison.Ordinal);
-        Assert.Contains("PR#1 needs a local 341-0019 PROM", expansionDescription, StringComparison.Ordinal);
-        Assert.Contains("'super-serial' adds the slot-2 6551 card", expansionDescription, StringComparison.Ordinal);
-        Assert.Contains("'silentype' adds the separate slot-1 interface", expansionDescription, StringComparison.Ordinal);
-        Assert.Contains("'zxprinter' (ZX Printer on 16K/48K/Spectrum+)", expansionDescription, StringComparison.Ordinal);
-        Assert.Contains("atari800: 'fujinet'", expansionDescription, StringComparison.Ordinal);
-        Assert.Contains("SIO device $40", expansionDescription, StringComparison.Ordinal);
-        Assert.Contains("device 6", expansionDescription, StringComparison.Ordinal);
-        string saveDescription = properties["filePath"]!["description"]!.GetValue<string>();
-        Assert.Contains("cpm", saveDescription, StringComparison.Ordinal);
-        Assert.Contains("trs80", saveDescription, StringComparison.Ordinal);
-        Assert.Contains("amstrad", saveDescription, StringComparison.Ordinal);
-        Assert.Contains("msx", saveDescription, StringComparison.Ordinal);
-        Assert.Contains("zxspectrum", saveDescription, StringComparison.Ordinal);
-        Assert.Contains("atari800", saveDescription, StringComparison.Ordinal);
-        Assert.Contains("apple2", saveDescription, StringComparison.Ordinal);
-        string[] nesButtons = properties["nesButtons"]!["items"]!["enum"]!.AsArray()
+        string[] debugActions = debugTool["inputSchema"]!["properties"]!["action"]!["enum"]!.AsArray()
+            .Select(a => a!.GetValue<string>()).ToArray();
+        foreach (string expected in new[]
+                 {
+                     "debug_open", "debug_close", "debug_step", "debug_bp_toggle", "debug_bp_clear",
+                     "debug_inspect", "debug_read_memory",
+                     "nes_ppu_state", "nes_ppu_palette", "nes_ppu_oam", "nes_ppu_nametables", "nes_ppu_patterns"
+                 })
+        {
+            Assert.Contains(expected, debugActions);
+        }
+
+        JsonObject debugProperties = debugTool["inputSchema"]!["properties"]!.AsObject();
+        Assert.True(debugProperties.ContainsKey("address"));
+        Assert.True(debugProperties.ContainsKey("count"));
+        string[] nesButtons = emuTool["inputSchema"]!["properties"]!["nesButtons"]!["items"]!["enum"]!.AsArray()
             .Select(button => button!.GetValue<string>()).ToArray();
         Assert.Equal(NesControllerButtonNames, nesButtons);
     }
@@ -311,36 +295,33 @@ public sealed class McpServerTests
     {
         using McpServerHostedService server = CreateServer();
         JsonArray tools = JsonNode.Parse(await server.HandleJsonRpcAsync("""{"jsonrpc":"2.0","id":7,"method":"tools/list"}"""))!["result"]!["tools"]!.AsArray();
-        JsonObject tool = tools.Select(t => t!.AsObject()).Single(t => t["name"]!.GetValue<string>() == "machine_firmware");
+        JsonObject tool = tools.Select(t => t!.AsObject()).Single(t => t["name"]!.GetValue<string>() == "machines");
         JsonObject schema = tool["inputSchema"]!.AsObject();
 
         string[] actions = schema["properties"]!["action"]!["enum"]!.AsArray().Select(a => a!.GetValue<string>()).ToArray();
-        Assert.Contains("card_select_rom", actions);
-        Assert.Contains("card_clear_rom", actions);
-        string[] cardIds = schema["properties"]!["cardId"]!["enum"]!.AsArray().Select(id => id!.GetValue<string>()).ToArray();
-        Assert.Collection(cardIds,
-            id => Assert.Equal("super-serial", id),
-            id => Assert.Equal("silentype", id),
-            id => Assert.Equal("parallel-printer", id),
-            id => Assert.Equal("memory-slinky", id),
-            id => Assert.Equal("thunderclock", id),
-            id => Assert.Equal("eighty-column", id),
-            id => Assert.Equal("grappler-plus", id),
-            id => Assert.Equal("mouse", id));
+        Assert.Contains("firmware", actions);
+        Assert.Contains("configure", actions);
+        Assert.Contains("verify_profile", actions);
+        Assert.True(schema["properties"]!.AsObject().ContainsKey("cardId"));
+        Assert.True(schema["properties"]!.AsObject().ContainsKey("pageId"));
+        Assert.True(schema["properties"]!.AsObject().ContainsKey("subAction"));
     }
 
     [Fact]
-    public async Task ToolsList_EmulatorMediaSchema_DescribesAppleTwoDiskMedia()
+    public async Task ToolsList_EmulatorMediaSchema_ExposesDiskTapeAndProgramActions()
     {
         using McpServerHostedService server = CreateServer();
         JsonArray tools = JsonNode.Parse(await server.HandleJsonRpcAsync("""{"jsonrpc":"2.0","id":8,"method":"tools/list"}"""))!["result"]!["tools"]!.AsArray();
-        JsonObject tool = tools.Select(t => t!.AsObject()).Single(t => t["name"]!.GetValue<string>() == "emulator_media");
+        JsonObject tool = tools.Select(t => t!.AsObject()).Single(t => t["name"]!.GetValue<string>() == "emu_media");
         JsonObject properties = tool["inputSchema"]!["properties"]!.AsObject();
 
-        string mediaDescription = properties["filePath"]!["description"]!.GetValue<string>();
-        Assert.Contains(".do/.po: Apple II 16-sector 140 KiB", mediaDescription, StringComparison.Ordinal);
-        Assert.Contains(".d13: Apple II 13-sector DOS 3.2", mediaDescription, StringComparison.Ordinal);
-        Assert.Contains("Apple II: 0 or 1 for Disk II", properties["driveIndex"]!["description"]!.GetValue<string>(), StringComparison.Ordinal);
+        string[] actions = properties["action"]!["enum"]!.AsArray().Select(a => a!.GetValue<string>()).ToArray();
+        Assert.Contains("disk_insert", actions);
+        Assert.Contains("harddisk_insert", actions);
+        Assert.Contains("tape_load", actions);
+        Assert.Contains("program_load", actions);
+        Assert.True(properties.ContainsKey("filePath"));
+        Assert.True(properties.ContainsKey("driveIndex"));
     }
 
     [Fact]
@@ -421,6 +402,28 @@ public sealed class McpServerTests
     }
 
     [Fact]
+    public async Task PcmWriteDiagnostics_AreEnabledSnapshottedAndDisabled()
+    {
+        FakeEmulator emulator = new();
+        using McpServerHostedService server = CreateServer(emulator: emulator);
+
+        (bool enableError, JsonObject enabled) = await CallToolAsync(server, "emulator_control", """{"action":"pcm_diagnostics_enable"}""");
+        Assert.False(enableError);
+        Assert.True(emulator.PcmDiagnosticsEnabled);
+        Assert.True(emulator.PcmDiagnosticsReset);
+        Assert.Equal(123, enabled["pcmWriteDiagnostics"]!["timestamp"]!.GetValue<long>());
+
+        (bool snapshotError, JsonObject snapshot) = await CallToolAsync(server, "emulator_control", """{"action":"pcm_diagnostics_snapshot"}""");
+        Assert.False(snapshotError);
+        Assert.Equal("pc-speaker", snapshot["pcmWriteDiagnostics"]!["rings"]![0]!["device"]!.GetValue<string>());
+
+        (bool disableError, _) = await CallToolAsync(server, "emulator_control", """{"action":"pcm_diagnostics_disable"}""");
+        Assert.False(disableError);
+        Assert.False(emulator.PcmDiagnosticsEnabled);
+        Assert.False(emulator.PcmDiagnosticsReset);
+    }
+
+    [Fact]
     public async Task NesPpuMemoryActions_ReturnBase64Captures()
     {
         using McpServerHostedService server = CreateServer(emulator: new FakeEmulator());
@@ -472,18 +475,16 @@ public sealed class McpServerTests
     }
 
     [Fact]
-    public async Task ToolsList_VideoConnectionOptionsIncludeAtariAndC128Values()
+    public async Task ToolsList_VideoConnectionActionIsDeclaredOnEmu()
     {
         using McpServerHostedService server = CreateServer();
 
         string response = await server.HandleJsonRpcAsync("""{"jsonrpc":"2.0","id":5,"method":"tools/list"}""");
         JsonArray tools = JsonNode.Parse(response)!["result"]!["tools"]!.AsArray();
-        JsonObject tool = tools.Select(t => t!.AsObject()).Single(t => t["name"]!.GetValue<string>() == "emulator_control");
+        JsonObject tool = tools.Select(t => t!.AsObject()).Single(t => t["name"]!.GetValue<string>() == "emu");
         JsonObject properties = tool["inputSchema"]!["properties"]!.AsObject();
 
-        string[] options = properties["videoConnection"]!["enum"]!.AsArray().Select(v => v!.GetValue<string>()).ToArray();
-        Assert.Equal(Enum.GetNames<WpfApp4.Emu.Abstractions.AtariVideoConnection>().Select(n => n.ToLowerInvariant())
-            .Concat(["40-column", "80-column"]), options);
+        Assert.True(properties.ContainsKey("videoConnection"));
         Assert.Contains("set_video_connection", properties["action"]!["enum"]!.AsArray().Select(a => a!.GetValue<string>()));
     }
 
@@ -575,11 +576,11 @@ public sealed class McpServerTests
 
         string toolsResponse = await server.HandleJsonRpcAsync("""{"jsonrpc":"2.0","id":3,"method":"tools/list"}""");
         JsonObject tool = JsonNode.Parse(toolsResponse)!["result"]!["tools"]!.AsArray()
-            .Single(t => t!["name"]!.GetValue<string>() == "chip_demos")!.AsObject();
-        Assert.Contains("pit8253.speaker", tool["description"]!.GetValue<string>());
-        Assert.Contains("pit8253.speaker", tool["inputSchema"]!["properties"]!["demo"]!["enum"]!.ToJsonString());
+            .Single(t => t!["name"]!.GetValue<string>() == "tools")!.AsObject();
+        string[] targets = [.. tool["inputSchema"]!["properties"]!["target"]!["enum"]!.AsArray().Select(t => t!.GetValue<string>())];
+        Assert.Contains("chip_demos", targets);
 
-        (bool runError, JsonObject run) = await CallToolAsync(server, "chip_demos", """{"action":"run","demo":"pit8253.speaker","mode":"auto"}""");
+        (bool runError, JsonObject run) = await CallToolAsync(server, "tools", """{"target":"chip_demos","action":"run","demo":"pit8253.speaker","mode":"auto"}""");
         Assert.False(runError);
         Assert.True(run["accepted"]!.GetValue<bool>());
         Assert.Contains("run:pit8253.speaker::auto", demos.Calls);
@@ -1062,7 +1063,7 @@ public sealed class McpServerTests
 
         string response = await server.HandleJsonRpcAsync("""{"jsonrpc":"2.0","id":5,"method":"tools/list"}""");
         JsonArray tools = JsonNode.Parse(response)!["result"]!["tools"]!.AsArray();
-        JsonObject schema = tools.Select(t => t!.AsObject()).Single(t => t["name"]!.GetValue<string>() == "emulator_control")["inputSchema"]!.AsObject();
+        JsonObject schema = tools.Select(t => t!.AsObject()).Single(t => t["name"]!.GetValue<string>() == "emu")["inputSchema"]!.AsObject();
         JsonObject properties = schema["properties"]!.AsObject();
 
         Assert.Equal(SerialLineOptions.BaudRates,
@@ -1077,7 +1078,7 @@ public sealed class McpServerTests
         using McpServerHostedService server = CreateServer();
         string response = await server.HandleJsonRpcAsync("""{"jsonrpc":"2.0","id":5,"method":"tools/list"}""");
         JsonObject tool = JsonNode.Parse(response)!["result"]!["tools"]!.AsArray()
-            .Select(t => t!.AsObject()).Single(t => t["name"]!.GetValue<string>() == "emulator_control");
+            .Select(t => t!.AsObject()).Single(t => t["name"]!.GetValue<string>() == "emu");
         string[] actions = tool["inputSchema"]!["properties"]!["action"]!["enum"]!.AsArray().Select(a => a!.GetValue<string>()).ToArray();
         Assert.DoesNotContain(actions, action => action.Contains("consent", StringComparison.OrdinalIgnoreCase) || action.Contains("network", StringComparison.OrdinalIgnoreCase));
 
@@ -1296,8 +1297,14 @@ public sealed class McpServerTests
         IEmulatorFirmwareController,
         IEmulatorCardFirmwareController,
         IEmulatorConfigurationController,
-        IEmulatorCiaRevision
+        IEmulatorCiaRevision,
+        IEmulatorPcmWriteDiagnostics
     {
+        public bool PcmDiagnosticsEnabled { get; private set; }
+        public bool PcmDiagnosticsReset { get; private set; }
+        public void SetPcmWriteDiagnostics(bool enabled, bool reset) { PcmDiagnosticsEnabled = enabled; PcmDiagnosticsReset = reset; }
+        public EmulatorPcmWriteSnapshot GetPcmWriteSnapshot() => new(123, [new("pc-speaker", 2, 3, 5, [1, 2, 0, 0, 0, 0, 0, 0])]);
+
         public IReadOnlyList<string> CiaRevisionIds { get; } = ["6526", "6526a"];
         public string SelectedCiaRevisionId { get; private set; } = "6526";
         public bool SelectCiaRevision(string revisionId) { SelectedCiaRevisionId = revisionId.ToLowerInvariant(); return true; }
@@ -1939,13 +1946,11 @@ public sealed class McpServerTests
         using McpServerHostedService server = CreateServer(emulator: new FakeEmulator(), configurationStore: library.Store());
 
         JsonArray tools = JsonNode.Parse(await server.HandleJsonRpcAsync("""{"jsonrpc":"2.0","id":3,"method":"tools/list"}"""))!["result"]!["tools"]!.AsArray();
-        JsonObject tool = tools.Single(t => t!["name"]!.GetValue<string>() == "machine_configure")!.AsObject();
+        JsonObject tool = tools.Single(t => t!["name"]!.GetValue<string>() == "machines")!.AsObject();
 
         string[] actions = [.. tool["inputSchema"]!["properties"]!["action"]!["enum"]!.AsArray().Select(a => a!.GetValue<string>())];
-        Assert.Equal(["get", "set", "apply", "revert", "load", "save", "list", "delete", "place", "remove", "jumper", "attach", "detach", "parameter"], actions);
-        string description = tool["description"]!.GetValue<string>();
-        Assert.Contains("fake: boards xt; cards cga, serial", description);
-        Assert.Contains("never from here", description);
+        Assert.Contains("configure", actions);
+        Assert.True(tool["inputSchema"]!["properties"]!.AsObject().ContainsKey("subAction"));
     }
 
     [Fact]
@@ -2145,6 +2150,57 @@ public sealed class McpServerTests
         Assert.True(File.Exists(Path.Combine(library.Path, "other-xt.json")));
         Assert.Equal(2, Directory.GetFiles(library.Path, "*.json").Length);
         Assert.Equal("My XT", ConfigurationFile.Read(Path.Combine(library.Path, "my-xt.json")).Name);
+    }
+
+    [Fact]
+    public async Task Profiler_ListsTraceActions_AndRejectsOutOfRangeDuration()
+    {
+        using McpServerHostedService server = CreateServer(emulator: new FakeEmulator());
+
+        JsonArray tools = JsonNode.Parse(await server.HandleJsonRpcAsync("""{"jsonrpc":"2.0","id":3,"method":"tools/list"}"""))!["result"]!["tools"]!.AsArray();
+        JsonObject tool = tools.Single(item => item!["name"]!.GetValue<string>() == "app")!.AsObject();
+        string[] actions = [.. tool["inputSchema"]!["properties"]!["action"]!["enum"]!.AsArray().Select(item => item!.GetValue<string>())];
+        Assert.Contains("profiler_start", actions);
+        Assert.Contains("profiler_status", actions);
+
+        (bool isError, JsonObject _) = await CallToolAsync(server, "app", """{"action":"profiler_start","durationSeconds":121}""");
+        Assert.True(isError);
+    }
+
+    [Fact]
+    public async Task Profiler_CollectsAThreadTimeTraceThroughDotnetTrace()
+    {
+        using McpServerHostedService server = CreateServer(emulator: new FakeEmulator());
+        (bool startError, JsonObject started) = await CallToolAsync(server, "profiler", """{"action":"start","durationSeconds":1}""");
+        Assert.False(startError);
+        string tracePath = started["tracePath"]!.GetValue<string>();
+
+        try
+        {
+            JsonObject status = new();
+            for (int attempt = 0; attempt < 20; attempt++)
+            {
+                await Task.Delay(250);
+                (bool statusError, JsonObject currentStatus) = await CallToolAsync(server, "profiler", """{"action":"status"}""");
+                Assert.False(statusError);
+                status = currentStatus;
+                if (status["status"]!.GetValue<string>() != "collecting")
+                {
+                    break;
+                }
+            }
+
+            Assert.Equal("complete", status["status"]!.GetValue<string>());
+            Assert.True(File.Exists(tracePath));
+            Assert.True(new FileInfo(tracePath).Length > 0);
+        }
+        finally
+        {
+            if (File.Exists(tracePath))
+            {
+                File.Delete(tracePath);
+            }
+        }
     }
 
     private static int GetFreeTcpPort()

@@ -1,6 +1,22 @@
 # WpfApp4 runtime MCP — full tool catalog
 
-Support file for the `wpfapp4-runtime-mcp` skill. Read it when you need the details of a tool's behaviour, its response fields, or the per-machine rules; the tool schemas in the MCP server carry the argument shapes. Contracts live in `EmulatorExtensionContracts.cs`.
+Support file for the `wpfapp4-runtime-mcp` skill. Read it when you need the details of a tool's behaviour, its response fields, or the per-machine rules; the tool schemas in the MCP server carry the compact argument shapes. Contracts live in `EmulatorExtensionContracts.cs`.
+
+## Grouped `tools/list` API (9 domain tools)
+
+| Tool | Replaces / groups | Notes |
+|---|---|---|
+| `app` | `app_get_state`, `commands_execute`, `logs_read`, `profiler` | `action`: `state`, `command`, `logs`, `profiler_start`, `profiler_status` |
+| `ui` | `windows_list`, `window_control`, `ui_inspect_tree`, `ui_interact`, `keyboard_send`, `file_dialog`, `screen_screenshot`, `renderer_capture` | `action` + `subAction` for `window`, `interact`, `file_dialog` |
+| `machines` | `machines_control`, `machine_configure`, `machine_firmware`, `profile_verify` | `action` + `subAction` for `configure`, `firmware` |
+| `emu` | `emulator_control` (control/I/O) | lifecycle, input, display, speed, states, capture, expansions, serial, printer, PCM diagnostics |
+| `emu_debug` | `emulator_control` (debug/inspection) | `debug_*`, `nes_ppu_*` |
+| `emu_media` | `emulator_media` | floppy, HDD, CD-ROM, tape, cartridge, Microdrive, `program_load` |
+| `media` | `media_browser` | Media Explorer (`state`, `open`, `create_image`, `partition`, `select`, `read_entry`, `write_file`, `delete_file`, `segment`, `sector`, `extract`, `mount_program`, `run_program`) |
+| `music` | `music_control`, `adlib_tester` | `target`: `"player"` (default) or `"adlib"` |
+| `tools` | `raster_display`, `terminal_control`, `chip_demos`, `cpu_workbench` | `target`: `"raster"`, `"terminal"`, `"chip_demos"`, `"cpu_workbench"` |
+
+Legacy flat tool names remain temporarily as unlisted aliases in `tools/call` for older scripts.
 
 ## General tools
 
@@ -10,6 +26,7 @@ Support file for the `wpfapp4-runtime-mcp` skill. Read it when you need the deta
 - `keyboard_send` / `commands_execute`: send key chords (`Ctrl+4`, `Ctrl+K`, `Enter`, `Escape`, etc.) and text input, or execute registered commands directly. App shortcuts win by default; with `toElement: true` the chord goes to the focused element and is held for `holdMs` (default 100) (focus the emulator screen with `ui_interact` first), so `Ctrl+1` etc. reach the emulated machine. On the C64 focus `EmulatorScreenBorder` (the screen image is not focusable); this is also the way to press F1-F8 (`send_text` does not parse `{F7}` there), RUN/STOP (`Escape`) and RESTORE (`PageUp`). The reply names the element that got the key (`to Border; handled=True`).
 - `screen_screenshot` / `renderer_capture`: capture PNG screenshots of any app window, the desktop screen, or the live `IRasterDisplaySurface` framebuffer (raw or PAR-corrected) with geometry & telemetry.
 - `logs_read`: read application logs filtered by `minLevel` / `exactLevel`, ISO-8601 time range (`fromTimestamp` / `toTimestamp`), `category`, `search`, `offset`, `limit`, and `order`.
+- `profiler`: `start` a 1–120 second `dotnet-sampled-thread-time` trace of the running WpfApp4 process, including .NET contention events; `status` reports collection progress and the `.nettrace` path under `%LOCALAPPDATA%\WpfApp4\Profiles`. Inspect the emulator thread in Speedscope; the trace captures the whole process.
 - `file_dialog`: native file and folder dialogs cannot be clicked. `answer` (`filePath`, `overwrite`), then click the button; the answer is used once and expires after 60 s. Show every new file dialog through `FileDialogs.Show`, never `ShowDialog` (a test enforces it).
 
 ## Machines on the start page
@@ -20,6 +37,7 @@ Support file for the `wpfapp4-runtime-mcp` skill. Read it when you need the deta
 ## `emulator_control`
 
 - Power, run, reset, profile, `set_cia_revision` (C64: CIA `6526` or `6526a`, rebuilds the machine; the response carries `ciaRevision`), `set_speed`, `set_display` (scanlines, frame blending, phosphor), `set_joystick` (state is held until `buttons: []`), `set_expansion` (removable devices listed in `expansions`, e.g. ZX `kempston` and `melodik`; resets the machine), save states, PNG/WAV, `send_text`, and the debugger (`debug_*`, including `debug_read_memory`). The response reports `display`, `speed`, `joystickPorts` and `cartridgeInserted`.
+- PC PCM write diagnostics: `pcm_diagnostics_enable` resets and enables per-ring counters; `pcm_diagnostics_snapshot` reads them; `pcm_diagnostics_disable` stops counting and returns the final snapshot. Fields include monotonic `timestamp`, scalar/span calls, samples and an eight-bucket span-size histogram. Rings distinguish PC speaker, Sound Blaster PCM and FM, standalone AdLib FM, and Covox when fitted.
 - Typing: `send_text` is paced for the original ROMs. On the ZX 128 editor, after a report such as `0 OK` send the first character alone and wait about 2 s: the ROM redraws the screen then and drops keys that arrive meanwhile.
 - ZX Net: attach `interface1` and then `zxnet` (`set_expansion`) in two or more ZX Spectrum copies; they form one network while they run. In BASIC: `FORMAT "n";1`, `LOAD *"n";1`, `SAVE *"n";2`. See `docs/emulation/zx-net.md`.
 - On the C64, save states (save, load, quicksave, quickload) are refused while a SwiftLink or Turbo232 is installed, and while a game cartridge is inserted.
