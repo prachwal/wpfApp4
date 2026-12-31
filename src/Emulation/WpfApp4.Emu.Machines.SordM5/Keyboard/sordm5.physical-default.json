@@ -1,0 +1,998 @@
+{
+  "schemaVersion": 1,
+  "machineId": "sordm5",
+  "profileId": "physical-default",
+  "displayName": "Sord M5 (physical default)",
+  "notes": "Derived directly from SordM5Bus.BuildKeyboardMap() (7x8 matrix).",
+  "matrix": {
+    "columns": 8,
+    "rows": 7,
+    "activeLevel": "active-high"
+  },
+  "guestKeys": [
+    {
+      "id": "R0_C0_LEFTCTRL",
+      "label": "LeftCtrl",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 0
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R0_C1_LEFTALT",
+      "label": "LeftAlt",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 0
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R0_C2_LEFTSHIFT",
+      "label": "LeftShift",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 0
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R0_C3_RIGHTSHIFT",
+      "label": "RightShift",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 0
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R0_C6_SPACE",
+      "label": "Space",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 0
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R0_C7_ENTER",
+      "label": "Enter",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 0
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R1_C0_D1",
+      "label": "D1",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 1
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R1_C1_D2",
+      "label": "D2",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 1
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R1_C2_D3",
+      "label": "D3",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 1
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R1_C3_D4",
+      "label": "D4",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 1
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R1_C4_D5",
+      "label": "D5",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 1
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R1_C5_D6",
+      "label": "D6",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 1
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R1_C6_D7",
+      "label": "D7",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 1
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R1_C7_D8",
+      "label": "D8",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 1
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R2_C0_Q",
+      "label": "Q",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 2
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R2_C1_W",
+      "label": "W",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 2
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R2_C2_E",
+      "label": "E",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 2
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R2_C3_R",
+      "label": "R",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 2
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R2_C4_T",
+      "label": "T",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 2
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R2_C5_Y",
+      "label": "Y",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 2
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R2_C6_U",
+      "label": "U",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 2
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R2_C7_I",
+      "label": "I",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 2
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R3_C0_A",
+      "label": "A",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 3
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R3_C1_S",
+      "label": "S",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 3
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R3_C2_D",
+      "label": "D",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 3
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R3_C3_F",
+      "label": "F",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 3
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R3_C4_G",
+      "label": "G",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 3
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R3_C5_H",
+      "label": "H",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 3
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R3_C6_J",
+      "label": "J",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 3
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R3_C7_K",
+      "label": "K",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 3
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R4_C0_Z",
+      "label": "Z",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 4
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R4_C1_X",
+      "label": "X",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 4
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R4_C2_C",
+      "label": "C",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 4
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R4_C3_V",
+      "label": "V",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 4
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R4_C4_B",
+      "label": "B",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 4
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R4_C5_N",
+      "label": "N",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 4
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R4_C6_M",
+      "label": "M",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 4
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R4_C7_OEMCOMMA",
+      "label": "OemComma",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 4
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R5_C0_D9",
+      "label": "D9",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 5
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R5_C1_D0",
+      "label": "D0",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 5
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R5_C2_OEMMINUS",
+      "label": "OemMinus",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 5
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R5_C3_OEMPLUS",
+      "label": "OemPlus",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 5
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R5_C4_OEMPERIOD",
+      "label": "OemPeriod",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 5
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R5_C5_OEMQUESTION",
+      "label": "OemQuestion",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 5
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R5_C6_OEMTILDE",
+      "label": "OemTilde",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 5
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R6_C0_O",
+      "label": "O",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 6
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R6_C1_P",
+      "label": "P",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 6
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R6_C2_OEMOPENBRACKETS",
+      "label": "OemOpenBrackets",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 6
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R6_C3_OEMCLOSEBRACKETS",
+      "label": "OemCloseBrackets",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 6
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R6_C4_L",
+      "label": "L",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 6
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R6_C5_OEMSEMICOLON",
+      "label": "OemSemicolon",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 6
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R6_C6_OEMQUOTES",
+      "label": "OemQuotes",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 6
+      },
+      "source": "SordM5Bus.cs"
+    },
+    {
+      "id": "R6_C7_OEMPIPE",
+      "label": "OemPipe",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 6
+      },
+      "source": "SordM5Bus.cs"
+    }
+  ],
+  "bindings": [
+    {
+      "hostKey": "LeftCtrl",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C0_LEFTCTRL"
+      ]
+    },
+    {
+      "hostKey": "RightCtrl",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C0_LEFTCTRL"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "LeftAlt",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C1_LEFTALT"
+      ]
+    },
+    {
+      "hostKey": "RightAlt",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C1_LEFTALT"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "F1",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C1_LEFTALT"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "Tab",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C1_LEFTALT"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "LeftShift",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C2_LEFTSHIFT"
+      ]
+    },
+    {
+      "hostKey": "RightShift",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C3_RIGHTSHIFT"
+      ]
+    },
+    {
+      "hostKey": "Space",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C6_SPACE"
+      ]
+    },
+    {
+      "hostKey": "Enter",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C7_ENTER"
+      ]
+    },
+    {
+      "hostKey": "D1",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C0_D1"
+      ]
+    },
+    {
+      "hostKey": "D2",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C1_D2"
+      ]
+    },
+    {
+      "hostKey": "D3",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C2_D3"
+      ]
+    },
+    {
+      "hostKey": "D4",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C3_D4"
+      ]
+    },
+    {
+      "hostKey": "D5",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C4_D5"
+      ]
+    },
+    {
+      "hostKey": "D6",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C5_D6"
+      ]
+    },
+    {
+      "hostKey": "D7",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C6_D7"
+      ]
+    },
+    {
+      "hostKey": "D8",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C7_D8"
+      ]
+    },
+    {
+      "hostKey": "Q",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C0_Q"
+      ]
+    },
+    {
+      "hostKey": "W",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C1_W"
+      ]
+    },
+    {
+      "hostKey": "E",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C2_E"
+      ]
+    },
+    {
+      "hostKey": "R",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C3_R"
+      ]
+    },
+    {
+      "hostKey": "T",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C4_T"
+      ]
+    },
+    {
+      "hostKey": "Y",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C5_Y"
+      ]
+    },
+    {
+      "hostKey": "U",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C6_U"
+      ]
+    },
+    {
+      "hostKey": "I",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C7_I"
+      ]
+    },
+    {
+      "hostKey": "A",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C0_A"
+      ]
+    },
+    {
+      "hostKey": "S",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C1_S"
+      ]
+    },
+    {
+      "hostKey": "D",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C2_D"
+      ]
+    },
+    {
+      "hostKey": "F",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C3_F"
+      ]
+    },
+    {
+      "hostKey": "G",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C4_G"
+      ]
+    },
+    {
+      "hostKey": "H",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C5_H"
+      ]
+    },
+    {
+      "hostKey": "J",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C6_J"
+      ]
+    },
+    {
+      "hostKey": "K",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C7_K"
+      ]
+    },
+    {
+      "hostKey": "Z",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C0_Z"
+      ]
+    },
+    {
+      "hostKey": "X",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C1_X"
+      ]
+    },
+    {
+      "hostKey": "C",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C2_C"
+      ]
+    },
+    {
+      "hostKey": "V",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C3_V"
+      ]
+    },
+    {
+      "hostKey": "B",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C4_B"
+      ]
+    },
+    {
+      "hostKey": "N",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C5_N"
+      ]
+    },
+    {
+      "hostKey": "M",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C6_M"
+      ]
+    },
+    {
+      "hostKey": "OemComma",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C7_OEMCOMMA"
+      ]
+    },
+    {
+      "hostKey": "D9",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C0_D9"
+      ]
+    },
+    {
+      "hostKey": "D0",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C1_D0"
+      ]
+    },
+    {
+      "hostKey": "OemMinus",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C2_OEMMINUS"
+      ]
+    },
+    {
+      "hostKey": "OemPlus",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C3_OEMPLUS"
+      ]
+    },
+    {
+      "hostKey": "OemPeriod",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C4_OEMPERIOD"
+      ]
+    },
+    {
+      "hostKey": "OemQuestion",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C5_OEMQUESTION"
+      ]
+    },
+    {
+      "hostKey": "OemTilde",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C6_OEMTILDE"
+      ]
+    },
+    {
+      "hostKey": "O",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C0_O"
+      ]
+    },
+    {
+      "hostKey": "P",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C1_P"
+      ]
+    },
+    {
+      "hostKey": "OemOpenBrackets",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C2_OEMOPENBRACKETS"
+      ]
+    },
+    {
+      "hostKey": "OemCloseBrackets",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C3_OEMCLOSEBRACKETS"
+      ]
+    },
+    {
+      "hostKey": "L",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C4_L"
+      ]
+    },
+    {
+      "hostKey": "OemSemicolon",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C5_OEMSEMICOLON"
+      ]
+    },
+    {
+      "hostKey": "OemQuotes",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C6_OEMQUOTES"
+      ]
+    },
+    {
+      "hostKey": "OemPipe",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C7_OEMPIPE"
+      ]
+    },
+    {
+      "hostKey": "Backspace",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C0_LEFTCTRL",
+        "R3_C5_H"
+      ]
+    },
+    {
+      "hostKey": "Delete",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C0_LEFTCTRL",
+        "R3_C5_H"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "Left",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C0_LEFTCTRL",
+        "R6_C5_OEMSEMICOLON"
+      ]
+    },
+    {
+      "hostKey": "Right",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C0_LEFTCTRL",
+        "R6_C6_OEMQUOTES"
+      ]
+    },
+    {
+      "hostKey": "Up",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C0_LEFTCTRL",
+        "R6_C2_OEMOPENBRACKETS"
+      ]
+    },
+    {
+      "hostKey": "Down",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C0_LEFTCTRL",
+        "R5_C5_OEMQUESTION"
+      ]
+    }
+  ]
+}

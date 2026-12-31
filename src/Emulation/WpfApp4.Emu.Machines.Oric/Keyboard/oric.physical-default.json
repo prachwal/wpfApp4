@@ -1,0 +1,1034 @@
+{
+  "schemaVersion": 1,
+  "machineId": "oric",
+  "profileId": "physical-default",
+  "displayName": "Oric-1 / Atmos (physical default)",
+  "notes": "Derived directly from OricBus.TryMapKeyName() (8x8 matrix).",
+  "matrix": {
+    "columns": 8,
+    "rows": 8,
+    "activeLevel": "active-low"
+  },
+  "guestKeys": [
+    {
+      "id": "R0_C0",
+      "label": "D7",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 0
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R0_C1",
+      "label": "N",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 0
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R0_C2",
+      "label": "D5",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 0
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R0_C3",
+      "label": "V",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 0
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R0_C4",
+      "label": "LEFTALT",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 0
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R0_C5",
+      "label": "D1",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 0
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R0_C6",
+      "label": "X",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 0
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R0_C7",
+      "label": "D3",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 0
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R1_C0",
+      "label": "J",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 1
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R1_C1",
+      "label": "T",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 1
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R1_C2",
+      "label": "R",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 1
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R1_C3",
+      "label": "F",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 1
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R1_C5",
+      "label": "ESCAPE",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 1
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R1_C6",
+      "label": "Q",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 1
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R1_C7",
+      "label": "D",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 1
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R2_C0",
+      "label": "M",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 2
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R2_C1",
+      "label": "D6",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 2
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R2_C2",
+      "label": "B",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 2
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R2_C3",
+      "label": "D4",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 2
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R2_C4",
+      "label": "LEFTCTRL",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 2
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R2_C5",
+      "label": "Z",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 2
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R2_C6",
+      "label": "D2",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 2
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R2_C7",
+      "label": "C",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 2
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R3_C0",
+      "label": "K",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 3
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R3_C1",
+      "label": "D9",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 3
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R3_C2",
+      "label": "OEMSEMICOLON",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 3
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R3_C3",
+      "label": "OEMMINUS",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 3
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R3_C6",
+      "label": "OEMPIPE",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 3
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R3_C7",
+      "label": "OEMQUOTES",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 3
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R4_C0",
+      "label": "SPACE",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 4
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R4_C1",
+      "label": "OEMCOMMA",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 4
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R4_C2",
+      "label": "OEMPERIOD",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 4
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R4_C3",
+      "label": "DOWN",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 4
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R4_C4",
+      "label": "LEFTSHIFT",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 4
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R4_C5",
+      "label": "LEFT",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 4
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R4_C6",
+      "label": "UP",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 4
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R4_C7",
+      "label": "RIGHT",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 4
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R5_C0",
+      "label": "U",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 5
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R5_C1",
+      "label": "I",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 5
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R5_C2",
+      "label": "O",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 5
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R5_C3",
+      "label": "P",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 5
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R5_C5",
+      "label": "BACK",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 5
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R5_C6",
+      "label": "OEMCLOSEBRACKETS",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 5
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R5_C7",
+      "label": "OEMOPENBRACKETS",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 5
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R6_C0",
+      "label": "Y",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 6
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R6_C1",
+      "label": "H",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 6
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R6_C2",
+      "label": "G",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 6
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R6_C3",
+      "label": "E",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 6
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R6_C5",
+      "label": "A",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 6
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R6_C6",
+      "label": "S",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 6
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R6_C7",
+      "label": "W",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 6
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R7_C0",
+      "label": "D8",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 7
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R7_C1",
+      "label": "L",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 7
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R7_C2",
+      "label": "D0",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 7
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R7_C3",
+      "label": "OEMQUESTION",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 7
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R7_C4",
+      "label": "RIGHTSHIFT",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 7
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R7_C5",
+      "label": "RETURN",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 7
+      },
+      "source": "OricBus.cs"
+    },
+    {
+      "id": "R7_C7",
+      "label": "OEMPLUS",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 7
+      },
+      "source": "OricBus.cs"
+    }
+  ],
+  "bindings": [
+    {
+      "hostKey": "D7",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C0"
+      ]
+    },
+    {
+      "hostKey": "N",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C1"
+      ]
+    },
+    {
+      "hostKey": "D5",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C2"
+      ]
+    },
+    {
+      "hostKey": "V",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C3"
+      ]
+    },
+    {
+      "hostKey": "LeftAlt",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C4"
+      ]
+    },
+    {
+      "hostKey": "RightAlt",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C4"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "F1",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C4"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "D1",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C5"
+      ]
+    },
+    {
+      "hostKey": "X",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C6"
+      ]
+    },
+    {
+      "hostKey": "D3",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C7"
+      ]
+    },
+    {
+      "hostKey": "J",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C0"
+      ]
+    },
+    {
+      "hostKey": "T",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C1"
+      ]
+    },
+    {
+      "hostKey": "R",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C2"
+      ]
+    },
+    {
+      "hostKey": "F",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C3"
+      ]
+    },
+    {
+      "hostKey": "Escape",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C5"
+      ]
+    },
+    {
+      "hostKey": "Q",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C6"
+      ]
+    },
+    {
+      "hostKey": "D",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C7"
+      ]
+    },
+    {
+      "hostKey": "M",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C0"
+      ]
+    },
+    {
+      "hostKey": "D6",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C1"
+      ]
+    },
+    {
+      "hostKey": "B",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C2"
+      ]
+    },
+    {
+      "hostKey": "D4",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C3"
+      ]
+    },
+    {
+      "hostKey": "LeftCtrl",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C4"
+      ]
+    },
+    {
+      "hostKey": "RightCtrl",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C4"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "Z",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C5"
+      ]
+    },
+    {
+      "hostKey": "D2",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C6"
+      ]
+    },
+    {
+      "hostKey": "C",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C7"
+      ]
+    },
+    {
+      "hostKey": "K",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C0"
+      ]
+    },
+    {
+      "hostKey": "D9",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C1"
+      ]
+    },
+    {
+      "hostKey": "OemSemicolon",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C2"
+      ]
+    },
+    {
+      "hostKey": "OemMinus",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C3"
+      ]
+    },
+    {
+      "hostKey": "OemPipe",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C6"
+      ]
+    },
+    {
+      "hostKey": "OemQuotes",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C7"
+      ]
+    },
+    {
+      "hostKey": "Space",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C0"
+      ]
+    },
+    {
+      "hostKey": "OemComma",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C1"
+      ]
+    },
+    {
+      "hostKey": "OemPeriod",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C2"
+      ]
+    },
+    {
+      "hostKey": "Down",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C3"
+      ]
+    },
+    {
+      "hostKey": "LeftShift",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C4"
+      ]
+    },
+    {
+      "hostKey": "Left",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C5"
+      ]
+    },
+    {
+      "hostKey": "Up",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C6"
+      ]
+    },
+    {
+      "hostKey": "Right",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C7"
+      ]
+    },
+    {
+      "hostKey": "U",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C0"
+      ]
+    },
+    {
+      "hostKey": "I",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C1"
+      ]
+    },
+    {
+      "hostKey": "O",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C2"
+      ]
+    },
+    {
+      "hostKey": "P",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C3"
+      ]
+    },
+    {
+      "hostKey": "Backspace",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C5"
+      ]
+    },
+    {
+      "hostKey": "Delete",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C5"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "OemCloseBrackets",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C6"
+      ]
+    },
+    {
+      "hostKey": "OemOpenBrackets",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C7"
+      ]
+    },
+    {
+      "hostKey": "Y",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C0"
+      ]
+    },
+    {
+      "hostKey": "H",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C1"
+      ]
+    },
+    {
+      "hostKey": "G",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C2"
+      ]
+    },
+    {
+      "hostKey": "E",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C3"
+      ]
+    },
+    {
+      "hostKey": "A",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C5"
+      ]
+    },
+    {
+      "hostKey": "S",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C6"
+      ]
+    },
+    {
+      "hostKey": "W",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C7"
+      ]
+    },
+    {
+      "hostKey": "D8",
+      "modifiers": [],
+      "guestKeys": [
+        "R7_C0"
+      ]
+    },
+    {
+      "hostKey": "L",
+      "modifiers": [],
+      "guestKeys": [
+        "R7_C1"
+      ]
+    },
+    {
+      "hostKey": "D0",
+      "modifiers": [],
+      "guestKeys": [
+        "R7_C2"
+      ]
+    },
+    {
+      "hostKey": "OemQuestion",
+      "modifiers": [],
+      "guestKeys": [
+        "R7_C3"
+      ]
+    },
+    {
+      "hostKey": "RightShift",
+      "modifiers": [],
+      "guestKeys": [
+        "R7_C4"
+      ]
+    },
+    {
+      "hostKey": "Enter",
+      "modifiers": [],
+      "guestKeys": [
+        "R7_C5"
+      ]
+    },
+    {
+      "hostKey": "OemPlus",
+      "modifiers": [],
+      "guestKeys": [
+        "R7_C7"
+      ]
+    }
+  ]
+}

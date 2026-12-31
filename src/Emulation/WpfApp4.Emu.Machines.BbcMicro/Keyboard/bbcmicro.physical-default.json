@@ -1,0 +1,1094 @@
+{
+  "schemaVersion": 1,
+  "machineId": "bbcmicro",
+  "profileId": "physical-default",
+  "displayName": "BBC Micro (physical default)",
+  "notes": "Derived directly from BbcMicroBus.TryMapKeyName() (8x16 matrix).",
+  "matrix": {
+    "columns": 16,
+    "rows": 8,
+    "activeLevel": "active-low"
+  },
+  "guestKeys": [
+    {
+      "id": "R0_C0",
+      "label": "LEFTSHIFT",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 0
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R0_C1",
+      "label": "LEFTCTRL",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 0
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R1_C0",
+      "label": "Q",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 1
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R1_C1",
+      "label": "D3",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 1
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R1_C2",
+      "label": "D4",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 1
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R1_C3",
+      "label": "D5",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 1
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R1_C4",
+      "label": "F4",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 1
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R1_C5",
+      "label": "D8",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 1
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R1_C6",
+      "label": "F7",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 1
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R1_C7",
+      "label": "OEMMINUS",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 1
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R1_C9",
+      "label": "LEFT",
+      "hardware": {
+        "kind": "matrix",
+        "column": 9,
+        "row": 1
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R7_C1",
+      "label": "F1",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 7
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R2_C1",
+      "label": "W",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 2
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R2_C2",
+      "label": "E",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 2
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R2_C3",
+      "label": "T",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 2
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R2_C4",
+      "label": "D7",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 2
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R2_C5",
+      "label": "I",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 2
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R2_C6",
+      "label": "D9",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 2
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R2_C7",
+      "label": "D0",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 2
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R2_C9",
+      "label": "DOWN",
+      "hardware": {
+        "kind": "matrix",
+        "column": 9,
+        "row": 2
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R3_C0",
+      "label": "D1",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 3
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R3_C1",
+      "label": "D2",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 3
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R3_C2",
+      "label": "D",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 3
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R3_C3",
+      "label": "R",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 3
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R3_C4",
+      "label": "D6",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 3
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R3_C5",
+      "label": "U",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 3
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R3_C6",
+      "label": "O",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 3
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R3_C7",
+      "label": "P",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 3
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R3_C9",
+      "label": "UP",
+      "hardware": {
+        "kind": "matrix",
+        "column": 9,
+        "row": 3
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R4_C0",
+      "label": "CAPSLOCK",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 4
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R4_C1",
+      "label": "A",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 4
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R4_C2",
+      "label": "X",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 4
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R4_C3",
+      "label": "F",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 4
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R4_C4",
+      "label": "Y",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 4
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R4_C5",
+      "label": "J",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 4
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R4_C6",
+      "label": "K",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 4
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R4_C9",
+      "label": "RETURN",
+      "hardware": {
+        "kind": "matrix",
+        "column": 9,
+        "row": 4
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R5_C1",
+      "label": "S",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 5
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R5_C2",
+      "label": "C",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 5
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R5_C3",
+      "label": "G",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 5
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R5_C4",
+      "label": "H",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 5
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R5_C5",
+      "label": "N",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 5
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R5_C6",
+      "label": "L",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 5
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R5_C7",
+      "label": "OEMSEMICOLON",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 5
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R5_C9",
+      "label": "BACK",
+      "hardware": {
+        "kind": "matrix",
+        "column": 9,
+        "row": 5
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R6_C0",
+      "label": "TAB",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 6
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R6_C1",
+      "label": "Z",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 6
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R6_C2",
+      "label": "SPACE",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 6
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R6_C3",
+      "label": "V",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 6
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R6_C4",
+      "label": "B",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 6
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R6_C5",
+      "label": "M",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 6
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R6_C6",
+      "label": "OEMCOMMA",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 6
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R6_C7",
+      "label": "OEMPERIOD",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 6
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R6_C8",
+      "label": "OEMQUESTION",
+      "hardware": {
+        "kind": "matrix",
+        "column": 8,
+        "row": 6
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R7_C0",
+      "label": "ESCAPE",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 7
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R7_C2",
+      "label": "F2",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 7
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R7_C3",
+      "label": "F3",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 7
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R7_C4",
+      "label": "F5",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 7
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R7_C5",
+      "label": "F6",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 7
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R7_C6",
+      "label": "F8",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 7
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R7_C7",
+      "label": "F9",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 7
+      },
+      "source": "BbcMicroBus.cs"
+    },
+    {
+      "id": "R7_C9",
+      "label": "RIGHT",
+      "hardware": {
+        "kind": "matrix",
+        "column": 9,
+        "row": 7
+      },
+      "source": "BbcMicroBus.cs"
+    }
+  ],
+  "bindings": [
+    {
+      "hostKey": "LeftShift",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C0"
+      ]
+    },
+    {
+      "hostKey": "RightShift",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C0"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "LeftCtrl",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C1"
+      ]
+    },
+    {
+      "hostKey": "RightCtrl",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C1"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "Q",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C0"
+      ]
+    },
+    {
+      "hostKey": "D3",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C1"
+      ]
+    },
+    {
+      "hostKey": "D4",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C2"
+      ]
+    },
+    {
+      "hostKey": "D5",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C3"
+      ]
+    },
+    {
+      "hostKey": "F4",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C4"
+      ]
+    },
+    {
+      "hostKey": "D8",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C5"
+      ]
+    },
+    {
+      "hostKey": "F7",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C6"
+      ]
+    },
+    {
+      "hostKey": "OemMinus",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C7"
+      ]
+    },
+    {
+      "hostKey": "Left",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C9"
+      ]
+    },
+    {
+      "hostKey": "F1",
+      "modifiers": [],
+      "guestKeys": [
+        "R7_C1"
+      ]
+    },
+    {
+      "hostKey": "W",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C1"
+      ]
+    },
+    {
+      "hostKey": "E",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C2"
+      ]
+    },
+    {
+      "hostKey": "T",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C3"
+      ]
+    },
+    {
+      "hostKey": "D7",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C4"
+      ]
+    },
+    {
+      "hostKey": "I",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C5"
+      ]
+    },
+    {
+      "hostKey": "D9",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C6"
+      ]
+    },
+    {
+      "hostKey": "D0",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C7"
+      ]
+    },
+    {
+      "hostKey": "Down",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C9"
+      ]
+    },
+    {
+      "hostKey": "D1",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C0"
+      ]
+    },
+    {
+      "hostKey": "D2",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C1"
+      ]
+    },
+    {
+      "hostKey": "D",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C2"
+      ]
+    },
+    {
+      "hostKey": "R",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C3"
+      ]
+    },
+    {
+      "hostKey": "D6",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C4"
+      ]
+    },
+    {
+      "hostKey": "U",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C5"
+      ]
+    },
+    {
+      "hostKey": "O",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C6"
+      ]
+    },
+    {
+      "hostKey": "P",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C7"
+      ]
+    },
+    {
+      "hostKey": "Up",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C9"
+      ]
+    },
+    {
+      "hostKey": "CapsLock",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C0"
+      ]
+    },
+    {
+      "hostKey": "A",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C1"
+      ]
+    },
+    {
+      "hostKey": "X",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C2"
+      ]
+    },
+    {
+      "hostKey": "F",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C3"
+      ]
+    },
+    {
+      "hostKey": "Y",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C4"
+      ]
+    },
+    {
+      "hostKey": "J",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C5"
+      ]
+    },
+    {
+      "hostKey": "K",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C6"
+      ]
+    },
+    {
+      "hostKey": "Enter",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C9"
+      ]
+    },
+    {
+      "hostKey": "S",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C1"
+      ]
+    },
+    {
+      "hostKey": "C",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C2"
+      ]
+    },
+    {
+      "hostKey": "G",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C3"
+      ]
+    },
+    {
+      "hostKey": "H",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C4"
+      ]
+    },
+    {
+      "hostKey": "N",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C5"
+      ]
+    },
+    {
+      "hostKey": "L",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C6"
+      ]
+    },
+    {
+      "hostKey": "OemSemicolon",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C7"
+      ]
+    },
+    {
+      "hostKey": "Backspace",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C9"
+      ]
+    },
+    {
+      "hostKey": "Delete",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C9"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "Tab",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C0"
+      ]
+    },
+    {
+      "hostKey": "Z",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C1"
+      ]
+    },
+    {
+      "hostKey": "Space",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C2"
+      ]
+    },
+    {
+      "hostKey": "V",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C3"
+      ]
+    },
+    {
+      "hostKey": "B",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C4"
+      ]
+    },
+    {
+      "hostKey": "M",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C5"
+      ]
+    },
+    {
+      "hostKey": "OemComma",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C6"
+      ]
+    },
+    {
+      "hostKey": "OemPeriod",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C7"
+      ]
+    },
+    {
+      "hostKey": "OemQuestion",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C8"
+      ]
+    },
+    {
+      "hostKey": "Escape",
+      "modifiers": [],
+      "guestKeys": [
+        "R7_C0"
+      ]
+    },
+    {
+      "hostKey": "F2",
+      "modifiers": [],
+      "guestKeys": [
+        "R7_C2"
+      ]
+    },
+    {
+      "hostKey": "F3",
+      "modifiers": [],
+      "guestKeys": [
+        "R7_C3"
+      ]
+    },
+    {
+      "hostKey": "F5",
+      "modifiers": [],
+      "guestKeys": [
+        "R7_C4"
+      ]
+    },
+    {
+      "hostKey": "F6",
+      "modifiers": [],
+      "guestKeys": [
+        "R7_C5"
+      ]
+    },
+    {
+      "hostKey": "F8",
+      "modifiers": [],
+      "guestKeys": [
+        "R7_C6"
+      ]
+    },
+    {
+      "hostKey": "F9",
+      "modifiers": [],
+      "guestKeys": [
+        "R7_C7"
+      ]
+    },
+    {
+      "hostKey": "Right",
+      "modifiers": [],
+      "guestKeys": [
+        "R7_C9"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,848 @@
+{
+  "schemaVersion": 1,
+  "machineId": "creativision",
+  "profileId": "physical-default",
+  "displayName": "CreatiVision (paired hand controllers, physical default)",
+  "notes": "Derived directly from CreatiVisionBus.BuildKeyboardMap() (32x8 paired hand-controller matrix).",
+  "matrix": {
+    "columns": 8,
+    "rows": 32,
+    "activeLevel": "active-low"
+  },
+  "guestKeys": [
+    {
+      "id": "R8_C1_F",
+      "label": "F",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 8
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R8_C2_G",
+      "label": "G",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 8
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R8_C3_BACKSPACE",
+      "label": "Backspace",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 8
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R8_C4_A",
+      "label": "A",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 8
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R8_C5_S",
+      "label": "S",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 8
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R8_C6_D",
+      "label": "D",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 8
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R9_C2_B",
+      "label": "B",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 9
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R9_C3_Z",
+      "label": "Z",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 9
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R9_C4_X",
+      "label": "X",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 9
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R9_C5_C",
+      "label": "C",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 9
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R9_C6_V",
+      "label": "V",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 9
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R10_C3_W",
+      "label": "W",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 10
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R10_C4_E",
+      "label": "E",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 10
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R10_C5_R",
+      "label": "R",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 10
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R10_C6_T",
+      "label": "T",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 10
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R11_C4_Q",
+      "label": "Q",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 11
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R11_C5_D4",
+      "label": "D4",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 11
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R11_C6_D5",
+      "label": "D5",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 11
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R12_C5_D2",
+      "label": "D2",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 12
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R12_C6_D6",
+      "label": "D6",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 12
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R13_C6_D3",
+      "label": "D3",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 13
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R15_C7_LEFTSHIFT",
+      "label": "LeftShift",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 15
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R24_C1_U",
+      "label": "U",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 24
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R24_C2_Y",
+      "label": "Y",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 24
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R24_C3_ENTER",
+      "label": "Enter",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 24
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R24_C4_P",
+      "label": "P",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 24
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R24_C5_O",
+      "label": "O",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 24
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R24_C6_I",
+      "label": "I",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 24
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R25_C2_D7",
+      "label": "D7",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 25
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R25_C3_OEMOPENBRACKETS",
+      "label": "OemOpenBrackets",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 25
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R25_C4_D0",
+      "label": "D0",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 25
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R25_C5_D9",
+      "label": "D9",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 25
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R25_C6_D8",
+      "label": "D8",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 25
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R26_C3_L",
+      "label": "L",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 26
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R26_C4_K",
+      "label": "K",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 26
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R26_C5_J",
+      "label": "J",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 26
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R26_C6_H",
+      "label": "H",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 26
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R27_C4_OEMCLOSEBRACKETS",
+      "label": "OemCloseBrackets",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 27
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R27_C5_OEMCOMMA",
+      "label": "OemComma",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 27
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R27_C6_M",
+      "label": "M",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 27
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R28_C5_OEMQUESTION",
+      "label": "OemQuestion",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 28
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R28_C6_N",
+      "label": "N",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 28
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R29_C6_OEMPERIOD",
+      "label": "OemPeriod",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 29
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R31_C7_OEMMINUS",
+      "label": "OemMinus",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 31
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R18_C3_SPACE",
+      "label": "Space",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 18
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R2_C3_D1",
+      "label": "D1",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 2
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R7_C7_LEFTCTRL",
+      "label": "LeftCtrl",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 7
+      },
+      "source": "CreatiVisionBus.cs"
+    },
+    {
+      "id": "R23_C7_TAB",
+      "label": "Tab",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 23
+      },
+      "source": "CreatiVisionBus.cs"
+    }
+  ],
+  "bindings": [
+    {
+      "hostKey": "F",
+      "modifiers": [],
+      "guestKeys": [
+        "R8_C1_F"
+      ]
+    },
+    {
+      "hostKey": "G",
+      "modifiers": [],
+      "guestKeys": [
+        "R8_C2_G"
+      ]
+    },
+    {
+      "hostKey": "Backspace",
+      "modifiers": [],
+      "guestKeys": [
+        "R8_C3_BACKSPACE"
+      ]
+    },
+    {
+      "hostKey": "A",
+      "modifiers": [],
+      "guestKeys": [
+        "R8_C4_A"
+      ]
+    },
+    {
+      "hostKey": "S",
+      "modifiers": [],
+      "guestKeys": [
+        "R8_C5_S"
+      ]
+    },
+    {
+      "hostKey": "D",
+      "modifiers": [],
+      "guestKeys": [
+        "R8_C6_D"
+      ]
+    },
+    {
+      "hostKey": "B",
+      "modifiers": [],
+      "guestKeys": [
+        "R9_C2_B"
+      ]
+    },
+    {
+      "hostKey": "Z",
+      "modifiers": [],
+      "guestKeys": [
+        "R9_C3_Z"
+      ]
+    },
+    {
+      "hostKey": "X",
+      "modifiers": [],
+      "guestKeys": [
+        "R9_C4_X"
+      ]
+    },
+    {
+      "hostKey": "C",
+      "modifiers": [],
+      "guestKeys": [
+        "R9_C5_C"
+      ]
+    },
+    {
+      "hostKey": "V",
+      "modifiers": [],
+      "guestKeys": [
+        "R9_C6_V"
+      ]
+    },
+    {
+      "hostKey": "W",
+      "modifiers": [],
+      "guestKeys": [
+        "R10_C3_W"
+      ]
+    },
+    {
+      "hostKey": "E",
+      "modifiers": [],
+      "guestKeys": [
+        "R10_C4_E"
+      ]
+    },
+    {
+      "hostKey": "R",
+      "modifiers": [],
+      "guestKeys": [
+        "R10_C5_R"
+      ]
+    },
+    {
+      "hostKey": "T",
+      "modifiers": [],
+      "guestKeys": [
+        "R10_C6_T"
+      ]
+    },
+    {
+      "hostKey": "Q",
+      "modifiers": [],
+      "guestKeys": [
+        "R11_C4_Q"
+      ]
+    },
+    {
+      "hostKey": "D4",
+      "modifiers": [],
+      "guestKeys": [
+        "R11_C5_D4"
+      ]
+    },
+    {
+      "hostKey": "D5",
+      "modifiers": [],
+      "guestKeys": [
+        "R11_C6_D5"
+      ]
+    },
+    {
+      "hostKey": "D2",
+      "modifiers": [],
+      "guestKeys": [
+        "R12_C5_D2"
+      ]
+    },
+    {
+      "hostKey": "D6",
+      "modifiers": [],
+      "guestKeys": [
+        "R12_C6_D6"
+      ]
+    },
+    {
+      "hostKey": "D3",
+      "modifiers": [],
+      "guestKeys": [
+        "R13_C6_D3"
+      ]
+    },
+    {
+      "hostKey": "LeftShift",
+      "modifiers": [],
+      "guestKeys": [
+        "R15_C7_LEFTSHIFT"
+      ]
+    },
+    {
+      "hostKey": "RightShift",
+      "modifiers": [],
+      "guestKeys": [
+        "R15_C7_LEFTSHIFT"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "U",
+      "modifiers": [],
+      "guestKeys": [
+        "R24_C1_U"
+      ]
+    },
+    {
+      "hostKey": "Y",
+      "modifiers": [],
+      "guestKeys": [
+        "R24_C2_Y"
+      ]
+    },
+    {
+      "hostKey": "Enter",
+      "modifiers": [],
+      "guestKeys": [
+        "R24_C3_ENTER"
+      ]
+    },
+    {
+      "hostKey": "P",
+      "modifiers": [],
+      "guestKeys": [
+        "R24_C4_P"
+      ]
+    },
+    {
+      "hostKey": "O",
+      "modifiers": [],
+      "guestKeys": [
+        "R24_C5_O"
+      ]
+    },
+    {
+      "hostKey": "I",
+      "modifiers": [],
+      "guestKeys": [
+        "R24_C6_I"
+      ]
+    },
+    {
+      "hostKey": "D7",
+      "modifiers": [],
+      "guestKeys": [
+        "R25_C2_D7"
+      ]
+    },
+    {
+      "hostKey": "OemOpenBrackets",
+      "modifiers": [],
+      "guestKeys": [
+        "R25_C3_OEMOPENBRACKETS"
+      ]
+    },
+    {
+      "hostKey": "D0",
+      "modifiers": [],
+      "guestKeys": [
+        "R25_C4_D0"
+      ]
+    },
+    {
+      "hostKey": "D9",
+      "modifiers": [],
+      "guestKeys": [
+        "R25_C5_D9"
+      ]
+    },
+    {
+      "hostKey": "D8",
+      "modifiers": [],
+      "guestKeys": [
+        "R25_C6_D8"
+      ]
+    },
+    {
+      "hostKey": "L",
+      "modifiers": [],
+      "guestKeys": [
+        "R26_C3_L"
+      ]
+    },
+    {
+      "hostKey": "K",
+      "modifiers": [],
+      "guestKeys": [
+        "R26_C4_K"
+      ]
+    },
+    {
+      "hostKey": "J",
+      "modifiers": [],
+      "guestKeys": [
+        "R26_C5_J"
+      ]
+    },
+    {
+      "hostKey": "H",
+      "modifiers": [],
+      "guestKeys": [
+        "R26_C6_H"
+      ]
+    },
+    {
+      "hostKey": "OemCloseBrackets",
+      "modifiers": [],
+      "guestKeys": [
+        "R27_C4_OEMCLOSEBRACKETS"
+      ]
+    },
+    {
+      "hostKey": "OemComma",
+      "modifiers": [],
+      "guestKeys": [
+        "R27_C5_OEMCOMMA"
+      ]
+    },
+    {
+      "hostKey": "M",
+      "modifiers": [],
+      "guestKeys": [
+        "R27_C6_M"
+      ]
+    },
+    {
+      "hostKey": "OemQuestion",
+      "modifiers": [],
+      "guestKeys": [
+        "R28_C5_OEMQUESTION"
+      ]
+    },
+    {
+      "hostKey": "N",
+      "modifiers": [],
+      "guestKeys": [
+        "R28_C6_N"
+      ]
+    },
+    {
+      "hostKey": "OemPeriod",
+      "modifiers": [],
+      "guestKeys": [
+        "R29_C6_OEMPERIOD"
+      ]
+    },
+    {
+      "hostKey": "OemMinus",
+      "modifiers": [],
+      "guestKeys": [
+        "R31_C7_OEMMINUS"
+      ]
+    },
+    {
+      "hostKey": "Space",
+      "modifiers": [],
+      "guestKeys": [
+        "R18_C3_SPACE"
+      ]
+    },
+    {
+      "hostKey": "D1",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C3_D1"
+      ]
+    },
+    {
+      "hostKey": "LeftCtrl",
+      "modifiers": [],
+      "guestKeys": [
+        "R7_C7_LEFTCTRL"
+      ]
+    },
+    {
+      "hostKey": "RightCtrl",
+      "modifiers": [],
+      "guestKeys": [
+        "R7_C7_LEFTCTRL"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "Tab",
+      "modifiers": [],
+      "guestKeys": [
+        "R23_C7_TAB"
+      ]
+    }
+  ]
+}

@@ -43,6 +43,13 @@ public sealed class KeyboardProfileTests
     [InlineData("amiga", "Amiga", "WpfApp4.Emu.Machines.Amiga")]
     [InlineData("x68000", "X68000", "WpfApp4.Emu.Machines.X68000")]
     [InlineData("coco", "CoCo", "WpfApp4.Emu.Machines.CoCo")]
+    [InlineData("mtx", "Memotech MTX", "WpfApp4.Emu.Machines.Mtx")]
+    [InlineData("sordm5", "Sord M5", "WpfApp4.Emu.Machines.SordM5")]
+    [InlineData("svi", "SVI-318/328", "WpfApp4.Emu.Machines.Svi")]
+    [InlineData("creativision", "CreatiVision", "WpfApp4.Emu.Machines.CreatiVision")]
+    [InlineData("bbcmicro", "BBC Micro", "WpfApp4.Emu.Machines.BbcMicro")]
+    [InlineData("einstein", "Tatung Einstein", "WpfApp4.Emu.Machines.Einstein")]
+    [InlineData("oric", "Oric-1/Atmos", "WpfApp4.Emu.Machines.Oric")]
     public void BatchProfiles_ShouldDeserializeAndValidateWithNoErrors(string machineId, string machineName, string folder)
     {
         var path = Path.GetFullPath(Path.Combine(

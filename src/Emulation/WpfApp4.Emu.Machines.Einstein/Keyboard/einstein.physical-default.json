@@ -1,0 +1,1143 @@
+{
+  "schemaVersion": 1,
+  "machineId": "einstein",
+  "profileId": "physical-default",
+  "displayName": "Tatung Einstein (physical default)",
+  "notes": "Derived directly from EinsteinBus.TryMapKeyName() (8x8 matrix + modifier lines).",
+  "matrix": {
+    "columns": 8,
+    "rows": 8,
+    "activeLevel": "active-low"
+  },
+  "guestKeys": [
+    {
+      "id": "R0_C0",
+      "label": "BREAK",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 0
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R2_C0",
+      "label": "F0",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 2
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R3_C0",
+      "label": "F7",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 3
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R4_C0",
+      "label": "CAPSLOCK",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 4
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R5_C0",
+      "label": "ENTER",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 5
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R6_C0",
+      "label": "SPACE",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 6
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R7_C0",
+      "label": "ESCAPE",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 7
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R0_C1",
+      "label": "I",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 0
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R1_C1",
+      "label": "O",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 1
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R2_C1",
+      "label": "P",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 2
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R3_C1",
+      "label": "LEFT",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 3
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R4_C1",
+      "label": "MINUS",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 4
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R5_C1",
+      "label": "DOWN",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 5
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R6_C1",
+      "label": "BACKSLASH",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 6
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R7_C1",
+      "label": "0",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 7
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R0_C2",
+      "label": "K",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 0
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R1_C2",
+      "label": "L",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 1
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R2_C2",
+      "label": "SEMICOLON",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 2
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R3_C2",
+      "label": "QUOTE",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 3
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R4_C2",
+      "label": "RIGHT",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 4
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R5_C2",
+      "label": "TAB",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 5
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R6_C2",
+      "label": "9",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 6
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R7_C2",
+      "label": "F5",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 7
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R0_C3",
+      "label": "COMMA",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 0
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R1_C3",
+      "label": "PERIOD",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 1
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R2_C3",
+      "label": "SLASH",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 2
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R3_C3",
+      "label": "8",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 3
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R4_C3",
+      "label": "DELETE",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 4
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R5_C3",
+      "label": "EQUALS",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 5
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R6_C3",
+      "label": "UP",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 6
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R7_C3",
+      "label": "F4",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 7
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R0_C4",
+      "label": "7",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 0
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R1_C4",
+      "label": "6",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 1
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R2_C4",
+      "label": "5",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 2
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R3_C4",
+      "label": "4",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 3
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R4_C4",
+      "label": "3",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 4
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R5_C4",
+      "label": "2",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 5
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R6_C4",
+      "label": "1",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 6
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R7_C4",
+      "label": "F3",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 7
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R0_C5",
+      "label": "U",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 0
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R1_C5",
+      "label": "Y",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 1
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R2_C5",
+      "label": "T",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 2
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R3_C5",
+      "label": "R",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 3
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R4_C5",
+      "label": "E",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 4
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R5_C5",
+      "label": "W",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 5
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R6_C5",
+      "label": "Q",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 6
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R7_C5",
+      "label": "F2",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 7
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R0_C6",
+      "label": "J",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 0
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R1_C6",
+      "label": "H",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 1
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R2_C6",
+      "label": "G",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 2
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R3_C6",
+      "label": "F",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 3
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R4_C6",
+      "label": "D",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 4
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R5_C6",
+      "label": "S",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 5
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R6_C6",
+      "label": "A",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 6
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R7_C6",
+      "label": "F1",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 7
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R0_C7",
+      "label": "M",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 0
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R1_C7",
+      "label": "N",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 1
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R2_C7",
+      "label": "B",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 2
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R3_C7",
+      "label": "V",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 3
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R4_C7",
+      "label": "C",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 4
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R5_C7",
+      "label": "X",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 5
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R6_C7",
+      "label": "Z",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 6
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "R7_C7",
+      "label": "F6",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 7
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "CTRL",
+      "label": "CTRL",
+      "hardware": {
+        "kind": "signal",
+        "signal": "MOD_0x40"
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "SHIFT",
+      "label": "SHIFT",
+      "hardware": {
+        "kind": "signal",
+        "signal": "MOD_0x80"
+      },
+      "source": "EinsteinBus.cs"
+    },
+    {
+      "id": "GRPH",
+      "label": "GRPH",
+      "hardware": {
+        "kind": "signal",
+        "signal": "MOD_0x20"
+      },
+      "source": "EinsteinBus.cs"
+    }
+  ],
+  "bindings": [
+    {
+      "hostKey": "Pause",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C0"
+      ]
+    },
+    {
+      "hostKey": "F10",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C0"
+      ]
+    },
+    {
+      "hostKey": "F7",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C0"
+      ]
+    },
+    {
+      "hostKey": "CapsLock",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C0"
+      ]
+    },
+    {
+      "hostKey": "Enter",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C0"
+      ]
+    },
+    {
+      "hostKey": "Space",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C0"
+      ]
+    },
+    {
+      "hostKey": "Escape",
+      "modifiers": [],
+      "guestKeys": [
+        "R7_C0"
+      ]
+    },
+    {
+      "hostKey": "I",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C1"
+      ]
+    },
+    {
+      "hostKey": "O",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C1"
+      ]
+    },
+    {
+      "hostKey": "P",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C1"
+      ]
+    },
+    {
+      "hostKey": "Left",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C1"
+      ]
+    },
+    {
+      "hostKey": "OemMinus",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C1"
+      ]
+    },
+    {
+      "hostKey": "Down",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C1"
+      ]
+    },
+    {
+      "hostKey": "OemPipe",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C1"
+      ]
+    },
+    {
+      "hostKey": "D0",
+      "modifiers": [],
+      "guestKeys": [
+        "R7_C1"
+      ]
+    },
+    {
+      "hostKey": "K",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C2"
+      ]
+    },
+    {
+      "hostKey": "L",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C2"
+      ]
+    },
+    {
+      "hostKey": "OemSemicolon",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C2"
+      ]
+    },
+    {
+      "hostKey": "OemQuotes",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C2"
+      ]
+    },
+    {
+      "hostKey": "Right",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C2"
+      ]
+    },
+    {
+      "hostKey": "Tab",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C2"
+      ]
+    },
+    {
+      "hostKey": "D9",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C2"
+      ]
+    },
+    {
+      "hostKey": "F5",
+      "modifiers": [],
+      "guestKeys": [
+        "R7_C2"
+      ]
+    },
+    {
+      "hostKey": "OemComma",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C3"
+      ]
+    },
+    {
+      "hostKey": "OemPeriod",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C3"
+      ]
+    },
+    {
+      "hostKey": "OemQuestion",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C3"
+      ]
+    },
+    {
+      "hostKey": "D8",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C3"
+      ]
+    },
+    {
+      "hostKey": "Delete",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C3"
+      ]
+    },
+    {
+      "hostKey": "Backspace",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C3"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "OemPlus",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C3"
+      ]
+    },
+    {
+      "hostKey": "Up",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C3"
+      ]
+    },
+    {
+      "hostKey": "F4",
+      "modifiers": [],
+      "guestKeys": [
+        "R7_C3"
+      ]
+    },
+    {
+      "hostKey": "D7",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C4"
+      ]
+    },
+    {
+      "hostKey": "D6",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C4"
+      ]
+    },
+    {
+      "hostKey": "D5",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C4"
+      ]
+    },
+    {
+      "hostKey": "D4",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C4"
+      ]
+    },
+    {
+      "hostKey": "D3",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C4"
+      ]
+    },
+    {
+      "hostKey": "D2",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C4"
+      ]
+    },
+    {
+      "hostKey": "D1",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C4"
+      ]
+    },
+    {
+      "hostKey": "F3",
+      "modifiers": [],
+      "guestKeys": [
+        "R7_C4"
+      ]
+    },
+    {
+      "hostKey": "U",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C5"
+      ]
+    },
+    {
+      "hostKey": "Y",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C5"
+      ]
+    },
+    {
+      "hostKey": "T",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C5"
+      ]
+    },
+    {
+      "hostKey": "R",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C5"
+      ]
+    },
+    {
+      "hostKey": "E",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C5"
+      ]
+    },
+    {
+      "hostKey": "W",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C5"
+      ]
+    },
+    {
+      "hostKey": "Q",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C5"
+      ]
+    },
+    {
+      "hostKey": "F2",
+      "modifiers": [],
+      "guestKeys": [
+        "R7_C5"
+      ]
+    },
+    {
+      "hostKey": "J",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C6"
+      ]
+    },
+    {
+      "hostKey": "H",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C6"
+      ]
+    },
+    {
+      "hostKey": "G",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C6"
+      ]
+    },
+    {
+      "hostKey": "F",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C6"
+      ]
+    },
+    {
+      "hostKey": "D",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C6"
+      ]
+    },
+    {
+      "hostKey": "S",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C6"
+      ]
+    },
+    {
+      "hostKey": "A",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C6"
+      ]
+    },
+    {
+      "hostKey": "F1",
+      "modifiers": [],
+      "guestKeys": [
+        "R7_C6"
+      ]
+    },
+    {
+      "hostKey": "M",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C7"
+      ]
+    },
+    {
+      "hostKey": "N",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C7"
+      ]
+    },
+    {
+      "hostKey": "B",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C7"
+      ]
+    },
+    {
+      "hostKey": "V",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C7"
+      ]
+    },
+    {
+      "hostKey": "C",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C7"
+      ]
+    },
+    {
+      "hostKey": "X",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C7"
+      ]
+    },
+    {
+      "hostKey": "Z",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C7"
+      ]
+    },
+    {
+      "hostKey": "F6",
+      "modifiers": [],
+      "guestKeys": [
+        "R7_C7"
+      ]
+    },
+    {
+      "hostKey": "LeftCtrl",
+      "modifiers": [],
+      "guestKeys": [
+        "CTRL"
+      ]
+    },
+    {
+      "hostKey": "LeftShift",
+      "modifiers": [],
+      "guestKeys": [
+        "SHIFT"
+      ]
+    },
+    {
+      "hostKey": "LeftAlt",
+      "modifiers": [],
+      "guestKeys": [
+        "GRPH"
+      ]
+    }
+  ]
+}

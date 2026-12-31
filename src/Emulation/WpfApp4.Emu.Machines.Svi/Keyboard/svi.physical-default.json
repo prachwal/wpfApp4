@@ -1,0 +1,1137 @@
+{
+  "schemaVersion": 1,
+  "machineId": "svi",
+  "profileId": "physical-default",
+  "displayName": "Spectravideo SVI-318/328 (physical default)",
+  "notes": "Derived directly from SviBus.BuildKeyboardMap() (11x8 matrix).",
+  "matrix": {
+    "columns": 8,
+    "rows": 11,
+    "activeLevel": "active-low"
+  },
+  "guestKeys": [
+    {
+      "id": "R0_C0_D0",
+      "label": "D0",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 0
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R0_C1_D1",
+      "label": "D1",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 0
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R0_C2_D2",
+      "label": "D2",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 0
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R0_C3_D3",
+      "label": "D3",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 0
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R0_C4_D4",
+      "label": "D4",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 0
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R0_C5_D5",
+      "label": "D5",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 0
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R0_C6_D6",
+      "label": "D6",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 0
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R0_C7_D7",
+      "label": "D7",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 0
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R1_C0_D8",
+      "label": "D8",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 1
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R1_C1_D9",
+      "label": "D9",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 1
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R1_C2_OEMSEMICOLON",
+      "label": "OemSemicolon",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 1
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R1_C3_OEMQUOTES",
+      "label": "OemQuotes",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 1
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R1_C4_OEMCOMMA",
+      "label": "OemComma",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 1
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R1_C5_OEMPLUS",
+      "label": "OemPlus",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 1
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R1_C6_OEMPERIOD",
+      "label": "OemPeriod",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 1
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R1_C7_OEMQUESTION",
+      "label": "OemQuestion",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 1
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R2_C0_OEMMINUS",
+      "label": "OemMinus",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 2
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R2_C1_A",
+      "label": "A",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 2
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R2_C2_B",
+      "label": "B",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 2
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R2_C3_C",
+      "label": "C",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 2
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R2_C4_D",
+      "label": "D",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 2
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R2_C5_E",
+      "label": "E",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 2
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R2_C6_F",
+      "label": "F",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 2
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R2_C7_G",
+      "label": "G",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 2
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R3_C0_H",
+      "label": "H",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 3
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R3_C1_I",
+      "label": "I",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 3
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R3_C2_J",
+      "label": "J",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 3
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R3_C3_K",
+      "label": "K",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 3
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R3_C4_L",
+      "label": "L",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 3
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R3_C5_M",
+      "label": "M",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 3
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R3_C6_N",
+      "label": "N",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 3
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R3_C7_O",
+      "label": "O",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 3
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R4_C0_P",
+      "label": "P",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 4
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R4_C1_Q",
+      "label": "Q",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 4
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R4_C2_R",
+      "label": "R",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 4
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R4_C3_S",
+      "label": "S",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 4
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R4_C4_T",
+      "label": "T",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 4
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R4_C5_U",
+      "label": "U",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 4
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R4_C6_V",
+      "label": "V",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 4
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R4_C7_W",
+      "label": "W",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 4
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R5_C0_X",
+      "label": "X",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 5
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R5_C1_Y",
+      "label": "Y",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 5
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R5_C2_Z",
+      "label": "Z",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 5
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R5_C3_OEMOPENBRACKETS",
+      "label": "OemOpenBrackets",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 5
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R5_C4_OEMPIPE",
+      "label": "OemPipe",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 5
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R5_C5_OEMCLOSEBRACKETS",
+      "label": "OemCloseBrackets",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 5
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R5_C6_BACKSPACE",
+      "label": "Backspace",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 5
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R5_C7_UP",
+      "label": "Up",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 5
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R6_C0_LEFTSHIFT",
+      "label": "LeftShift",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 6
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R6_C1_LEFTCTRL",
+      "label": "LeftCtrl",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 6
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R6_C4_ESCAPE",
+      "label": "Escape",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 6
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R6_C6_ENTER",
+      "label": "Enter",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 6
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R6_C7_LEFT",
+      "label": "Left",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 6
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R7_C0_F1",
+      "label": "F1",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 7
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R7_C1_F2",
+      "label": "F2",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 7
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R7_C2_F3",
+      "label": "F3",
+      "hardware": {
+        "kind": "matrix",
+        "column": 2,
+        "row": 7
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R7_C3_F4",
+      "label": "F4",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 7
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R7_C4_F5",
+      "label": "F5",
+      "hardware": {
+        "kind": "matrix",
+        "column": 4,
+        "row": 7
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R7_C5_DELETE",
+      "label": "Delete",
+      "hardware": {
+        "kind": "matrix",
+        "column": 5,
+        "row": 7
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R7_C6_INSERT",
+      "label": "Insert",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 7
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R7_C7_DOWN",
+      "label": "Down",
+      "hardware": {
+        "kind": "matrix",
+        "column": 7,
+        "row": 7
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R8_C0_SPACE",
+      "label": "Space",
+      "hardware": {
+        "kind": "matrix",
+        "column": 0,
+        "row": 8
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R8_C1_TAB",
+      "label": "Tab",
+      "hardware": {
+        "kind": "matrix",
+        "column": 1,
+        "row": 8
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R8_C3_CAPSLOCK",
+      "label": "CapsLock",
+      "hardware": {
+        "kind": "matrix",
+        "column": 3,
+        "row": 8
+      },
+      "source": "SviBus.cs"
+    },
+    {
+      "id": "R8_C6_RIGHT",
+      "label": "Right",
+      "hardware": {
+        "kind": "matrix",
+        "column": 6,
+        "row": 8
+      },
+      "source": "SviBus.cs"
+    }
+  ],
+  "bindings": [
+    {
+      "hostKey": "D0",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C0_D0"
+      ]
+    },
+    {
+      "hostKey": "D1",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C1_D1"
+      ]
+    },
+    {
+      "hostKey": "D2",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C2_D2"
+      ]
+    },
+    {
+      "hostKey": "D3",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C3_D3"
+      ]
+    },
+    {
+      "hostKey": "D4",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C4_D4"
+      ]
+    },
+    {
+      "hostKey": "D5",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C5_D5"
+      ]
+    },
+    {
+      "hostKey": "D6",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C6_D6"
+      ]
+    },
+    {
+      "hostKey": "D7",
+      "modifiers": [],
+      "guestKeys": [
+        "R0_C7_D7"
+      ]
+    },
+    {
+      "hostKey": "D8",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C0_D8"
+      ]
+    },
+    {
+      "hostKey": "D9",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C1_D9"
+      ]
+    },
+    {
+      "hostKey": "OemSemicolon",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C2_OEMSEMICOLON"
+      ]
+    },
+    {
+      "hostKey": "OemQuotes",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C3_OEMQUOTES"
+      ]
+    },
+    {
+      "hostKey": "OemComma",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C4_OEMCOMMA"
+      ]
+    },
+    {
+      "hostKey": "OemPlus",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C5_OEMPLUS"
+      ]
+    },
+    {
+      "hostKey": "OemPeriod",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C6_OEMPERIOD"
+      ]
+    },
+    {
+      "hostKey": "OemQuestion",
+      "modifiers": [],
+      "guestKeys": [
+        "R1_C7_OEMQUESTION"
+      ]
+    },
+    {
+      "hostKey": "OemMinus",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C0_OEMMINUS"
+      ]
+    },
+    {
+      "hostKey": "A",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C1_A"
+      ]
+    },
+    {
+      "hostKey": "B",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C2_B"
+      ]
+    },
+    {
+      "hostKey": "C",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C3_C"
+      ]
+    },
+    {
+      "hostKey": "D",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C4_D"
+      ]
+    },
+    {
+      "hostKey": "E",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C5_E"
+      ]
+    },
+    {
+      "hostKey": "F",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C6_F"
+      ]
+    },
+    {
+      "hostKey": "G",
+      "modifiers": [],
+      "guestKeys": [
+        "R2_C7_G"
+      ]
+    },
+    {
+      "hostKey": "H",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C0_H"
+      ]
+    },
+    {
+      "hostKey": "I",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C1_I"
+      ]
+    },
+    {
+      "hostKey": "J",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C2_J"
+      ]
+    },
+    {
+      "hostKey": "K",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C3_K"
+      ]
+    },
+    {
+      "hostKey": "L",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C4_L"
+      ]
+    },
+    {
+      "hostKey": "M",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C5_M"
+      ]
+    },
+    {
+      "hostKey": "N",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C6_N"
+      ]
+    },
+    {
+      "hostKey": "O",
+      "modifiers": [],
+      "guestKeys": [
+        "R3_C7_O"
+      ]
+    },
+    {
+      "hostKey": "P",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C0_P"
+      ]
+    },
+    {
+      "hostKey": "Q",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C1_Q"
+      ]
+    },
+    {
+      "hostKey": "R",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C2_R"
+      ]
+    },
+    {
+      "hostKey": "S",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C3_S"
+      ]
+    },
+    {
+      "hostKey": "T",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C4_T"
+      ]
+    },
+    {
+      "hostKey": "U",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C5_U"
+      ]
+    },
+    {
+      "hostKey": "V",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C6_V"
+      ]
+    },
+    {
+      "hostKey": "W",
+      "modifiers": [],
+      "guestKeys": [
+        "R4_C7_W"
+      ]
+    },
+    {
+      "hostKey": "X",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C0_X"
+      ]
+    },
+    {
+      "hostKey": "Y",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C1_Y"
+      ]
+    },
+    {
+      "hostKey": "Z",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C2_Z"
+      ]
+    },
+    {
+      "hostKey": "OemOpenBrackets",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C3_OEMOPENBRACKETS"
+      ]
+    },
+    {
+      "hostKey": "OemPipe",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C4_OEMPIPE"
+      ]
+    },
+    {
+      "hostKey": "OemCloseBrackets",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C5_OEMCLOSEBRACKETS"
+      ]
+    },
+    {
+      "hostKey": "Backspace",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C6_BACKSPACE"
+      ]
+    },
+    {
+      "hostKey": "Up",
+      "modifiers": [],
+      "guestKeys": [
+        "R5_C7_UP"
+      ]
+    },
+    {
+      "hostKey": "LeftShift",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C0_LEFTSHIFT"
+      ]
+    },
+    {
+      "hostKey": "RightShift",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C0_LEFTSHIFT"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "LeftCtrl",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C1_LEFTCTRL"
+      ]
+    },
+    {
+      "hostKey": "RightCtrl",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C1_LEFTCTRL"
+      ],
+      "isAlias": true
+    },
+    {
+      "hostKey": "Escape",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C4_ESCAPE"
+      ]
+    },
+    {
+      "hostKey": "Enter",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C6_ENTER"
+      ]
+    },
+    {
+      "hostKey": "Left",
+      "modifiers": [],
+      "guestKeys": [
+        "R6_C7_LEFT"
+      ]
+    },
+    {
+      "hostKey": "F1",
+      "modifiers": [],
+      "guestKeys": [
+        "R7_C0_F1"
+      ]
+    },
+    {
+      "hostKey": "F2",
+      "modifiers": [],
+      "guestKeys": [
+        "R7_C1_F2"
+      ]
+    },
+    {
+      "hostKey": "F3",
+      "modifiers": [],
+      "guestKeys": [
+        "R7_C2_F3"
+      ]
+    },
+    {
+      "hostKey": "F4",
+      "modifiers": [],
+      "guestKeys": [
+        "R7_C3_F4"
+      ]
+    },
+    {
+      "hostKey": "F5",
+      "modifiers": [],
+      "guestKeys": [
+        "R7_C4_F5"
+      ]
+    },
+    {
+      "hostKey": "Delete",
+      "modifiers": [],
+      "guestKeys": [
+        "R7_C5_DELETE"
+      ]
+    },
+    {
+      "hostKey": "Insert",
+      "modifiers": [],
+      "guestKeys": [
+        "R7_C6_INSERT"
+      ]
+    },
+    {
+      "hostKey": "Down",
+      "modifiers": [],
+      "guestKeys": [
+        "R7_C7_DOWN"
+      ]
+    },
+    {
+      "hostKey": "Space",
+      "modifiers": [],
+      "guestKeys": [
+        "R8_C0_SPACE"
+      ]
+    },
+    {
+      "hostKey": "Tab",
+      "modifiers": [],
+      "guestKeys": [
+        "R8_C1_TAB"
+      ]
+    },
+    {
+      "hostKey": "CapsLock",
+      "modifiers": [],
+      "guestKeys": [
+        "R8_C3_CAPSLOCK"
+      ]
+    },
+    {
+      "hostKey": "Right",
+      "modifiers": [],
+      "guestKeys": [
+        "R8_C6_RIGHT"
+      ]
+    }
+  ]
+}
