@@ -46,6 +46,20 @@ public interface IEmulatorCaptureController
     string? StopWavRecording();
 }
 
+/// <summary>One PCM ring's opt-in write counters and fixed span-size histogram.</summary>
+public sealed record EmulatorPcmWriteRing(string Device, long ScalarWriteCalls, long SpanWriteCalls, long Samples,
+    IReadOnlyList<long> SpanBlockHistogram, long? Dropped = null, long? Missing = null, int? Buffered = null);
+
+/// <summary>PCM write-counter snapshot. Timestamp uses Stopwatch.GetTimestamp units.</summary>
+public sealed record EmulatorPcmWriteSnapshot(long Timestamp, IReadOnlyList<EmulatorPcmWriteRing> Rings);
+
+/// <summary>Optional diagnostics for PCM producer writes on a machine.</summary>
+public interface IEmulatorPcmWriteDiagnostics
+{
+    void SetPcmWriteDiagnostics(bool enabled, bool reset);
+    EmulatorPcmWriteSnapshot GetPcmWriteSnapshot();
+}
+
 /// <summary>Firmware currently selected on a machine copy and the four local ROM page paths that can compose it.</summary>
 public sealed record EmulatorFirmwareStatus(
     string MainFirmware,

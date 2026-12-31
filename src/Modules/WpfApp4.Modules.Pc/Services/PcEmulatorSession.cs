@@ -1,4 +1,5 @@
 using System.IO;
+using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
@@ -11,6 +12,7 @@ using WpfApp4.Emu.Cpu.I80286;
 using WpfApp4.Emu.Cpu.I80386;
 using WpfApp4.Emu.Cpu.I8086;
 using WpfApp4.Emu.Devices.Fdc;
+using WpfApp4.Emu.Devices.Audio;
 using WpfApp4.Emu.Devices.Network;
 using WpfApp4.Emu.Devices.Pc;
 using WpfApp4.Emu.Devices.Printers;
@@ -81,6 +83,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     public const string ErrorConfigUnsupported = "Pc_Error_ConfigUnsupported";
 
     private readonly Lock _sync = new();
+    private readonly Lock _audioSync = new();
     // Guards the snapshot in _renderer between Capture (under _sync) and Draw (without _sync). Order: _renderSync may wait for _sync only before the
     // first snapshot; under _sync it is only tried, never waited for.
     private readonly Lock _renderSync = new();
@@ -317,6 +320,48 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     /// <summary>Sound samples as the host plays them: the sample rate of <see cref="ReadAudioSamples"/>.</summary>
     public const int AudioSampleRate = PcSpeakerSound.OutputSampleRate;
 
+    public void SetPcmWriteDiagnostics(bool enabled, bool reset)
+    {
+        lock (_sync)
+            foreach (var source in GetPcmRingsUnsafe())
+            {
+                if (source.Ring is { } ring) ring.SetWriteDiagnosticsEnabled(enabled, reset);
+                else source.Opl2!.SetPcmWriteDiagnostics(enabled, reset);
+            }
+    }
+
+    public EmulatorPcmWriteSnapshot GetPcmWriteSnapshot()
+    {
+        lock (_sync)
+        {
+            var rings = GetPcmRingsUnsafe()
+                .Select(static item =>
+                {
+                    var stats = item.Ring?.GetWriteDiagnostics() ?? item.Opl2!.GetPcmWriteDiagnostics();
+                    var buffer = item.Ring?.Stats;
+                    return new EmulatorPcmWriteRing(item.Name, stats.ScalarWriteCalls, stats.SpanWriteCalls, stats.Samples,
+                        stats.SpanBlockHistogram, buffer?.Dropped, buffer?.Missing, buffer?.Buffered);
+                })
+                .ToArray();
+            return new EmulatorPcmWriteSnapshot(Stopwatch.GetTimestamp(), rings);
+        }
+    }
+
+    private List<(string Name, PcmRing? Ring, IPcmWriteDiagnosticsSource? Opl2)> GetPcmRingsUnsafe()
+    {
+        var rings = new List<(string, PcmRing?, IPcmWriteDiagnosticsSource?)>();
+        if (_build?.Built.Devices.GetValueOrDefault("bus") is AtBus atBus) rings.Add(("pc-speaker", atBus.SpeakerSound.Pcm, null));
+        else if (_build?.Built.Devices.GetValueOrDefault("bus") is PcBus bus) rings.Add(("pc-speaker", bus.SpeakerSound.Pcm, null));
+        if (_build?.Built.Devices.GetValueOrDefault("sb") is SoundBlaster sb)
+        {
+            rings.Add(("soundblaster-pcm", sb.DacPcm, null));
+            rings.Add(("soundblaster-fm", null, sb));
+        }
+        else if (_build?.Built.Devices.GetValueOrDefault("adlib") is IPcmWriteDiagnosticsSource adlib) rings.Add(("adlib-fm", null, adlib));
+        if (_build?.Built.Devices.GetValueOrDefault("covox") is Covox covox) rings.Add(("covox", covox.Pcm, null));
+        return rings;
+    }
+
     public bool IsRecordingWav => _wavRecorder.IsRecording;
 
     public void StartWavRecording(string filePath) => _wavRecorder.Start(filePath, AudioSampleRate);
@@ -395,23 +440,22 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     }
 
     /// <summary>Sound samples for the host, 16-bit mono at <see cref="AudioSampleRate"/>; silence while no machine exists.</summary>
+    // perf-reviewed 2026-12-31: audio reads no longer wait for the frame lock; 10 s Release DIR /S trace had 85 audio contention waits (10,010 ms total, p95 126.0 ms, p99 129.5 ms) before and 0 audio contention events after. Whole-workload FPS did not improve (42.33 -> 40.7 median), so this is a latency fix, not a throughput win.
     public int ReadAudioSamples(Span<short> destination)
     {
-        PcBuild? build;
-        lock (_sync)
+        lock (_audioSync)
         {
-            build = _build;
-        }
+            PcBuild? build = _build;
+            if (build is null)
+            {
+                destination.Clear();
+                return 0;
+            }
 
-        if (build is null)
-        {
-            destination.Clear();
-            return 0;
+            int read = build.ReadSamples(destination);
+            if (_wavRecorder.IsRecording) _wavRecorder.WriteSamples(destination[..read]);
+            return read;
         }
-
-        int read = build.ReadSamples(destination);
-        if (_wavRecorder.IsRecording) _wavRecorder.WriteSamples(destination[..read]);
-        return read;
     }
 
     /// <summary>Forwards host PCM audio input samples (44.1 kHz, 16-bit mono) to the Sound Blaster ADC ring buffer.</summary>
@@ -1117,7 +1161,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         }
 
         _printerHost.Dispose();
-        _wavRecorder.Dispose();
+        lock (_audioSync) _wavRecorder.Dispose();
     }
 
     private bool RomAvailable(string fileName, int length) => _findRom(fileName) is { } path && new FileInfo(path).Length == length;
@@ -1203,34 +1247,41 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
 
         if (built.Devices.GetValueOrDefault("video") is PcVideo cga && ReadRom(CgaFontFile, 256 * 8) is { } cgaFont)
             cga.SetCgaFont(cgaFont);
-        _activeConfiguration = _configuration;
-        _build = new PcBuild(built);
-        if (_build.Built.Devices.GetValueOrDefault("sb") is SoundBlaster sb)
+        lock (_audioSync)
         {
-            sb.InputSource = _sbInputSource;
-            sb.InputSampleRate = _sbInputSampleRate;
+            _activeConfiguration = _configuration;
+            _build = new PcBuild(built);
+            if (_build.Built.Devices.GetValueOrDefault("sb") is SoundBlaster sb)
+            {
+                sb.InputSource = _sbInputSource;
+                sb.InputSampleRate = _sbInputSampleRate;
+            }
+
+            _build.Bus?.SetJoystick(1, _joystick);
+            ReattachMediaUnsafe();
+            AttachHostFoldersUnsafe(); // also settles the CMOS disk types // po podpięciu obrazu: typ CMOS 12h liczy się z jego geometrii
+            ReattachTapeUnsafe();
+            AttachPrinterToBuildUnsafe();
+            LogNetworkBuiltUnsafe();
         }
 
-        _build.Bus?.SetJoystick(1, _joystick);
-        ReattachMediaUnsafe();
-        AttachHostFoldersUnsafe(); // also settles the CMOS disk types // po podpięciu obrazu: typ CMOS 12h liczy się z jego geometrii
-        ReattachTapeUnsafe();
-        AttachPrinterToBuildUnsafe();
-        LogNetworkBuiltUnsafe();
         return true;
     }
 
     private void DisposeBuildUnsafe()
     {
-        if (_build is null)
+        lock (_audioSync)
         {
-            return;
-        }
+            if (_build is null)
+            {
+                return;
+            }
 
-        _build.Dispose(); // the folder images write what the guest left to the host
-        _folderImages.Clear();
-        _build = null;
-        _activeConfiguration = null;
+            _build.Dispose(); // the folder images write what the guest left to the host
+            _folderImages.Clear();
+            _build = null;
+            _activeConfiguration = null;
+        }
     }
 
     private bool UsesVga => _configuration.Has(CardIds.Vga) || _configuration.Has(CardIds.PlanarVga);

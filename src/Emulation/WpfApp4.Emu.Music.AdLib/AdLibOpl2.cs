@@ -17,7 +17,7 @@ public sealed record AdLibOpl2State(
 /// (attack/decay/sustain/release, KSR, KSL, TL, tremolo), 4 kształty fali, sprzężenie zwrotne modulatora i szum perkusji.
 /// Układ liczy własne 49 716 Hz (zegar 14,318 MHz / 288); wyjście jest próbkowane liniowo do <see cref="OutputSampleRate"/>.
 /// </summary>
-public partial class AdLibOpl2(long clockHz = 4_772_727) : IPortMapped, IBufferedAudioStreamSource
+public partial class AdLibOpl2(long clockHz = 4_772_727) : IPortMapped, IBufferedAudioStreamSource, IPcmWriteDiagnosticsSource
 {
     public const int OutputSampleRate = 44_100;
     public const double ChipSampleRate = 3_579_545d / 72;
@@ -68,6 +68,8 @@ public partial class AdLibOpl2(long clockHz = 4_772_727) : IPortMapped, IBuffere
     public virtual IReadOnlyList<PortRange> Ports => [new(0x388, 0x389)];
     public int SampleRate => OutputSampleRate;
     public virtual int AvailableSamples => _pcm.Stats.Buffered;
+    public void SetPcmWriteDiagnostics(bool enabled, bool reset) => _pcm.SetWriteDiagnosticsEnabled(enabled, reset);
+    public PcmWriteDiagnostics GetPcmWriteDiagnostics() => _pcm.GetWriteDiagnostics();
     public bool Enabled { get; set; } = true;
 
     public AdLibOpl2State CaptureState() => new(_clockHz, (byte[])_registers.Clone(), (uint[])_phase.Clone(),
@@ -296,6 +298,8 @@ public partial class AdLibOpl2(long clockHz = 4_772_727) : IPortMapped, IBuffere
         private long _read;
         private long _dropped;
         private long _missing;
+        private int _writeDiagnosticsEnabled;
+        private long _scalarWriteCalls, _samples;
         private readonly Lock _gate = new();
 
         private int CountUnsafe => (int)Math.Min(_written - _read, _buffer.Length);
@@ -304,10 +308,25 @@ public partial class AdLibOpl2(long clockHz = 4_772_727) : IPortMapped, IBuffere
         {
             lock (_gate)
             {
+                if (Volatile.Read(ref _writeDiagnosticsEnabled) != 0) { _scalarWriteCalls++; _samples++; }
                 _buffer[(int)(_written % _buffer.Length)] = sample;
                 _written++;
                 if (_written - _read > _buffer.Length) { _read = _written - _buffer.Length; _dropped++; }
             }
+        }
+
+        public void SetWriteDiagnosticsEnabled(bool enabled, bool reset)
+        {
+            lock (_gate)
+            {
+                if (reset) _scalarWriteCalls = _samples = 0;
+                Volatile.Write(ref _writeDiagnosticsEnabled, enabled ? 1 : 0);
+            }
+        }
+
+        public PcmWriteDiagnostics GetWriteDiagnostics()
+        {
+            lock (_gate) return new(_scalarWriteCalls, 0, _samples, new long[8]);
         }
 
         public int Read(Span<short> destination)

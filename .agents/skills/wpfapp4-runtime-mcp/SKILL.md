@@ -22,7 +22,7 @@ For runtime checks, use a temporary machine instance through `machines`, verify 
 - `app`: `state`, `command`, `logs`, `profiler_start`, `profiler_status`
 - `ui`: `windows`, `window` (`subAction`), `tree`, `interact` (`subAction`), `keys`, `file_dialog` (`subAction`), `screenshot`, `renderer_capture`
 - `machines`: `list`, `add`, `open`, `remove`, `configure` (`subAction`), `firmware` (`subAction`), `verify_profile`
-- `emu`: power, execution, reset, input, display, speed, save states, PNG/WAV capture, expansions, serial, printer, PCM diagnostics
+- `emu`: power, execution, reset, input, display, speed, save states, PNG/WAV capture, expansions, serial, printer, PCM diagnostics, profiler start/status
 - `emu_debug`: `debug_open`, `debug_close`, `debug_step`, `debug_bp_toggle`, `debug_bp_clear`, `debug_inspect`, `debug_read_memory`, `nes_ppu_*`
 - `emu_media`: floppy, hard disk, CD-ROM, tape, cartridge, Microdrive, and raw program slots
 - `media`: Media Explorer (`state`, `open`, `create_image`, `partition`, `select`, `read_entry`, `write_file`, `delete_file`, `segment`, `sector`, `extract`, `mount_program`, `run_program`)
@@ -36,7 +36,9 @@ For response fields, per-machine quirks, serial/network/host-folder consent rule
 ## Schema & Scripting Tips (avoid retries)
 - `app_get_state` / `machines_control`: items use `instanceId` and `moduleId` (not `id`/`type`); `machines_control` `add` takes `type` and returns `instanceId`; `open` and `remove` take `instanceId`.
 - On Windows, use `curl.exe` for direct JSON-RPC calls if `Invoke-RestMethod` stalls against the loopback listener. With `EnableSingleInstance=true`, a second `WpfApp4.exe` can forward activation to the existing primary and exit; verify the primary executable path and its `app_get_state` before treating that exit as a runtime failure.
+- The generated `emulator_control` wrapper may omit recently added `pcm_diagnostics_*` or `profiler_*` actions from its action enum even though the embedded `emu` tool advertises them; pass the action through `emulator_control`. Profiler start/status are global host actions and do not resolve or modify an emulator. If shell `curl.exe` cannot reach loopback while MCP wrappers work, use the action through `emulator_control` and do not switch to a non-MCP runtime channel.
 - `emulator_control` `status`: `screenText` and `isRunning` are nested under `status` (`resp["status"]["screenText"]`).
+- `emulator_control` `send_text` types the supplied characters but does not press Enter automatically. To submit DOS commands, send the command once, then send a separate actual CR (`String.fromCharCode(13)` in JavaScript); the literal two-character text `\\r` is not Enter.
 - Live raster-machine FPS is in the `TelemetryText` / `PerformanceBadgeText` UI elements; query `ui_inspect_tree` with `maxDepth: 30` because shallower trees omit them. `MachineSpeedToggle` is the selected realtime/unlimited mode, not achieved FPS. `renderer_capture` targets the Raster Display page, not the PC renderer.
 - `emulator_media` `harddisk_insert`: uses `writeProtected: true` for read-only (default writable), not `writable`.
 - Boot/POST verification: switch to `set_speed` `"unlimited"` while polling `screenText`, then restore `"realtime"`.

@@ -412,6 +412,9 @@ public sealed class McpServerTests
         Assert.True(emulator.PcmDiagnosticsEnabled);
         Assert.True(emulator.PcmDiagnosticsReset);
         Assert.Equal(123, enabled["pcmWriteDiagnostics"]!["timestamp"]!.GetValue<long>());
+        Assert.Equal(1, enabled["pcmWriteDiagnostics"]!["rings"]![0]!["dropped"]!.GetValue<long>());
+        Assert.Equal(4, enabled["pcmWriteDiagnostics"]!["rings"]![0]!["missing"]!.GetValue<long>());
+        Assert.Equal(8, enabled["pcmWriteDiagnostics"]!["rings"]![0]!["buffered"]!.GetValue<int>());
 
         (bool snapshotError, JsonObject snapshot) = await CallToolAsync(server, "emulator_control", """{"action":"pcm_diagnostics_snapshot"}""");
         Assert.False(snapshotError);
@@ -1303,7 +1306,7 @@ public sealed class McpServerTests
         public bool PcmDiagnosticsEnabled { get; private set; }
         public bool PcmDiagnosticsReset { get; private set; }
         public void SetPcmWriteDiagnostics(bool enabled, bool reset) { PcmDiagnosticsEnabled = enabled; PcmDiagnosticsReset = reset; }
-        public EmulatorPcmWriteSnapshot GetPcmWriteSnapshot() => new(123, [new("pc-speaker", 2, 3, 5, [1, 2, 0, 0, 0, 0, 0, 0])]);
+        public EmulatorPcmWriteSnapshot GetPcmWriteSnapshot() => new(123, [new("pc-speaker", 2, 3, 5, [1, 2, 0, 0, 0, 0, 0, 0], 1, 4, 8)]);
 
         public IReadOnlyList<string> CiaRevisionIds { get; } = ["6526", "6526a"];
         public string SelectedCiaRevisionId { get; private set; } = "6526";
@@ -2165,6 +2168,29 @@ public sealed class McpServerTests
 
         (bool isError, JsonObject _) = await CallToolAsync(server, "app", """{"action":"profiler_start","durationSeconds":121}""");
         Assert.True(isError);
+    }
+
+    [Fact]
+    public async Task EmuProfilerAliases_WorkWithoutAnEmulatorController()
+    {
+        using McpServerHostedService server = CreateServer();
+
+        JsonArray tools = JsonNode.Parse(await server.HandleJsonRpcAsync("""{"jsonrpc":"2.0","id":3,"method":"tools/list"}"""))!["result"]!["tools"]!.AsArray();
+        JsonObject tool = tools.Single(item => item!["name"]!.GetValue<string>() == "emu")!.AsObject();
+        string[] actions = [.. tool["inputSchema"]!["properties"]!["action"]!["enum"]!.AsArray().Select(item => item!.GetValue<string>())];
+        Assert.Contains("profiler_start", actions);
+        Assert.Contains("profiler_status", actions);
+
+        (bool statusError, JsonObject status) = await CallToolAsync(server, "emu", """{"action":"profiler_status"}""");
+        Assert.False(statusError);
+        Assert.Equal("idle", status["status"]!.GetValue<string>());
+
+        (bool legacyStatusError, JsonObject legacyStatus) = await CallToolAsync(server, "emulator_control", """{"action":"profiler_status"}""");
+        Assert.False(legacyStatusError);
+        Assert.Equal("idle", legacyStatus["status"]!.GetValue<string>());
+
+        (bool startError, _) = await CallToolAsync(server, "emulator_control", """{"action":"profiler_start","durationSeconds":121}""");
+        Assert.True(startError);
     }
 
     [Fact]

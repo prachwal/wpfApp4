@@ -122,6 +122,34 @@ public sealed class PcSoundCardsModuleTests : IDisposable
     }
 
     [Fact]
+    public async Task AudioRead_DoesNotWaitForMachineBuildLock()
+    {
+        using var machineBuildStarted = new ManualResetEventSlim();
+        using var continueMachineBuild = new ManualResetEventSlim();
+        using var session = new PcEmulatorSession(_ =>
+        {
+            machineBuildStarted.Set();
+            continueMachineBuild.Wait();
+            return null;
+        });
+        Task<bool> build = Task.Run(session.StepFrame);
+
+        try
+        {
+            Assert.True(machineBuildStarted.Wait(TimeSpan.FromSeconds(5)));
+            Task<int> read = Task.Run(() => session.ReadAudioSamples(new short[256]));
+
+            Assert.True(await Task.WhenAny(read, Task.Delay(TimeSpan.FromSeconds(1))) == read);
+            Assert.Equal(0, await read);
+        }
+        finally
+        {
+            continueMachineBuild.Set();
+            Assert.True(await Task.WhenAny(build, Task.Delay(TimeSpan.FromSeconds(5))) == build);
+        }
+    }
+
+    [Fact]
     public void Audio_WavRecordingWritesTheSoundOfTheMachine()
     {
         string path = Path.Combine(_folder, "pc.wav");

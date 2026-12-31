@@ -224,6 +224,7 @@ public sealed class Pc386SessionTests : IDisposable
                 Attachments: new Dictionary<string, PlacedAttachment> { ["lan"] = new(attachment) })],
         }));
         session.Reset(); // a running machine keeps the cards it was built with
+        Assert.True(session.ConfigurationRefusal is null, string.Join(", ", session.ConfigurationRefusal?.Items ?? []));
     }
 
     [Fact]

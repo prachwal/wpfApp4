@@ -25,7 +25,8 @@ namespace WpfApp4.ViewModels;
 /// <summary>IBM PC/XT/AT/386 screen: the shared raster machine screen plus profile, floppy drives, hard disk, CD-ROM, tape, ports, and hardware editor.</summary>
 public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpansionController, IEmulatorCopyExpansions, IEmulatorHardDiskController,
     IEmulatorJoystickController, IConsoleKeyHandler, IEmulatorSerialHost, IEmulatorPointerInput, IEmulatorPrinterController, IEmulatorPrinterNotifications,
-    IEmulatorPrinterFileOutput, IEmulatorFirstUseMedia, IEmulatorConfigurationController, IEmulatorHostFolderStatus, IEmulatorCdRomController, IEmulatorNetworkStatus
+    IEmulatorPrinterFileOutput, IEmulatorFirstUseMedia, IEmulatorConfigurationController, IEmulatorHostFolderStatus, IEmulatorCdRomController, IEmulatorNetworkStatus,
+    IEmulatorPcmWriteDiagnostics
 {
     private static readonly IReadOnlyList<int> JoystickPortList = [1];
     private static readonly IReadOnlyList<int> NoJoystickPorts = [];
@@ -94,6 +95,10 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     public SerialPortViewModel Serial { get; }
 
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
+
+    public void SetPcmWriteDiagnostics(bool enabled, bool reset) => _session.SetPcmWriteDiagnostics(enabled, reset);
+
+    public EmulatorPcmWriteSnapshot GetPcmWriteSnapshot() => _session.GetPcmWriteSnapshot();
 
     public PcViewModel(
         PcEmulatorSession session,

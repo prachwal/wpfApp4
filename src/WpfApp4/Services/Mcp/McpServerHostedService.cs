@@ -434,7 +434,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 ["properties"] = new JsonObject
                 {
                     ["machineId"] = new JsonObject { ["type"] = "string" },
-                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "power_on", "power_off", "start", "stop", "reset", "send_text", "select_profile", "set_speed", "set_display", "set_video_connection", "set_joystick", "set_mouse", "set_light_pen", "get_pointer", "move_pointer", "onscreen_keyboard", "user_port_set", "user_port_strobe", "nes_set_buttons", "set_expansion", "set_cia_revision", "quicksave", "quickload", "save_state", "load_state", "screenshot", "wav_start", "wav_stop", "serial_attach", "serial_send", "serial_read", "serial_clear", "serial_configure", "serial_interface", "printer_raw", "printer_save", "printer_clear", "printer_file_attach", "printer_file_detach", "pcm_diagnostics_enable", "pcm_diagnostics_snapshot", "pcm_diagnostics_disable") },
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "power_on", "power_off", "start", "stop", "reset", "send_text", "select_profile", "set_speed", "set_display", "set_video_connection", "set_joystick", "set_mouse", "set_light_pen", "get_pointer", "move_pointer", "onscreen_keyboard", "user_port_set", "user_port_strobe", "nes_set_buttons", "set_expansion", "set_cia_revision", "quicksave", "quickload", "save_state", "load_state", "screenshot", "wav_start", "wav_stop", "serial_attach", "serial_send", "serial_read", "serial_clear", "serial_configure", "serial_interface", "printer_raw", "printer_save", "printer_clear", "printer_file_attach", "printer_file_detach", "pcm_diagnostics_enable", "pcm_diagnostics_snapshot", "pcm_diagnostics_disable", "profiler_start", "profiler_status") },
                     ["text"] = new JsonObject { ["type"] = "string" },
                     ["filePath"] = new JsonObject { ["type"] = "string" },
                     ["profileId"] = new JsonObject { ["type"] = "string" },
@@ -451,7 +451,8 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                     ["serialPort"] = new JsonObject { ["type"] = "string" },
                     ["interfaceId"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray(SerialInterfaceIds.C64.Select(id => (JsonNode?)JsonValue.Create(id)).ToArray()) },
                     ["ciaRevision"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("6526", "6526a") },
-                    ["videoConnection"] = new JsonObject { ["type"] = "string" }
+                    ["videoConnection"] = new JsonObject { ["type"] = "string" },
+                    ["durationSeconds"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = 120, ["default"] = 12 }
                 },
                 ["required"] = new JsonArray("action")
             }),
@@ -607,6 +608,17 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         };
     }
 
+    private async Task<object> DispatchGroupedEmuAsync(JsonObject args, CancellationToken cancellationToken)
+    {
+        string action = GetOptionalString(args, "action") ?? throw new ArgumentException("Parameter 'action' is required for emu.");
+        if (action is "profiler_start" or "profiler_status")
+        {
+            return HandleProfiler(CloneArgsWithAction(args, action == "profiler_start" ? "start" : "status"));
+        }
+
+        return await RunOnUiAsync(() => HandleEmulatorControl(args), cancellationToken).ConfigureAwait(false);
+    }
+
     private async Task<object> DispatchGroupedMusicAsync(JsonObject args, CancellationToken cancellationToken)
     {
         string target = GetOptionalString(args, "target") ?? "player";
@@ -649,7 +661,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 "app" => await DispatchGroupedAppAsync(args, cancellationToken).ConfigureAwait(false),
                 "ui" => await DispatchGroupedUiAsync(args, cancellationToken).ConfigureAwait(false),
                 "machines" => await DispatchGroupedMachinesAsync(args, cancellationToken).ConfigureAwait(false),
-                "emu" or "emu_debug" => await RunOnUiAsync(() => HandleEmulatorControl(args), cancellationToken).ConfigureAwait(false),
+                "emu" or "emu_debug" => await DispatchGroupedEmuAsync(args, cancellationToken).ConfigureAwait(false),
                 "emu_media" => await RunOnUiAsync(() => HandleEmulatorMedia(args), cancellationToken).ConfigureAwait(false),
                 "media" => await RunOnUiAsync(() => HandleMediaBrowser(args), cancellationToken).ConfigureAwait(false),
                 "music" => await DispatchGroupedMusicAsync(args, cancellationToken).ConfigureAwait(false),
@@ -672,7 +684,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 "adlib_tester" => await RunOnUiAsync(() => HandleAdLibTester(args), cancellationToken).ConfigureAwait(false),
                 "file_dialog" => HandleFileDialog(args),
                 "emulator_media" => await RunOnUiAsync(() => HandleEmulatorMedia(args), cancellationToken).ConfigureAwait(false),
-                "emulator_control" => await RunOnUiAsync(() => HandleEmulatorControl(args), cancellationToken).ConfigureAwait(false),
+                "emulator_control" => await DispatchGroupedEmuAsync(args, cancellationToken).ConfigureAwait(false),
                 "machine_firmware" => await RunOnUiAsync(() => HandleMachineFirmwareAsync(args), cancellationToken).ConfigureAwait(false),
                 "raster_display" => await RunOnUiAsync(() => HandleRasterDisplay(args), cancellationToken).ConfigureAwait(false),
                 "terminal_control" => await RunOnUiAsync(() => TerminalControlTool.Handle(TerminalControlTool.Resolve(_serviceProvider), args), cancellationToken).ConfigureAwait(false),
