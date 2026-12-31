@@ -32,6 +32,37 @@ public sealed class Cpu68000PerformanceTests(ITestOutputHelper output)
         Assert.Equal(0, allocated);
     }
 
+    [Fact]
+    public void MixedLoopStepBatchHasZeroAllocationBestOfFive()
+    {
+        var bus = new NopBus();
+        // 0x0200: MOVEQ #1,D1; MOVEQ #100,D0; ADD.L D1,D2; DBRA D0,-4; BRA.S -10
+        ushort[] code = [0x7201, 0x7064, 0xD481, 0x51C8, 0xFFFC, 0x60F4];
+        for (var i = 0; i < code.Length; i++)
+            bus.WriteWordBigEndian((uint)(0x0200 + i * 2), code[i], M68kFunctionCode.SupervisorData);
+
+        var cpu = new Cpu68000(bus);
+        cpu.StepBatch(100_000, out _);
+
+        long bestTicks = long.MaxValue;
+        long bestAlloc = long.MaxValue;
+        for (var sample = 0; sample < 5; sample++)
+        {
+            cpu.Reset();
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var start = Stopwatch.GetTimestamp();
+            cpu.StepBatch(2_000_000, out _);
+            var elapsed = Stopwatch.GetTimestamp() - start;
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            if (elapsed < bestTicks) bestTicks = elapsed;
+            if (allocated < bestAlloc) bestAlloc = allocated;
+        }
+
+        var elapsedMs = bestTicks * 1000d / Stopwatch.Frequency;
+        output.WriteLine($"Mixed StepBatch best of 5: {elapsedMs:F3} ms / 2,000,000 cycles ({2_000_000 / (elapsedMs / 1000d) / 1e6:F2} M cyc/s); allocated {bestAlloc} B.");
+        Assert.Equal(0, bestAlloc);
+    }
+
     private sealed class NopBus : IM68kBus
     {
         private readonly byte[] _memory = new byte[1 << 20];

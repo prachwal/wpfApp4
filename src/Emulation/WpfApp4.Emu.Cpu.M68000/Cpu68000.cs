@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
 using System.Text;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
@@ -204,16 +205,65 @@ public partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatchRunner,
         return new CpuStepResult(cycles, _halted);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public int StepBatch(int maxCycles, out bool halted)
     {
         if (maxCycles <= 0) { halted = _halted || _shutdown; return 0; }
         var cycles = 0;
+        long batchTotal = 0;
+        var addressMask = _addressMask;
+        var is68020 = Is68020;
+        var traceEnabled = EnableTraceException;
         while (cycles < maxCycles && !_shutdown)
         {
-            var step = Step();
-            if (step.Cycles == 0) break;
-            cycles += step.Cycles;
+            if (_interruptPending || _halted || !_prefetchValid || (traceEnabled && (_sr & 0x8000) != 0))
+            {
+                _totalCycles += batchTotal;
+                batchTotal = 0;
+                var step = Step();
+                if (step.Cycles == 0) break;
+                cycles += step.Cycles;
+                continue;
+            }
+            var opcode = _ird;
+            if (opcode == 0x4E72) // STOP
+            {
+                _totalCycles += batchTotal;
+                batchTotal = 0;
+                var step = Step();
+                if (step.Cycles == 0) break;
+                cycles += step.Cycles;
+                continue;
+            }
+            _exceptionCycles = 0;
+            _suppressTrace = false;
+            _instructionOpcode = opcode;
+            _instructionPc = _pc;
+            _instructionIrc = _irc;
+            var opcodeHitCache = _irdHitCache;
+            _ird = _irc;
+            _irdHitCache = _ircHitCache;
+            var nextPc = (_pc + 2) & addressMask;
+            _pc = nextPc;
+            _exceptionReturnPc = nextPc;
+            if (!is68020 || !(opcode is 0x4E75 or 0x4E77 or 0x4E73 || (opcode & 0xFFF8) == 0x4ED0 || ((opcode & 0xFF00) == 0x6000 && (opcode & 0x00FF) is not (0 or 0xFF))))
+            {
+                _irc = ReadProgramWord((nextPc + 2) & addressMask);
+                _ircHitCache = _lastProgramFetchHitCache;
+                if (_exceptionCycles != 0)
+                {
+                    batchTotal += _exceptionCycles;
+                    cycles += _exceptionCycles;
+                    continue;
+                }
+            }
+            var stepCycles = Execute(opcode) + _exceptionCycles;
+            if (is68020 && opcodeHitCache && _exceptionCycles == 0 && !IsFixedTimingMulDiv(opcode))
+                stepCycles = Math.Max(2, stepCycles >> 1);
+            batchTotal += stepCycles;
+            cycles += stepCycles;
         }
+        _totalCycles += batchTotal;
         halted = _halted || _shutdown;
         return cycles;
     }
