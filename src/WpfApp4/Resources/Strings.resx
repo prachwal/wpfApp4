@@ -3630,8 +3630,8 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Amiga_EjectDisk" xml:space="preserve"><value>Eject</value></data>
   <data name="Amiga_SaveDisk" xml:space="preserve"><value>Save</value></data>
   <data name="Amiga_DiskBrowseTitle" xml:space="preserve"><value>Insert Amiga floppy image into DF{0}</value></data>
-  <data name="Amiga_DiskFilter" xml:space="preserve"><value>Amiga disk images (*.adf;*.dms)|*.adf;*.dms|All files (*.*)|*.*</value></data>
-  <data name="Amiga_ErrorNotAdf" xml:space="preserve"><value>Only Amiga disk images (.adf, .dms) can be inserted.</value></data>
+  <data name="Amiga_DiskFilter" xml:space="preserve"><value>Amiga disk images (*.adf;*.dms;*.scp)|*.adf;*.dms;*.scp|All files (*.*)|*.*</value></data>
+  <data name="Amiga_ErrorNotAdf" xml:space="preserve"><value>Only Amiga disk images (.adf, .dms, .scp) can be inserted.</value></data>
   <data name="Amiga_ErrorAdfSize" xml:space="preserve"><value>An ADF image must be {0} bytes (880 KiB).</value></data>
   <data name="Amiga_ErrorNoDisk" xml:space="preserve"><value>No disk in this drive.</value></data>
   <data name="Amiga_ErrorStateDiskReadOnly" xml:space="preserve"><value>The save state has unsaved writes to {0}, which is read-only now.</value></data>

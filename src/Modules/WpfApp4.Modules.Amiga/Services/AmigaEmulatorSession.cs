@@ -870,7 +870,8 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
                 string ext = info.Extension;
                 bool isAdf = string.Equals(ext, ".adf", StringComparison.OrdinalIgnoreCase);
                 bool isDms = string.Equals(ext, ".dms", StringComparison.OrdinalIgnoreCase);
-                if (!isAdf && !isDms) { LastError = _localization.GetString(ErrorNotAdfKey); return false; }
+                bool isScp = string.Equals(ext, ".scp", StringComparison.OrdinalIgnoreCase);
+                if (!isAdf && !isDms && !isScp) { LastError = _localization.GetString(ErrorNotAdfKey); return false; }
 
                 byte[] imageBytes;
                 bool isExtended = false;
@@ -883,6 +884,14 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
                     if (!isExtended && imageBytes.Length != AmigaFloppy.ImageBytes) { LastError = _localization.Format(ErrorAdfSizeKey, AmigaFloppy.ImageBytes); return false; }
                     if (isExtended && !IsValidExtendedAdf(imageBytes)) { LastError = _localization.GetString(ErrorNotAdfKey); return false; }
                     writable = !isExtended && !info.IsReadOnly;
+                }
+                else if (isScp)
+                {
+                    if (info.Length is < AmigaScpDecoder.FileHeaderBytes or > MaxStateBytes) { LastError = _localization.GetString(ErrorNotAdfKey); return false; }
+                    byte[] rawScp = File.ReadAllBytes(full);
+                    imageBytes = AmigaScpDecoder.DecodeToExtendedAdf(rawScp);
+                    isExtended = true;
+                    writable = false;
                 }
                 else
                 {
@@ -1105,6 +1114,8 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
         string ext = Path.GetExtension(disk.Path);
         if (string.Equals(ext, ".dms", StringComparison.OrdinalIgnoreCase))
             return disk.Contents.Length == AmigaFloppy.ImageBytes && !disk.Writable && !disk.Dirty;
+        if (string.Equals(ext, ".scp", StringComparison.OrdinalIgnoreCase))
+            return !disk.Writable && !disk.Dirty && IsValidExtendedAdf(disk.Contents);
         if (!string.Equals(ext, ".adf", StringComparison.OrdinalIgnoreCase)) return false;
         if (AmigaFloppy.IsExtendedAdf(disk.Contents))
             return !disk.Writable && !disk.Dirty && IsValidExtendedAdf(disk.Contents);

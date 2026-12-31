@@ -3626,8 +3626,8 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Amiga_EjectDisk" xml:space="preserve"><value>Wysuń</value></data>
   <data name="Amiga_SaveDisk" xml:space="preserve"><value>Zapisz</value></data>
   <data name="Amiga_DiskBrowseTitle" xml:space="preserve"><value>Włóż obraz dyskietki Amiga do DF{0}</value></data>
-  <data name="Amiga_DiskFilter" xml:space="preserve"><value>Obrazy dyskietek Amiga (*.adf;*.dms)|*.adf;*.dms|Wszystkie pliki (*.*)|*.*</value></data>
-  <data name="Amiga_ErrorNotAdf" xml:space="preserve"><value>Można włożyć tylko obrazy dyskietek Amiga (.adf, .dms).</value></data>
+  <data name="Amiga_DiskFilter" xml:space="preserve"><value>Obrazy dyskietek Amiga (*.adf;*.dms;*.scp)|*.adf;*.dms;*.scp|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="Amiga_ErrorNotAdf" xml:space="preserve"><value>Można włożyć tylko obrazy dyskietek Amiga (.adf, .dms, .scp).</value></data>
   <data name="Amiga_ErrorAdfSize" xml:space="preserve"><value>Obraz ADF musi mieć {0} bajtów (880 KiB).</value></data>
   <data name="Amiga_ErrorNoDisk" xml:space="preserve"><value>W tej stacji nie ma dyskietki.</value></data>
   <data name="Amiga_ErrorStateDiskReadOnly" xml:space="preserve"><value>Stan ma niezapisane zapisy do {0}, a ten plik jest teraz tylko do odczytu.</value></data>

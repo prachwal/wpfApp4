@@ -1,10 +1,10 @@
+using System.IO;
+using System.Reflection;
+using System.Runtime.Loader;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using WpfApp4.Emu.Abstractions.Media;
-using WpfApp4.Emu.Media.Amstrad;
-using WpfApp4.Emu.Media.Apple2;
-using WpfApp4.Emu.Media.Commodore;
-using WpfApp4.Emu.Media.Pc;
 using WpfApp4.Modules;
 using WpfApp4.Modules.Media.Services;
 using WpfApp4.Services;
@@ -27,25 +27,66 @@ public sealed class MediaModule : IAppModule
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
-        // Register IMediaFormat plugins — adding Amstrad/PC/Atari/Spectrum later is just adding one line here
-        services.AddSingleton<IMediaFormat, D64MediaFormat>();
-        services.AddSingleton<IMediaFormat, D71MediaFormat>();
-        services.AddSingleton<IMediaFormat, D81MediaFormat>();
-        services.AddSingleton<IMediaFormat, G64MediaFormat>();
-        services.AddSingleton<IMediaFormat, T64MediaFormat>();
-        services.AddSingleton<IMediaFormat, CbmTapMediaFormat>();
-        services.AddSingleton<IMediaFormat, P00MediaFormat>();
-        services.AddSingleton<IMediaFormat, Fat12MediaFormat>();
-        services.AddSingleton<IMediaFormat, HddMediaFormat>();
-        services.AddSingleton<IMediaFormat, CpcDskMediaFormat>();
-        services.AddSingleton<IMediaFormat, CdtMediaFormat>();
-        services.AddSingleton<IMediaFormat, ProDosMediaFormat>();
-        services.AddSingleton<IMediaFormat, Dos33MediaFormat>();
+        RegisterDiscoveredFormats(services);
 
         services.AddSingleton<MediaFormatRegistry>(sp => new MediaFormatRegistry(sp.GetServices<IMediaFormat>()));
         services.AddSingleton<IProgramMountLocator, ProgramMountLocator>();
         services.AddSingleton<MediaViewModel>();
         services.AddSingleton<IMediaBrowserController>(sp => sp.GetRequiredService<MediaViewModel>());
+    }
+
+    private static void RegisterDiscoveredFormats(IServiceCollection services)
+    {
+        // Touch the referenced media assemblies so their IMediaFormat implementations are loaded
+        // and auto-discovered without maintaining a manual list per format.
+        string? moduleDir = Path.GetDirectoryName(typeof(MediaModule).Assembly.Location);
+        if (!string.IsNullOrWhiteSpace(moduleDir) && Directory.Exists(moduleDir))
+        {
+            foreach (string dllPath in Directory.EnumerateFiles(moduleDir, "WpfApp4.Emu.Media.*.dll", SearchOption.TopDirectoryOnly))
+            {
+                try
+                {
+                    _ = AssemblyLoadContext.Default.LoadFromAssemblyPath(dllPath);
+                }
+                catch (Exception ex) when (ex is IOException or BadImageFormatException or FileLoadException)
+                {
+                    // Skip unreadable/non-managed files and continue discovering valid formats.
+                }
+            }
+        }
+
+        // Also include assemblies already loaded in the host (including modules loaded via appsettings.json).
+        Type formatInterface = typeof(IMediaFormat);
+        foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            string? name = assembly.GetName().Name;
+            if (name is null || !name.StartsWith("WpfApp4.Emu.Media.", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            foreach (Type type in GetLoadableTypes(assembly))
+            {
+                if (type is { IsAbstract: false, IsInterface: false }
+                    && formatInterface.IsAssignableFrom(type)
+                    && type.GetConstructor(Type.EmptyTypes) is not null)
+                {
+                    services.TryAddEnumerable(ServiceDescriptor.Singleton(formatInterface, type));
+                }
+            }
+        }
+    }
+
+    private static IEnumerable<Type> GetLoadableTypes(Assembly assembly)
+    {
+        try
+        {
+            return assembly.GetTypes();
+        }
+        catch (ReflectionTypeLoadException ex)
+        {
+            return ex.Types.Where(static t => t is not null)!;
+        }
     }
 
     public IReadOnlyList<ModuleNavigationDescriptor> GetNavigationItems() =>

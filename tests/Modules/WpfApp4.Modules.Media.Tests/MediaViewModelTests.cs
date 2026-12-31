@@ -1,9 +1,12 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.Text;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions.Media;
 using WpfApp4.Emu.Media.Commodore;
+using WpfApp4.Modules.Media;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
 using Xunit;
@@ -153,5 +156,251 @@ public sealed class MediaViewModelTests
         sta.Join();
 
         Assert.Null(threadError);
+    }
+
+    private sealed class CustomPartitionFormat : IMediaPartitionFormat
+    {
+        public string Id => "custom-part";
+        public string Name => "PART";
+        public string System => "Custom OS";
+        public MediaKind Kind => MediaKind.Disk;
+        public IReadOnlyList<string> Extensions => [".cpart"];
+
+        public int Probe(string fileName, ReadOnlySpan<byte> data) =>
+            fileName.EndsWith(".cpart", StringComparison.OrdinalIgnoreCase) ? 90 : 0;
+
+        public IReadOnlyList<MediaPartitionInfo> ReadPartitions(ReadOnlySpan<byte> data) =>
+            [new MediaPartitionInfo(1, "CustomFS", 2048, 4096)];
+
+        public IMediaImage Open(string fileName, byte[] data) => OpenPartition(fileName, data, 0);
+
+        public IMediaImage OpenPartition(string fileName, byte[] data, int partition) =>
+            new CustomDummyFormat().Open(fileName, data);
+    }
+
+    [Fact]
+    public void MediaFormatRegistryDeduplicatesByIdCaseInsensitively()
+    {
+        MediaFormatRegistry registry = new([new D64MediaFormat(), new D64MediaFormat(), new CustomDummyFormat()]);
+        Assert.Equal(2, registry.Formats.Count);
+    }
+
+    [Fact]
+    public void MediaViewModelPopulatesPartitionsFromGenericInterface()
+    {
+        MediaFormatRegistry registry = new([new CustomPartitionFormat()]);
+        MediaViewModel vm = new(registry, new StubLocalizationService(), new NoProgramMounts());
+
+        Assert.True(vm.LoadImageBytes("disk.cpart", "DATA"u8.ToArray()));
+        Assert.True(vm.HasPartitions);
+        Assert.Equal(2, vm.Partitions.Count); // entry 0 (first FAT/volume) + partition 1
+        Assert.Equal(1, vm.Partitions[1].Number);
+    }
+
+    [Fact]
+    public void MediaModuleAutoDiscoversMediaFormatsFromMediaAssemblies()
+    {
+        ServiceCollection services = new();
+        IConfiguration configuration = new ConfigurationBuilder().Build();
+        new MediaModule().RegisterServices(services, configuration);
+
+        using ServiceProvider provider = services.BuildServiceProvider();
+        MediaFormatRegistry registry = provider.GetRequiredService<MediaFormatRegistry>();
+
+        Assert.Contains(registry.Formats, static f => f.Id == "d64");
+        Assert.Contains(registry.Formats, static f => f.Id == "fat12");
+        Assert.Contains(registry.Formats, static f => f.Id == "pc-hdd");
+        Assert.Contains(registry.Formats, static f => f.Id == "amiga-adf");
+        Assert.Contains(registry.Formats, static f => f.Id == "amiga-dms");
+        Assert.Contains(registry.Formats, static f => f.Id == "amiga-scp");
+        Assert.Contains(registry.Formats, static f => f.Id == "amiga-hdf");
+        Assert.Contains(registry.Formats, static f => f.Id == "atari-atr");
+        Assert.Contains(registry.Formats, static f => f.Id == "atari-st");
+        Assert.Contains(registry.Formats, static f => f.Id == "zx-trd");
+        Assert.Contains(registry.Formats, static f => f.Id == "acorn-ssd");
+        Assert.Contains(registry.Formats, static f => f.Id == "trs80-dmk");
+        Assert.Contains(registry.Formats, static f => f.Id == "generic-imd");
+        Assert.Contains(registry.Formats, static f => f.Id == "x68000-disk");
+        Assert.Contains(registry.Formats, static f => f.Id == "mac-dc42");
+    }
+
+    [Fact]
+    public void AutoDiscoveredAmigaAndGenericFormatsOpenViaUnifiedContract()
+    {
+        ServiceCollection services = new();
+        new MediaModule().RegisterServices(services, new ConfigurationBuilder().Build());
+        using ServiceProvider provider = services.BuildServiceProvider();
+        MediaFormatRegistry registry = provider.GetRequiredService<MediaFormatRegistry>();
+        MediaViewModel vm = new(registry, new StubLocalizationService(), new NoProgramMounts());
+
+        // Synthetic 880 KiB AmigaDOS OFS ADF with volume label "TESTVOL" in root block 880.
+        byte[] adf = new byte[80 * 2 * 11 * 512];
+        "DOS\0"u8.CopyTo(adf);
+        int rootOffset = 880 * 512;
+        adf[rootOffset + 0x1B0] = 7;
+        "TESTVOL"u8.CopyTo(adf.AsSpan(rootOffset + 0x1B1));
+        Assert.True(vm.LoadImageBytes("workbench.adf", adf));
+        Assert.Equal("TESTVOL", vm.ImageTitle);
+        Assert.Equal(160, vm.Entries.Count); // 80 tracks * 2 sides
+
+        // Synthetic Atari 8-bit ATR (single density, 720 sectors * 128 B).
+        byte[] atr = new byte[16 + 720 * 128];
+        atr[0] = 0x96;
+        atr[1] = 0x02;
+        atr[4] = 128;
+        Assert.True(vm.LoadImageBytes("game.atr", atr));
+        Assert.Equal(40, vm.Entries.Count);
+
+        // Synthetic ZX Spectrum TR-DOS (.trd) 80 tracks, 2 sides.
+        byte[] trd = new byte[9 * 256];
+        trd[(8 * 256) + 0xE3] = 0x16;
+        Assert.True(vm.LoadImageBytes("demo.trd", trd));
+        Assert.Equal(160, vm.Entries.Count);
+
+        // Synthetic extended ADF (UAE--ADF EXT1).
+        byte[] extAdf = new byte[8 + (160 * 4) + 128];
+        "UAE--ADF"u8.CopyTo(extAdf);
+        extAdf[8 + 3] = 128; // track 0 length = 128
+        Assert.True(vm.LoadImageBytes("protected.adf", extAdf));
+        Assert.Equal(160, vm.Entries.Count);
+        Assert.NotNull(vm.Image);
+        Assert.Equal(128, vm.Image.ReadSector(0, 0, 0).Length);
+
+        // Synthetic Amiga DMS (mode 0 = NOCOMP, track 0 = 11264 bytes).
+        byte[] dms = BuildMinimalDms(track0FirstByte: 0xAB);
+        Assert.True(vm.LoadImageBytes("archive.dms", dms));
+        Assert.Equal(160, vm.Entries.Count);
+        Assert.Equal(0xAB, vm.Image.ReadSector(0, 0, 0).Span[0]);
+
+        // Synthetic Amiga SCP with a single track containing valid MFM transitions.
+        byte[] scp = BuildMinimalScp();
+        Assert.True(vm.LoadImageBytes("flux.scp", scp));
+        Assert.Equal(160, vm.Entries.Count);
+
+        // Synthetic Amiga HDF (raw and RDB/RDSK).
+        byte[] hdf = new byte[32 * 512];
+        Assert.True(vm.LoadImageBytes("dh0.hdf", hdf));
+        Assert.Contains(vm.ImageProperties, static p => p.Key == "Partitioning" && p.Value == "Single volume / Raw");
+        "RDSK"u8.CopyTo(hdf);
+        Assert.True(vm.LoadImageBytes("rdb.hdf", hdf));
+        Assert.Contains(vm.ImageProperties, static p => p.Key == "Partitioning" && p.Value == "RDB (RDSK)");
+
+        // Synthetic Atari ST (.st 720 KiB and .msa).
+        byte[] st = new byte[737_280];
+        Assert.True(vm.LoadImageBytes("disk.st", st));
+        Assert.Equal(160, vm.Entries.Count);
+        byte[] msa = new byte[128];
+        msa[0] = 0x0E;
+        msa[1] = 0x0F;
+        Assert.True(vm.LoadImageBytes("disk.msa", msa));
+        Assert.Single(vm.Entries);
+
+        // Synthetic Acorn SSD and DSD.
+        Assert.True(vm.LoadImageBytes("disc.ssd", new byte[40 * 10 * 256]));
+        Assert.Equal(40, vm.Entries.Count);
+        Assert.True(vm.LoadImageBytes("disc.dsd", new byte[40 * 2 * 10 * 256]));
+        Assert.Equal(80, vm.Entries.Count);
+
+        // Synthetic TRS-80 DMK.
+        byte[] dmk = new byte[16 + (40 * 2 * 6400)];
+        dmk[1] = 40;
+        dmk[2] = 6400 & 0xFF;
+        dmk[3] = 6400 >> 8;
+        Assert.True(vm.LoadImageBytes("trs.dmk", dmk));
+        Assert.Equal(80, vm.Entries.Count);
+
+        // Synthetic ImageDisk (.imd).
+        byte[] imd = "IMD 1.18: Test"u8.ToArray();
+        Assert.True(vm.LoadImageBytes("cpm.imd", imd));
+        Assert.Single(vm.Entries);
+
+        // Synthetic Sharp X68000 (.dim and .xdf).
+        Assert.True(vm.LoadImageBytes("game.xdf", new byte[77 * 2 * 8 * 1024]));
+        Assert.Equal(154, vm.Entries.Count);
+        Assert.True(vm.LoadImageBytes("game.dim", new byte[256 + (77 * 2 * 8 * 1024)]));
+        Assert.Equal(154, vm.Entries.Count);
+
+        // Synthetic Macintosh / Lisa DiskCopy 4.2 (.dc42).
+        byte[] dc42 = new byte[84 + (12 * 512)];
+        dc42[0] = 6;
+        "MACDSK"u8.CopyTo(dc42.AsSpan(1));
+        dc42[82] = 0x01;
+        dc42[83] = 0x00;
+        Assert.True(vm.LoadImageBytes("sys.dc42", dc42));
+        Assert.Equal("MACDSK", vm.ImageTitle);
+        Assert.Single(vm.Entries);
+    }
+
+    private static byte[] BuildMinimalDms(byte track0FirstByte)
+    {
+        const int trackBytes = 2 * 11 * 512; // full cylinder (11,264 bytes)
+        byte[] file = new byte[56 + 20 + trackBytes];
+        "DMS!"u8.CopyTo(file);
+        // Header CRC at offset 54..55 (big-endian) over bytes 4..53.
+        WriteUInt16Be(file, 54, Crc16(file.AsSpan(4, 50)));
+
+        // Track 0 header (20 bytes at offset 56).
+        int t = 56;
+        file[t] = (byte)'T';
+        file[t + 1] = (byte)'R';
+        WriteUInt16Be(file, t + 2, 0); // track number 0
+        WriteUInt16Be(file, t + 6, trackBytes); // packed length
+        WriteUInt16Be(file, t + 8, trackBytes); // temp length
+        WriteUInt16Be(file, t + 10, trackBytes); // unpacked length
+        file[t + 13] = 0; // mode 0 (NOCOMP)
+
+        file[t + 20] = track0FirstByte;
+        ushort dataSum = Sum16(file.AsSpan(t + 20, trackBytes));
+        WriteUInt16Be(file, t + 14, dataSum); // usum
+        WriteUInt16Be(file, t + 16, Crc16(file.AsSpan(t + 20, trackBytes))); // dcrc
+        WriteUInt16Be(file, t + 18, Crc16(file.AsSpan(t, 18))); // hcrc
+        return file;
+    }
+
+    private static byte[] BuildMinimalScp()
+    {
+        const int tableEnd = 16 + (168 * 4);
+        byte[] scp = new byte[tableEnd + 16 + 8];
+        "SCP"u8.CopyTo(scp);
+        scp[3] = 0x16;
+        scp[4] = 0x04;
+        scp[5] = 1; // 1 revolution
+        scp[6] = 0; // start track
+        scp[7] = 0; // end track
+        scp[8] = 0x01; // index-cued
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(scp.AsSpan(16, 4), tableEnd);
+        "TRK"u8.CopyTo(scp.AsSpan(tableEnd, 3));
+        scp[tableEnd + 3] = 0;
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(scp.AsSpan(tableEnd + 4, 4), 640);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(scp.AsSpan(tableEnd + 8, 4), 4);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(scp.AsSpan(tableEnd + 12, 4), 16);
+        for (int i = 0; i < 4; i++)
+            WriteUInt16Be(scp, tableEnd + 16 + (i * 2), 160);
+        return scp;
+    }
+
+    private static void WriteUInt16Be(byte[] buffer, int offset, ushort value)
+    {
+        buffer[offset] = (byte)(value >> 8);
+        buffer[offset + 1] = (byte)value;
+    }
+
+    private static ushort Sum16(ReadOnlySpan<byte> data)
+    {
+        uint sum = 0;
+        foreach (byte b in data) sum += b;
+        return (ushort)sum;
+    }
+
+    private static ushort Crc16(ReadOnlySpan<byte> data)
+    {
+        ushort crc = 0;
+        for (int i = 0; i < data.Length; i++)
+        {
+            crc ^= data[i];
+            for (int bit = 0; bit < 8; bit++)
+                crc = (crc & 1) != 0 ? (ushort)((crc >> 1) ^ 0xA001) : (ushort)(crc >> 1);
+        }
+        return crc;
     }
 }

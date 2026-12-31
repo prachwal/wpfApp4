@@ -132,9 +132,14 @@ public interface IMediaFormat
     IMediaImage Open(string fileName, byte[] data);
 }
 
+/// <summary>Opis partycji w obrazie dysku z tablicą partycji (np. MBR).</summary>
+public readonly record struct MediaPartitionInfo(int Number, string TypeName, long StartLba, long Sectors);
+
 /// <summary>Format z kilkoma wolumenami (dysk twardy z tablicą MBR): <c>partition</c> 1-4 wybiera wpis tablicy, 0 = pierwszy obsługiwany wolumen.</summary>
 public interface IMediaPartitionFormat : IMediaFormat
 {
+    IReadOnlyList<MediaPartitionInfo> ReadPartitions(ReadOnlySpan<byte> data);
+
     IMediaImage OpenPartition(string fileName, byte[] data, int partition);
 }
 
@@ -155,7 +160,7 @@ public interface ILbaDiskImage
 /// <summary>Zbiór formatów: wybiera najlepiej pasujący i buduje filtr okna wyboru pliku.</summary>
 public sealed class MediaFormatRegistry(IEnumerable<IMediaFormat> formats)
 {
-    public IReadOnlyList<IMediaFormat> Formats { get; } = [.. formats];
+    public IReadOnlyList<IMediaFormat> Formats { get; } = [.. formats.DistinctBy(static f => f.Id, StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>Filtr okna „Otwórz”: wszystkie obsługiwane + osobna pozycja na format + „Wszystkie pliki”.</summary>
     public string FileFilter

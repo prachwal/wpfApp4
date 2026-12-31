@@ -71,6 +71,7 @@ public sealed class AmigaFloppy
     public bool HasDisk(int drive) { int d = CheckDrive(drive); return IsConnected(d) && (_images[d] is not null || _extended[d] is not null); }
     public bool IsExtendedImage(int drive) => _extended[CheckDrive(drive)] is not null;
     public static bool IsExtendedAdf(ReadOnlySpan<byte> data) => AmigaExtendedDisk.IsExtendedAdf(data);
+    public static bool IsScp(ReadOnlySpan<byte> data) => AmigaScpDecoder.IsScp(data);
     public bool IsWriteProtected(int drive) => _writeProtected[CheckDrive(drive)];
     public bool IsDirty(int drive) => _dirty[CheckDrive(drive)];
     public bool IsMotorOn(int drive) { int d = CheckDrive(drive); return IsConnected(d) && _motor[d]; }
@@ -130,6 +131,8 @@ public sealed class AmigaFloppy
         ArgumentNullException.ThrowIfNull(data);
         if (AmigaDmsDecoder.IsDms(data))
             Insert(drive, AmigaDmsDecoder.DecodeToAdf(data), writeProtected, dirty);
+        else if (AmigaScpDecoder.IsScp(data))
+            InsertExtendedAdf(drive, AmigaScpDecoder.DecodeToExtendedAdf(data), writeProtected: true);
         else if (AmigaExtendedDisk.IsExtendedAdf(data))
             InsertExtendedAdf(drive, data, writeProtected);
         else if (data.Length == ImageBytes)

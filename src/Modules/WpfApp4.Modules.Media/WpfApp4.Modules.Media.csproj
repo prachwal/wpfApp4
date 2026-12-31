@@ -27,6 +27,8 @@
     <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Media.Amstrad\WpfApp4.Emu.Media.Amstrad.csproj" />
     <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Media.Pc\WpfApp4.Emu.Media.Pc.csproj" />
     <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Media.Apple2\WpfApp4.Emu.Media.Apple2.csproj" />
+    <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Media.Amiga\WpfApp4.Emu.Media.Amiga.csproj" />
+    <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Media.Generic\WpfApp4.Emu.Media.Generic.csproj" />
     <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Machines.C64\WpfApp4.Emu.Machines.C64.csproj" />
   </ItemGroup>
 

@@ -7,7 +7,6 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
 using WpfApp4.Emu.Abstractions.Media;
 using WpfApp4.Emu.Machines.Commodore;
-using WpfApp4.Emu.Media.Pc;
 using WpfApp4.Modules.Media.Services;
 using WpfApp4.Services;
 
@@ -152,7 +151,7 @@ public sealed partial class MediaViewModel : ViewModelBase, IMediaBrowserControl
                 && data.Length >= D64Image.StandardSize;
 
             HasImage = true;
-            CanEditImage = _isEditableD64;
+            CanEditImage = image is IWritableMediaImage || _isEditableD64;
             IsDisk = image.Kind == MediaKind.Disk;
             IsTape = image.Kind == MediaKind.Tape;
             ImageTitle = string.IsNullOrWhiteSpace(image.Title) ? Path.GetFileName(fileName) : image.Title;
@@ -202,6 +201,21 @@ public sealed partial class MediaViewModel : ViewModelBase, IMediaBrowserControl
 
     public bool ImportPrgToCurrentD64(string prgName, byte[] prgData)
     {
+        if (_currentImage is IWritableMediaImage writable)
+        {
+            try
+            {
+                if (!writable.WriteFile(prgName, prgData, "PRG"))
+                    return false;
+                return LoadImageBytes(_currentFilePath ?? "disk.img", writable.RawBytes);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or InvalidDataException)
+            {
+                StatusMessage = ex.Message;
+                return false;
+            }
+        }
+
         if (!_isEditableD64 || _currentRawBytes is null)
         {
             return false;
@@ -273,14 +287,11 @@ public sealed partial class MediaViewModel : ViewModelBase, IMediaBrowserControl
     [RelayCommand]
     private void OpenImage()
     {
-        string allExts = string.Join(";", _registry.Formats.SelectMany(f => f.Extensions).Distinct(StringComparer.OrdinalIgnoreCase).Select(e => $"*{e}"));
-        string perFormat = string.Join("|", _registry.Formats.Select(f => $"{f.Name} ({string.Join(", ", f.Extensions)})|{string.Join(";", f.Extensions.Select(e => $"*{e}"))}"));
-
         OpenFileDialog dialog = new()
         {
             Title = _localizationService.GetString("Media_OpenDialogTitle"),
             InitialDirectory = SampleDirectoryLocator.Resolve("media") ?? string.Empty,
-            Filter = $"All supported images ({allExts})|{allExts}|{perFormat}|All files (*.*)|*.*"
+            Filter = _registry.FileFilter
         };
 
         if (FileDialogs.Show(dialog))
@@ -355,6 +366,21 @@ public sealed partial class MediaViewModel : ViewModelBase, IMediaBrowserControl
     [RelayCommand(CanExecute = nameof(CanDeleteEntry))]
     private void DeleteSelectedEntry()
     {
+        if (_currentImage is IWritableMediaImage writable && SelectedEntry is not null)
+        {
+            try
+            {
+                if (writable.DeleteFile(SelectedEntry.Name))
+                    LoadImageBytes(_currentFilePath ?? "disk.img", writable.RawBytes);
+                return;
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+            {
+                StatusMessage = ex.Message;
+                return;
+            }
+        }
+
         if (!_isEditableD64 || _currentRawBytes is null || SelectedEntry is null)
         {
             return;
@@ -438,10 +464,10 @@ public sealed partial class MediaViewModel : ViewModelBase, IMediaBrowserControl
     private void RebuildPartitions(string fileName, byte[] data)
     {
         Partitions.Clear();
-        if (_registry.Detect(fileName, data) is HddMediaFormat)
+        if (_registry.Detect(fileName, data) is IMediaPartitionFormat partitioned)
         {
             Partitions.Add(new MediaPartitionChoice(0, _localizationService.GetString("Media_PartitionFirstFat")));
-            foreach (HddMediaFormat.Partition partition in HddMediaFormat.ReadPartitions(data))
+            foreach (MediaPartitionInfo partition in partitioned.ReadPartitions(data))
             {
                 long megabytes = partition.Sectors * 512 / 1024 / 1024;
                 Partitions.Add(new MediaPartitionChoice(

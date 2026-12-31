@@ -22,6 +22,10 @@ public sealed class HddMediaFormat : IMediaPartitionFormat
         public string TypeName => Type switch { 0x01 => "FAT12", 0x04 => "FAT16 <32 MB", 0x06 => "FAT16", 0x0E => "FAT16 LBA", 0x0B => "FAT32", 0x0C => "FAT32 LBA", 0x07 => "NTFS/exFAT (nieobsługiwany)", 0x83 => "Linux", _ => $"typ 0x{Type:X2}" };
     }
 
+    /// <summary>Niepuste wpisy tablicy partycji jako generyczny opis dla przeglądarek nośników.</summary>
+    IReadOnlyList<MediaPartitionInfo> IMediaPartitionFormat.ReadPartitions(ReadOnlySpan<byte> data) =>
+        [.. ReadPartitions(data).Select(static p => new MediaPartitionInfo(p.Number, p.TypeName, p.StartLba, p.Sectors))];
+
     /// <summary>Niepuste wpisy tablicy partycji; pusta lista, gdy brak sygnatury 55AA.</summary>
     public static IReadOnlyList<Partition> ReadPartitions(ReadOnlySpan<byte> data)
     {
