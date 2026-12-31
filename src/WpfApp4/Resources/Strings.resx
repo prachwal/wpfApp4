@@ -3586,7 +3586,7 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="AppleLisa_HardDiskBrowseTitle" xml:space="preserve"><value>Attach Apple Lisa ProFile / Widget image</value></data>
   <data name="AppleLisa_HardDiskFilter" xml:space="preserve"><value>ProFile / Widget images (*.bin;*.img;*.image;*.dc42;*.profile;*.hd)|*.bin;*.img;*.image;*.dc42;*.profile;*.hd|All files (*.*)|*.*</value></data>
   <data name="AppleLisa_HardDiskOccupied" xml:space="preserve"><value>A hard disk image is already attached. Detach it first.</value></data>
-  <data name="Nav_Amiga" xml:space="preserve"><value>Commodore Amiga</value></data>
+  <data name="Nav_Amiga" xml:space="preserve"><value>Commodore Amiga 500</value></data>
   <data name="Amiga_InputLabel" xml:space="preserve"><value>Amiga keyboard text</value></data>
   <data name="Amiga_FirmwareHeader" xml:space="preserve"><value>Local Kickstart ROM</value></data>
   <data name="Amiga_RomReady" xml:space="preserve"><value>Local Kickstart ROM loaded.</value></data>

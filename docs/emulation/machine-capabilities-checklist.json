@@ -128,9 +128,12 @@
       "video": "VIC-II (PAL/NTSC)",
       "audio": "SID MOS 6581 / 8580",
       "models": [
-        "original",
-        "open",
-        "builtin"
+        "c64-pal-original",
+        "c64-pal-open",
+        "c64-pal-builtin",
+        "c64-ntsc-original",
+        "c64-ntsc-open",
+        "c64-ntsc-builtin"
       ],
       "mediaFormats": [
         ".d64",
@@ -1105,7 +1108,29 @@
       "audio": "Paula: 4-channel 8-bit DMA/CPU state machine (000-101) over 227-slot Agnus arbiter, stereo PCM, ADKCON modulation, CIA-A PA1 LED filter and A500 4.42 kHz RC filter",
       "models": [
         "a500-pal-512k",
-        "a500-pal-1m"
+        "a500-pal-1m",
+        "a500-pal-1m-a590",
+        "a1000-pal-512k",
+        "a500plus-pal-1m",
+        "a500plus-pal-2m",
+        "a600-pal-2m",
+        "a600-pal-2m-hdd",
+        "a1200-pal-2m",
+        "a1200-pal-2m-hdd",
+        "a1200-pal-2m-ec030-32m",
+        "a1200-pal-2m-030-32m",
+        "a500-pal-512k-ec030-16m",
+        "a2000a-pal-1m",
+        "a2000-pal-1m",
+        "a2000-pal-1m-expanded",
+        "a2500-20-pal",
+        "a2500-30-pal",
+        "a3000-16-pal-2m",
+        "a3000-25-pal-2m-4m",
+        "a3000-pal-2m-16m",
+        "a3000-pal-2m-16m-p4",
+        "a4000-030-pal-2m-4m",
+        "a4000-030-pal-2m-16m-p4"
       ],
       "mediaFormats": [
         ".adf",
@@ -1917,8 +1942,6 @@
         "einstein-256"
       ],
       "mediaFormats": [
-        ".rom",
-        ".bin",
         ".dsk",
         ".wav"
       ],
@@ -2095,7 +2118,9 @@
       "audio": "SN76489 PSG",
       "models": [
         "bbc-b",
-        "bbc-a"
+        "bbc-a",
+        "bbc-b-8271",
+        "bbc-b-tube"
       ],
       "mediaFormats": [
         ".rom",

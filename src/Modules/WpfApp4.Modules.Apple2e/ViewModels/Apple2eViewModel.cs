@@ -264,7 +264,7 @@ public sealed partial class Apple2eViewModel : ProfileConfiguredRasterMachineVie
     private async Task BrowseMainFirmwareAsync()
     {
         var dialog = new OpenFileDialog { Filter = "ROM (*.rom;*.bin)|*.rom;*.bin|All files (*.*)|*.*" };
-        if (dialog.ShowDialog() == true) _ = await SelectMainFirmwareAsync(dialog.FileName);
+        if (FileDialogs.Show(dialog)) _ = await SelectMainFirmwareAsync(dialog.FileName);
     }
 
     [RelayCommand]
@@ -274,7 +274,7 @@ public sealed partial class Apple2eViewModel : ProfileConfiguredRasterMachineVie
     private async Task BrowseVideoFirmwareAsync()
     {
         var dialog = new OpenFileDialog { Filter = "ROM (*.rom;*.bin)|*.rom;*.bin|All files (*.*)|*.*" };
-        if (dialog.ShowDialog() == true) _ = await SelectExtensionFirmwareAsync(dialog.FileName);
+        if (FileDialogs.Show(dialog)) _ = await SelectExtensionFirmwareAsync(dialog.FileName);
     }
 
     [RelayCommand]
@@ -302,14 +302,14 @@ public sealed partial class Apple2eViewModel : ProfileConfiguredRasterMachineVie
     {
         int drive = driveParam == "2" ? 1 : 0;
         var dialog = new OpenFileDialog { Filter = "Apple II Disk (*.dsk;*.do;*.po)|*.dsk;*.do;*.po|All files (*.*)|*.*" };
-        if (dialog.ShowDialog() == true) _ = InsertDisk(drive, dialog.FileName);
+        if (FileDialogs.Show(dialog)) _ = InsertDisk(drive, dialog.FileName);
     }
 
     [RelayCommand]
     private void BrowseHardDisk()
     {
         var dialog = new OpenFileDialog { Filter = "ProDOS Hard Disk (*.hdv;*.po)|*.hdv;*.po|All files (*.*)|*.*" };
-        if (dialog.ShowDialog() == true) _ = InsertHardDisk(dialog.FileName);
+        if (FileDialogs.Show(dialog)) _ = InsertHardDisk(dialog.FileName);
     }
 
     [RelayCommand]
@@ -326,7 +326,7 @@ public sealed partial class Apple2eViewModel : ProfileConfiguredRasterMachineVie
     private void LoadTape()
     {
         var dialog = new OpenFileDialog { Filter = "Apple II Tape (*.wav)|*.wav|All files (*.*)|*.*" };
-        if (dialog.ShowDialog() == true && _session.LoadTape(dialog.FileName))
+        if (FileDialogs.Show(dialog) && _session.LoadTape(dialog.FileName))
         {
             _tapePath = dialog.FileName;
             RefreshTapeStatus();

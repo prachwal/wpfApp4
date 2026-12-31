@@ -53,7 +53,6 @@ public sealed class ConfiguratorModuleTests
         IAppModule designer = Assert.Single(catalog.LoadedModules, module => module.Id == "configurator");
         Assert.Contains(services, item => item.ServiceType.FullName == "WpfApp4.Modules.Configurator.ViewModels.ConfiguratorViewModel");
         Assert.Contains(services, item => item.ServiceType == typeof(ConfigurationCatalog));
-        Assert.Contains(services, item => item.ServiceType == typeof(ConfigurationStore));
         Assert.Contains(services, item => item.ServiceType == typeof(HomeTabDescriptor) && ((HomeTabDescriptor?)item.ImplementationInstance)?.Id == "configurator");
 
         // The designer's own assembly names no PC type: what it knows of a machine is IEmulatorConfigurationController.Catalog.

@@ -54,6 +54,20 @@ public sealed class ExpansionCatalogTests
             // Machines without declared devices are not part of the catalog yet.
             if (!catalog.Contains(emulator.MachineId)) continue;
             IEmulatorExpansionController expansions = Assert.IsAssignableFrom<IEmulatorExpansionController>(emulator);
+            // CoCo/Dragon 32 split their expansions by active profile; verify both profiles together.
+            if (emulator is IEmulatorProfileSelector profiles && emulator.MachineId == "coco")
+            {
+                string original = profiles.SelectedProfileId;
+                HashSet<string> ids = [];
+                foreach (string profile in profiles.AvailableProfileIds)
+                {
+                    profiles.SelectProfile(profile);
+                    foreach (EmulatorExpansion e in expansions.Expansions) ids.Add(e.Id);
+                }
+                profiles.SelectProfile(original);
+                live[emulator.MachineId] = Join(ids);
+                continue;
+            }
             live[emulator.MachineId] = Join(expansions.Expansions.Select(e => e.Id));
         }
 
@@ -76,6 +90,19 @@ public sealed class ExpansionCatalogTests
             if (!catalog.Contains(emulator.MachineId)) continue;
             IEmulatorCopyExpansions copies = Assert.IsAssignableFrom<IEmulatorCopyExpansions>(emulator);
             string[] expected = [.. catalog[emulator.MachineId].Where(i => i.Scope == ExpansionScope.Copy).Select(i => i.Id).Order(StringComparer.Ordinal)];
+            if (emulator is IEmulatorProfileSelector profiles && emulator.MachineId == "coco")
+            {
+                string original = profiles.SelectedProfileId;
+                HashSet<string> actualIds = [];
+                foreach (string profile in profiles.AvailableProfileIds)
+                {
+                    profiles.SelectProfile(profile);
+                    foreach (string id in copies.CopyExpansionIds) actualIds.Add(id);
+                }
+                profiles.SelectProfile(original);
+                Assert.Equal(expected, actualIds.Order(StringComparer.Ordinal));
+                continue;
+            }
             Assert.Equal(expected, copies.CopyExpansionIds.Order(StringComparer.Ordinal));
         }
     }
