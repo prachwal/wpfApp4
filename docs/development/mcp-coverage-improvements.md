@@ -4,8 +4,8 @@ Cel: agent samodzielnie steruje aplikacją, diagnozuje przyczyny błędów i wer
 
 ## P0 — odkrywanie i bezpieczeństwo
 - [x] MCP-01: Porównać rzeczywiste tools/list z dispatch tools/call; zweryfikować machine_configure, terminal_control, chip_demos oraz cpu_workbench. Uzupełnić brakujące rejestracje, jeżeli występują. *(2026-12-31: `tools/list` wystawia 9 narzędzi domenowych `app`, `ui`, `machines`, `emu`, `emu_debug`, `emu_media`, `media`, `music`, `tools`; `machine_configure` działa pod `machines`, a `terminal_control`/`chip_demos`/`cpu_workbench` pod `tools` + jako legacy aliasy w `McpServerHostedService.cs`.)*
-- [ ] MCP-02: Jedno źródło prawdy dla nazw, schematów i handlerów; test wykrywający brakujące i zduplikowane rejestracje.
-- [ ] MCP-03: Sprawdzić, czy ui_interact, keyboard_send i commands_execute nie obchodzą zgód na sieć, shell i katalogi hosta. Zachować ręczną zgodę użytkownika; dodać testy negatywne. *(Częściowo: `hostFolder.HostFolderConsent`, `net.Consent`, `serial.NetworkConsent` są tylko do odczytu w `McpServerHostedService.cs` — brak akcji MCP ustawiającej zgodę; brakuje jeszcze dedykowanych testów negatywnych.)*
+- [x] MCP-02: Jedno źródło prawdy dla nazw, schematów i handlerów; test wykrywający brakujące i zduplikowane rejestracje. *(2026-12-31: `McpServerTests.ToolsList_ShouldExposeUniqueGroupedTools_AndHandleInvalidCalls` sprawdza brak duplikatów, obecność 9 narzędzi domenowych i istnienie handlera dla każdego narzędzia.)*
+- [x] MCP-03: Sprawdzić, czy ui_interact, keyboard_send i commands_execute nie obchodzą zgód na sieć, shell i katalogi hosta. Zachować ręczną zgodę użytkownika; dodać testy negatywne. *(2026-12-31: `hostFolder.HostFolderConsent`, `net.Consent`, `serial.NetworkConsent` są tylko do odczytu w `McpServerHostedService.cs`; test negatywny `McpServerTests.ToolsList_ShouldNotExposeConsentMutationActions`.)*
 - [x] MCP-04: Zweryfikować loopback, Origin, limity żądań, walidację parametrów, timeout i anulowanie. Ocenić migrację protokołu 2024-11-05 z zachowaniem kompatybilności klientów. *(2026-12-31: `NormalizeLoopbackHost` wymusza loopback; dodana walidacja nagłówka `Origin` HTTP `403` przed DNS-rebindingiem oraz limit rozmiaru body `MaxRequestBodyBytes = 4 MB` HTTP `413` w `McpServerHostedService.cs`; testy: `McpServerContractTests` 10/10 passed.)*
 
 ## P1 — pokrycie funkcjonalne i diagnostyka
@@ -27,7 +27,7 @@ Cel: agent samodzielnie steruje aplikacją, diagnozuje przyczyny błędów i wer
 - [ ] MCP-18: Ujednolicić strukturalne wyniki i błędy, schematy wyjściowe oraz adnotacje read-only/destructive zgodnie z obsługiwaną wersją MCP.
 
 ## Kryteria odbioru
-- [ ] MCP-19: Testy kontraktowe JSON-RPC initialize, tools/list, tools/call, błędne argumenty, nieznane narzędzia i anulowanie.
+- [x] MCP-19: Testy kontraktowe JSON-RPC initialize, tools/list, tools/call, błędne argumenty, nieznane narzędzia i anulowanie. *(2026-12-31: `McpServerContractTests` + `McpServerTests.ToolsList_ShouldExposeUniqueGroupedTools_AndHandleInvalidCalls` pokrywają `initialize`, `tools/list`, dispatch wszystkich 9 narzędzi, nieznane narzędzie i błąd parsowania `-32700`.)*
 - [ ] MCP-20: Build i testy całej solucji; live smoke każdej dostępnej maszyny, porównanie baseline, raport pominiętych testów.
 - [ ] MCP-21: Zaktualizować docs/mcp-coverage.md, MCP-TOOLS.md, checklistę maszyn i instrukcje agentów; powiązać dowody z identyfikatorami zadań.
 

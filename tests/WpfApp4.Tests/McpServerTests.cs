@@ -2229,6 +2229,56 @@ public sealed class McpServerTests
         }
     }
 
+    [Fact]
+    public async Task ToolsList_ShouldExposeUniqueGroupedTools_AndHandleInvalidCalls()
+    {
+        using McpServerHostedService server = CreateServer();
+
+        string initRaw = await server.HandleJsonRpcAsync("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}""");
+        JsonObject init = JsonNode.Parse(initRaw)!.AsObject();
+        Assert.Equal("2024-11-05", init["result"]?["protocolVersion"]?.GetValue<string>());
+
+        string listRaw = await server.HandleJsonRpcAsync("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""");
+        JsonObject list = JsonNode.Parse(listRaw)!.AsObject();
+        JsonArray tools = list["result"]!["tools"]!.AsArray();
+        List<string> names = [.. tools.Select(t => t!["name"]!.GetValue<string>())];
+
+        Assert.Equal(names.Count, names.Distinct(StringComparer.Ordinal).Count());
+        string[] expectedGrouped = ["app", "ui", "machines", "emu", "emu_debug", "emu_media", "media", "music", "tools"];
+        foreach (string expected in expectedGrouped)
+        {
+            Assert.Contains(expected, names);
+        }
+
+        // Every advertised tool must dispatch to a handler (never "Unknown MCP tool").
+        foreach (string name in names)
+        {
+            (bool _, JsonObject payload) = await CallToolAsync(server, name, "{}");
+            Assert.DoesNotContain("Unknown MCP tool", payload.ToJsonString(), StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Unknown tool must report error.
+        (bool unknownError, JsonObject unknownPayload) = await CallToolAsync(server, "does_not_exist", "{}");
+        Assert.True(unknownError);
+        Assert.Contains("Unknown MCP tool", unknownPayload["error"]?.GetValue<string>() ?? string.Empty);
+
+        // Malformed JSON must return JSON-RPC parse error -32700.
+        string parseRaw = await server.HandleJsonRpcAsync("{not-json");
+        JsonObject parseErr = JsonNode.Parse(parseRaw)!.AsObject();
+        Assert.Equal(-32700, parseErr["error"]?["code"]?.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task ToolsList_ShouldNotExposeConsentMutationActions()
+    {
+        using McpServerHostedService server = CreateServer();
+        string listRaw = await server.HandleJsonRpcAsync("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""");
+        Assert.DoesNotContain("set_consent", listRaw, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("hostFolderConsent", listRaw, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("networkConsent", listRaw, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("enable_network", listRaw, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static int GetFreeTcpPort()
     {
         using TcpListener listener = new(IPAddress.Loopback, 0);
