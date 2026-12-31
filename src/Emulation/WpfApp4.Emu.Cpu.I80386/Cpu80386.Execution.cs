@@ -86,95 +86,110 @@ public sealed partial class Cpu80386
         }
 
         RefreshFastMode();
+        ref var cacheBase = ref MemoryMarshal.GetArrayDataReference(_decodeCache);
+        var coprocActive = _coprocessorActive;
+        long coprocCyclesBase = 0;
+        var eip = state.EIP;
         try
         {
-            do
+            while (cycles < maxCycles)
             {
                 if (state.PendingNmi || state.Halted || (state.PendingMaskableInterrupt && (state.SystemEflags & 0x200u) != 0 && !_interruptShadow))
                 {
                     if (cycles > 0)
                     {
                         TotalCycles += fastCycles;
+                        if (coprocActive && fastCycles != coprocCyclesBase) ElapseCoprocessor((int)(fastCycles - coprocCyclesBase));
                         halted = state.Halted;
                         return cycles;
                     }
+                    goto Fallback;
                 }
-                else if (canRunFast)
+                if (!canRunFast || _interruptShadow)
+                    goto Fallback;
+
+                _interruptShadow = false;
+                eip = state.EIP;
+                while (cycles < maxCycles)
                 {
-                    var startEip = state.EIP;
-                    if (startEip <= csLimit)
+                    if (eip > csLimit) break;
+                    var linearAddr = unchecked(csBase + eip);
+                    var pageOffset = (int)(linearAddr & 0xFFFu);
+                    if ((uint)pageOffset > 0xFF0u) break;
+                    var linearPage = linearAddr >> 12;
+                    if (linearPage != activeLinearPage)
                     {
-                        var linearAddr = unchecked(csBase + startEip);
-                        if ((linearAddr & 0xFFFu) <= 0xFF0u)
+                        uint physPage;
+                        if (!pagingEnabled)
                         {
-                            var linearPage = linearAddr >> 12;
-                            if (linearPage != activeLinearPage)
-                            {
-                                uint physPage;
-                                if (!pagingEnabled)
-                                {
-                                    physPage = linearAddr & 0xFFFFF000u;
-                                }
-                                else
-                                {
-                                    var user = IsUserPagingMode;
-                                    physPage = (_codeTlbGeneration == _tlbGeneration && _codeTlbLinearPage == linearPage && _codeTlbUser == user)
-                                        ? _codeTlbPhysicalPage
-                                        : ResolvePagedCodePage(linearAddr, linearPage, user);
-                                }
-                                if (_cachedPhysCodePage != physPage || _cachedPhysCodeA20 != a20)
-                                    ResolveCodePageBuffer(physPage, a20);
-                                if (_cachedCodeBuffer is { } cachedBuf)
-                                {
-                                    activeLinearPage = linearPage;
-                                    activePageBuf = cachedBuf;
-                                    activePageOffset = _cachedCodePageOffset;
-                                    activePhysPage = physPage;
-                                }
-                                else
-                                {
-                                    activeLinearPage = uint.MaxValue;
-                                    activePageBuf = null;
-                                }
-                            }
-                            if (activePageBuf is not null)
-                            {
-                                var pageOffset = (int)(linearAddr & 0xFFFu);
-                                var raw8 = Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(activePageBuf), activePageOffset + pageOffset));
-                                var physAddr = activePhysPage | (uint)pageOffset;
-                                ref var insn = ref _decodeCache[(int)((physAddr ^ (physAddr >> 11)) & (DecodeCacheSize - 1))];
-                                if (insn.ModeTag != modeTag || (raw8 & insn.ByteMask) != insn.RawBytes)
-                                {
-                                    if (!TryPopulateDecodeCache(raw8, modeTag, ref insn))
-                                        goto Fallback;
-                                }
-                                if (insn.ExecKind != (byte)FastOp.Fallback && (ulong)startEip + insn.Length - 1UL <= csLimit)
-                                {
-                                    var insnCycles = ExecuteFast(in insn, startEip);
-                                    if (insnCycles == 0)
-                                    {
-                                        TotalCycles += fastCycles;
-                                        var faultRes = HandleFault(_pendingFaultVector, _pendingFaultMessage!, _pendingFaultErrorCode);
-                                        halted = faultRes.Halted;
-                                        return cycles + faultRes.Cycles;
-                                    }
-                                    if (insn.ExecKind == (byte)FastOp.RetFar16Real)
-                                    {
-                                        csBase = state.SegmentCaches[1].Base;
-                                        csLimit = state.SegmentCaches[1].Limit;
-                                    }
-                                    _interruptShadow = false;
-                                    fastCycles += insnCycles;
-                                    if (_coprocessorActive) ElapseCoprocessor(insnCycles);
-                                    cycles += insnCycles;
-                                    continue;
-                                }
-#if DEBUG
-                                if (insn.ExecKind == (byte)FastOp.Fallback) DebugDecodeFallbacks[(byte)raw8]++;
-#endif
-                            }
+                            physPage = linearAddr & 0xFFFFF000u;
+                        }
+                        else
+                        {
+                            var user = IsUserPagingMode;
+                            physPage = (_codeTlbGeneration == _tlbGeneration && _codeTlbLinearPage == linearPage && _codeTlbUser == user)
+                                ? _codeTlbPhysicalPage
+                                : ResolvePagedCodePage(linearAddr, linearPage, user);
+                        }
+                        if (_cachedPhysCodePage != physPage || _cachedPhysCodeA20 != a20)
+                            ResolveCodePageBuffer(physPage, a20);
+                        if (_cachedCodeBuffer is { } cachedBuf)
+                        {
+                            activeLinearPage = linearPage;
+                            activePageBuf = cachedBuf;
+                            activePageOffset = _cachedCodePageOffset;
+                            activePhysPage = physPage;
+                        }
+                        else
+                        {
+                            activeLinearPage = uint.MaxValue;
+                            activePageBuf = null;
+                            break;
                         }
                     }
+                    var raw8 = Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(activePageBuf!), activePageOffset + pageOffset));
+                    var physAddr = activePhysPage | (uint)pageOffset;
+                    ref var insn = ref Unsafe.Add(ref cacheBase, (int)((physAddr ^ (physAddr >> 11)) & (DecodeCacheSize - 1)));
+                    if (insn.ModeTag != modeTag || (raw8 & insn.ByteMask) != insn.RawBytes)
+                    {
+                        if (!TryPopulateDecodeCache(raw8, modeTag, ref insn))
+                            break;
+                    }
+                    var execKind = insn.ExecKind;
+                    if (execKind == (byte)FastOp.Fallback || (ulong)eip + insn.Length - 1UL > csLimit)
+                    {
+#if DEBUG
+                        if (execKind == (byte)FastOp.Fallback) DebugDecodeFallbacks[(byte)raw8]++;
+#endif
+                        break;
+                    }
+                    var nextEip = unchecked(eip + insn.Length);
+                    int insnCycles = insn.BaseCycles;
+                    if (!ExecuteFastCore(in insn, ref nextEip, ref insnCycles))
+                    {
+                        state.EIP = eip;
+                        TotalCycles += fastCycles;
+                        if (coprocActive && fastCycles != coprocCyclesBase) ElapseCoprocessor((int)(fastCycles - coprocCyclesBase));
+                        var faultRes = HandleFault(_pendingFaultVector, _pendingFaultMessage!, _pendingFaultErrorCode);
+                        halted = faultRes.Halted;
+                        return cycles + faultRes.Cycles;
+                    }
+                    eip = nextEip;
+                    if (execKind >= (byte)FastOp.RetFar16Real)
+                    {
+                        csBase = state.SegmentCaches[1].Base;
+                        csLimit = state.SegmentCaches[1].Limit;
+                    }
+                    fastCycles += insnCycles;
+                    cycles += insnCycles;
+                }
+                state.EIP = eip;
+                if (cycles >= maxCycles)
+                {
+                    TotalCycles += fastCycles;
+                    if (coprocActive && fastCycles != coprocCyclesBase) ElapseCoprocessor((int)(fastCycles - coprocCyclesBase));
+                    halted = false;
+                    return cycles;
                 }
             Fallback:
 #if DEBUG
@@ -183,10 +198,13 @@ public sealed partial class Cpu80386
                 if (fastCycles != 0)
                 {
                     TotalCycles += fastCycles;
+                    if (coprocActive && fastCycles != coprocCyclesBase) ElapseCoprocessor((int)(fastCycles - coprocCyclesBase));
                     fastCycles = 0;
+                    coprocCyclesBase = 0;
                 }
                 var step = StepSliceCore(maxCycles - cycles);
                 a20 = _cachedA20Enabled;
+                coprocActive = _coprocessorActive;
                 activeLinearPage = uint.MaxValue;
                 activePageBuf = null;
                 cycles += step.Cycles;
@@ -202,14 +220,16 @@ public sealed partial class Cpu80386
                 }
                 RefreshFastMode();
             }
-            while (cycles < maxCycles);
             TotalCycles += fastCycles;
+            if (coprocActive && fastCycles != coprocCyclesBase) ElapseCoprocessor((int)(fastCycles - coprocCyclesBase));
             halted = false;
             return cycles;
         }
         catch (Cpu80386FaultException fault)
         {
+            state.EIP = eip;
             TotalCycles += fastCycles;
+            if (coprocActive && fastCycles != coprocCyclesBase) ElapseCoprocessor((int)(fastCycles - coprocCyclesBase));
             var faultResult = HandleFault(fault.Vector, fault.Message, fault.ErrorCode);
             halted = faultResult.Halted;
             return cycles + faultResult.Cycles;

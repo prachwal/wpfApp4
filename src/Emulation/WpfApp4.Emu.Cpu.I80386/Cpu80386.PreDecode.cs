@@ -106,8 +106,11 @@ internal enum FastOp : byte
     MovSregReg16Real,
     MovSregMem16Real,
     Leave16,
+    LesLds16Real,
+    // Keep all far-CS-mutating ops at the end so StepBatch uses a single `execKind >= RetFar16Real` check.
     RetFar16Real,
-    LesLds16Real
+    CallFar16Real,
+    JmpFar16Real
 }
 
 internal struct DecodedInsn
@@ -634,6 +637,12 @@ public sealed partial class Cpu80386
                 if ((modRm >> 6) == 3)
                     return CacheDecoded(raw8, modeTag, pos, baseCycles, FastOp.MovSregReg16Real, sreg, rmOrBase, 0, BuildAux(0, false, false, addr32), 0, 0, ref target);
                 return CacheDecoded(raw8, modeTag, pos, baseCycles, FastOp.MovSregMem16Real, sreg, rmOrBase, sibAndSeg, BuildAux(0, false, hasSib, addr32), disp, 0, ref target);
+            }
+            case 0x9A or 0xEA:
+            {
+                if (op32 || modeTag != 3) return CacheFallback(raw8, modeTag, pos, ref target);
+                if (!TryReadImm(raw8, ref pos, 2, out var off) || !TryReadImm(raw8, ref pos, 2, out var sel)) return false;
+                return CacheDecoded(raw8, modeTag, pos, baseCycles, op == 0x9A ? FastOp.CallFar16Real : FastOp.JmpFar16Real, 0, 0, 0, 0, sel, off, ref target);
             }
             case 0xC4 or 0xC5:
             {
@@ -1467,6 +1476,17 @@ public sealed partial class Cpu80386
                 nextEip = ip;
                 return true;
             }
+
+            case FastOp.CallFar16Real:
+                if (!TryPush(State.CS, 16) || !TryPush(nextEip, 16)) return false;
+                LoadRealSegment(1, (ushort)insn.Disp);
+                nextEip = insn.Imm;
+                return true;
+
+            case FastOp.JmpFar16Real:
+                LoadRealSegment(1, (ushort)insn.Disp);
+                nextEip = insn.Imm;
+                return true;
 
             case FastOp.LesLds16Real:
             {
