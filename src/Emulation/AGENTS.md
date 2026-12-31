@@ -9,7 +9,13 @@ These instructions apply to everything under `src/Emulation/` (and, via `src/Mod
 - Always check whether the code you write or touch in a hot path can be optimised; do it in the same change, not "later".
 - Mark the result with a comment so the next review does not redo it: `// perf-reviewed YYYY-MM-DD: <what was done or why it is already optimal; measured X -> Y>`. Put it on the method or class. Skip code carrying a fresh marker unless the code changed after the date or a new measurement contradicts it. A shortcut with a known ceiling uses `// perf-todo: <ceiling and upgrade path>`.
 - Correctness first: an optimisation must not change test results or timing-accuracy tests. Optimise only what a measurement shows to be hot.
-- An allocation test asserts the **best** pass of a repeated measurement, never every pass: with the full suite running machines in parallel, tiered JIT and other threads add bytes to a single pass (`X68000PerformanceTests.TvramRenderBestOfFiveAllocatesZeroBytes` and the Lisa controller test both failed only in the full run and passed alone). Warm up first, then take the minimum over several passes.
+- An allocation test asserts the **best** pass of a repeated measurement, never every pass: with the full suite running machines in parallel, tiered JIT and other threads add bytes to a single pass (`X68000PerformanceTests.TvramRenderBestOfFiveAllocatesZeroBytes` and the Lisa controller test both failed only in the full run and passed alone). Warm up first, then take the minimum over several passes (e.g. `Math.Min` across 3 passes, matching `Cpu80386PerformanceTests` / `Cpu80386ExtendedTests`).
+- **High-performance CPU core conventions** (proven on `Cpu80386`: 42.33 → 60.67 FPS):
+  - Implement `ICpuBatchRunner.StepBatch` with `[MethodImpl(MethodImplOptions.AggressiveOptimization)]`; hoist IRQ/NMI/halt/trace/shadow guards outside the inner loop, accumulate `cycles` locally, and flush `TotalCycles` on exit.
+  - Fold segment-limit + page-boundary + buffer-null checks into a single unsigned comparison (`unchecked(pc - pageStart) > pageSafeLimit`) with a hoisted `ref byte pageDataRef`, invalidated on far CS changes and fallback.
+  - Keep the inner `StepBatch` loop lean: move rare/cold handlers into `[MethodImpl(MethodImplOptions.NoInlining)]` helpers so RyuJIT does not spill registers inside the loop (putting 5 rare opcodes into `ExecuteFastCore` regressed 486 live FPS by 3.28 FPS).
+  - Dispatch via flat lookup/jump tables (`byte[65536]` for 16-bit opcode ISAs like M68k) or `switch`/pre-decode cache rather than delegate tables (`Action<byte>`) or linear `TryExecute*` chains.
+  - On register-array hot paths, prefer `ref var regRef = ref MemoryMarshal.GetArrayDataReference(...)` + `Unsafe.Add(...)` and avoid widening 32-bit bounds checks to `ulong` when `limit >= extra && offset <= limit - extra` suffices.
 
 ## Emulated Hardware Fidelity
 
