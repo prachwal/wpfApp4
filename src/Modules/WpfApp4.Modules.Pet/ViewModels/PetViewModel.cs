@@ -8,7 +8,7 @@ using WpfApp4.Services;
 namespace WpfApp4.ViewModels;
 
 /// <summary>PET screen: the shared Commodore screen without a cartridge slot and control ports.</summary>
-public sealed class PetViewModel : CbmViewModel
+public sealed class PetViewModel : CbmViewModel, IEmulatorPortsController
 {
     private readonly PetEmulatorSession _session;
 
@@ -43,6 +43,21 @@ public sealed class PetViewModel : CbmViewModel
     public override ConfigurationCatalog Catalog => PetConfigurations.Catalog;
 
     protected override MachineConfiguration CurrentConfiguration() => PetConfigurations.ForProfile(_session.SelectedProfileId);
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("ieee488", "IEEE-488", MachinePortKind.Ieee488, MachinePortGroup.CommodoreBus, "24-pin edge (CBM Disk / Printer)"),
+        new("user-port", "User Port", MachinePortKind.UserPort, MachinePortGroup.CommodoreBus, "24-pin edge (Parallel / CB2 Sound)"),
+        new("cassette-1", "Cassette #1", MachinePortKind.Tape, MachinePortGroup.CommodoreBus, "6-pin edge (Datasette #1)"),
+        new("cassette-2", "Cassette #2", MachinePortKind.Tape, MachinePortGroup.CommodoreBus, "6-pin edge (Datasette #2)"),
+        new("video-audio", "Video / Audio", MachinePortKind.Video, MachinePortGroup.CoreAv, "Built-in CRT / Composite + Piezo/CB2 Speaker")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("expansion", "Expansion Connector", MachinePortKind.ExpansionSlot, MachinePortGroup.CommodoreBus,
+            _session.IsSuperPet ? "System Bus / SuperPET 6809 & ACIA 6551" : "System Memory / I/O Expansion Bus")
+    ];
 
     protected override bool ApplyConfiguration(MachineConfiguration configuration)
     {

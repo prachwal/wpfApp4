@@ -12,7 +12,7 @@ using WpfApp4.ViewModels;
 namespace WpfApp4.Modules.C128.ViewModels;
 
 public sealed partial class C128ViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorVideoConnection, IEmulatorJoystickController,
-    IEmulatorOnScreenKeyboard, IEmulatorCartridgeController
+    IEmulatorOnScreenKeyboard, IEmulatorCartridgeController, IEmulatorPortsController
 {
     private readonly C128EmulatorSession _session;
     private readonly WinMmPcmPlayer _audio;
@@ -56,6 +56,22 @@ public sealed partial class C128ViewModel : ProfileConfiguredRasterMachineViewMo
     public sealed record VideoChoice(string Id, string Label);
     public IReadOnlyList<VideoChoice> VideoChoices { get; }
     public IReadOnlyList<int> JoystickPorts { get; } = [1, 2];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("iec", "IEC Serial (Fast/Burst)", MachinePortKind.Iec, MachinePortGroup.CommodoreBus, "6-pin DIN (1571 Fast/Burst IEC)"),
+        new("user-port", "User Port", MachinePortKind.UserPort, MachinePortGroup.SerialParallel, "24-pin edge (RS-232 / parallel)"),
+        new("joy1", "Joy 1", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "DE-9 Control Port 1", IsHotPlugSupported: true),
+        new("joy2", "Joy 2", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "DE-9 Control Port 2", IsHotPlugSupported: true),
+        new("cassette", "Cassette", MachinePortKind.Tape, MachinePortGroup.CommodoreBus, "6-pin edge (1530 Datasette)"),
+        new("rgbi-80", "RGBI 80-col", MachinePortKind.Video, MachinePortGroup.CoreAv, "DE-9 RGBI (VDC 80-column)"),
+        new("composite-audio", "Composite / Audio", MachinePortKind.Video, MachinePortGroup.CoreAv, "8-pin DIN (VIC-IIe 40-col Composite / Audio) + RF")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("cartridge-reu", "Cartridge / REU Slot", MachinePortKind.Cartridge, MachinePortGroup.CommodoreBus, "44-pin Expansion Port (Cartridge / REU)")
+    ];
     public IReadOnlyList<string> OnScreenKeyIds { get; } = [.. Enum.GetNames<C128ExtendedKey>(), "CapsLock"];
     [ObservableProperty]
     public partial bool IsOnScreenKeyboardVisible { get; set; } = true;

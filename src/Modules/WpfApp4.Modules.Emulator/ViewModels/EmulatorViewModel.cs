@@ -62,7 +62,8 @@ public sealed partial class EmulatorViewModel :
     IEmulatorDebuggerController,
     IEmulatorPointerInput,
     IEmulatorOnScreenKeyboard,
-    IC64OnScreenKeySink
+    IC64OnScreenKeySink,
+    IEmulatorPortsController
 {
     private const int BootFrameCount = 145;
 
@@ -192,6 +193,23 @@ public sealed partial class EmulatorViewModel :
     public SerialPortViewModel Serial { get; }
 
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("iec", "IEC Serial", MachinePortKind.Iec, MachinePortGroup.CommodoreBus, "6-pin DIN (1541 / 1571 / IEC Printer)"),
+        new("user-port", "User Port", MachinePortKind.UserPort, MachinePortGroup.SerialParallel,
+            _session.WiC64Attached ? "24-pin edge (WiC64)" : "24-pin edge (RS-232 / WiC64)"),
+        new("joy1", "Joy 1", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "DE-9 Control Port 1", IsHotPlugSupported: true),
+        new("joy2", "Joy 2", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "DE-9 Control Port 2", IsHotPlugSupported: true),
+        new("cassette", "Cassette (Datasette)", MachinePortKind.Tape, MachinePortGroup.CommodoreBus, "6-pin edge (1530 C2N)"),
+        new("video-audio", "Video / Audio", MachinePortKind.Video, MachinePortGroup.CoreAv, "8-pin DIN (Composite / S-Video / Audio) + RF")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("cartridge-reu", "Cartridge / REU Expansion Slot", MachinePortKind.Cartridge, MachinePortGroup.CommodoreBus,
+            _session.ReuSizeKb is { } reuKb ? $"44-pin Expansion Port (REU {reuKb} KB)" : "44-pin Expansion Port (Cartridge / REU)")
+    ];
 
     IReadOnlyList<string> ISerialInterfaceSelector.InterfaceIds => [.. SerialInterfaceChoices.Select(choice => choice.Id)];
 

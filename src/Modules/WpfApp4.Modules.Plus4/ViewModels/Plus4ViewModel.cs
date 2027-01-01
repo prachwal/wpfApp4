@@ -7,7 +7,7 @@ using WpfApp4.Services;
 namespace WpfApp4.ViewModels;
 
 /// <summary>Plus/4, C16 and C116 screen: the shared Commodore screen.</summary>
-public sealed class Plus4ViewModel : CbmHomeViewModel
+public sealed class Plus4ViewModel : CbmHomeViewModel, IEmulatorPortsController
 {
     private readonly Plus4EmulatorSession _session;
 
@@ -30,6 +30,21 @@ public sealed class Plus4ViewModel : CbmHomeViewModel
     public override ConfigurationCatalog Catalog => Plus4Configurations.Catalog;
 
     protected override MachineConfiguration CurrentConfiguration() => Plus4Configurations.For(_session.SelectedProfileId);
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("iec", "IEC Serial", MachinePortKind.Iec, MachinePortGroup.CommodoreBus, "6-pin DIN (1541 / 1551 / IEC Printer)"),
+        new("serial", "Serial (RS-232)", MachinePortKind.Serial, MachinePortGroup.SerialParallel, "ACIA 6551 (Plus/4)", IsAvailable: _session.HasSerialPort),
+        new("tape", "Cassette (Tape)", MachinePortKind.Tape, MachinePortGroup.CommodoreBus, "7-pin mini-DIN (1531 Datasette)"),
+        new("joy1", "Joy 1", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "8-pin mini-DIN Control Port 1", IsHotPlugSupported: true),
+        new("joy2", "Joy 2", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "8-pin mini-DIN Control Port 2", IsHotPlugSupported: true),
+        new("video-audio", "Video / Audio", MachinePortKind.Video, MachinePortGroup.CoreAv, "8-pin DIN (Composite / Luminance-Chrominance / Audio) + RF")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("cartridge", "Cartridge Slot", MachinePortKind.Cartridge, MachinePortGroup.CommodoreBus, "50-pin Expansion / Cartridge Port")
+    ];
 
     protected override bool ApplyConfiguration(MachineConfiguration configuration)
     {

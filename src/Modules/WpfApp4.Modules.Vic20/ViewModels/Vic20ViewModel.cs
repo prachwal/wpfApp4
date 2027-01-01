@@ -9,7 +9,7 @@ using WpfApp4.Services;
 namespace WpfApp4.ViewModels;
 
 /// <summary>VIC-20 screen: the shared Commodore screen plus RAM blocks and RESTORE.</summary>
-public sealed partial class Vic20ViewModel : CbmHomeViewModel
+public sealed partial class Vic20ViewModel : CbmHomeViewModel, IEmulatorPortsController
 {
     private const string RamSettingKey = "vic20.ram";
 
@@ -49,6 +49,20 @@ public sealed partial class Vic20ViewModel : CbmHomeViewModel
 
     protected override MachineConfiguration CurrentConfiguration() =>
         Vic20Configurations.For(_session.SelectedProfileId, (int)_session.RamBlocks);
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("iec", "IEC Serial", MachinePortKind.Iec, MachinePortGroup.CommodoreBus, "6-pin DIN (1541 / VIC-1540)"),
+        new("user-port", "User Port", MachinePortKind.UserPort, MachinePortGroup.SerialParallel, "24-pin edge (RS-232 / parallel)"),
+        new("joy1", "Joystick", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "DE-9 Control Port", IsHotPlugSupported: true),
+        new("cassette", "Cassette", MachinePortKind.Tape, MachinePortGroup.CommodoreBus, "6-pin edge (1530 Datasette)"),
+        new("video-audio", "Video / Audio", MachinePortKind.Video, MachinePortGroup.CoreAv, "5-pin DIN (Composite / Audio)")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("cartridge-ram", "Cartridge / RAM Expansion Slot", MachinePortKind.Cartridge, MachinePortGroup.CommodoreBus, "44-pin Expansion Port (Cartridge / RAM blocks)")
+    ];
 
     protected override bool ApplyConfiguration(MachineConfiguration configuration)
     {
