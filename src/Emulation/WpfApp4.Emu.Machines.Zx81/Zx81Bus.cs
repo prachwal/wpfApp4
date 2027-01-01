@@ -155,6 +155,7 @@ public sealed class Zx81Bus : IBus, IZ80OpcodeFetchObserver, IDevice
         // reset above); the ZX80's SyncActive signal does not exist here. The source machine's
         // Reset also stops and rewinds the deck (a machine reset does not eject it).
         Tape.Reset();
+        ZxPrinter?.Reset();
     }
 
     public void Advance(long cycles)

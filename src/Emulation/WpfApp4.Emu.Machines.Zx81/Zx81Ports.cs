@@ -67,7 +67,8 @@ public sealed class Zx81Ports : IPortBus
 
         if (ZxPrinter is { } printer && printer.TryRead(port, out byte pv))
         {
-            value = (byte)((value & 0x7E) | (pv & 0x81));
+            // Bit 6 = 0 signals the ZX Printer is attached, alongside bit 7 (paper) and bit 0 (encoder).
+            value = (byte)((value & 0x3E) | (pv & 0xC1));
         }
 
         return value;

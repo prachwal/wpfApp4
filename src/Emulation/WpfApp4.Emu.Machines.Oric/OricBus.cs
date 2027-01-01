@@ -335,6 +335,8 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         _lastBdir = false;
         _lastBc1 = false;
         _inViaWrite = false;
+        _printerStrobeLow = false;
+        _printerAckPhase = 0;
         _frameCycle = 0;
         _frameCount = 0;
 
@@ -343,6 +345,7 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         _typeHoldFrames = 0;
         _typeReleaseFrames = 0;
 
+        Via.SetCa1(true);
         UpdateViaInputs();
         UpdateCpuInterrupts();
         RenderAndPublishFrame();
@@ -735,11 +738,6 @@ public sealed class OricBus : IBus, IDevice, IMachineFrameDisplay, IAudioStreamA
         if (_printerAckPhase == 1)
         {
             Via.SetCa1(true);
-            _printerAckPhase = 2;
-        }
-        else if (_printerAckPhase == 2)
-        {
-            Via.SetCa1(false);
             _printerAckPhase = 0;
         }
 
