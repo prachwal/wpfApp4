@@ -1209,6 +1209,9 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             printer = controller is IEmulatorPrinterController printer ? new { status = printer.PrinterStatus, savedFiles = printoutFiles } : null,
             pcmWriteDiagnostics = pcmDiagnostics,
             telemetry = (controller as IEmulatorTelemetryController)?.Telemetry,
+            ports = controller is IEmulatorPortsController portsController
+                ? new { rearPanel = portsController.RearPanelPorts, expansionSlots = portsController.ExpansionSlots }
+                : null,
             printerFile = (controller as IEmulatorPrinterFileOutput)?.PrinterOutputFile,
             onScreenKeyboard = (controller as IEmulatorOnScreenKeyboard)?.IsOnScreenKeyboardVisible,
             videoConnection = (controller as IEmulatorVideoConnection)?.VideoConnection,
