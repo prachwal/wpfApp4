@@ -3872,6 +3872,14 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="C128_DiskFilter" xml:space="preserve"><value>Dyskietki Commodore (*.d64;*.d71;*.prg)|*.d64;*.d71;*.prg|Wszystkie pliki (*.*)|*.*</value></data>
   <data name="C128_CartridgeFilter" xml:space="preserve"><value>Kartridże C128 (*.crt)|*.crt|Wszystkie pliki (*.*)|*.*</value></data>
   <data name="C128_TapeSaveFilter" xml:space="preserve"><value>Kasety Commodore (*.tap)|*.tap</value></data>
+  <data name="C128_DrivesHeader" xml:space="preserve"><value>Stacje dysków (#8–#11)</value></data>
+  <data name="C128_DriveDeviceLabel" xml:space="preserve"><value>Stacja #{0}</value></data>
+  <data name="C128_DriveTypeNone" xml:space="preserve"><value>Brak (Odłączona)</value></data>
+  <data name="C128_DriveTypeHle1541" xml:space="preserve"><value>1541 (HLE Szybka)</value></data>
+  <data name="C128_DriveTypePhysical1571" xml:space="preserve"><value>1571 (Dokładna ROM)</value></data>
+  <data name="C128_DriveTypePhysical1541" xml:space="preserve"><value>1541 (Dokładna ROM)</value></data>
+  <data name="C128_DriveRomMissing" xml:space="preserve"><value>Dla tego trybu stacji wymagany jest plik ROM '{0}'.</value></data>
+  <data name="C128_DriveDisabled" xml:space="preserve"><value>Stacja odłączona</value></data>
   <data name="Nav_Atom" xml:space="preserve"><value>Acorn Atom</value></data>
   <data name="Atom_InputLabel" xml:space="preserve"><value>Klawiatura</value></data>
   <data name="Atom_NoCartridge" xml:space="preserve"><value>Brak wczytanego ROM-u/programu</value></data>

@@ -10,6 +10,7 @@
     <PackageReference Include="CommunityToolkit.Mvvm" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
     <ProjectReference Include="../../WpfApp4.Abstractions/WpfApp4.Abstractions.csproj"><Private>false</Private></ProjectReference>
+    <ProjectReference Include="../../Emulation/WpfApp4.Emu.Devices.Printers/WpfApp4.Emu.Devices.Printers.csproj" />
     <ProjectReference Include="../../Emulation/WpfApp4.Emu.Machines.C128/WpfApp4.Emu.Machines.C128.csproj" />
   </ItemGroup>
 </Project>

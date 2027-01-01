@@ -2,9 +2,12 @@ using System.IO;
 using System.Text;
 using System.Text.Json;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Serial;
 using WpfApp4.Emu.Cpu.Mos6502;
 using WpfApp4.Emu.Cpu.Z80;
+using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Machines.C128;
+using WpfApp4.Emu.Machines.Commodore;
 using WpfApp4.Services;
 
 namespace WpfApp4.Modules.C128.Services;
@@ -20,8 +23,13 @@ public sealed class C128EmulatorSession : IRasterMachineSession, IMediaHolder, I
     private readonly WavStreamRecorder _wav = new();
     private readonly HashSet<uint> _breakpoints = [];
     private readonly Func<C128Roms?> _readRoms;
+    private readonly Func<string, string, int, byte[]?> _readRom;
+    private readonly ILocalizationService? _localization;
+    private readonly PrinterHost _printerHost;
+    private readonly C128DriveType[] _driveTypes;
+    private readonly string?[] _diskPaths = new string?[4];
     private C128Machine? _machine;
-    private string? _diskPath;
+    private IecPrinter? _printer;
     private string? _cartridgePath;
     private bool _display80;
     private long _cycles;
@@ -30,16 +38,31 @@ public sealed class C128EmulatorSession : IRasterMachineSession, IMediaHolder, I
     public Func<JoystickButtons>? HostJoystick { get; set; }
     public Func<int, JoystickButtons>? HostJoystickForPort { get; set; }
     public int HostJoystickPort { get; set; } = 2;
+    public SerialSocket SerialSocket { get; } = new();
+    public string? LastError { get; private set; }
+
+    public event EventHandler? PrinterChanged;
 
     public C128EmulatorSession(ILocalizationService localization)
-        : this(ReadLocalRoms)
+        : this(ReadLocalRoms, ReadLocalRom, localization)
     {
         ArgumentNullException.ThrowIfNull(localization);
     }
 
-    internal C128EmulatorSession(Func<C128Roms?> readRoms)
+    internal C128EmulatorSession(
+        Func<C128Roms?> readRoms,
+        Func<string, string, int, byte[]?>? readRom = null,
+        ILocalizationService? localization = null)
     {
         _readRoms = readRoms;
+        _readRom = readRom ?? ReadLocalRom;
+        _localization = localization;
+        _printerHost = new PrinterHost(PrinterTransport.Iec, AttachPrinterFromHost, render: RenderPrinterHost);
+        _printerHost.Changed += OnPrinterHostChanged;
+        C128DriveType defaultSlot0 = _readRom("c128", "1571.rom", Cbm1571DriveMachine.RomSize) is not null
+            ? C128DriveType.Physical1571
+            : C128DriveType.Hle1541;
+        _driveTypes = [defaultSlot0, C128DriveType.None, C128DriveType.None, C128DriveType.None];
         HasValidRoms = readRoms() is not null;
         MediaLocks.Register(this);
     }
@@ -82,7 +105,29 @@ public sealed class C128EmulatorSession : IRasterMachineSession, IMediaHolder, I
             C128Roms? roms = _readRoms();
             HasValidRoms = roms is not null;
             if (roms is null) return false;
-            _machine = new(roms, ReadLocalRom("c128", "1571.rom", 0x8000)) { Display80 = _display80 };
+            byte[]? slot0Rom = _driveTypes[0] == C128DriveType.Physical1571
+                ? _readRom("c128", "1571.rom", Cbm1571DriveMachine.RomSize)
+                : null;
+            _machine = new(roms, slot0Rom) { Display80 = _display80 };
+            if (_driveTypes[0] != (_machine.Drives[0].DriveType))
+            {
+                byte[]? rom0 = ResolveDriveRom(_driveTypes[0], out _);
+                if (rom0 is not null || _driveTypes[0] is C128DriveType.None or C128DriveType.Hle1541)
+                    _machine.ConfigureDrive(0, _driveTypes[0], rom0);
+                else
+                    _driveTypes[0] = _machine.Drives[0].DriveType;
+            }
+            for (int i = 1; i < 4; i++)
+            {
+                if (_driveTypes[i] == C128DriveType.None) continue;
+                byte[]? rom = ResolveDriveRom(_driveTypes[i], out _);
+                if (rom is not null || _driveTypes[i] == C128DriveType.Hle1541)
+                    _machine.ConfigureDrive(i, _driveTypes[i], rom);
+                else
+                    _driveTypes[i] = C128DriveType.None;
+            }
+            AttachPrinterUnsafe();
+            SerialSocket.Serve(_machine.SerialPort);
             return true;
         }
     }
@@ -95,6 +140,7 @@ public sealed class C128EmulatorSession : IRasterMachineSession, IMediaHolder, I
         {
             if (!EnsureInitialized()) return;
             _machine!.Reset(clearRam: true);
+            SerialSocket.Serve(_machine.SerialPort);
             _cycles = 0;
             BreakpointHit = false;
         }
@@ -106,6 +152,7 @@ public sealed class C128EmulatorSession : IRasterMachineSession, IMediaHolder, I
         {
             if (!EnsureInitialized()) return;
             _machine!.Reset();
+            SerialSocket.Serve(_machine.SerialPort);
             _cycles = 0;
             BreakpointHit = false;
         }
@@ -142,6 +189,7 @@ public sealed class C128EmulatorSession : IRasterMachineSession, IMediaHolder, I
             }
             _machine!.SetJoystick(1, _joysticks[0] | host1);
             _machine.SetJoystick(2, _joysticks[1] | host2);
+            SerialSocket.Serve(_machine.SerialPort);
             long target = _cycles + 19656;
             while (_cycles < target)
             {
@@ -279,6 +327,7 @@ public sealed class C128EmulatorSession : IRasterMachineSession, IMediaHolder, I
             {
                 if (state is null || !EnsureInitialized()) throw new InvalidDataException("C128 state or ROMs are missing.");
                 _machine!.Restore(state);
+                SerialSocket.Serve(_machine.SerialPort);
                 _cycles = state.Cycles;
                 BreakpointHit = false;
             }
@@ -296,15 +345,120 @@ public sealed class C128EmulatorSession : IRasterMachineSession, IMediaHolder, I
             lock (_sync)
             {
                 List<MediaUse> media = [];
-                if (_machine?.PhysicalDrive is { HasDisk: true, Path: { } physicalPath } physical)
-                    media.Add(new("disk8", physicalPath, physical.Writable));
-                else if (_diskPath is { } path && _machine?.Disk.HasDisk == true)
-                    media.Add(new("disk8", _machine.Disk.ImagePath ?? path, _machine.Disk.IsWritable));
+                for (int i = 0; i < 4; i++)
+                {
+                    if (_machine?.Drives[i] is { HasDisk: true } slot && (slot.Path ?? _diskPaths[i]) is { } diskPath)
+                        media.Add(new($"disk{8 + i}", diskPath, slot.Writable));
+                }
                 if (_machine?.Cassette.ImagePath is { } tape)
                     media.Add(new("tape", tape, _machine.Cassette.IsWritable));
                 if (_cartridgePath is { } cart) media.Add(new("cartridge", cart, false));
                 return media;
             }
+        }
+    }
+
+    public PrinterStatus? PrinterStatus
+    {
+        get
+        {
+            PrinterHostStatus? status = _printerHost.Status;
+            PrinterProfile? profile = _printerHost.Profile;
+            return status is null || profile is null
+                ? null
+                : new PrinterStatus(status.ProfileId, status.Name, profile.DeviceNumber, status.BytesReceived, status.Overflowed);
+        }
+    }
+
+    public bool SetPrinter(string? profileId)
+    {
+        lock (_sync)
+        {
+            PrinterProfile? profile = profileId is null ? null : PrinterProfiles.Find(profileId);
+            if (profileId is not null && (profile is null || !profile.Transports.Contains(PrinterTransport.Iec)))
+                return false;
+            return _printerHost.SetPrinter(profileId);
+        }
+    }
+
+    public IReadOnlyList<PrintoutPage> RenderPrintout() => _printerHost.RenderPrintout();
+    public byte[] RawPrintout() => _printerHost.RawPrintout();
+    public IReadOnlyList<string> SavePrintout(string filePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        return PrintoutExporter.SavePng(RenderPrintout(), filePath);
+    }
+    public void ClearPrintout() => _printerHost.Clear();
+
+    private void OnPrinterHostChanged() => PrinterChanged?.Invoke(this, EventArgs.Empty);
+
+    private void AttachPrinterFromHost(PrinterProfile? profile, PrintCapture? capture)
+    {
+        _machine?.AttachPrinter(null);
+        _printer = profile is null || capture is null ? null : profile.Create(capture);
+        if (_printer is not null) _machine?.AttachPrinter(_printer);
+    }
+
+    private void AttachPrinterUnsafe()
+    {
+        if (_printerHost.Profile is { } profile && _printerHost.Capture is { } capture)
+            AttachPrinterFromHost(profile, capture);
+    }
+
+    private IReadOnlyList<PrintoutPage> RenderPrinterHost(PrinterProfile profile, PrintCapture capture) =>
+        profile.Kind == PrinterKind.Commodore1520 ? _printer?.RenderPages(profile.Paper) ?? [] : capture.RenderPages(profile);
+
+    public C128DriveType GetDriveType(int slotIndex)
+    {
+        lock (_sync)
+        {
+            return slotIndex is >= 0 and < 4
+                ? (_machine?.Drives[slotIndex].DriveType ?? _driveTypes[slotIndex])
+                : C128DriveType.None;
+        }
+    }
+
+    public bool SetDriveType(int slotIndex, C128DriveType type)
+    {
+        if (slotIndex is < 0 or >= 4 || !Enum.IsDefined(type)) return false;
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            byte[]? rom = ResolveDriveRom(type, out string? missingRomFile);
+            if (missingRomFile is not null)
+            {
+                LastError = _localization is not null
+                    ? _localization.Format("C128_DriveRomMissing", missingRomFile)
+                    : $"Drive ROM file '{missingRomFile}' is required for this drive mode.";
+                return false;
+            }
+
+            if (_machine is not null)
+            {
+                _machine.ConfigureDrive(slotIndex, type, rom);
+            }
+            _driveTypes[slotIndex] = type;
+            _diskPaths[slotIndex] = null;
+            LastError = null;
+            return true;
+        }
+    }
+
+    public string? GetDrivePath(int slotIndex)
+    {
+        lock (_sync)
+        {
+            return slotIndex is >= 0 and < 4
+                ? (_machine?.Drives[slotIndex].Path ?? _diskPaths[slotIndex])
+                : null;
+        }
+    }
+
+    public bool IsDriveWritable(int slotIndex)
+    {
+        lock (_sync)
+        {
+            return slotIndex is >= 0 and < 4 && (_machine?.Drives[slotIndex].Writable ?? false);
         }
     }
 
@@ -401,38 +555,51 @@ public sealed class C128EmulatorSession : IRasterMachineSession, IMediaHolder, I
         }
     }
 
-    public bool InsertDisk(string path)
+    public bool InsertDisk(string path, int slotIndex = 0)
     {
+        if (slotIndex is < 0 or >= 4) return false;
         lock (MediaLocks.Sync)
         lock (_sync)
         {
             try
             {
                 if (!EnsureInitialized()) return false;
+                if (_machine!.Drives[slotIndex].DriveType == C128DriveType.None) return false;
                 string full = Path.GetFullPath(path);
                 bool writable = !new FileInfo(full).IsReadOnly && !string.Equals(Path.GetExtension(full), ".prg", StringComparison.OrdinalIgnoreCase);
-                MediaLocks.Claim(this, "disk8", full, writable);
-                if (_machine!.PhysicalDrive is { } physical) physical.Insert(full, writable);
-                else _machine.Disk.Insert(full, writable);
-                _diskPath = full;
+                MediaLocks.Claim(this, $"disk{8 + slotIndex}", full, writable);
+                _machine.Drives[slotIndex].Insert(full, writable);
+                _diskPaths[slotIndex] = full;
+                LastError = null;
                 return true;
             }
-            catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException) { return false; }
+            catch (MediaInUseException) { LastError = MediaInUseException.MessageKey; return false; }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException or ArgumentException or UnauthorizedAccessException)
+            {
+                LastError = ex.Message;
+                return false;
+            }
         }
     }
 
-    public bool EjectDisk()
+    public bool EjectDisk(int slotIndex = 0)
     {
+        if (slotIndex is < 0 or >= 4) return false;
         lock (MediaLocks.Sync)
         lock (_sync)
         {
-            if (_machine is null || !(_machine.PhysicalDrive?.HasDisk ?? _machine.Disk.HasDisk)) return false;
+            if (_machine is null || !_machine.Drives[slotIndex].HasDisk) return false;
             try
             {
-                if (_machine.PhysicalDrive is { } physical) physical.Eject(); else _machine.Disk.Eject();
+                _machine.Drives[slotIndex].Eject();
             }
-            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException) { return false; }
-            _diskPath = null;
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                LastError = ex.Message;
+                return false;
+            }
+            _diskPaths[slotIndex] = null;
+            LastError = null;
             return true;
         }
     }
@@ -440,10 +607,42 @@ public sealed class C128EmulatorSession : IRasterMachineSession, IMediaHolder, I
     public void Dispose()
     {
         _wav.Dispose();
+        SerialSocket.Serve((ISerialMachinePort?)null);
+        _printerHost.Dispose();
         lock (MediaLocks.Sync)
         {
-            lock (_sync) { _machine?.Disk.Eject(); _machine?.Dispose(); _machine?.Cassette.Eject(); }
+            lock (_sync)
+            {
+                if (_machine is not null)
+                {
+                    for (int i = 0; i < 4; i++) _machine.Drives[i].Eject();
+                    _machine.Cassette.Eject();
+                    _machine.Dispose();
+                }
+            }
             MediaLocks.Unregister(this);
+        }
+    }
+
+    private byte[]? ResolveDriveRom(C128DriveType type, out string? missingRomFile)
+    {
+        missingRomFile = null;
+        switch (type)
+        {
+            case C128DriveType.Physical1571:
+                if (_readRom("c128", "1571.rom", Cbm1571DriveMachine.RomSize) is { } rom1571)
+                    return rom1571;
+                missingRomFile = "c128/1571.rom";
+                return null;
+            case C128DriveType.Physical1541:
+                if ((_readRom("c128", "1541.rom", Cbm1541DriveMachine.RomSize)
+                    ?? _readRom("c64", "1541.rom", Cbm1541DriveMachine.RomSize)
+                    ?? _readRom("commodore-1541", "1541-dos-901229-03.rom", Cbm1541DriveMachine.RomSize)) is { } rom1541)
+                    return rom1541;
+                missingRomFile = "c128/1541.rom";
+                return null;
+            default:
+                return null;
         }
     }
 

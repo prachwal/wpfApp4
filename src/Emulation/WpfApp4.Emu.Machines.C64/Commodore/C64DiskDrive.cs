@@ -58,23 +58,28 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
     private long _activityUntil;
     private int _activityKind;
 
+    private readonly int _directoryStart;
+    private readonly LoadLayout _layout;
+    private readonly IReadOnlyList<FloppyFormat> _formats;
+    private readonly int _primaryAddress;
+
     /// <param name="loadEntry">Adres wejscia procedury LOAD KERNAL-a (C64: $F4A5, VIC-20: $F549, Plus/4: $F04A).</param>
     /// <param name="directoryStart">Adres, pod ktory laduje sie katalog, gdy LOAD"$",8,1 podaje adres pliku (poczatek BASIC-a maszyny).</param>
     /// <param name="layout">Uklad komorek zerowej strony dla LOAD/SAVE.</param>
     /// <param name="saveEntry">Adres wejscia procedury SAVE KERNAL-a (C64: $F5DD, VIC-20: $F675, Plus/4: $F194).</param>
-    public C64DiskDrive(ushort loadEntry = LoadEntry, int directoryStart = 0x0401, LoadLayout? layout = null, ushort saveEntry = SaveEntry, bool allowG64 = false)
+    /// <param name="allowG64">Whether G64 images are accepted.</param>
+    /// <param name="primaryAddress">IEC primary device address (typically 8–11).</param>
+    public C64DiskDrive(ushort loadEntry = LoadEntry, int directoryStart = 0x0401, LoadLayout? layout = null, ushort saveEntry = SaveEntry, bool allowG64 = false, int primaryAddress = 8)
     {
+        if (primaryAddress is < 4 or > 30) throw new ArgumentOutOfRangeException(nameof(primaryAddress));
         Entry = loadEntry;
         SaveEntryAddress = saveEntry;
         _directoryStart = directoryStart;
         _layout = layout ?? LoadLayout.Cbm8Bit;
         _allowG64 = allowG64;
+        _primaryAddress = primaryAddress;
         _formats = allowG64 ? [D64Format, G64Format] : [D64Format];
     }
-
-    private readonly int _directoryStart;
-    private readonly LoadLayout _layout;
-    private readonly IReadOnlyList<FloppyFormat> _formats;
 
     /// <summary>Adres procedury LOAD, ktory przechwytuje naped.</summary>
     public ushort Entry { get; }
@@ -83,7 +88,7 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
     public ushort SaveEntryAddress { get; }
 
     public string Name => "C64 disk drive";
-    public string Label => "8:";
+    public string Label => $"{_primaryAddress}:";
     public IReadOnlyList<FloppyFormat> Formats => _formats;
     public bool HasDisk => _image is not null || _g64Image is not null;
     /// <summary>The image file behind the disk; null for none and for a program put on a made-up disk.</summary>
@@ -91,7 +96,7 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
     public string? ImageName { get; private set; }
     public FloppyFormat? Format => _g64Image is not null ? G64Format : _image is null ? null : D64Format;
     public bool IsWritable => (_image is not null || _g64Image is not null) && _writable;
-    public int PrimaryAddress => 8;
+    public int PrimaryAddress => _primaryAddress;
     public event Action<D64Image?>? ImageChanged;
     public event Action<Commodore1541G64Parser.DiskImage?>? G64ImageChanged;
     public event Action<D64Image>? D64FlushRequested;
@@ -598,7 +603,7 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
     public bool TryLoad(IDebuggableCpu cpu, IC64LoaderBus bus)
     {
         var image = _image;
-        if (image is null || bus.Read((uint)_layout.Device) != 8) return false;
+        if (image is null || bus.Read((uint)_layout.Device) != _primaryAddress) return false;
         var length = bus.Read((uint)_layout.NameLength);
         var pointer = bus.Read((uint)_layout.NamePointer) | (bus.Read((uint)_layout.NamePointer + 1) << 8);
         var name = new byte[length];
@@ -630,7 +635,7 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
     public bool TrySave(IDebuggableCpu cpu, IC64LoaderBus bus)
     {
         var image = _image;
-        if (bus.Read((uint)_layout.Device) != 8) return false;
+        if (bus.Read((uint)_layout.Device) != _primaryAddress) return false;
         if (image is null) return FinishSave(cpu, bus, 74); // DRIVE NOT READY
         MarkActivity(DriveActivity.Write);
         if (!IsWritable) return FinishSave(cpu, bus, 26); // WRITE PROTECT ON

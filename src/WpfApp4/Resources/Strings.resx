@@ -3876,6 +3876,14 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="C128_DiskFilter" xml:space="preserve"><value>Commodore disks (*.d64;*.d71;*.prg)|*.d64;*.d71;*.prg|All files (*.*)|*.*</value></data>
   <data name="C128_CartridgeFilter" xml:space="preserve"><value>C128 cartridges (*.crt)|*.crt|All files (*.*)|*.*</value></data>
   <data name="C128_TapeSaveFilter" xml:space="preserve"><value>Commodore tapes (*.tap)|*.tap</value></data>
+  <data name="C128_DrivesHeader" xml:space="preserve"><value>Disk Drives (#8–#11)</value></data>
+  <data name="C128_DriveDeviceLabel" xml:space="preserve"><value>Drive #{0}</value></data>
+  <data name="C128_DriveTypeNone" xml:space="preserve"><value>None (Disconnected)</value></data>
+  <data name="C128_DriveTypeHle1541" xml:space="preserve"><value>1541 (HLE Fast)</value></data>
+  <data name="C128_DriveTypePhysical1571" xml:space="preserve"><value>1571 (Exact ROM)</value></data>
+  <data name="C128_DriveTypePhysical1541" xml:space="preserve"><value>1541 (Exact ROM)</value></data>
+  <data name="C128_DriveRomMissing" xml:space="preserve"><value>Drive ROM file '{0}' is required for this drive mode.</value></data>
+  <data name="C128_DriveDisabled" xml:space="preserve"><value>Drive disabled</value></data>
   <data name="Nav_Atom" xml:space="preserve"><value>Acorn Atom</value></data>
   <data name="Atom_InputLabel" xml:space="preserve"><value>Keyboard input</value></data>
   <data name="Atom_NoCartridge" xml:space="preserve"><value>No ROM/program loaded</value></data>

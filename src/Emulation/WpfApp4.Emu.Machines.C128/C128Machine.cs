@@ -9,6 +9,7 @@ using WpfApp4.Emu.Devices.Cia;
 using WpfApp4.Emu.Devices.Cassette;
 using WpfApp4.Emu.Devices.Serial;
 using WpfApp4.Emu.Devices.Sid;
+using WpfApp4.Emu.Machines.C64.Cycle;
 using WpfApp4.Emu.Machines.Commodore;
 
 namespace WpfApp4.Emu.Machines.C128;
@@ -25,6 +26,7 @@ public sealed class C128Machine : IC64HostMemory, ICiaPortInputSource, IAudioStr
     private readonly C64Keyboard _keyboard = new();
     private readonly CbmIecBus _iec = new();
     private readonly C64DiskDrive _disk = new();
+    private readonly C128DriveSlot[] _drives;
     private readonly byte[] _color = new byte[0x800];
     private readonly JoystickButtons[] _joysticks = new JoystickButtons[2];
     private readonly long[] _extendedKeyUntil = new long[24];
@@ -32,6 +34,7 @@ public sealed class C128Machine : IC64HostMemory, ICiaPortInputSource, IAudioStr
     private readonly C64CycleHost _host;
     private readonly C64VicIIPalRasterScheduler _raster;
     private readonly C64VicIILiveFrameCapture _capture;
+    private ICbmIecDevice? _printer;
     private C64VicIIFrame? _frame;
     private long _cycles;
     private int _z80HalfCycle;
@@ -64,16 +67,28 @@ public sealed class C128Machine : IC64HostMemory, ICiaPortInputSource, IAudioStr
             _iec.SetHostClock((pins & 0x10) == 0);
             _iec.SetHostData((pins & 0x20) == 0);
         };
-        _iec.Attach(_disk);
-        if (driveRom is not null) PhysicalDrive = new(driveRom, _cia1, _iec, Bus);
+        UserPort = new C64CycleUserPortAdapter(_cia2, ClockHz);
+        SerialPort = new C64UserPortSerial(UserPort, _cia1, _cia2, ClockHz, up9600: false);
+        _drives =
+        [
+            new C128DriveSlot(8, _cia1, _iec, Bus, _disk),
+            new C128DriveSlot(9, _cia1, _iec, Bus),
+            new C128DriveSlot(10, _cia1, _iec, Bus),
+            new C128DriveSlot(11, _cia1, _iec, Bus)
+        ];
+        ConfigureDrive(0, driveRom is not null ? C128DriveType.Physical1571 : C128DriveType.Hle1541, driveRom);
         Reset();
     }
 
     public C128Bus Bus { get; }
     public C128Vdc Vdc { get; }
     public C64Keyboard Keyboard => _keyboard;
+    public C64CycleUserPortAdapter UserPort { get; }
+    public C64UserPortSerial SerialPort { get; }
+    public CbmIecBus Iec => _iec;
     public C64DiskDrive Disk => _disk;
-    public C128PhysicalDrive? PhysicalDrive { get; }
+    public C128PhysicalDrive? PhysicalDrive => _drives[0].Physical1571;
+    public IReadOnlyList<C128DriveSlot> Drives => _drives;
     public CassetteDeck Cassette { get; }
     public bool Display80 { get => Bus.ColumnKey80; set => Bus.ColumnKey80 = value; }
     public bool Z80Active => _runningZ80;
@@ -102,6 +117,43 @@ public sealed class C128Machine : IC64HostMemory, ICiaPortInputSource, IAudioStr
     public (int Width, int Height) DisplaySize => Display80 ? (C128Vdc.Width, C128Vdc.Height) : (384, 272);
     public long FrameVersion => _cycles / 19656;
 
+    /// <summary>Attaches or replaces an IEC printer device (pass null to detach).</summary>
+    public void AttachPrinter(ICbmIecDevice? printer)
+    {
+        if (_printer is not null)
+        {
+            _iec.Detach(_printer.PrimaryAddress);
+            _printer = null;
+        }
+        if (printer is not null)
+        {
+            _printer = printer;
+            _iec.Attach(printer);
+        }
+    }
+
+    /// <summary>Configures one of the 4 IEC drive slots (#8–#11, slotIndex 0–3).</summary>
+    public void ConfigureDrive(int slotIndex, C128DriveType type, byte[]? rom = null)
+    {
+        if ((uint)slotIndex >= (uint)_drives.Length)
+            throw new ArgumentOutOfRangeException(nameof(slotIndex));
+        _drives[slotIndex].Configure(type, rom);
+        if (!HasAnyPhysicalDrive && _iec.IsLineLevelMode)
+            _iec.DisableLineLevelMode();
+    }
+
+    private bool HasAnyPhysicalDrive
+    {
+        get
+        {
+            for (int i = 0; i < _drives.Length; i++)
+            {
+                if (_drives[i].HasPhysicalDrive) return true;
+            }
+            return false;
+        }
+    }
+
     public void Reset(bool clearRam = false)
     {
         Bus.Reset(clearRam);
@@ -114,7 +166,9 @@ public sealed class C128Machine : IC64HostMemory, ICiaPortInputSource, IAudioStr
         Array.Clear(_extendedKeyUntil);
         Array.Clear(_color);
         _cia1.Reset(); _cia2.Reset(); _vic.Reset(); _sid.Reset(); _keyboard.Reset(); _disk.Reset(); _iec.Reset(); Cassette.Reset();
-        PhysicalDrive?.Reset();
+        UserPort.Reset();
+        SerialPort.Reset();
+        for (int i = 0; i < _drives.Length; i++) _drives[i].Reset();
         _mos.Reset(); _z80.Reset();
         _raster.Bank = 0;
         _capture.Restart();
@@ -125,13 +179,18 @@ public sealed class C128Machine : IC64HostMemory, ICiaPortInputSource, IAudioStr
     /// <summary>Runs one instruction. CPU ownership changes only at an instruction boundary.</summary>
     public CpuStepResult Step()
     {
-        if (PhysicalDrive is null && !_runningZ80 && Bus.C64Mode && _mos.InstructionBoundary)
+        if (!HasAnyPhysicalDrive && !_runningZ80 && Bus.C64Mode && _mos.InstructionBoundary)
         {
-            if ((_mos.ProgramCounter == _disk.Entry && _disk.TryLoad(_mos, Bus))
-                || (_mos.ProgramCounter == _disk.SaveEntryAddress && _disk.TrySave(_mos, Bus)))
+            uint pc = _mos.ProgramCounter;
+            for (int i = 0; i < _drives.Length; i++)
             {
-                for (int i = 0; i < 6; i++) TickDevices();
-                return new(6, false);
+                if (_drives[i].HleDrive is { } hle
+                    && ((pc == hle.Entry && hle.TryLoad(_mos, Bus))
+                        || (pc == hle.SaveEntryAddress && hle.TrySave(_mos, Bus))))
+                {
+                    for (int c = 0; c < 6; c++) TickDevices();
+                    return new(6, false);
+                }
             }
         }
         int cycles = 0;
@@ -173,7 +232,8 @@ public sealed class C128Machine : IC64HostMemory, ICiaPortInputSource, IAudioStr
         _host.SetIrqSource(C64InterruptSource.Vic, _vic.IrqAsserted);
         _z80.SetIrq(_cia1.IrqAsserted || _vic.IrqAsserted);
         _iec.AdvanceBus(1);
-        PhysicalDrive?.Advance();
+        for (int i = 0; i < _drives.Length; i++) _drives[i].AdvancePhysical();
+        SerialPort.Advance(1);
         _cia2.PortAInput = (byte)(0x3F | (_iec.ClockReleased ? 0x40 : 0) | (_iec.DataReleased ? 0x80 : 0));
         _sid.Tick(); Vdc.Advance(1); Cassette.Advance(1);
         _capture.Observe(result);
@@ -265,8 +325,9 @@ public sealed class C128Machine : IC64HostMemory, ICiaPortInputSource, IAudioStr
 
     public void Dispose()
     {
-        PhysicalDrive?.Dispose();
-        if (PhysicalDrive is not null) _iec.DisableLineLevelMode();
+        UserPort.Dispose();
+        for (int i = 0; i < _drives.Length; i++) _drives[i].Dispose();
+        if (_iec.IsLineLevelMode) _iec.DisableLineLevelMode();
     }
 
     public void Sample(byte portAPins, byte portBPins, out byte portAInput, out byte portBInput)

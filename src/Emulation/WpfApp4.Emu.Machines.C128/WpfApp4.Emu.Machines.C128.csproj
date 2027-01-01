@@ -4,6 +4,9 @@
     <Optimize>true</Optimize>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="WpfApp4.Emu.Machines.C128.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../WpfApp4.Emu.Abstractions/WpfApp4.Emu.Abstractions.csproj" />
     <ProjectReference Include="../WpfApp4.Emu.Cpu.Mos6502/WpfApp4.Emu.Cpu.Mos6502.csproj" />
     <ProjectReference Include="../WpfApp4.Emu.Cpu.Z80/WpfApp4.Emu.Cpu.Z80.csproj" />

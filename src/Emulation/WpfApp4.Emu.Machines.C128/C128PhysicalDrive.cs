@@ -21,16 +21,18 @@ public sealed class C128PhysicalDrive : IDisposable
     private D71Image? _d71;
     private MediaFileVersion? _version;
 
-    internal C128PhysicalDrive(byte[] rom, Cia6526 cia, CbmIecBus iec, C128Bus hostBus)
+    internal C128PhysicalDrive(byte[] rom, Cia6526 cia, CbmIecBus iec, C128Bus hostBus, int deviceNumber = 8)
     {
         _romHash = Hash(rom);
+        DeviceNumber = deviceNumber;
         _drive = new(rom, C128Machine.ClockHz);
-        _iecBinding = new(_drive.Via1, iec);
+        _iecBinding = new(_drive.Via1, iec, deviceNumber);
         _hostBus = hostBus;
         _burst = new(cia, _drive, () => hostBus.FastSerialOutput);
         _hostBus.FastSerialDirectionChanged += _burst.Synchronize;
     }
 
+    public int DeviceNumber { get; }
     public string? Path { get; private set; }
     public bool Writable { get; private set; }
     public bool HasDisk => Path is not null;

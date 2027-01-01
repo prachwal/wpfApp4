@@ -373,6 +373,39 @@ public sealed class C128Tests
     }
 
     [Fact]
+    public void VdcRendersAndBlinksHardwareCursorAtCursorAddress()
+    {
+        var vdc = new C128Vdc();
+        void WriteReg(byte reg, byte val) { vdc.Select(reg); vdc.WriteData(val); }
+        WriteReg(1, 80);    // 80 columns
+        WriteReg(9, 7);     // 8 scanlines tall
+        WriteReg(12, 0); WriteReg(13, 0); // screen at 0x0000
+        WriteReg(14, 0); WriteReg(15, 2); // cursor at cell 2
+        WriteReg(10, 0x40); // mode 2 (fast blink) start 0 -> actually 0x40 = mode 2
+        WriteReg(11, 7);    // end scanline 7
+        WriteReg(26, 0xF0); // white fg, black bg
+        WriteReg(28, 0x20); // char base 0x2000
+
+        var pixels = new byte[C128Vdc.Width * C128Vdc.Height];
+        vdc.Render(pixels);
+        Assert.Equal(15, pixels[2 * 8]); // cursor inverted on phase 0
+
+        vdc.Advance(160_000);
+        vdc.Render(pixels);
+        Assert.Equal(0, pixels[2 * 8]); // cursor blinked off on phase 1
+
+        // Disabled mode (0x20) stays off
+        WriteReg(10, 0x20);
+        vdc.Render(pixels);
+        Assert.Equal(0, pixels[2 * 8]);
+
+        // Solid mode (0x00) stays on
+        WriteReg(10, 0x00);
+        vdc.Render(pixels);
+        Assert.Equal(15, pixels[2 * 8]);
+    }
+
+    [Fact]
     public void ExtendedKeyboardAndCapsLockUseC128LinesAndSurviveRestore()
     {
         var machine = new C128Machine(Roms());

@@ -1,10 +1,13 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.IO;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Machines.C128;
 using WpfApp4.Modules.C128.Services;
 using WpfApp4.Modules.C128.ViewModels;
 using WpfApp4.Services;
+using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.C128.Tests;
 
@@ -107,5 +110,111 @@ public sealed class C128SessionTests
         _ = session.StepFrame();
         Assert.Equal(JoystickButtons.Up | JoystickButtons.Fire, session.GetJoystick(1));
         Assert.Equal(JoystickButtons.Right, session.GetJoystick(2));
+    }
+
+    [Fact]
+    public void C128ViewModel_ConfiguresMixedDrivesAndValidatesMissingRoms()
+    {
+        byte[] fake1571Rom = new byte[0x8000];
+        fake1571Rom[0] = 0x4C; fake1571Rom[1] = 0x00; fake1571Rom[2] = 0x80;
+        fake1571Rom[0x7FFC] = 0x00; fake1571Rom[0x7FFD] = 0x80;
+
+        byte[]? RomLookup(string folder, string file, int size) =>
+            folder == "c128" && file == "1571.rom" && size == 0x8000 ? fake1571Rom : null;
+
+        using C128EmulatorSession session = new(
+            () => new(new byte[0x8000], new byte[0x4000], new byte[0x2000], new byte[0x2000], new byte[0x2000]),
+            RomLookup,
+            new StubLocalizationService());
+        using C128ViewModel vm = new(session, new StubUserSettingsService(UserSettings.CreateDefault(AppTheme.System)), new StubLocalizationService());
+
+        Assert.Equal(4, vm.Drives.Count);
+        Assert.Equal(C128DriveType.Physical1571, vm.Drives[0].SelectedDriveType);
+        Assert.Equal(C128DriveType.None, vm.Drives[1].SelectedDriveType);
+
+        // Configure slot 1 (#9) as Hle1541 and verify Physical1541 rejects when 1541 ROM is absent.
+        Assert.True(vm.SetDriveType(1, C128DriveType.Hle1541));
+        Assert.Equal(C128DriveType.Hle1541, vm.Drives[1].SelectedDriveType);
+        Assert.True(vm.Drives[1].CanInsert);
+
+        Assert.False(vm.SetDriveType(2, C128DriveType.Physical1541));
+        Assert.Equal(C128DriveType.None, vm.Drives[2].SelectedDriveType);
+        Assert.False(string.IsNullOrEmpty(vm.DriveError));
+
+        // Switch slot 0 back to Hle1541 too.
+        Assert.True(vm.SetDriveType(0, C128DriveType.Hle1541));
+        Assert.Equal(C128DriveType.Hle1541, vm.Drives[0].SelectedDriveType);
+        Assert.Null(vm.DriveError);
+    }
+
+    [Fact]
+    public void C128ViewModel_InsertsAndEjectsMediaIndependentlyOnSlot0AndSlot1()
+    {
+        string d64Slot0 = Path.Combine(Path.GetTempPath(), $"c128-vm-s0-{Guid.NewGuid():N}.d64");
+        string d64Slot1 = Path.Combine(Path.GetTempPath(), $"c128-vm-s1-{Guid.NewGuid():N}.d64");
+        File.WriteAllBytes(d64Slot0, new byte[174_848]);
+        File.WriteAllBytes(d64Slot1, new byte[174_848]);
+
+        try
+        {
+            using C128EmulatorSession session = new(
+                () => new(new byte[0x8000], new byte[0x4000], new byte[0x2000], new byte[0x2000], new byte[0x2000]),
+                (_, _, _) => null,
+                new StubLocalizationService());
+            using C128ViewModel vm = new(session, new StubUserSettingsService(UserSettings.CreateDefault(AppTheme.System)), new StubLocalizationService());
+
+            Assert.True(vm.SetDriveType(1, C128DriveType.Hle1541));
+            Assert.True(vm.InsertDisk(d64Slot0, 0));
+            Assert.True(vm.InsertDisk(d64Slot1, 1));
+
+            Assert.True(vm.HasDisk);
+            Assert.Equal(Path.GetFileName(d64Slot0), vm.DiskName);
+            Assert.True(vm.Drives[0].HasDisk);
+            Assert.True(vm.Drives[1].HasDisk);
+            Assert.Equal(Path.GetFileName(d64Slot1), vm.Drives[1].DiskName);
+            Assert.Equal(d64Slot0, vm.DiskDrives[0].Path);
+            Assert.Equal(d64Slot1, vm.DiskDrives[1].Path);
+
+            Assert.True(vm.EjectDisk(0));
+            Assert.False(vm.HasDisk);
+            Assert.False(vm.Drives[0].HasDisk);
+            Assert.True(vm.Drives[1].HasDisk);
+
+            Assert.True(vm.EjectDisk(1));
+            Assert.False(vm.Drives[1].HasDisk);
+        }
+        finally
+        {
+            File.Delete(d64Slot0);
+            File.Delete(d64Slot1);
+        }
+    }
+
+    [Fact]
+    public void C128ViewModel_ExposesIecPrinterAndUserPortSerialHost()
+    {
+        using C128EmulatorSession session = new(
+            () => new(new byte[0x8000], new byte[0x4000], new byte[0x2000], new byte[0x2000], new byte[0x2000]),
+            (_, _, _) => null,
+            new StubLocalizationService());
+        using C128ViewModel vm = new(session, new StubUserSettingsService(UserSettings.CreateDefault(AppTheme.System)), new StubLocalizationService());
+
+        IEmulatorPrinterController printerController = Assert.IsAssignableFrom<IEmulatorPrinterController>(vm);
+        IPrinterExpansionHost expansionHost = Assert.IsAssignableFrom<IPrinterExpansionHost>(vm);
+        IEmulatorSerialHost serialHost = Assert.IsAssignableFrom<IEmulatorSerialHost>(vm);
+
+        Assert.Same(vm.Serial, serialHost.SerialController);
+        Assert.True(vm.Serial.IsSerialAvailable);
+        Assert.NotNull(vm.PrinterPanel);
+        Assert.Null(printerController.PrinterStatus);
+
+        string printerId = vm.PrinterPanel.PrinterChoices.First(c => !string.IsNullOrEmpty(c.Id)).Id;
+        Assert.True(expansionHost.SetPrinter(printerId, true));
+        Assert.NotNull(printerController.PrinterStatus);
+        Assert.Equal(printerId, printerController.PrinterStatus!.ProfileId);
+
+        Assert.True(session.EnsureInitialized());
+        Assert.True(expansionHost.SetPrinter(printerId, false));
+        Assert.Null(printerController.PrinterStatus);
     }
 }

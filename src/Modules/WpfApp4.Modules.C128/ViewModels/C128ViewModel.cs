@@ -1,9 +1,11 @@
+using System.Globalization;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Machines.C128;
 using WpfApp4.Modules.C128.Services;
 using WpfApp4.Services;
@@ -12,14 +14,17 @@ using WpfApp4.ViewModels;
 namespace WpfApp4.Modules.C128.ViewModels;
 
 public sealed partial class C128ViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorVideoConnection, IEmulatorJoystickController,
-    IEmulatorOnScreenKeyboard, IEmulatorCartridgeController, IEmulatorPortsController
+    IEmulatorOnScreenKeyboard, IEmulatorCartridgeController, IEmulatorPortsController,
+    IEmulatorDiskDrives, IEmulatorPrinterController, IEmulatorPrinterNotifications, IPrinterExpansionHost, IEmulatorSerialHost
 {
     private readonly C128EmulatorSession _session;
     private readonly WinMmPcmPlayer _audio;
     private readonly IUserSettingsService _settings;
+    private CultureInfo? _lastDriveCulture;
 
     public C128ViewModel(C128EmulatorSession session, IUserSettingsService settings, ILocalizationService localization,
-        IWindowFullscreenService? fullscreenService = null, IGamepadInputService? gamepad = null)
+        IWindowFullscreenService? fullscreenService = null, IGamepadInputService? gamepad = null,
+        IEnumerable<ISerialPeripheralFactory>? serialDevices = null, IPrintoutFullScreenService? printoutFullScreenService = null)
         : base(session, settings, localization, C128Module.ModuleId, "Nav_C128", "0000", fullscreenService)
     {
         _session = session;
@@ -29,6 +34,20 @@ public sealed partial class C128ViewModel : ProfileConfiguredRasterMachineViewMo
         settings.SettingsChanged += OnSettingsChanged;
         VideoChoices = [new("40-column", localization.GetString("C128_Video40")), new("80-column", localization.GetString("C128_Video80"))];
         if (gamepad is not null) session.HostJoystickForPort = port => ReadGamepadPort(gamepad, port);
+
+        SerialLink serialLink = new(serialDevices ?? []);
+        session.SerialSocket.Link = serialLink;
+        Serial = new SerialPortViewModel(serialLink, localization, () => true);
+
+        Printout = new PrintoutPreviewViewModel(this, localization, printoutFullScreenService);
+        PrinterPanel = new PrinterPanelViewModel(this, localization,
+            [.. PrinterProfiles.For(PrinterTransport.Iec).Select(p => new PrinterPanelChoice(p.Id, p.Name))],
+            SetPrinterPanelSelection, "C128Printer", C128Module.ModuleId, titleKey: "Emulator_PrinterTitle");
+        _session.PrinterChanged += OnSessionPrinterChanged;
+
+        _driveTypeChoices = BuildDriveTypeChoices(localization);
+        _lastDriveCulture = localization.CurrentCulture;
+        Drives = [.. Enumerable.Range(0, 4).Select(i => new C128DriveSlotViewModel(this, i))];
         Refresh();
     }
 
@@ -41,8 +60,13 @@ public sealed partial class C128ViewModel : ProfileConfiguredRasterMachineViewMo
     protected override void SetAudioPaused(bool paused) => _audio.SetPaused(paused);
     protected override void OnDisposing()
     {
+        _session.HostJoystickForPort = null;
+        _session.PrinterChanged -= OnSessionPrinterChanged;
+        PrinterPanel.Dispose();
+        Serial.Dispose();
         _settings.SettingsChanged -= OnSettingsChanged;
         _audio.Dispose();
+        base.OnDisposing();
     }
 
     private void OnSettingsChanged(object? sender, UserSettings settings) => ApplyAudioSettings(settings);
@@ -54,6 +78,60 @@ public sealed partial class C128ViewModel : ProfileConfiguredRasterMachineViewMo
     public string RomStatus => Loc.GetString(_session.HasValidRoms ? "C128_RomReady" : "C128_RomMissing");
     public IReadOnlyList<string> VideoConnectionOptions { get; } = ["40-column", "80-column"];
     public sealed record VideoChoice(string Id, string Label);
+    public sealed record C128DriveTypeChoice(C128DriveType Type, string Label);
+
+    private IReadOnlyList<C128DriveTypeChoice> _driveTypeChoices;
+    internal IReadOnlyList<C128DriveTypeChoice> DriveTypeChoices => _driveTypeChoices;
+    public IReadOnlyList<C128DriveSlotViewModel> Drives { get; }
+    [ObservableProperty]
+    public partial string? DriveError { get; set; }
+
+    public SerialPortViewModel Serial { get; }
+    IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
+    public override PrintoutPreviewViewModel Printout { get; }
+    public override PrinterPanelViewModel PrinterPanel { get; }
+    public PrinterStatus? PrinterStatus => _session.PrinterStatus;
+    public event EventHandler? PrinterChanged;
+
+    public bool SetPrinter(string profileId, bool attached)
+    {
+        if (string.IsNullOrEmpty(profileId) || PrinterProfiles.Find(profileId) is not { } profile) return false;
+        bool ok = attached
+            ? _session.SetPrinter(profile.Id)
+            : _session.PrinterStatus?.ProfileId != profile.Id || _session.SetPrinter(null);
+        PrinterPanel.Refresh();
+        return ok;
+    }
+
+    private bool SetPrinterPanelSelection(string? profileId)
+    {
+        bool ok = string.IsNullOrEmpty(profileId) ? _session.SetPrinter(null) : SetPrinter(profileId, true);
+        PrinterPanel.Refresh();
+        return ok;
+    }
+
+    private void OnSessionPrinterChanged(object? sender, EventArgs e)
+    {
+        PrinterChanged?.Invoke(this, EventArgs.Empty);
+        PrinterPanel.Refresh();
+    }
+
+    public IReadOnlyList<string> SavePrintout(string filePath) => _session.SavePrintout(filePath);
+    public IReadOnlyList<PrintoutPage> RenderPrintout() => _session.RenderPrintout();
+    public byte[] RawPrintout() => _session.RawPrintout();
+    public void ClearPrintout()
+    {
+        _session.ClearPrintout();
+        PrinterPanel.Refresh();
+    }
+
+    public IReadOnlyList<EmulatorDiskDriveStatus> DiskDrives =>
+    [
+        .. Enumerable.Range(0, 4).Select(i => new EmulatorDiskDriveStatus(i, _session.GetDrivePath(i), _session.IsDriveWritable(i), false))
+    ];
+
+    public bool SaveDisk(int driveIndex = 0) => driveIndex is >= 0 and < 4 && _session.IsDriveWritable(driveIndex);
+
     public IReadOnlyList<VideoChoice> VideoChoices { get; }
     public IReadOnlyList<int> JoystickPorts { get; } = [1, 2];
 
@@ -191,6 +269,11 @@ public sealed partial class C128ViewModel : ProfileConfiguredRasterMachineViewMo
 
     private void Refresh()
     {
+        if (!Equals(_lastDriveCulture, Loc.CurrentCulture))
+        {
+            _driveTypeChoices = BuildDriveTypeChoices(Loc);
+            _lastDriveCulture = Loc.CurrentCulture;
+        }
         var media = _session.MediaInUse;
         var disk = media.FirstOrDefault(item => item.Slot == "disk8");
         var tape = media.FirstOrDefault(item => item.Slot == "tape");
@@ -207,14 +290,22 @@ public sealed partial class C128ViewModel : ProfileConfiguredRasterMachineViewMo
             _cpuName = cpu;
             OnPropertyChanged(nameof(CpuArchitecture));
         }
+        for (int i = 0; i < Drives.Count; i++) Drives[i].Refresh();
+        DriveError = _session.LastError;
         OnPropertyChanged(nameof(RomStatus));
         OnPropertyChanged(nameof(SelectedVideoConnection));
     }
 
     private bool _cartridgeInserted;
 
-    [RelayCommand]
-    private void BrowseDisk()
+    public bool SetDriveType(int slotIndex, C128DriveType type)
+    {
+        bool ok = _session.SetDriveType(slotIndex, type);
+        Refresh();
+        return ok;
+    }
+
+    internal void BrowseDiskForSlot(int slotIndex)
     {
         OpenFileDialog dialog = new()
         {
@@ -222,23 +313,86 @@ public sealed partial class C128ViewModel : ProfileConfiguredRasterMachineViewMo
             Filter = Loc.GetString("C128_DiskFilter"),
             InitialDirectory = SampleDirectoryLocator.Resolve("c64") ?? string.Empty
         };
-        if (FileDialogs.Show(dialog)) _ = InsertDisk(dialog.FileName);
+        if (FileDialogs.Show(dialog)) _ = InsertDisk(dialog.FileName, slotIndex);
     }
+
+    [RelayCommand]
+    private void BrowseDisk() => BrowseDiskForSlot(0);
 
     [RelayCommand]
     private void EjectMountedDisk() => _ = EjectDisk();
 
     public override bool InsertDisk(string filePath, int driveIndex = 0)
     {
-        bool ok = driveIndex == 0 && _session.InsertDisk(filePath);
+        bool ok = driveIndex is >= 0 and < 4 && _session.InsertDisk(filePath, driveIndex);
         Refresh();
         return ok;
     }
 
     public override bool EjectDisk(int driveIndex = 0)
     {
-        bool ok = driveIndex == 0 && _session.EjectDisk();
+        bool ok = driveIndex is >= 0 and < 4 && _session.EjectDisk(driveIndex);
         Refresh();
         return ok;
+    }
+
+    private static IReadOnlyList<C128DriveTypeChoice> BuildDriveTypeChoices(ILocalizationService loc) =>
+    [
+        new(C128DriveType.None, loc.GetString("C128_DriveTypeNone")),
+        new(C128DriveType.Hle1541, loc.GetString("C128_DriveTypeHle1541")),
+        new(C128DriveType.Physical1571, loc.GetString("C128_DriveTypePhysical1571")),
+        new(C128DriveType.Physical1541, loc.GetString("C128_DriveTypePhysical1541"))
+    ];
+
+    public sealed partial class C128DriveSlotViewModel : ObservableObject
+    {
+        private readonly C128ViewModel _owner;
+
+        internal C128DriveSlotViewModel(C128ViewModel owner, int slotIndex)
+        {
+            _owner = owner;
+            SlotIndex = slotIndex;
+        }
+
+        public int SlotIndex { get; }
+        public int DeviceNumber => 8 + SlotIndex;
+        public string DeviceLabel => _owner.Loc.Format("C128_DriveDeviceLabel", DeviceNumber);
+        public IReadOnlyList<C128DriveTypeChoice> AvailableDriveTypes => _owner.DriveTypeChoices;
+
+        public C128DriveType SelectedDriveType
+        {
+            get => _owner._session.GetDriveType(SlotIndex);
+            set
+            {
+                if (value == _owner._session.GetDriveType(SlotIndex)) return;
+                _ = _owner.SetDriveType(SlotIndex, value);
+                OnPropertyChanged();
+            }
+        }
+
+        public bool CanInsert => SelectedDriveType != C128DriveType.None;
+        public bool HasDisk => _owner._session.GetDrivePath(SlotIndex) is not null;
+        public string DiskName => SelectedDriveType == C128DriveType.None
+            ? _owner.Loc.GetString("C128_DriveDisabled")
+            : _owner._session.GetDrivePath(SlotIndex) is { } path
+                ? Path.GetFileName(path)
+                : _owner.Loc.GetString("C128_NoDisk");
+
+        [RelayCommand(CanExecute = nameof(CanInsert))]
+        private void Insert() => _owner.BrowseDiskForSlot(SlotIndex);
+
+        [RelayCommand]
+        private void Eject() => _ = _owner.EjectDisk(SlotIndex);
+
+        internal void Refresh()
+        {
+            OnPropertyChanged(nameof(DeviceLabel));
+            OnPropertyChanged(nameof(AvailableDriveTypes));
+            OnPropertyChanged(nameof(SelectedDriveType));
+            OnPropertyChanged(nameof(CanInsert));
+            OnPropertyChanged(nameof(HasDisk));
+            OnPropertyChanged(nameof(DiskName));
+            InsertCommand.NotifyCanExecuteChanged();
+        }
     }
 }

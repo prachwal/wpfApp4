@@ -1,6 +1,7 @@
 using WpfApp4.Modules.C128.Services;
 using WpfApp4.Modules.C128.ViewModels;
 using WpfApp4.Services;
+using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.C128;
 
@@ -15,7 +16,9 @@ public sealed class C128Module : MachineModuleBase
             typeof(IEmulatorRuntimeController), typeof(IEmulatorProfileSelector),
             typeof(IEmulatorStateController), typeof(IEmulatorDebuggerController),
             typeof(IEmulatorCaptureController), typeof(IEmulatorVideoConnection), typeof(IEmulatorJoystickController),
-            typeof(IEmulatorOnScreenKeyboard), typeof(IEmulatorCartridgeController))
+            typeof(IEmulatorOnScreenKeyboard), typeof(IEmulatorCartridgeController),
+            typeof(IEmulatorDiskDrives), typeof(IEmulatorPrinterController),
+            typeof(IEmulatorPrinterNotifications), typeof(IPrinterExpansionHost), typeof(IEmulatorSerialHost))
     {
     }
 

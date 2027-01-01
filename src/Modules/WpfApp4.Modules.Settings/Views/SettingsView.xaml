@@ -540,36 +540,51 @@
             </StackPanel>
           </controls:SettingRow>
 
-          <!-- Row 2: Global Emulator Port Assignments (Ports 1-4 -> XInput Slots) -->
-          <controls:SettingRow Title="{Binding Loc[Settings_ControllerPortsLabel]}"
-                               Description="{Binding Loc[Settings_ControllerPortsDescription]}"
-                               ShowDivider="True">
+          <!-- Row 2: Global Emulator Port Assignments (4 tiles in 2x2 grid: Ports 1-4 -> XInput Slots) -->
+          <StackPanel Margin="0,12,0,0">
+            <TextBlock Text="{Binding Loc[Settings_ControllerPortsLabel]}"
+                       FontSize="14"
+                       FontWeight="Medium" />
+            <TextBlock Text="{Binding Loc[Settings_ControllerPortsDescription]}"
+                       FontSize="12"
+                       Opacity="0.7"
+                       TextWrapping="Wrap"
+                       Margin="0,2,0,10" />
             <ItemsControl AutomationProperties.AutomationId="ControllerPortAssignmentsList"
-                          ItemsSource="{Binding PortAssignments}">
+                          ItemsSource="{Binding PortAssignments}"
+                          Margin="-4,0,-4,0">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
-                  <WrapPanel Orientation="Horizontal" />
+                  <UniformGrid Columns="2" Rows="2" />
                 </ItemsPanelTemplate>
               </ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                  <StackPanel Orientation="Horizontal"
-                              VerticalAlignment="Center"
-                              Margin="0,2,12,2">
-                    <TextBlock Text="{Binding PortLabel}"
-                               VerticalAlignment="Center"
-                               Opacity="0.8"
-                               Margin="0,0,6,0" />
-                    <ComboBox ItemsSource="{Binding AvailableSlots}"
-                              DisplayMemberPath="Label"
-                              SelectedValuePath="SlotIndex"
-                              SelectedValue="{Binding SelectedSlotIndex, Mode=TwoWay}"
-                              Width="132" />
-                  </StackPanel>
+                  <Border CornerRadius="6"
+                          BorderThickness="1"
+                          BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                          Background="{DynamicResource ControlFillColorDefaultBrush}"
+                          Padding="12,10"
+                          Margin="4">
+                    <StackPanel>
+                      <TextBlock Text="{Binding PortLabel}"
+                                 FontSize="13"
+                                 FontWeight="SemiBold"
+                                 Margin="0,0,0,6" />
+                      <ComboBox ItemsSource="{Binding AvailableSlots}"
+                                DisplayMemberPath="Label"
+                                SelectedValuePath="SlotIndex"
+                                SelectedValue="{Binding SelectedSlotIndex, Mode=TwoWay}"
+                                HorizontalAlignment="Stretch" />
+                    </StackPanel>
+                  </Border>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-          </controls:SettingRow>
+            <Border Height="1"
+                    Background="{DynamicResource DividerStrokeColorDefaultBrush}"
+                    Margin="0,12,0,0" />
+          </StackPanel>
 
           <!-- Row 3: Emulated Target Device Selection (what we map the controller onto) -->
           <controls:SettingRow Title="{Binding Loc[Settings_ControllerTargetLabel]}"

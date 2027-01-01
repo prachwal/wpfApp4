@@ -197,22 +197,36 @@ public sealed class C128Vdc
         byte background = (byte)(_registers[26] & 15);
         bool bitmap = (_registers[25] & 0x80) != 0;
         bool useAttributes = (_registers[25] & 0x40) != 0;
+        int cursorMode = (_registers[10] >> 5) & 3;
+        int cursorStart = _registers[10] & 0x1F;
+        int cursorEnd = _registers[11] & 0x1F;
+        int cursorAddress = (_registers[14] << 8) | _registers[15];
+        bool cursorOn = !bitmap && cursorMode switch
+        {
+            0 => true,
+            2 => (_cycles / 160_000 & 1) == 0,
+            3 => (_cycles / 320_000 & 1) == 0,
+            _ => false
+        };
         for (int y = 0; y < Height; y++)
         {
             int sourceY = y + scroll;
+            int rowRaster = sourceY % height;
             if (columns < 80) pixels.Slice(y * Width + columns * 8, Width - columns * 8).Fill(background);
             for (int col = 0; col < columns; col++)
             {
                 int cell = (sourceY / height) * stride + col;
+                int screenCell = (screen + cell) & 0xFFFF;
                 byte attr = useAttributes ? ReadVideoRam(attributes + cell) : (byte)(_registers[26] >> 4);
                 // Bitmap scanlines advance independently of the character/attribute row counter.
                 byte bits = bitmap ? ReadVideoRam(screen + y * stride + col)
-                    : ReadVideoRam(character + ((ReadVideoRam(screen + cell) | ((attr & 0x80) << 1)) * (height > 16 ? 32 : 16)) + sourceY % height);
+                    : ReadVideoRam(character + ((ReadVideoRam(screen + cell) | ((attr & 0x80) << 1)) * (height > 16 ? 32 : 16)) + rowRaster);
                 if (!bitmap)
                 {
-                    if ((attr & 0x20) != 0 && sourceY % height == (_registers[29] & 0x1F)) bits = 0xFF;
+                    if ((attr & 0x20) != 0 && rowRaster == (_registers[29] & 0x1F)) bits = 0xFF;
                     if ((attr & 0x10) != 0 && (_cycles / 300000 & 1) != 0) bits = 0;
                     if ((attr & 0x40) != 0) bits ^= 0xFF;
+                    if (cursorOn && screenCell == cursorAddress && rowRaster >= cursorStart && rowRaster <= cursorEnd) bits ^= 0xFF;
                 }
                 if ((_registers[24] & 0x40) != 0) bits ^= 0xFF;
                 byte foreground = (byte)(attr & 15);
