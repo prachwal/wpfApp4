@@ -1148,6 +1148,8 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             ((registers?.FirstOrDefault(static r => string.Equals(r.Name, "PC", StringComparison.OrdinalIgnoreCase)).Value ?? 0) & maxAddress);
 
         IEmulatorDisplayOptions? display = controller as IEmulatorDisplayOptions;
+        IEmulatorJoystickController? joystick = controller as IEmulatorJoystickController;
+        UserSettings settings = _serviceProvider.GetService<IUserSettingsService>()?.Current ?? new UserSettings();
 
         return new
         {
@@ -1181,7 +1183,15 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                     crtGlow = display.CrtGlow,
                 },
             speed = controller is IEmulatorSpeedController speedState ? (speedState.IsUnlimitedSpeed ? "unlimited" : "realtime") : null,
-            joystickPorts = (controller as IEmulatorJoystickController)?.JoystickPorts,
+            joystickPorts = joystick?.JoystickPorts,
+            gamepadAssignments = joystick is { JoystickPorts.Count: > 0 }
+                ? joystick.JoystickPorts.Select(p =>
+                {
+                    GamepadPortAssignment a = GamepadBindingEvaluator.ResolveAssignment(
+                        settings, p, fallbackPort: joystick.JoystickPorts[0], machineKey: controller.MachineId);
+                    return new { port = p, slotIndex = a.SlotIndex, targetProfileId = a.TargetProfileId, deadzonePercent = a.DeadzonePercent };
+                }).ToArray()
+                : null,
             nesPpuState = nesPpuState ?? nesController?.ReadPpuState(),
             nesPpuData,
             printerRaw = printerRaw is null ? null : Convert.ToBase64String(printerRaw),

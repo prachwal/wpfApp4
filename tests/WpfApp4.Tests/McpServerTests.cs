@@ -142,7 +142,8 @@ public sealed class McpServerTests
         IEmulatorRuntimeController? emulator = null,
         IRasterDisplayController? rasterController = null,
         IChipDemosController? chipDemos = null,
-        ConfigurationStore? configurationStore = null)
+        ConfigurationStore? configurationStore = null,
+        IUserSettingsService? userSettingsService = null)
     {
         AppOptions appOptions = new()
         {
@@ -174,6 +175,11 @@ public sealed class McpServerTests
         {
             services.AddSingleton(configurationStore);
             services.AddSingleton(FakeConfigurable.CatalogOfTheTests);
+        }
+
+        if (userSettingsService is not null)
+        {
+            services.AddSingleton(userSettingsService);
         }
 
         ServiceProvider provider = services.BuildServiceProvider();
@@ -2269,6 +2275,43 @@ public sealed class McpServerTests
     }
 
     [Fact]
+    public async Task EmuStatus_IncludesGamepadAssignmentsPerJoystickPort()
+    {
+        StubUserSettingsService settings = new(new UserSettings
+        {
+            ControllerSlotIndex = 2,
+            ControllerPortAssignments = new Dictionary<string, List<GamepadPortAssignment>>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["fake"] =
+                [
+                    new GamepadPortAssignment(1, 0, TargetProfileId: "joystick-2btn", DeadzonePercent: 18),
+                    new GamepadPortAssignment(2, 1)
+                ]
+            }
+        });
+        FakeEmulator emulator = new();
+        using McpServerHostedService server = CreateServer(emulator: emulator, userSettingsService: settings);
+
+        (bool isError, JsonObject payload) = await CallToolAsync(server, "emu", """{"action":"status"}""");
+
+        Assert.False(isError);
+        JsonArray assignments = payload["gamepadAssignments"]!.AsArray();
+        Assert.Equal(2, assignments.Count);
+
+        JsonObject port1 = assignments[0]!.AsObject();
+        Assert.Equal(1, port1["port"]!.GetValue<int>());
+        Assert.Equal(0, port1["slotIndex"]!.GetValue<int>());
+        Assert.Equal("joystick-2btn", port1["targetProfileId"]!.GetValue<string>());
+        Assert.Equal(18, port1["deadzonePercent"]!.GetValue<int>());
+
+        JsonObject port2 = assignments[1]!.AsObject();
+        Assert.Equal(2, port2["port"]!.GetValue<int>());
+        Assert.Equal(1, port2["slotIndex"]!.GetValue<int>());
+        Assert.Null(port2["targetProfileId"]);
+        Assert.Null(port2["deadzonePercent"]);
+    }
+
+    [Fact]
     public async Task ToolsList_ShouldNotExposeConsentMutationActions()
     {
         using McpServerHostedService server = CreateServer();
@@ -2277,6 +2320,27 @@ public sealed class McpServerTests
         Assert.DoesNotContain("hostFolderConsent", listRaw, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("networkConsent", listRaw, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("enable_network", listRaw, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private sealed class StubUserSettingsService(UserSettings current) : IUserSettingsService
+    {
+        public UserSettings Current { get; private set; } = current;
+        public string SettingsFilePath => string.Empty;
+#pragma warning disable CS0067
+        public event EventHandler<UserSettings>? SettingsChanged;
+#pragma warning restore CS0067
+        public Task<UserSettings> LoadAsync(CancellationToken cancellationToken = default) => Task.FromResult(Current);
+        public Task SaveAsync(UserSettings settings, CancellationToken cancellationToken = default)
+        {
+            Current = settings;
+            return Task.CompletedTask;
+        }
+        public Task<UserSettings> UpdateAsync(Func<UserSettings, UserSettings> updater, CancellationToken cancellationToken = default)
+        {
+            Current = updater(Current);
+            return Task.FromResult(Current);
+        }
+        public Task<UserSettings> ResetToDefaultsAsync(CancellationToken cancellationToken = default) => Task.FromResult(Current);
     }
 
     private static int GetFreeTcpPort()
