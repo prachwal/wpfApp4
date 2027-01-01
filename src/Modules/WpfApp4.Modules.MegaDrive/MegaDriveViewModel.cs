@@ -9,7 +9,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.MegaDrive;
 
-public sealed partial class MegaDriveViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorJoystickController, IEmulatorCartridgeController
+public sealed partial class MegaDriveViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorPortsController
 {
     private readonly MegaDriveEmulatorSession _session;
     private readonly ILocalizationService _localization;
@@ -34,6 +34,19 @@ public sealed partial class MegaDriveViewModel : ProfileConfiguredRasterMachineV
     public string? MediaError => _session.LastError == MediaInUseException.MessageKey && _session.CartridgePath is { } path
         ? MediaInUseException.Describe(_session.LastError, path, _localization) : _session.LastError;
     public IReadOnlyList<int> JoystickPorts { get; } = [1, 2];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("joy1", "Controller 1", MachinePortKind.Gamepad, MachinePortGroup.GameControllers, "DE-9 Control Port 1", IsHotPlugSupported: true),
+        new("joy2", "Controller 2", MachinePortKind.Gamepad, MachinePortGroup.GameControllers, "DE-9 Control Port 2", IsHotPlugSupported: true),
+        new("video-audio", "Video / Audio", MachinePortKind.Video, MachinePortGroup.CoreAv, "8-pin DIN (RGB / Composite / Mono Audio) + 3.5mm Stereo")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("cartridge", "Cartridge Slot", MachinePortKind.Cartridge, MachinePortGroup.ExpansionStorage, "64-pin Mega Drive / Genesis Cartridge Slot"),
+        new("expansion", "Expansion Port", MachinePortKind.ExpansionSlot, MachinePortGroup.ExpansionStorage, "Side Edge Expansion Bus (Mega-CD)")
+    ];
     protected override IWavRecordingSession? WavSession => _session;
     protected override bool CanStepFrame => _session.IsCartridgeInserted;
     protected override void StartAudio() => _audioPlayer.Start();

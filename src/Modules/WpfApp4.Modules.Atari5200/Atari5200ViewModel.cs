@@ -11,7 +11,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.Atari5200;
 
-public sealed partial class Atari5200ViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler
+public sealed partial class Atari5200ViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler, IEmulatorPortsController
 {
     private readonly HashSet<Key> _heldKeys = [];
     private readonly Atari5200EmulatorSession _session;
@@ -50,6 +50,20 @@ public sealed partial class Atari5200ViewModel : ProfileConfiguredRasterMachineV
         ? MediaInUseException.Describe(_session.LastError, path, _localization)
         : _session.LastError;
     public IReadOnlyList<int> JoystickPorts { get; } = [1, 2, 3, 4];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("joy1", "Controller 1", MachinePortKind.Keypad, MachinePortGroup.GameControllers, "DB-15 Analog Joystick + Keypad Port 1", IsHotPlugSupported: true),
+        new("joy2", "Controller 2", MachinePortKind.Keypad, MachinePortGroup.GameControllers, "DB-15 Analog Joystick + Keypad Port 2", IsHotPlugSupported: true),
+        new("joy3", "Controller 3", MachinePortKind.Keypad, MachinePortGroup.GameControllers, "DB-15 Analog Joystick + Keypad Port 3", IsHotPlugSupported: true),
+        new("joy4", "Controller 4", MachinePortKind.Keypad, MachinePortGroup.GameControllers, "DB-15 Analog Joystick + Keypad Port 4", IsHotPlugSupported: true),
+        new("video-audio", "Video / Audio", MachinePortKind.Video, MachinePortGroup.CoreAv, "RF / Composite Video & Audio")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("cartridge", "Cartridge Slot", MachinePortKind.Cartridge, MachinePortGroup.ExpansionStorage, "36-pin Atari 5200 Cartridge Slot")
+    ];
     protected override IWavRecordingSession? WavSession => _session;
     protected override void StartAudio() => _audioPlayer.Start();
     protected override void StopAudio() => _audioPlayer.Stop();

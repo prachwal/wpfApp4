@@ -11,7 +11,7 @@ using WpfApp4.ViewModels;
 namespace WpfApp4.Modules.Nes;
 
 public sealed partial class NesViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorCartridgeController,
-    IEmulatorJoystickController, IEmulatorNesController, IConsoleKeyHandler
+    IEmulatorJoystickController, IEmulatorNesController, IConsoleKeyHandler, IEmulatorPortsController
 {
     private readonly NesEmulatorSession _session;
     private readonly IUserSettingsService _settings;
@@ -42,6 +42,19 @@ public sealed partial class NesViewModel : ProfileConfiguredRasterMachineViewMod
     public string? MediaError => _session.LastError;
     public string? BatteryNotice => _session.BatteryConflictPath is { } path ? Loc.Format("Nes_BatteryConflict", path) : null;
     public IReadOnlyList<int> JoystickPorts { get; } = [1, 2];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("joy1", "Controller 1", MachinePortKind.Gamepad, MachinePortGroup.GameControllers, "7-pin NES Controller Port 1", IsHotPlugSupported: true),
+        new("joy2", "Controller 2", MachinePortKind.Gamepad, MachinePortGroup.GameControllers, "7-pin NES Controller Port 2", IsHotPlugSupported: true),
+        new("video-audio", "Video / Audio", MachinePortKind.Video, MachinePortGroup.CoreAv, "RCA Composite Video + Mono Audio + RF")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("cartridge", "Cartridge Slot", MachinePortKind.Cartridge, MachinePortGroup.ExpansionStorage, "72-pin NES Game Pak Slot"),
+        new("expansion", "Expansion Port", MachinePortKind.ExpansionSlot, MachinePortGroup.ExpansionStorage, "48-pin Bottom Expansion Connector")
+    ];
     protected override IWavRecordingSession? WavSession => _session;
     protected override bool CanStepFrame => _session.IsCartridgeInserted;
     protected override void StartAudio() => _audioPlayer.Start();

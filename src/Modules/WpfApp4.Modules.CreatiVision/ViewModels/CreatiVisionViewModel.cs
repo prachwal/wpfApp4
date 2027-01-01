@@ -13,7 +13,7 @@ namespace WpfApp4.Modules.CreatiVision.ViewModels;
 
 public sealed partial class CreatiVisionViewModel : ProfileConfiguredRasterMachineViewModel,
     IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler, IEmulatorTapeWriter,
-    IEmulatorCopyExpansions, IEmulatorUserPortController
+    IEmulatorCopyExpansions, IEmulatorUserPortController, IEmulatorPortsController
 {
     public bool SaveTape(string filePath) => _session.SaveTape(filePath);
     private readonly CreatiVisionEmulatorSession _session;
@@ -51,6 +51,18 @@ public sealed partial class CreatiVisionViewModel : ProfileConfiguredRasterMachi
     public bool IsTapeLoaded => _session.TapePath is not null;
     public string TapeName => _session.TapePath is { } path ? Path.GetFileName(path) : Loc.GetString("CreatiVision_NoTape");
     public IReadOnlyList<int> JoystickPorts { get; } = [1, 2];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("joy1", "Controller Left", MachinePortKind.Keypad, MachinePortGroup.GameControllers, "Left Controller / Keyboard Half", IsHotPlugSupported: true),
+        new("joy2", "Controller Right", MachinePortKind.Keypad, MachinePortGroup.GameControllers, "Right Controller / Keyboard Half", IsHotPlugSupported: true),
+        new("video-audio", "Video / Audio", MachinePortKind.Video, MachinePortGroup.CoreAv, "RF / Composite Video & Audio")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("cartridge", "Cartridge Slot", MachinePortKind.Cartridge, MachinePortGroup.ExpansionStorage, "CreatiVision Cartridge Slot")
+    ];
 
     protected override IWavRecordingSession? WavSession => _session;
     protected override void StartAudio() => _audioPlayer.Start();

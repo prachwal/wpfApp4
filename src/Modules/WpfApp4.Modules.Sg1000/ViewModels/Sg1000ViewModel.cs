@@ -11,7 +11,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.Sg1000.ViewModels;
 
-public sealed partial class Sg1000ViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler
+public sealed partial class Sg1000ViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler, IEmulatorPortsController
 {
     private readonly HashSet<Key> _heldKeys = [];
     private readonly Sg1000EmulatorSession _session;
@@ -50,6 +50,18 @@ public sealed partial class Sg1000ViewModel : ProfileConfiguredRasterMachineView
         ? MediaInUseException.Describe(_session.LastError, path, _localization)
         : _session.LastError;
     public IReadOnlyList<int> JoystickPorts { get; } = [1, 2];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("joy1", "Controller 1", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "DE-9 Control Port 1", IsHotPlugSupported: true),
+        new("joy2", "Controller 2", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "DE-9 Control Port 2", IsHotPlugSupported: true),
+        new("video-audio", "Video / Audio", MachinePortKind.Video, MachinePortGroup.CoreAv, "RF / Composite Video & Audio")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("cartridge", "Cartridge Slot", MachinePortKind.Cartridge, MachinePortGroup.ExpansionStorage, "44-pin SG-1000 Cartridge Slot")
+    ];
     protected override IWavRecordingSession? WavSession => _session;
     protected override void StartAudio() => _audioPlayer.Start();
     protected override void StopAudio() => _audioPlayer.Stop();

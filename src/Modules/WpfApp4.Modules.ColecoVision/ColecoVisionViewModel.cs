@@ -11,7 +11,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.ColecoVision;
 
-public sealed partial class ColecoVisionViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler
+public sealed partial class ColecoVisionViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler, IEmulatorPortsController
 {
     private readonly HashSet<Key> _heldKeys = [];
     private readonly ColecoVisionEmulatorSession _session;
@@ -50,6 +50,19 @@ public sealed partial class ColecoVisionViewModel : ProfileConfiguredRasterMachi
         ? MediaInUseException.Describe(_session.LastError, path, _localization)
         : _session.LastError;
     public IReadOnlyList<int> JoystickPorts { get; } = [1, 2];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("joy1", "Controller 1", MachinePortKind.Keypad, MachinePortGroup.GameControllers, "DE-9 Controller + Keypad Port 1", IsHotPlugSupported: true),
+        new("joy2", "Controller 2", MachinePortKind.Keypad, MachinePortGroup.GameControllers, "DE-9 Controller + Keypad Port 2", IsHotPlugSupported: true),
+        new("video-audio", "Video / Audio", MachinePortKind.Video, MachinePortGroup.CoreAv, "RF / Composite Video & Audio")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("cartridge", "Cartridge Slot", MachinePortKind.Cartridge, MachinePortGroup.ExpansionStorage, "30-pin ColecoVision Cartridge Slot"),
+        new("expansion", "Expansion Module Slot", MachinePortKind.ExpansionSlot, MachinePortGroup.ExpansionStorage, "Front 60-pin Expansion Module Interface")
+    ];
     protected override IWavRecordingSession? WavSession => _session;
     protected override void StartAudio() => _audioPlayer.Start();
     protected override void StopAudio() => _audioPlayer.Stop();

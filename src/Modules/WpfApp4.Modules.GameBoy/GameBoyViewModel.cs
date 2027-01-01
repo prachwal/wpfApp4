@@ -11,7 +11,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.GameBoy;
 
-public sealed partial class GameBoyViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler
+public sealed partial class GameBoyViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler, IEmulatorPortsController
 {
     private readonly HashSet<Key> _heldKeys = [];
     private readonly GameBoyEmulatorSession _session;
@@ -44,6 +44,18 @@ public sealed partial class GameBoyViewModel : ProfileConfiguredRasterMachineVie
     public string? MediaError => _session.LastError == MediaInUseException.MessageKey && _session.CartridgePath is { } path
         ? MediaInUseException.Describe(_session.LastError, path, _localization) : _session.LastError;
     public IReadOnlyList<int> JoystickPorts { get; } = [1];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("link-cable", "Link Cable", MachinePortKind.LinkCable, MachinePortGroup.GameControllers, "EXT Serial Game Link Port", IsHotPlugSupported: true),
+        new("audio", "Headphone Audio", MachinePortKind.Audio, MachinePortGroup.CoreAv, "3.5mm Stereo Jack + Internal Speaker", IsHotPlugSupported: true),
+        new("lcd", "Built-in LCD", MachinePortKind.Video, MachinePortGroup.CoreAv, "160x144 Dot-Matrix LCD")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("cartridge", "Cartridge Slot", MachinePortKind.Cartridge, MachinePortGroup.ExpansionStorage, "32-pin Game Boy Game Pak Slot")
+    ];
     protected override IWavRecordingSession? WavSession => _session;
     protected override bool CanStepFrame => _session.IsCartridgeInserted;
     protected override void StartAudio() => _audioPlayer.Start();

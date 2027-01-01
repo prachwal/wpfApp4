@@ -10,7 +10,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.CosmacVip;
 
-public sealed partial class CosmacVipViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler
+public sealed partial class CosmacVipViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler, IEmulatorPortsController
 {
     private readonly HashSet<Key> _heldKeys = [];
     private readonly CosmacVipEmulatorSession _session;
@@ -35,6 +35,18 @@ public sealed partial class CosmacVipViewModel : ProfileConfiguredRasterMachineV
         ? MediaInUseException.Describe(_session.LastError, path, _localization)
         : _session.LastError;
     public IReadOnlyList<int> JoystickPorts { get; } = [1];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("keypad", "Hex Keypad", MachinePortKind.Keypad, MachinePortGroup.GameControllers, "16-key Hexadecimal Keypad (0-F)"),
+        new("cassette", "Cassette", MachinePortKind.Tape, MachinePortGroup.ExpansionStorage, "Audio Cassette Tape Interface"),
+        new("video-audio", "Video / Audio", MachinePortKind.Video, MachinePortGroup.CoreAv, "Composite Video (CDP1861) + Q Tone Audio")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("expansion", "Expansion Slot", MachinePortKind.ExpansionSlot, MachinePortGroup.ExpansionStorage, "44-pin Expansion Bus / VP-590")
+    ];
 
     public bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire)
     {

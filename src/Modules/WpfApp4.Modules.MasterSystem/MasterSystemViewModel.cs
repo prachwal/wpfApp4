@@ -11,7 +11,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.MasterSystem;
 
-public sealed partial class MasterSystemViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler
+public sealed partial class MasterSystemViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler, IEmulatorPortsController
 {
     private readonly HashSet<Key> _heldKeys = [];
     private readonly SmsEmulatorSession _session;
@@ -50,6 +50,19 @@ public sealed partial class MasterSystemViewModel : ProfileConfiguredRasterMachi
         ? MediaInUseException.Describe(_session.LastError, path, _localization)
         : _session.LastError;
     public IReadOnlyList<int> JoystickPorts { get; } = [1, 2];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("joy1", "Controller 1", MachinePortKind.Gamepad, MachinePortGroup.GameControllers, "DE-9 Control Port 1", IsHotPlugSupported: true),
+        new("joy2", "Controller 2", MachinePortKind.Gamepad, MachinePortGroup.GameControllers, "DE-9 Control Port 2", IsHotPlugSupported: true),
+        new("video-audio", "Video / Audio", MachinePortKind.Video, MachinePortGroup.CoreAv, "8-pin DIN (RGB / Composite / Mono Audio) + RF")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("cartridge", "Cartridge Slot", MachinePortKind.Cartridge, MachinePortGroup.ExpansionStorage, "50-pin Master System Cartridge Slot"),
+        new("card", "Card Slot", MachinePortKind.Cartridge, MachinePortGroup.ExpansionStorage, "35-pin Sega Card / 3-D Glasses Slot")
+    ];
     protected override IWavRecordingSession? WavSession => _session;
     protected override void StartAudio() => _audioPlayer.Start();
     protected override void StopAudio() => _audioPlayer.Stop();
