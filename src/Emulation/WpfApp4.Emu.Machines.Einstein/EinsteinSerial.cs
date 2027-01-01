@@ -41,7 +41,7 @@ public sealed class EinsteinSerial
     {
         if (_stage == 0) { _mode = value; _stage = (byte)((value & 3) == 0 ? ((value & 0x80) != 0 ? 2 : 1) : 3); return; }
         if (_stage < 3) { _stage = 3; return; }
-        if ((value & 0x40) != 0) { _mode = _command = 0; _stage = 0; _status = 5; _rx = _tx = null; return; }
+        if ((value & 0x40) != 0) { _mode = _command = 0; _stage = 0; _status = 5; _rx = _tx = null; _rxTicks = _txTicks = 0; return; }
         _command = value;
         if ((value & 0x10) != 0) _status &= 0xc7;
         if ((value & 4) == 0) { _rx = null; _status &= 0xfd; _rxTicks = 0; }
