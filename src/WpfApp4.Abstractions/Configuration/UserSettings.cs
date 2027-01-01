@@ -102,6 +102,10 @@ public sealed record UserSettings
     [SuppressMessage("Usage", "CA2227:Collection properties should be read only", Justification = "JSON-serializable user settings dictionary.")]
     public Dictionary<string, Dictionary<string, string>> ControllerTargetMappings { get; set; } = new(StringComparer.Ordinal);
 
+    /// <summary>Per-machine ("c64", "nes") or global ("*") physical XInput slot assignments per emulator port (SlotIndex -1 = unassigned).</summary>
+    [SuppressMessage("Usage", "CA2227:Collection properties should be read only", Justification = "JSON-serializable user settings dictionary.")]
+    public Dictionary<string, List<GamepadPortAssignment>> ControllerPortAssignments { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
     [SuppressMessage("Usage", "CA2227:Collection properties should be read only", Justification = "JSON-serializable user settings dictionary.")]
     public Dictionary<string, string> MachineProfiles { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -178,6 +182,7 @@ public sealed record UserSettings
             && string.Equals(ControllerTargetProfileId, other.ControllerTargetProfileId, StringComparison.Ordinal)
             && DictionariesEqual(ControllerMappings, other.ControllerMappings)
             && NestedDictionariesEqual(ControllerTargetMappings, other.ControllerTargetMappings)
+            && PortAssignmentsEqual(ControllerPortAssignments, other.ControllerPortAssignments)
             && DictionariesEqual(MachineProfiles, other.MachineProfiles)
             && Machines.SequenceEqual(other.Machines)
             && MachineDisplays.Count == other.MachineDisplays.Count
@@ -202,6 +207,26 @@ public sealed record UserSettings
         foreach ((string key, Dictionary<string, string> value) in a)
         {
             if (!b.TryGetValue(key, out Dictionary<string, string>? otherValue) || !DictionariesEqual(value, otherValue))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool PortAssignmentsEqual(
+        Dictionary<string, List<GamepadPortAssignment>> a,
+        Dictionary<string, List<GamepadPortAssignment>> b)
+    {
+        if (a.Count != b.Count)
+        {
+            return false;
+        }
+
+        foreach ((string key, List<GamepadPortAssignment> value) in a)
+        {
+            if (!b.TryGetValue(key, out List<GamepadPortAssignment>? otherValue) || !value.SequenceEqual(otherValue))
             {
                 return false;
             }
@@ -283,6 +308,7 @@ public sealed record UserSettings
         hash.Add(ControllerTargetProfileId, StringComparer.Ordinal);
         hash.Add(ControllerMappings.Count);
         hash.Add(ControllerTargetMappings.Count);
+        hash.Add(ControllerPortAssignments.Count);
         hash.Add(MachineProfiles.Count);
         hash.Add(Machines.Count);
         hash.Add(MachineDisplays.Count);
