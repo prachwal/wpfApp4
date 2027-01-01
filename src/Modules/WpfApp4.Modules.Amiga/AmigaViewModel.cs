@@ -18,7 +18,8 @@ public sealed record AmigaPortDisplayItem(string Label, string Detail, bool IsAv
 public sealed record AmigaChoiceItem<T>(T Value, string Label);
 
 public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorDiskDrives, IEmulatorSerialHost,
-    IEmulatorJoystickController, IEmulatorPrinterController, IEmulatorPrinterNotifications, IPrinterExpansionHost, IEmulatorExpansionController
+    IEmulatorJoystickController, IEmulatorPrinterController, IEmulatorPrinterNotifications, IPrinterExpansionHost, IEmulatorExpansionController,
+    IEmulatorPortsController
 {
     private readonly AmigaEmulatorSession _session;
     private readonly ILocalizationService _localization;
@@ -432,6 +433,10 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
     }
     public IReadOnlyList<AmigaPortDisplayItem> RearPanelPorts => _rearPanelPorts;
     public IReadOnlyList<AmigaPortDisplayItem> ExpansionSlots => _expansionSlots;
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+        [.. _rearPanelPorts.Select((p, i) => new MachinePortDescriptor($"rear-{i}", p.Label, MachinePortKind.Serial, MachinePortGroup.SerialParallel, p.Detail, p.IsAvailable))];
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+        [.. _expansionSlots.Select((s, i) => new MachinePortDescriptor($"slot-{i}", s.Label, MachinePortKind.ExpansionSlot, MachinePortGroup.ExpansionStorage, s.Detail, s.IsAvailable))];
     protected override bool CanStepFrame => _session.HasRom;
     public IReadOnlyList<EmulatorDiskDriveStatus> DiskDrives => _session.DiskDrives;
     public IReadOnlyList<int> ExternalFloppyDriveOptions => [.. Enumerable.Range(0, _session.MaxExternalFloppyDrives + 1)];
