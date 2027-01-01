@@ -42,6 +42,7 @@ public sealed class AtariStEmulatorSession : IRasterMachineSession, IMediaHolder
     private bool _floppyBWritable;
     private MediaFileVersion? _floppyBVersion;
     private AtariStAcsiDiskImage? _acsiDisk;
+    private bool _acsiAutoMounted;
     private string? _acsiPath;
     private bool _acsiWritable;
     private MediaFileVersion? _acsiVersion;
@@ -109,13 +110,17 @@ public sealed class AtariStEmulatorSession : IRasterMachineSession, IMediaHolder
         AtariStProfile? profile = AtariStProfile.All.FirstOrDefault(candidate => candidate.Id.Equals(profileId, StringComparison.OrdinalIgnoreCase));
         if (profile is null) return false;
         lock (_sync) { _profile = profile; _machine = CreateMachine(profile); if (_disk is not null) _machine.Dma.Insert(_disk); if (_floppyB is not null) _machine.Dma.Insert(1, _floppyB); if (_acsiDisk is not null) _machine.Dma.InsertAcsi(_acsiDisk); TotalCycles = 0; BreakpointHit = false; _frameVersion++; }
-        if (profile.HasDefaultAcsiHdd && MountedAcsiDiskPath is null)
+        if (!profile.HasDefaultAcsiHdd && _acsiAutoMounted)
+        {
+            _ = EjectAcsiDisk();
+        }
+        else if (profile.HasDefaultAcsiHdd && MountedAcsiDiskPath is null)
         {
             foreach (string name in DefaultAcsiHddFileNames)
             {
                 if (_findRom(name) is { } path && File.Exists(path))
                 {
-                    _ = InsertAcsiDisk(path);
+                    if (InsertAcsiDisk(path)) _acsiAutoMounted = true;
                     break;
                 }
             }
@@ -389,7 +394,7 @@ public sealed class AtariStEmulatorSession : IRasterMachineSession, IMediaHolder
             string path = _acsiVersion.PathToWrite(originalPath); File.WriteAllBytes(path, _acsiDisk.CopyContents()); _acsiVersion.Wrote(originalPath, path); _acsiVersion = MediaFileVersion.Of(path); _acsiPath = path; _acsiDisk.MarkSaved();
             if (!string.Equals(originalPath, path, StringComparison.Ordinal)) LastError = $"ACSI media changed externally; data saved to '{path}'.";
         }
-        _machine.Dma.EjectAcsi(); _acsiDisk = null; _acsiPath = null; _acsiWritable = false; _acsiVersion = null;
+        _machine.Dma.EjectAcsi(); _acsiDisk = null; _acsiPath = null; _acsiWritable = false; _acsiVersion = null; _acsiAutoMounted = false;
     }
 
     private AtariStMachine CreateMachine(AtariStProfile profile)
