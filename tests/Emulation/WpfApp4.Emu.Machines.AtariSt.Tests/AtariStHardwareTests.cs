@@ -406,6 +406,74 @@ public sealed class AtariStHardwareTests
     }
 
     [Fact]
+    public void DmaSupportsDualFloppiesSelectedViaYmPortA()
+    {
+        var (bus, _, _, _, dma, _) = Create();
+        var pathA = Path.Combine(Path.GetTempPath(), $"atarist-a-{Guid.NewGuid():N}.st");
+        var pathB = Path.Combine(Path.GetTempPath(), $"atarist-b-{Guid.NewGuid():N}.st");
+        try
+        {
+            byte[] contentsA = new byte[80 * 2 * 9 * 512];
+            byte[] contentsB = new byte[80 * 2 * 9 * 512];
+            Array.Fill(contentsA, (byte)0xA5, 0, 512);
+            Array.Fill(contentsB, (byte)0x5B, 0, 512);
+            File.WriteAllBytes(pathA, contentsA);
+            File.WriteAllBytes(pathB, contentsB);
+
+            AtariStDiskImage diskA = AtariStDiskImage.Open(pathA, false);
+            AtariStDiskImage diskB = AtariStDiskImage.Open(pathB, false);
+            dma.Insert(0, diskA);
+            dma.Insert(1, diskB);
+            Assert.Same(diskA, dma.GetDisk(0));
+            Assert.Same(diskB, dma.GetDisk(1));
+
+            // Select Drive B: via YM2149 Port A bit 2 = 0, bit 1 = 1, bit 0 = 1 (side 0) -> 0x03.
+            dma.ApplyPsgPort(0x03);
+            Assert.Equal(1, dma.Fdc.SelectedDrive);
+
+            bus.WriteWordBigEndian(0xFF8606, 0x82, M68kFunctionCode.SupervisorData);
+            bus.WriteWordBigEndian(0xFF8604, 0x0000, M68kFunctionCode.SupervisorData);
+            bus.WriteWordBigEndian(0xFF8606, 0x84, M68kFunctionCode.SupervisorData);
+            bus.WriteWordBigEndian(0xFF8604, 0x0001, M68kFunctionCode.SupervisorData);
+            bus.WriteByte(0xFF8609, 0x00, M68kFunctionCode.SupervisorData);
+            bus.WriteByte(0xFF860B, 0x30, M68kFunctionCode.SupervisorData);
+            bus.WriteByte(0xFF860D, 0x00, M68kFunctionCode.SupervisorData);
+            bus.WriteWordBigEndian(0xFF8606, 0x90, M68kFunctionCode.SupervisorData);
+            bus.WriteWordBigEndian(0xFF8604, 0x0001, M68kFunctionCode.SupervisorData);
+            bus.WriteWordBigEndian(0xFF8606, 0x80, M68kFunctionCode.SupervisorData);
+            bus.WriteWordBigEndian(0xFF8604, 0x0080, M68kFunctionCode.SupervisorData);
+            dma.Advance(140_000);
+            Assert.Equal(0x5B, bus.Ram[0x3000]);
+
+            // Switch to Drive A: via bit 1 = 0, bit 2 = 1 -> 0x05.
+            dma.ApplyPsgPort(0x05);
+            Assert.Equal(0, dma.Fdc.SelectedDrive);
+
+            bus.WriteByte(0xFF8609, 0x00, M68kFunctionCode.SupervisorData);
+            bus.WriteByte(0xFF860B, 0x40, M68kFunctionCode.SupervisorData);
+            bus.WriteByte(0xFF860D, 0x00, M68kFunctionCode.SupervisorData);
+            bus.WriteWordBigEndian(0xFF8606, 0x90, M68kFunctionCode.SupervisorData);
+            bus.WriteWordBigEndian(0xFF8604, 0x0001, M68kFunctionCode.SupervisorData);
+            bus.WriteWordBigEndian(0xFF8606, 0x80, M68kFunctionCode.SupervisorData);
+            bus.WriteWordBigEndian(0xFF8604, 0x0080, M68kFunctionCode.SupervisorData);
+            dma.Advance(140_000);
+            Assert.Equal(0xA5, bus.Ram[0x4000]);
+
+            // Deselect both drives (bits 1 & 2 high -> 0x07).
+            dma.ApplyPsgPort(0x07);
+            Assert.Equal(2, dma.Fdc.SelectedDrive);
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => dma.GetDisk(2));
+            Assert.Throws<ArgumentOutOfRangeException>(() => dma.Eject(-1));
+        }
+        finally
+        {
+            File.Delete(pathA);
+            File.Delete(pathB);
+        }
+    }
+
+    [Fact]
     public void AcsiReadWriteRequestSenseAndIcdReadCapacityUseDmaAndSnapshots()
     {
         byte[] ram = new byte[1024 * 1024];

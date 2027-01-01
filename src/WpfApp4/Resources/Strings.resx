@@ -3449,6 +3449,8 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="AtariSt_EjectDisk" xml:space="preserve"><value>Eject</value></data>
   <data name="AtariSt_DiskBrowseTitle" xml:space="preserve"><value>Insert Atari ST floppy image</value></data>
   <data name="AtariSt_DiskFilter" xml:space="preserve"><value>Atari ST disk images (*.st;*.msa)|*.st;*.msa|All files (*.*)|*.*</value></data>
+  <data name="AtariSt_FloppyBHeader" xml:space="preserve"><value>Floppy disk B: (SF354 / SF314)</value></data>
+  <data name="AtariSt_NoFloppyB" xml:space="preserve"><value>No disk inserted</value></data>
   <data name="AtariSt_AcsiHeader" xml:space="preserve"><value>ACSI hard disk</value></data>
   <data name="AtariSt_NoAcsiDisk" xml:space="preserve"><value>No hard disk image</value></data>
   <data name="AtariSt_AcsiBrowseTitle" xml:space="preserve"><value>Insert Atari ST ACSI hard disk image</value></data>

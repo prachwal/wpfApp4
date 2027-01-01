@@ -18,6 +18,16 @@
                         EjectCommand="{Binding EjectDiskCommand}"
                         InsertButtonText="{Binding Loc[AtariSt_InsertDisk]}"
                         EjectButtonText="{Binding Loc[AtariSt_EjectDisk]}" />
+        <controls:DriveTile Face="Floppy"
+                        Margin="0,12,0,0"
+                        Caption="{Binding Loc[AtariSt_FloppyBHeader]}"
+                        MediaText="{Binding FloppyBDiskName}"
+                        HasMedia="{Binding IsFloppyBInserted}"
+                        ShowWritableCheckBox="False"
+                        InsertCommand="{Binding InsertFloppyBCommand}"
+                        EjectCommand="{Binding EjectFloppyBCommand}"
+                        InsertButtonText="{Binding Loc[AtariSt_InsertDisk]}"
+                        EjectButtonText="{Binding Loc[AtariSt_EjectDisk]}" />
         <controls:DriveTile Face="HardDisk"
                         Margin="0,12,0,0"
                         Caption="{Binding Loc[AtariSt_AcsiHeader]}"

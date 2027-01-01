@@ -41,6 +41,7 @@ public sealed partial class AtariStViewModel : ProfileConfiguredRasterMachineVie
         new("cartridge-floppy", "Cartridge / Floppy", MachinePortKind.Cartridge, MachinePortGroup.ExpansionStorage, "128 KB ROM Cartridge Slot + 3.5\" Floppy")
     ];
     private string? _attemptedDiskPath;
+    private IRelayCommand? _ejectFloppyBCommand;
     public AtariStViewModel(AtariStEmulatorSession session, IUserSettingsService settings, ILocalizationService localization,
         IEnumerable<ISerialPeripheralFactory>? serialDevices = null, IWindowFullscreenService? fullscreenService = null,
         IPrintoutFullScreenService? printoutFullScreenService = null, IGamepadInputService? gamepadInputService = null)
@@ -69,6 +70,8 @@ public sealed partial class AtariStViewModel : ProfileConfiguredRasterMachineVie
     public bool HasRom => _session.HasRom;
     public bool IsDiskInserted => _session.MountedDiskPath is not null;
     public string DiskName => _session.MountedDiskPath is { } path ? Path.GetFileName(path) : Loc.GetString("AtariSt_NoDisk");
+    public bool IsFloppyBInserted => _session.MountedFloppyBDiskPath is not null;
+    public string FloppyBDiskName => _session.MountedFloppyBDiskPath is { } path ? Path.GetFileName(path) : Loc.GetString("AtariSt_NoFloppyB");
     public bool IsAcsiDiskInserted => _session.MountedAcsiDiskPath is not null;
     public string AcsiDiskName => _session.MountedAcsiDiskPath is { } path ? Path.GetFileName(path) : Loc.GetString("AtariSt_NoAcsiDisk");
     public string? MediaError => _session.LastError == MediaInUseException.MessageKey && _attemptedDiskPath is { } path
@@ -108,6 +111,8 @@ public sealed partial class AtariStViewModel : ProfileConfiguredRasterMachineVie
     {
         OnPropertyChanged(nameof(IsDiskInserted));
         OnPropertyChanged(nameof(DiskName));
+        OnPropertyChanged(nameof(IsFloppyBInserted));
+        OnPropertyChanged(nameof(FloppyBDiskName));
         OnPropertyChanged(nameof(IsAcsiDiskInserted));
         OnPropertyChanged(nameof(AcsiDiskName));
         OnPropertyChanged(nameof(MediaError));
@@ -155,6 +160,36 @@ public sealed partial class AtariStViewModel : ProfileConfiguredRasterMachineVie
 
     [RelayCommand]
     private void EjectDisk() => EjectDisk(0);
+
+    public bool InsertFloppyB(string filePath)
+    {
+        _attemptedDiskPath = filePath;
+        bool result = _session.InsertFloppyB(filePath);
+        NotifyMediaProperties();
+        return result;
+    }
+
+    public bool EjectFloppyB()
+    {
+        _attemptedDiskPath = null;
+        bool result = _session.EjectFloppyB();
+        NotifyMediaProperties();
+        return result;
+    }
+
+    [RelayCommand]
+    private void InsertFloppyB()
+    {
+        OpenFileDialog dialog = new()
+        {
+            Title = _localization.GetString("AtariSt_DiskBrowseTitle"),
+            Filter = _localization.GetString("AtariSt_DiskFilter"),
+            CheckFileExists = true
+        };
+        if (FileDialogs.Show(dialog)) _ = InsertFloppyB(dialog.FileName);
+    }
+
+    public IRelayCommand EjectFloppyBCommand => _ejectFloppyBCommand ??= new RelayCommand(() => _ = EjectFloppyB());
 
     [RelayCommand]
     private void InsertAcsiDisk()

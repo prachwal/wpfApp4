@@ -404,6 +404,45 @@ public sealed class AtariStSessionTests
         }
     }
 
+    [Fact]
+    public void FloppyBInsertAndEjectUpdateSessionAndViewModelState()
+    {
+        string pathA = Path.Combine(Path.GetTempPath(), $"atarist-fa-{Guid.NewGuid():N}.st");
+        string pathB = Path.Combine(Path.GetTempPath(), $"atarist-fb-{Guid.NewGuid():N}.st");
+        File.WriteAllBytes(pathA, new byte[80 * 2 * 9 * 512]);
+        File.WriteAllBytes(pathB, new byte[80 * 2 * 9 * 512]);
+        try
+        {
+            StubLocalization localization = new();
+            using AtariStEmulatorSession session = new(localization, _ => null);
+            using AtariStViewModel vm = new(session, new StubUserSettingsService(), localization);
+
+            Assert.False(vm.IsFloppyBInserted);
+            Assert.Equal("AtariSt_NoFloppyB", vm.FloppyBDiskName);
+
+            Assert.True(vm.InsertDisk(pathA));
+            Assert.True(vm.InsertFloppyB(pathB));
+            Assert.True(vm.IsDiskInserted);
+            Assert.True(vm.IsFloppyBInserted);
+            Assert.Equal(Path.GetFileName(pathB), vm.FloppyBDiskName);
+            Assert.Equal(Path.GetFullPath(pathB), session.MountedFloppyBDiskPath);
+            Assert.Contains(session.MediaInUse, m => m.Slot == "disk-1" && m.Path == Path.GetFullPath(pathB));
+
+            byte[] saved = session.SaveState();
+            Assert.True(vm.EjectFloppyB());
+            Assert.False(vm.IsFloppyBInserted);
+            Assert.Equal("AtariSt_NoFloppyB", vm.FloppyBDiskName);
+
+            session.LoadState(saved);
+            Assert.Equal(Path.GetFullPath(pathB), session.MountedFloppyBDiskPath);
+        }
+        finally
+        {
+            File.Delete(pathA);
+            File.Delete(pathB);
+        }
+    }
+
     private sealed class FakeGamepad : IGamepadInputService
     {
         public Dictionary<int, GamepadState> StatesBySlot { get; } = [];

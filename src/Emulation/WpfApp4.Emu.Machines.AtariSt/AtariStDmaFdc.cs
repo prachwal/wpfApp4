@@ -19,6 +19,7 @@ public sealed class AtariStDmaFdc : IDevice
     private int _sectorByteCount;
     private bool _dmaError;
     private Mfp68901? _mfp;
+    private readonly AtariStDiskImage?[] _disks = new AtariStDiskImage?[2];
     private readonly byte[] _acsiCommand = new byte[13];
     private int _acsiCommandLength;
     private int _acsiExpectedLength;
@@ -33,6 +34,7 @@ public sealed class AtariStDmaFdc : IDevice
     public uint DmaAddress => _address;
     public byte SectorCount => _sectorCount;
     public bool Error => _dmaError;
+    public AtariStDiskImage? Disk => _disks[0];
     public AtariStAcsiDiskImage? AcsiDisk => _acsiDisk;
     public AtariStDmaSnapshot CaptureState() => new(_mode, _address, _sectorCount, _sectorByteCount, _dmaError, _fdc.CaptureState(),
         new AtariStAcsiSnapshot((byte[])_acsiCommand.Clone(), _acsiCommandLength, _acsiExpectedLength, _acsiStatus, _acsiInterruptPending, _acsiSenseKey, _acsiSenseCode));
@@ -63,8 +65,25 @@ public sealed class AtariStDmaFdc : IDevice
 
     public void AttachRam(Func<uint, byte> read, Action<uint, byte> write) { _readRam = read; _writeRam = write; }
     public void AttachMfp(Mfp68901 mfp) => _mfp = mfp;
-    public void Insert(AtariStDiskImage image) => _fdc.Insert(0, image);
-    public void Eject() => _fdc.Eject(0);
+    public void Insert(AtariStDiskImage image) => Insert(0, image);
+    public void Insert(int driveIndex, AtariStDiskImage image)
+    {
+        if (driveIndex is < 0 or > 1) throw new ArgumentOutOfRangeException(nameof(driveIndex));
+        ArgumentNullException.ThrowIfNull(image);
+        _disks[driveIndex] = image;
+        _fdc.Insert(driveIndex, image);
+    }
+    public void Eject() => Eject(0);
+    public void Eject(int driveIndex)
+    {
+        if (driveIndex is < 0 or > 1) throw new ArgumentOutOfRangeException(nameof(driveIndex));
+        _disks[driveIndex] = null;
+        _fdc.Eject(driveIndex);
+    }
+    public AtariStDiskImage? GetDisk(int driveIndex) =>
+        driveIndex is 0 or 1 ? _disks[driveIndex] : throw new ArgumentOutOfRangeException(nameof(driveIndex));
+    public void InsertFloppyB(AtariStDiskImage image) => _fdc.Insert(1, image);
+    public void EjectFloppyB() => _fdc.Eject(1);
     public void InsertAcsi(AtariStAcsiDiskImage image) => _acsiDisk = image ?? throw new ArgumentNullException(nameof(image));
     public AtariStAcsiDiskImage? EjectAcsi() { AtariStAcsiDiskImage? image = _acsiDisk; _acsiDisk = null; return image; }
     public byte ReadByte(uint address) => address switch
@@ -118,6 +137,7 @@ public sealed class AtariStDmaFdc : IDevice
         _fdc.SelectedSide = (value & 1) ^ 1;
         if ((value & 2) == 0) _fdc.SelectedDrive = 0;
         else if ((value & 4) == 0) _fdc.SelectedDrive = 1;
+        else _fdc.SelectedDrive = 2;
     }
 
     private void WriteFdc(byte value)

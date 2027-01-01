@@ -13,7 +13,8 @@ namespace WpfApp4.Modules.AtariSt.Services;
 
 public sealed record AtariStSaveState(int Version, string ProfileId, long TotalCycles, AtariStMachineSnapshot Machine,
     string? DiskPath, bool DiskWritable, string? DiskExtension, byte[]? DiskContents, string? AcsiPath = null, bool AcsiWritable = false,
-    byte[]? AcsiContents = null, bool AcsiDirty = false);
+    byte[]? AcsiContents = null, bool AcsiDirty = false,
+    string? FloppyBPath = null, bool FloppyBWritable = false, string? FloppyBExtension = null, byte[]? FloppyBContents = null);
 
 public sealed class AtariStEmulatorSession : IRasterMachineSession, IMediaHolder, IWavRecordingSession, IEmulatorPrinterNotifications, IDisposable
 {
@@ -35,6 +36,11 @@ public sealed class AtariStEmulatorSession : IRasterMachineSession, IMediaHolder
     private string? _diskExtension;
     private bool _diskWritable;
     private MediaFileVersion? _diskVersion;
+    private AtariStDiskImage? _floppyB;
+    private string? _floppyBPath;
+    private string? _floppyBExtension;
+    private bool _floppyBWritable;
+    private MediaFileVersion? _floppyBVersion;
     private AtariStAcsiDiskImage? _acsiDisk;
     private string? _acsiPath;
     private bool _acsiWritable;
@@ -89,20 +95,21 @@ public sealed class AtariStEmulatorSession : IRasterMachineSession, IMediaHolder
     public bool IsRecordingWav => _wavRecorder.IsRecording;
     public int AudioSampleRate => _machine.Bus.SampleRate;
     public string? MountedDiskPath => _diskPath;
+    public string? MountedFloppyBDiskPath => _floppyBPath;
     public string? MountedAcsiDiskPath => _acsiPath;
     public IReadOnlyList<MediaUse> MediaInUse
     {
-        get { lock (_sync) { List<MediaUse> media = []; if (_diskPath is not null) media.Add(new("disk-0", _diskPath, _diskWritable)); if (_acsiPath is not null) media.Add(new("acsi-0", _acsiPath, _acsiWritable)); return media; } }
+        get { lock (_sync) { List<MediaUse> media = []; if (_diskPath is not null) media.Add(new("disk-0", _diskPath, _diskWritable)); if (_floppyBPath is not null) media.Add(new("disk-1", _floppyBPath, _floppyBWritable)); if (_acsiPath is not null) media.Add(new("acsi-0", _acsiPath, _acsiWritable)); return media; } }
     }
 
     public bool SelectProfile(string profileId)
     {
         AtariStProfile? profile = AtariStProfile.All.FirstOrDefault(candidate => candidate.Id.Equals(profileId, StringComparison.OrdinalIgnoreCase));
         if (profile is null) return false;
-        lock (_sync) { _profile = profile; _machine = CreateMachine(profile); if (_disk is not null) _machine.Dma.Insert(_disk); if (_acsiDisk is not null) _machine.Dma.InsertAcsi(_acsiDisk); TotalCycles = 0; BreakpointHit = false; _frameVersion++; }
+        lock (_sync) { _profile = profile; _machine = CreateMachine(profile); if (_disk is not null) _machine.Dma.Insert(_disk); if (_floppyB is not null) _machine.Dma.Insert(1, _floppyB); if (_acsiDisk is not null) _machine.Dma.InsertAcsi(_acsiDisk); TotalCycles = 0; BreakpointHit = false; _frameVersion++; }
         return true;
     }
-    public void PowerCycle() { lock (_sync) { _machine = CreateMachine(_profile); if (_disk is not null) _machine.Dma.Insert(_disk); if (_acsiDisk is not null) _machine.Dma.InsertAcsi(_acsiDisk); TotalCycles = 0; BreakpointHit = false; _frameVersion++; } }
+    public void PowerCycle() { lock (_sync) { _machine = CreateMachine(_profile); if (_disk is not null) _machine.Dma.Insert(_disk); if (_floppyB is not null) _machine.Dma.Insert(1, _floppyB); if (_acsiDisk is not null) _machine.Dma.InsertAcsi(_acsiDisk); TotalCycles = 0; BreakpointHit = false; _frameVersion++; } }
     public void Reset() { lock (_sync) { _machine.Reset(); TotalCycles = 0; BreakpointHit = false; _frameVersion++; } }
 
     public bool StepFrame()
@@ -193,8 +200,9 @@ public sealed class AtariStEmulatorSession : IRasterMachineSession, IMediaHolder
         lock (_sync)
         {
             byte[]? image = _disk?.Export(_diskExtension ?? ".st");
+            byte[]? floppyBImage = _floppyB?.Export(_floppyBExtension ?? ".st");
             byte[]? acsiImage = _acsiDisk?.CopyContents();
-            byte[] state = JsonSerializer.SerializeToUtf8Bytes(new AtariStSaveState(SaveStateVersion, _profile.Id, TotalCycles, _machine.Capture(), _diskPath, _diskWritable, _diskExtension, image, _acsiPath, _acsiWritable, acsiImage, _acsiDisk?.Dirty ?? false));
+            byte[] state = JsonSerializer.SerializeToUtf8Bytes(new AtariStSaveState(SaveStateVersion, _profile.Id, TotalCycles, _machine.Capture(), _diskPath, _diskWritable, _diskExtension, image, _acsiPath, _acsiWritable, acsiImage, _acsiDisk?.Dirty ?? false, _floppyBPath, _floppyBWritable, _floppyBExtension, floppyBImage));
             if (state.Length > MaxStateBytes) throw new InvalidOperationException("Atari ST save state exceeds the 16 MiB limit.");
             return state;
         }
@@ -205,26 +213,32 @@ public sealed class AtariStEmulatorSession : IRasterMachineSession, IMediaHolder
         if (data.Length > MaxStateBytes) throw new InvalidDataException("Atari ST save state is too large.");
         AtariStSaveState? state = JsonSerializer.Deserialize<AtariStSaveState>(data);
         AtariStProfile? profile = state is null ? null : AtariStProfile.All.FirstOrDefault(candidate => candidate.Id == state.ProfileId);
-        if (state is not { Version: SaveStateVersion, Machine: not null } || profile is null || state.TotalCycles < 0 || (state.DiskPath is null) != (state.DiskContents is null) || (state.AcsiPath is null) != (state.AcsiContents is null))
+        if (state is not { Version: SaveStateVersion, Machine: not null } || profile is null || state.TotalCycles < 0 || (state.DiskPath is null) != (state.DiskContents is null) || (state.AcsiPath is null) != (state.AcsiContents is null) || (state.FloppyBPath is null) != (state.FloppyBContents is null))
             throw new InvalidDataException("Not an Atari ST save state.");
         AtariStMachine machine = CreateMachine(profile); machine.Restore(state.Machine);
         AtariStDiskImage? disk = state.DiskContents is null ? null : AtariStDiskImage.Open(state.DiskContents, state.DiskExtension ?? ".st", state.DiskWritable);
+        AtariStDiskImage? floppyB = state.FloppyBContents is null ? null : AtariStDiskImage.Open(state.FloppyBContents, state.FloppyBExtension ?? ".st", state.FloppyBWritable);
         AtariStAcsiDiskImage? acsi = state.AcsiContents is null ? null : AtariStAcsiDiskImage.Parse(state.AcsiContents, state.AcsiWritable);
         acsi?.RestoreDirty(state.AcsiDirty);
         lock (MediaLocks.Sync)
         lock (_sync)
         {
             if (state.DiskPath is not null) MediaLocks.Claim(this, "disk-0", state.DiskPath, state.DiskWritable);
+            if (state.FloppyBPath is not null) MediaLocks.Claim(this, "disk-1", state.FloppyBPath, state.FloppyBWritable);
             if (state.AcsiPath is not null) MediaLocks.Claim(this, "acsi-0", state.AcsiPath, state.AcsiWritable);
             EjectDiskUnsafe();
+            EjectFloppyBUnsafe();
             EjectAcsiUnsafe();
             if (state.DiskPath is not null)
             {
                 machine.Dma.Insert(disk!);
             }
+            if (state.FloppyBPath is not null) machine.Dma.Insert(1, floppyB!);
             if (acsi is not null) machine.Dma.InsertAcsi(acsi);
             _profile = profile; _machine = machine; _disk = disk; _diskPath = state.DiskPath; _diskExtension = state.DiskExtension;
             _diskWritable = state.DiskWritable; _diskVersion = _diskPath is not null && _diskWritable ? MediaFileVersion.Of(_diskPath) : null;
+            _floppyB = floppyB; _floppyBPath = state.FloppyBPath; _floppyBExtension = state.FloppyBExtension;
+            _floppyBWritable = state.FloppyBWritable; _floppyBVersion = _floppyBPath is not null && _floppyBWritable ? MediaFileVersion.Of(_floppyBPath) : null;
             _acsiDisk = acsi; _acsiPath = state.AcsiPath; _acsiWritable = state.AcsiWritable; _acsiVersion = _acsiPath is not null && _acsiWritable ? (state.AcsiDirty ? MediaFileVersion.Unseen() : MediaFileVersion.Of(_acsiPath)) : null;
             TotalCycles = state.TotalCycles; BreakpointHit = false; _frameVersion++;
         }
@@ -296,7 +310,11 @@ public sealed class AtariStEmulatorSession : IRasterMachineSession, IMediaHolder
     /// <summary>Pixels of the 640x400 picture per mouse count in the current shifter resolution.</summary>
     public (int X, int Y) MousePixelScale { get { lock (_sync) return PixelsPerMouseCount(_machine.Shifter.Resolution); } }
     internal static (int X, int Y) PixelsPerMouseCount(int resolution) => resolution switch { 0 => (2, 2), 1 => (1, 2), _ => (1, 1) };
-    public bool InsertDisk(string path)
+    public bool InsertDisk(string path) => InsertFloppySlot(0, path, ref _disk, ref _diskPath, ref _diskExtension, ref _diskWritable, ref _diskVersion);
+    public bool EjectDisk() { lock (MediaLocks.Sync) lock (_sync) { try { EjectDiskUnsafe(); LastError = null; return true; } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { LastError = exception.Message; return false; } } }
+    public bool InsertFloppyB(string path) => InsertFloppySlot(1, path, ref _floppyB, ref _floppyBPath, ref _floppyBExtension, ref _floppyBWritable, ref _floppyBVersion);
+    public bool EjectFloppyB() { lock (MediaLocks.Sync) lock (_sync) { try { EjectFloppyBUnsafe(); LastError = null; return true; } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { LastError = exception.Message; return false; } } }
+    private bool InsertFloppySlot(int driveIndex, string path, ref AtariStDiskImage? diskSlot, ref string? pathSlot, ref string? extSlot, ref bool writableSlot, ref MediaFileVersion? versionSlot)
     {
         if (string.IsNullOrWhiteSpace(path)) return false;
         lock (MediaLocks.Sync)
@@ -305,11 +323,12 @@ public sealed class AtariStEmulatorSession : IRasterMachineSession, IMediaHolder
             try
             {
                 bool writable = !new FileInfo(path).IsReadOnly;
-                MediaLocks.Claim(this, "disk-0", path, writable);
+                MediaLocks.Claim(this, $"disk-{driveIndex}", path, writable);
                 AtariStDiskImage disk = AtariStDiskImage.Open(path, writable);
-                EjectDiskUnsafe();
-                _machine.Dma.Insert(disk); _disk = disk; _diskPath = Path.GetFullPath(path); _diskExtension = Path.GetExtension(path); _diskWritable = writable;
-                _diskVersion = writable ? MediaFileVersion.Of(path) : null; LastError = null; return true;
+                EjectFloppySlotUnsafe(driveIndex, ref diskSlot, ref pathSlot, ref extSlot, ref writableSlot, ref versionSlot);
+                _machine.Dma.Insert(driveIndex, disk);
+                diskSlot = disk; pathSlot = Path.GetFullPath(path); extSlot = Path.GetExtension(path); writableSlot = writable;
+                versionSlot = writable ? MediaFileVersion.Of(path) : null; LastError = null; return true;
             }
             catch (MediaInUseException)
             { LastError = MediaInUseException.MessageKey; return false; }
@@ -317,7 +336,6 @@ public sealed class AtariStEmulatorSession : IRasterMachineSession, IMediaHolder
             { LastError = exception.Message; return false; }
         }
     }
-    public bool EjectDisk() { lock (MediaLocks.Sync) lock (_sync) { try { EjectDiskUnsafe(); LastError = null; return true; } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { LastError = exception.Message; return false; } } }
     public bool InsertAcsiDisk(string path)
     {
         if (string.IsNullOrWhiteSpace(path)) return false;
@@ -336,15 +354,18 @@ public sealed class AtariStEmulatorSession : IRasterMachineSession, IMediaHolder
         }
     }
     public bool EjectAcsiDisk() { lock (MediaLocks.Sync) lock (_sync) { try { LastError = null; EjectAcsiUnsafe(); return true; } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { LastError = exception.Message; return false; } } }
-    public void Dispose() { SerialSocket.Serve((ISerialMachinePort?)null); _serialPort.Dispose(); _printerHost.Changed -= OnPrinterHostChanged; _printerHost.Dispose(); lock (MediaLocks.Sync) lock (_sync) { try { EjectDiskUnsafe(); EjectAcsiUnsafe(); } finally { MediaLocks.Unregister(this); _wavRecorder.Dispose(); } } }
+    public void Dispose() { SerialSocket.Serve((ISerialMachinePort?)null); _serialPort.Dispose(); _printerHost.Changed -= OnPrinterHostChanged; _printerHost.Dispose(); lock (MediaLocks.Sync) lock (_sync) { try { EjectDiskUnsafe(); EjectFloppyBUnsafe(); EjectAcsiUnsafe(); } finally { MediaLocks.Unregister(this); _wavRecorder.Dispose(); } } }
 
-    private void EjectDiskUnsafe()
+    private void EjectDiskUnsafe() => EjectFloppySlotUnsafe(0, ref _disk, ref _diskPath, ref _diskExtension, ref _diskWritable, ref _diskVersion);
+    private void EjectFloppyBUnsafe() => EjectFloppySlotUnsafe(1, ref _floppyB, ref _floppyBPath, ref _floppyBExtension, ref _floppyBWritable, ref _floppyBVersion);
+
+    private void EjectFloppySlotUnsafe(int driveIndex, ref AtariStDiskImage? diskSlot, ref string? pathSlot, ref string? extSlot, ref bool writableSlot, ref MediaFileVersion? versionSlot)
     {
-        if (_disk is { Dirty: true, IsWritable: true } && _diskPath is not null && _diskVersion is not null)
+        if (diskSlot is { Dirty: true, IsWritable: true } && pathSlot is not null && versionSlot is not null)
         {
-            string path = _diskVersion.PathToWrite(_diskPath); File.WriteAllBytes(path, _disk.Export(_diskExtension ?? ".st")); _diskVersion.Wrote(_diskPath, path); _diskVersion = MediaFileVersion.Of(path); _diskPath = path; _disk.MarkSaved();
+            string path = versionSlot.PathToWrite(pathSlot); File.WriteAllBytes(path, diskSlot.Export(extSlot ?? ".st")); versionSlot.Wrote(pathSlot, path); versionSlot = MediaFileVersion.Of(path); pathSlot = path; diskSlot.MarkSaved();
         }
-        _machine.Dma.Eject(); _disk = null; _diskPath = null; _diskExtension = null; _diskWritable = false; _diskVersion = null;
+        _machine.Dma.Eject(driveIndex); diskSlot = null; pathSlot = null; extSlot = null; writableSlot = false; versionSlot = null;
     }
 
     private void EjectAcsiUnsafe()
