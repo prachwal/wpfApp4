@@ -211,4 +211,23 @@ public sealed class NesBusTests
         Assert.Equal(1, bus.Read(0x4016) & 1); // A
         Assert.Equal(1, bus.Read(0x4016) & 1); // B
     }
+
+    private sealed class ExpansionAudioMapper(float sample) : INesMapper
+    {
+        public bool CpuRead(ushort address, out byte value) { value = 0; return false; }
+        public void CpuWrite(ushort address, byte value) { }
+        public byte PpuRead(ushort address) => 0;
+        public void PpuWrite(ushort address, byte value) { }
+        public float ExpansionAudio() => sample;
+        public byte[]? BatteryRam => null;
+        public byte[] CaptureState() => [];
+        public void RestoreState(byte[] state) { }
+    }
+
+    [Fact]
+    public void Apu_Output_Mixes_Mapper_ExpansionAudio()
+    {
+        var bus = new NesBus(NesProfile.All[0], new ExpansionAudioMapper(0.25f));
+        Assert.Equal(0.25f, bus.Apu.Output(), precision: 5);
+    }
 }

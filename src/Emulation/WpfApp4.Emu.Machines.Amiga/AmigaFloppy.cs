@@ -44,6 +44,7 @@ public sealed class AmigaFloppy
     private byte[]? _activeWeakMask;
     private byte[] _chipRam = [];
     private byte _control = 0xFF, _pins = 0xFF, _lengthWrites;
+    private int _connectedDrives = DriveCount;
     private int _selected = -1, _cachedDrive = -1, _cachedTrack = -1, _position, _trackWords = AmigaMfm.TrackWords;
     private int _writeStart, _writeDrive = -1, _writeMediumId = -1, _writeTrack;
     private ulong _writeHash;
@@ -53,7 +54,26 @@ public sealed class AmigaFloppy
     private ushort _length, _sync, _lastWord;
 
     /// <summary>Number of drives physically connected (1..4); drives at or above this index behave as absent.</summary>
-    public int ConnectedDrives { get; set; } = DriveCount;
+    public int ConnectedDrives
+    {
+        get => _connectedDrives;
+        set
+        {
+            int clamped = Math.Clamp(value, 1, DriveCount);
+            if (_connectedDrives == clamped) return;
+            _connectedDrives = clamped;
+            for (int drive = clamped; drive < DriveCount; drive++)
+            {
+                _motor[drive] = false;
+            }
+            if (_selected >= clamped)
+            {
+                _selected = -1;
+                _spinning = false;
+            }
+            RecomputePins();
+        }
+    }
     /// <summary>The CIA-A PRA status pins (bits 5-2, 1 = high) of the selected drive; all high with no drive selected.</summary>
     public byte CiaAPins => _pins;
     internal bool DmaActive => _armed;

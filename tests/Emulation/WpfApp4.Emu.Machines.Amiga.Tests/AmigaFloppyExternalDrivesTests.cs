@@ -83,4 +83,23 @@ public sealed class AmigaFloppyExternalDrivesTests
             floppy.SetDriveControl(0xFF);
         }
     }
+
+    [Fact]
+    public void HotUnpluggingSelectedExternalDriveStopsMotorAndResetsPins()
+    {
+        AmigaFloppy floppy = new();
+        byte[] adf = new byte[AmigaFloppy.ImageBytes];
+        floppy.Insert(1, adf, writeProtected: true);
+
+        // Select DF1 with motor on (/SEL1 = bit 4 low, /MTR = bit 7 low).
+        floppy.SetDriveControl(unchecked((byte)(0xFF & ~0x10 & ~0x80)));
+        Assert.True(floppy.IsMotorOn(1));
+        Assert.Equal(0, floppy.CiaAPins & 0x20); // /RDY low
+
+        // Hot-unplug DF1-DF3 while DF1 is selected and spinning.
+        floppy.ConnectedDrives = 1;
+        Assert.False(floppy.IsMotorOn(1));
+        Assert.False(floppy.HasDisk(1));
+        Assert.Equal(0xFF, floppy.CiaAPins);
+    }
 }

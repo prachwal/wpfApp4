@@ -111,4 +111,38 @@ public sealed class Atari5200MachineTests
         Assert.Equal(0x5A, bus.Read(0x0123));
         Assert.Equal(expectedPc, built.Machine.Cpu.ProgramCounter);
     }
+
+    [Fact]
+    public void AllFourControllerPorts_MapToPokeyPotsAndGtiaTriggers()
+    {
+        var built = Atari5200Machine.Create();
+        var bus = (Atari5200Bus)built.Devices["bus"];
+
+        Assert.Equal(4, bus.JoystickPorts);
+        Assert.Throws<ArgumentOutOfRangeException>(() => bus.SetJoystick(0, JoystickButtons.Fire));
+        Assert.Throws<ArgumentOutOfRangeException>(() => bus.SetJoystick(5, JoystickButtons.Fire));
+
+        bus.Write(0xE80F, 0x03);
+        bus.SetJoystick(1, JoystickButtons.Left | JoystickButtons.Fire);
+        bus.SetJoystick(2, JoystickButtons.Right | JoystickButtons.Up);
+        bus.SetJoystick(3, JoystickButtons.Down | JoystickButtons.Fire);
+        bus.SetJoystick(4, JoystickButtons.Right | JoystickButtons.Down);
+
+        bus.Write(0xE80B, 0x00); // POTGO
+        bus.Advance(Atari5200Bus.CyclesPerLine * 240);
+
+        Assert.Equal(16, bus.Read(0xE800));
+        Assert.Equal(114, bus.Read(0xE801));
+        Assert.Equal(228, bus.Read(0xE802));
+        Assert.Equal(16, bus.Read(0xE803));
+        Assert.Equal(114, bus.Read(0xE804));
+        Assert.Equal(228, bus.Read(0xE805));
+        Assert.Equal(228, bus.Read(0xE806));
+        Assert.Equal(228, bus.Read(0xE807));
+
+        Assert.Equal(0x00, bus.Read(0xC010));
+        Assert.Equal(0x01, bus.Read(0xC011));
+        Assert.Equal(0x00, bus.Read(0xC012));
+        Assert.Equal(0x01, bus.Read(0xC013));
+    }
 }
