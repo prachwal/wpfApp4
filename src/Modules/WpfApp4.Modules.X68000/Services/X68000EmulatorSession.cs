@@ -32,6 +32,7 @@ public sealed partial class X68000EmulatorSession : IRasterMachineSession, IEmul
     private long _totalCycles;
     private long _frameVersion;
     private readonly X68000SccSerialPort _serialPort = new();
+    private readonly GamepadButtons[] _remoteButtons = new GamepadButtons[2];
 
     public X68000EmulatorSession(ILocalizationService localization) : this(localization, FindLocalRom) { }
     internal X68000EmulatorSession(ILocalizationService localization, Func<string, string?> findRom)
@@ -71,10 +72,20 @@ public sealed partial class X68000EmulatorSession : IRasterMachineSession, IEmul
     public SerialSocket SerialSocket { get; } = new();
     public IReadOnlyList<int> JoystickPorts { get; } = [1, 2];
     internal Func<GamepadButtons>? HostGamepad { get; set; }
+    internal Func<int, GamepadButtons>? HostGamepadForPort { get; set; }
     public bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire)
     {
         if (port is not (1 or 2)) return false;
-        lock (_sync) _machine.Bus.SetJoystick(port - 1, up, down, left, right, fire);
+        GamepadButtons buttons = (up ? GamepadButtons.DPadUp : GamepadButtons.None)
+            | (down ? GamepadButtons.DPadDown : GamepadButtons.None)
+            | (left ? GamepadButtons.DPadLeft : GamepadButtons.None)
+            | (right ? GamepadButtons.DPadRight : GamepadButtons.None)
+            | (fire ? GamepadButtons.A : GamepadButtons.None);
+        lock (_sync)
+        {
+            _remoteButtons[port - 1] = buttons;
+            _machine.Bus.SetJoystick(port - 1, up, down, left, right, fire);
+        }
         return true;
     }
     public string? FormatRegisters(IReadOnlyList<CpuRegisterSnapshot> registers) =>
@@ -92,13 +103,15 @@ public sealed partial class X68000EmulatorSession : IRasterMachineSession, IEmul
             ServeSerialUnsafe();
             if (!_hasIplRom) return false;
             BreakpointHit = false;
-            GamepadButtons gamepadButtons = HostGamepad?.Invoke() ?? GamepadButtons.None;
-            _machine.Bus.SetJoystick(0,
-                (gamepadButtons & GamepadButtons.DPadUp) != 0,
-                (gamepadButtons & GamepadButtons.DPadDown) != 0,
-                (gamepadButtons & GamepadButtons.DPadLeft) != 0,
-                (gamepadButtons & GamepadButtons.DPadRight) != 0,
-                (gamepadButtons & GamepadButtons.A) != 0);
+            if (HostGamepadForPort is { } perPort)
+            {
+                ApplyBusJoystick(0, _remoteButtons[0] | perPort(1));
+                ApplyBusJoystick(1, _remoteButtons[1] | perPort(2));
+            }
+            else if (HostGamepad is not null)
+            {
+                ApplyBusJoystick(0, _remoteButtons[0] | HostGamepad());
+            }
             if (_breakpoints.Count == 0) _totalCycles += _machine.AdvanceFrame();
             else
             {
@@ -117,6 +130,14 @@ public sealed partial class X68000EmulatorSession : IRasterMachineSession, IEmul
             return BreakpointHit;
         }
     }
+
+    private void ApplyBusJoystick(int portIndex, GamepadButtons buttons) => _machine.Bus.SetJoystick(
+        portIndex,
+        (buttons & GamepadButtons.DPadUp) != 0,
+        (buttons & GamepadButtons.DPadDown) != 0,
+        (buttons & GamepadButtons.DPadLeft) != 0,
+        (buttons & GamepadButtons.DPadRight) != 0,
+        (buttons & GamepadButtons.A) != 0);
     public void StepInstruction() { lock (_sync) { ServeSerialUnsafe(); if (!_hasIplRom) return; _totalCycles += _machine.Machine.RunInstruction(); _frameVersion++; } }
     public bool TypeText(string text) { lock (_sync) return _machine.Bus.TypeText(text); }
     public string ReadScreenText() => string.Empty;

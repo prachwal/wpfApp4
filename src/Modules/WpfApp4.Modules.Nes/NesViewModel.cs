@@ -26,7 +26,7 @@ public sealed partial class NesViewModel : ProfileConfiguredRasterMachineViewMod
         _settings = settings;
         if (gamepadInputService is not null)
         {
-            _session.HostGamepad = () => ReadGamepad(gamepadInputService, _settings.Current);
+            _session.HostGamepadForPort = port => ReadGamepadPort(gamepadInputService, _settings.Current, port);
         }
 
         _audioPlayer = new WinMmPcmPlayer(session.ReadAudioSamples, session.AudioSampleRate, "NES-Audio");
@@ -141,73 +141,40 @@ public sealed partial class NesViewModel : ProfileConfiguredRasterMachineViewMod
         _ => 0
     };
 
-    private static NesButton ReadGamepad(IGamepadInputService gamepad, UserSettings settings)
+    private static NesButton ReadGamepadPort(IGamepadInputService gamepad, UserSettings settings, int port)
     {
-        double deadzone = Math.Clamp(settings.ControllerDeadzonePercent, 0, 50) / 100.0;
-        GamepadState state = gamepad.GetState(settings.ControllerSlotIndex, deadzone);
-        return MapGamepad(settings, state);
+        GamepadPortAssignment assignment = GamepadBindingEvaluator.ResolveAssignment(
+            settings, port, fallbackPort: 1, machineKey: NesModule.ModuleId);
+        GamepadState state = GamepadBindingEvaluator.GetStateForPort(
+            gamepad, settings, port, fallbackPort: 1, machineKey: NesModule.ModuleId);
+        IReadOnlyDictionary<string, string>? mappings = GamepadBindingEvaluator.ResolveMappings(settings, assignment, "nes");
+        return MapGamepad(mappings, state);
     }
 
     internal static NesButton MapGamepad(UserSettings settings, GamepadState state)
+    {
+        IReadOnlyDictionary<string, string>? mappings = GamepadBindingEvaluator.ResolveMappings(
+            settings, new GamepadPortAssignment(1, settings.ControllerSlotIndex), "nes");
+        return MapGamepad(mappings, state);
+    }
+
+    private static NesButton MapGamepad(IReadOnlyDictionary<string, string>? mappings, GamepadState state)
     {
         if (!state.IsConnected)
         {
             return NesButton.None;
         }
 
-        IReadOnlyDictionary<string, string>? mappings = settings.ControllerTargetMappings.GetValueOrDefault("nes");
-        if (mappings is null && settings.ControllerTargetProfileId.Equals("nes", StringComparison.OrdinalIgnoreCase))
-        {
-            mappings = settings.ControllerMappings;
-        }
-
         NesButton buttons = NesButton.None;
-        if (IsMappedInputPressed(mappings, "A", "A", state)) buttons |= NesButton.A;
-        if (IsMappedInputPressed(mappings, "B", "B", state)) buttons |= NesButton.B;
-        if (IsMappedInputPressed(mappings, "Select", "Back", state)) buttons |= NesButton.Select;
-        if (IsMappedInputPressed(mappings, "Start", "Start", state)) buttons |= NesButton.Start;
-        if (IsMappedInputPressed(mappings, "Up", "DPadUp", state)) buttons |= NesButton.Up;
-        if (IsMappedInputPressed(mappings, "Down", "DPadDown", state)) buttons |= NesButton.Down;
-        if (IsMappedInputPressed(mappings, "Left", "DPadLeft", state)) buttons |= NesButton.Left;
-        if (IsMappedInputPressed(mappings, "Right", "DPadRight", state)) buttons |= NesButton.Right;
+        if (GamepadBindingEvaluator.IsActionPressed(mappings, "A", "A", state, threshold: 0.5)) buttons |= NesButton.A;
+        if (GamepadBindingEvaluator.IsActionPressed(mappings, "B", "B", state, threshold: 0.5)) buttons |= NesButton.B;
+        if (GamepadBindingEvaluator.IsActionPressed(mappings, "Select", "Back", state, threshold: 0.5)) buttons |= NesButton.Select;
+        if (GamepadBindingEvaluator.IsActionPressed(mappings, "Start", "Start", state, threshold: 0.5)) buttons |= NesButton.Start;
+        if (GamepadBindingEvaluator.IsActionPressed(mappings, "Up", "DPadUp", state, threshold: 0.5)) buttons |= NesButton.Up;
+        if (GamepadBindingEvaluator.IsActionPressed(mappings, "Down", "DPadDown", state, threshold: 0.5)) buttons |= NesButton.Down;
+        if (GamepadBindingEvaluator.IsActionPressed(mappings, "Left", "DPadLeft", state, threshold: 0.5)) buttons |= NesButton.Left;
+        if (GamepadBindingEvaluator.IsActionPressed(mappings, "Right", "DPadRight", state, threshold: 0.5)) buttons |= NesButton.Right;
         return buttons;
-    }
-
-    private static bool IsMappedInputPressed(IReadOnlyDictionary<string, string>? mappings, string action, string defaultBinding,
-        GamepadState state)
-    {
-        string binding = mappings is not null && mappings.TryGetValue(action, out string? configured) && !string.IsNullOrWhiteSpace(configured)
-            ? configured
-            : defaultBinding;
-        GamepadButtons buttons = state.Buttons;
-        return binding switch
-        {
-            "A" => (buttons & GamepadButtons.A) != 0,
-            "B" => (buttons & GamepadButtons.B) != 0,
-            "X" => (buttons & GamepadButtons.X) != 0,
-            "Y" => (buttons & GamepadButtons.Y) != 0,
-            "LB" => (buttons & GamepadButtons.LeftShoulder) != 0,
-            "RB" => (buttons & GamepadButtons.RightShoulder) != 0,
-            "Start" => (buttons & GamepadButtons.Start) != 0,
-            "Back" => (buttons & GamepadButtons.Back) != 0,
-            "L3" => (buttons & GamepadButtons.LeftThumb) != 0,
-            "R3" => (buttons & GamepadButtons.RightThumb) != 0,
-            "DPadUp" => (buttons & GamepadButtons.DPadUp) != 0,
-            "DPadDown" => (buttons & GamepadButtons.DPadDown) != 0,
-            "DPadLeft" => (buttons & GamepadButtons.DPadLeft) != 0,
-            "DPadRight" => (buttons & GamepadButtons.DPadRight) != 0,
-            "LT" => state.LeftTrigger >= 0.5,
-            "RT" => state.RightTrigger >= 0.5,
-            "LStickUp" => state.LeftThumbY >= 0.5,
-            "LStickDown" => state.LeftThumbY <= -0.5,
-            "LStickLeft" => state.LeftThumbX <= -0.5,
-            "LStickRight" => state.LeftThumbX >= 0.5,
-            "RStickUp" => state.RightThumbY >= 0.5,
-            "RStickDown" => state.RightThumbY <= -0.5,
-            "RStickLeft" => state.RightThumbX <= -0.5,
-            "RStickRight" => state.RightThumbX >= 0.5,
-            _ => false
-        };
     }
 
     public bool InsertCartridge(string filePath)
@@ -287,6 +254,8 @@ public sealed partial class NesViewModel : ProfileConfiguredRasterMachineViewMod
     protected override void OnDisposing()
     {
         _ = _session.StopWavRecording();
+        _session.HostGamepad = null;
+        _session.HostGamepadForPort = null;
         _audioPlayer.Dispose();
         _settings.SettingsChanged -= OnSettingsChanged;
         base.OnDisposing();

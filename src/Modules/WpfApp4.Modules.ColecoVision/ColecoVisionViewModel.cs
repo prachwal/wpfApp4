@@ -33,7 +33,7 @@ public sealed partial class ColecoVisionViewModel : ProfileConfiguredRasterMachi
 
         if (gamepadInputService is not null)
         {
-            _session.HostGamepad = () => ReadGamepad(gamepadInputService, _settings.Current);
+            _session.HostGamepadForPort = port => ReadGamepadPort(gamepadInputService, _settings.Current, port);
         }
 
         _audioPlayer = new WinMmPcmPlayer(session.ReadAudioSamples, session.AudioSampleRate, "ColecoVision-Audio");
@@ -187,21 +187,28 @@ public sealed partial class ColecoVisionViewModel : ProfileConfiguredRasterMachi
         _session.SetFire2(1, fire2);
     }
 
-    private static JoystickButtons ReadGamepad(IGamepadInputService gamepad, UserSettings settings)
+    private static JoystickButtons ReadGamepadPort(IGamepadInputService gamepad, UserSettings settings, int port)
     {
-        double deadzone = Math.Clamp(settings.ControllerDeadzonePercent, 0, 50) / 100.0;
-        GamepadState state = gamepad.GetState(settings.ControllerSlotIndex, deadzone);
+        GamepadPortAssignment assignment = GamepadBindingEvaluator.ResolveAssignment(
+            settings, port, fallbackPort: 1, machineKey: ColecoVisionModule.ModuleId);
+        GamepadState state = GamepadBindingEvaluator.GetStateForPort(
+            gamepad, settings, port, fallbackPort: 1, machineKey: ColecoVisionModule.ModuleId);
         if (!state.IsConnected)
         {
             return JoystickButtons.None;
         }
 
+        IReadOnlyDictionary<string, string>? joyMap = GamepadBindingEvaluator.ResolveMappings(
+            settings, assignment, "joystick-1btn");
+        bool fire = GamepadBindingEvaluator.IsActionPressed(joyMap, "Fire", "A", state, threshold: 0.5)
+            || (joyMap?.ContainsKey("Fire") != true && GamepadBindingEvaluator.IsPressed("B", state, threshold: 0.5));
+
         JoystickButtons buttons = JoystickButtons.None;
-        if ((state.Buttons & GamepadButtons.DPadUp) != 0 || state.LeftThumbY >= 0.5) buttons |= JoystickButtons.Up;
-        if ((state.Buttons & GamepadButtons.DPadDown) != 0 || state.LeftThumbY <= -0.5) buttons |= JoystickButtons.Down;
-        if ((state.Buttons & GamepadButtons.DPadLeft) != 0 || state.LeftThumbX <= -0.5) buttons |= JoystickButtons.Left;
-        if ((state.Buttons & GamepadButtons.DPadRight) != 0 || state.LeftThumbX >= 0.5) buttons |= JoystickButtons.Right;
-        if ((state.Buttons & (GamepadButtons.A | GamepadButtons.B)) != 0) buttons |= JoystickButtons.Fire;
+        if (GamepadBindingEvaluator.IsActionPressed(joyMap, "Up", "DPadUp", state, threshold: 0.5) || state.LeftThumbY >= 0.5) buttons |= JoystickButtons.Up;
+        if (GamepadBindingEvaluator.IsActionPressed(joyMap, "Down", "DPadDown", state, threshold: 0.5) || state.LeftThumbY <= -0.5) buttons |= JoystickButtons.Down;
+        if (GamepadBindingEvaluator.IsActionPressed(joyMap, "Left", "DPadLeft", state, threshold: 0.5) || state.LeftThumbX <= -0.5) buttons |= JoystickButtons.Left;
+        if (GamepadBindingEvaluator.IsActionPressed(joyMap, "Right", "DPadRight", state, threshold: 0.5) || state.LeftThumbX >= 0.5) buttons |= JoystickButtons.Right;
+        if (fire) buttons |= JoystickButtons.Fire;
         return buttons;
     }
 
@@ -240,6 +247,7 @@ public sealed partial class ColecoVisionViewModel : ProfileConfiguredRasterMachi
     {
         _ = _session.StopWavRecording();
         _session.HostGamepad = null;
+        _session.HostGamepadForPort = null;
         _audioPlayer.Dispose();
         _settings.SettingsChanged -= OnSettingsChanged;
         base.OnDisposing();

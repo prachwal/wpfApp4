@@ -710,6 +710,7 @@ public sealed class Apple2eEmulatorSession : IRasterMachineSession, IMediaHolder
 
     public void SetPaddle(int index, byte value) { lock (_sync) _machine.Bus.SetPaddle(index, value); }
     public void SetGameButton(int index, bool pressed) { lock (_sync) _machine.Bus.SetButton(index, pressed); }
+    internal bool GetGameButton(int index) { lock (_sync) return (_machine.Bus.Read((uint)(0xC061 + index)) & 0x80) != 0; }
     public void SetJoyportState(int port, bool up, bool down, bool left, bool right, bool fire)
     {
         lock (_sync)

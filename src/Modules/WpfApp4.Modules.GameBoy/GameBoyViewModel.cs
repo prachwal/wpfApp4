@@ -102,68 +102,35 @@ public sealed partial class GameBoyViewModel : ProfileConfiguredRasterMachineVie
 
     internal static GameBoyButtons MapGamepad(UserSettings settings, GamepadState state)
     {
-        if (!state.IsConnected) return GameBoyButtons.None;
-
-        IReadOnlyDictionary<string, string>? mappings = settings.ControllerTargetMappings.GetValueOrDefault("nes");
-        if (mappings is null && settings.ControllerTargetProfileId.Equals("nes", StringComparison.OrdinalIgnoreCase))
-        {
-            mappings = settings.ControllerMappings;
-        }
-
-        GameBoyButtons buttons = GameBoyButtons.None;
-        if (IsMappedInputPressed(mappings, "A", "A", state)) buttons |= GameBoyButtons.A;
-        if (IsMappedInputPressed(mappings, "B", "B", state)) buttons |= GameBoyButtons.B;
-        if (IsMappedInputPressed(mappings, "Select", "Back", state)) buttons |= GameBoyButtons.Select;
-        if (IsMappedInputPressed(mappings, "Start", "Start", state)) buttons |= GameBoyButtons.Start;
-        if (IsMappedInputPressed(mappings, "Up", "DPadUp", state)) buttons |= GameBoyButtons.Up;
-        if (IsMappedInputPressed(mappings, "Down", "DPadDown", state)) buttons |= GameBoyButtons.Down;
-        if (IsMappedInputPressed(mappings, "Left", "DPadLeft", state)) buttons |= GameBoyButtons.Left;
-        if (IsMappedInputPressed(mappings, "Right", "DPadRight", state)) buttons |= GameBoyButtons.Right;
-        return buttons;
+        IReadOnlyDictionary<string, string>? mappings = GamepadBindingEvaluator.ResolveMappings(
+            settings, new GamepadPortAssignment(1, settings.ControllerSlotIndex), "nes");
+        return MapGamepad(mappings, state);
     }
 
     private static GameBoyButtons ReadGamepad(IGamepadInputService gamepad, UserSettings settings)
     {
-        double deadzone = Math.Clamp(settings.ControllerDeadzonePercent, 0, 50) / 100.0;
-        GamepadState state = gamepad.GetState(settings.ControllerSlotIndex, deadzone);
-        return MapGamepad(settings, state);
+        GamepadPortAssignment assignment = GamepadBindingEvaluator.ResolveAssignment(
+            settings, port: 1, fallbackPort: 1, machineKey: GameBoyModule.ModuleId);
+        GamepadState state = GamepadBindingEvaluator.GetStateForPort(
+            gamepad, settings, port: 1, fallbackPort: 1, machineKey: GameBoyModule.ModuleId);
+        IReadOnlyDictionary<string, string>? mappings = GamepadBindingEvaluator.ResolveMappings(settings, assignment, "nes");
+        return MapGamepad(mappings, state);
     }
 
-    private static bool IsMappedInputPressed(IReadOnlyDictionary<string, string>? mappings, string action, string defaultBinding,
-        GamepadState state)
+    private static GameBoyButtons MapGamepad(IReadOnlyDictionary<string, string>? mappings, GamepadState state)
     {
-        string binding = mappings is not null && mappings.TryGetValue(action, out string? configured) && !string.IsNullOrWhiteSpace(configured)
-            ? configured
-            : defaultBinding;
-        GamepadButtons buttons = state.Buttons;
-        return binding switch
-        {
-            "A" => (buttons & GamepadButtons.A) != 0,
-            "B" => (buttons & GamepadButtons.B) != 0,
-            "X" => (buttons & GamepadButtons.X) != 0,
-            "Y" => (buttons & GamepadButtons.Y) != 0,
-            "LB" => (buttons & GamepadButtons.LeftShoulder) != 0,
-            "RB" => (buttons & GamepadButtons.RightShoulder) != 0,
-            "Start" => (buttons & GamepadButtons.Start) != 0,
-            "Back" => (buttons & GamepadButtons.Back) != 0,
-            "L3" => (buttons & GamepadButtons.LeftThumb) != 0,
-            "R3" => (buttons & GamepadButtons.RightThumb) != 0,
-            "DPadUp" => (buttons & GamepadButtons.DPadUp) != 0,
-            "DPadDown" => (buttons & GamepadButtons.DPadDown) != 0,
-            "DPadLeft" => (buttons & GamepadButtons.DPadLeft) != 0,
-            "DPadRight" => (buttons & GamepadButtons.DPadRight) != 0,
-            "LT" => state.LeftTrigger >= 0.5,
-            "RT" => state.RightTrigger >= 0.5,
-            "LStickUp" => state.LeftThumbY >= 0.5,
-            "LStickDown" => state.LeftThumbY <= -0.5,
-            "LStickLeft" => state.LeftThumbX <= -0.5,
-            "LStickRight" => state.LeftThumbX >= 0.5,
-            "RStickUp" => state.RightThumbY >= 0.5,
-            "RStickDown" => state.RightThumbY <= -0.5,
-            "RStickLeft" => state.RightThumbX <= -0.5,
-            "RStickRight" => state.RightThumbX >= 0.5,
-            _ => false
-        };
+        if (!state.IsConnected) return GameBoyButtons.None;
+
+        GameBoyButtons buttons = GameBoyButtons.None;
+        if (GamepadBindingEvaluator.IsActionPressed(mappings, "A", "A", state, threshold: 0.5)) buttons |= GameBoyButtons.A;
+        if (GamepadBindingEvaluator.IsActionPressed(mappings, "B", "B", state, threshold: 0.5)) buttons |= GameBoyButtons.B;
+        if (GamepadBindingEvaluator.IsActionPressed(mappings, "Select", "Back", state, threshold: 0.5)) buttons |= GameBoyButtons.Select;
+        if (GamepadBindingEvaluator.IsActionPressed(mappings, "Start", "Start", state, threshold: 0.5)) buttons |= GameBoyButtons.Start;
+        if (GamepadBindingEvaluator.IsActionPressed(mappings, "Up", "DPadUp", state, threshold: 0.5)) buttons |= GameBoyButtons.Up;
+        if (GamepadBindingEvaluator.IsActionPressed(mappings, "Down", "DPadDown", state, threshold: 0.5)) buttons |= GameBoyButtons.Down;
+        if (GamepadBindingEvaluator.IsActionPressed(mappings, "Left", "DPadLeft", state, threshold: 0.5)) buttons |= GameBoyButtons.Left;
+        if (GamepadBindingEvaluator.IsActionPressed(mappings, "Right", "DPadRight", state, threshold: 0.5)) buttons |= GameBoyButtons.Right;
+        return buttons;
     }
 
     private static GameBoyButtons? KeyToButton(Key key) => key switch

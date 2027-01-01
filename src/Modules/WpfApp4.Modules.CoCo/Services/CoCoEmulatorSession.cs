@@ -270,6 +270,8 @@ public sealed partial class CoCoEmulatorSession : IRasterMachineSession, IMediaH
     public uint MaximumDebugAddress => 0xFFFF;
     public CpuMonitorDefinition? MonitorDefinition => M6809Monitor;
     internal Func<JoystickButtons>? HostGamepad { get; set; }
+    internal Func<int, JoystickButtons>? HostGamepadForPort { get; set; }
+    internal JoystickButtons GetGamepadButtons(int port) => port is 1 or 2 ? _gamepadButtons[port - 1] : JoystickButtons.None;
     public long TotalCycles { get { lock (_sync) return _machine.Machine.TotalCpuCycles; } }
     public bool BreakpointHit { get; private set; }
     public IReadOnlyList<WpfApp4.Emu.Abstractions.Configuration.Machines.RomFileSpec> SystemRomFiles(string profileId) =>
@@ -405,11 +407,14 @@ public sealed partial class CoCoEmulatorSession : IRasterMachineSession, IMediaH
 
     public bool StepFrame()
     {
-        JoystickButtons gamepad = HostGamepad?.Invoke() ?? JoystickButtons.None;
+        Func<int, JoystickButtons>? perPort = HostGamepadForPort;
+        JoystickButtons pad1 = perPort is not null ? perPort(1) : (HostGamepad?.Invoke() ?? JoystickButtons.None);
+        JoystickButtons pad2 = perPort is not null ? perPort(2) : JoystickButtons.None;
         lock (_sync)
         {
             _serial.Serve(SerialPort);
-            _gamepadButtons[0] = gamepad;
+            _gamepadButtons[0] = pad1;
+            _gamepadButtons[1] = pad2;
             ApplyInputsUnsafe();
             BreakpointHit = false;
 

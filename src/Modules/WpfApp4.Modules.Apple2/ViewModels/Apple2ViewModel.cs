@@ -1019,20 +1019,23 @@ public sealed partial class Apple2ViewModel : ProfileConfiguredRasterMachineView
         TapeStatusText = tape.Name is null ? Loc.GetString("Apple2_NoTape") : DescribeTape(tape);
 
         UserSettings settings = _settings.Current;
-        GamepadState state = _gamepad?.GetState(settings.ControllerSlotIndex,
-            Math.Clamp(settings.ControllerDeadzonePercent, 0, 50) / 100.0) ?? default;
+        GamepadPortAssignment assignment1 = GamepadBindingEvaluator.ResolveAssignment(
+            settings, port: 1, fallbackPort: 1, machineKey: "apple2");
+        GamepadState state = GamepadBindingEvaluator.GetStateForPort(
+            _gamepad, settings, port: 1, fallbackPort: 1, machineKey: "apple2");
         if (state.IsConnected)
         {
-            Dictionary<string, string>? map = settings.ControllerTargetMappings.GetValueOrDefault("paddle");
-            int x = ToPaddle(ReadAxis(map?.GetValueOrDefault("PaddleAxis") ?? "LStickX", state));
-            int y = ToPaddle(-ReadAxis(map?.GetValueOrDefault("PaddleAxisY") ?? "LStickY", state));
+            IReadOnlyDictionary<string, string>? map = GamepadBindingEvaluator.ResolveMappings(settings, assignment1, "paddle");
+            int x = ToPaddle(GamepadBindingEvaluator.ReadAxis(GetBinding(map, "PaddleAxis", "LStickX"), state));
+            int y = ToPaddle(-GamepadBindingEvaluator.ReadAxis(GetBinding(map, "PaddleAxisY", "LStickY"), state));
             if (Has(_remoteJoystick, JoystickButtons.Left)) x = 0;
             else if (Has(_remoteJoystick, JoystickButtons.Right)) x = 255;
             if (Has(_remoteJoystick, JoystickButtons.Up)) y = 0;
             else if (Has(_remoteJoystick, JoystickButtons.Down)) y = 255;
-            if (IsPressed(map?.GetValueOrDefault("PaddleLeft") ?? "LT", state)) x = Math.Max(0, x - 16);
-            if (IsPressed(map?.GetValueOrDefault("PaddleRight") ?? "RT", state)) x = Math.Min(255, x + 16);
-            bool firePressed = IsPressed(map?.GetValueOrDefault("Fire") ?? "A", state) || Has(_remoteJoystick, JoystickButtons.Fire);
+            if (GamepadBindingEvaluator.IsActionPressed(map, "PaddleLeft", "LT", state, threshold: 0.5)) x = Math.Max(0, x - 16);
+            if (GamepadBindingEvaluator.IsActionPressed(map, "PaddleRight", "RT", state, threshold: 0.5)) x = Math.Min(255, x + 16);
+            bool firePressed = GamepadBindingEvaluator.IsActionPressed(map, "Fire", "A", state, threshold: 0.5)
+                || Has(_remoteJoystick, JoystickButtons.Fire);
             _session.SetPaddle(0, (byte)x);
             _session.SetPaddle(1, (byte)y);
             _session.SetGameButton(0, firePressed);
@@ -1053,14 +1056,18 @@ public sealed partial class Apple2ViewModel : ProfileConfiguredRasterMachineView
 
         if (_session.HasJoyportCard)
         {
-            GamepadState state2 = _gamepad?.GetState((settings.ControllerSlotIndex + 1) & 3,
-                Math.Clamp(settings.ControllerDeadzonePercent, 0, 50) / 100.0) ?? default;
+            GamepadPortAssignment assignment2 = GamepadBindingEvaluator.ResolveAssignment(
+                settings, port: 2, fallbackPort: 1, machineKey: "apple2");
+            GamepadState state2 = GamepadBindingEvaluator.GetStateForPort(
+                _gamepad, settings, port: 2, fallbackPort: 1, machineKey: "apple2");
             if (state2.IsConnected)
             {
-                Dictionary<string, string>? map2 = settings.ControllerTargetMappings.GetValueOrDefault("paddle");
-                int x2 = ToPaddle(ReadAxis(map2?.GetValueOrDefault("PaddleAxis") ?? "LStickX", state2));
-                int y2 = ToPaddle(-ReadAxis(map2?.GetValueOrDefault("PaddleAxisY") ?? "LStickY", state2));
-                bool fire2 = IsPressed(map2?.GetValueOrDefault("Fire") ?? "A", state2);
+                IReadOnlyDictionary<string, string>? map2 = GamepadBindingEvaluator.ResolveMappings(settings, assignment2, "paddle");
+                int x2 = ToPaddle(GamepadBindingEvaluator.ReadAxis(GetBinding(map2, "PaddleAxis", "LStickX"), state2));
+                int y2 = ToPaddle(-GamepadBindingEvaluator.ReadAxis(GetBinding(map2, "PaddleAxisY", "LStickY"), state2));
+                if (GamepadBindingEvaluator.IsActionPressed(map2, "PaddleLeft", "LT", state2, threshold: 0.5)) x2 = Math.Max(0, x2 - 16);
+                if (GamepadBindingEvaluator.IsActionPressed(map2, "PaddleRight", "RT", state2, threshold: 0.5)) x2 = Math.Min(255, x2 + 16);
+                bool fire2 = GamepadBindingEvaluator.IsActionPressed(map2, "Fire", "A", state2, threshold: 0.5);
                 _session.SetPaddle(2, (byte)x2);
                 _session.SetPaddle(3, (byte)y2);
                 _session.SetGameButton(1, fire2);
@@ -1069,32 +1076,12 @@ public sealed partial class Apple2ViewModel : ProfileConfiguredRasterMachineView
         }
     }
 
+    private static string GetBinding(IReadOnlyDictionary<string, string>? map, string action, string defaultBinding) =>
+        map is not null && map.TryGetValue(action, out string? configured) && !string.IsNullOrWhiteSpace(configured)
+            ? configured
+            : defaultBinding;
+
     private static byte ToPaddle(double value) => (byte)Math.Clamp((int)Math.Round((Math.Clamp(value, -1, 1) + 1) * 127.5), 0, 255);
-    private static double ReadAxis(string axis, GamepadState state) => axis switch
-    {
-        "LStickY" => state.LeftThumbY, "RStickX" => state.RightThumbX, "RStickY" => state.RightThumbY,
-        _ => state.LeftThumbX
-    };
-    private static bool IsPressed(string binding, GamepadState state) => binding switch
-    {
-        "A" => (state.Buttons & GamepadButtons.A) != 0,
-        "B" => (state.Buttons & GamepadButtons.B) != 0,
-        "X" => (state.Buttons & GamepadButtons.X) != 0,
-        "Y" => (state.Buttons & GamepadButtons.Y) != 0,
-        "LB" => (state.Buttons & GamepadButtons.LeftShoulder) != 0,
-        "RB" => (state.Buttons & GamepadButtons.RightShoulder) != 0,
-        "LT" => state.LeftTrigger >= 0.5,
-        "RT" => state.RightTrigger >= 0.5,
-        "Start" => (state.Buttons & GamepadButtons.Start) != 0,
-        "Back" => (state.Buttons & GamepadButtons.Back) != 0,
-        "L3" => (state.Buttons & GamepadButtons.LeftThumb) != 0,
-        "R3" => (state.Buttons & GamepadButtons.RightThumb) != 0,
-        "DPadUp" => (state.Buttons & GamepadButtons.DPadUp) != 0,
-        "DPadDown" => (state.Buttons & GamepadButtons.DPadDown) != 0,
-        "DPadLeft" => (state.Buttons & GamepadButtons.DPadLeft) != 0,
-        "DPadRight" => (state.Buttons & GamepadButtons.DPadRight) != 0,
-        _ => (state.Buttons & GamepadButtons.A) != 0
-    };
 
     private static bool Has(JoystickButtons state, JoystickButtons button) => (state & button) != 0;
 

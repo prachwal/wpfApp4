@@ -165,4 +165,46 @@ public sealed class Atari5200ModuleTests
             return Task.FromResult(Current);
         }
     }
+
+    [Fact]
+    public void HostGamepadForPort_RoutesAllFourSlotsSimultaneously()
+    {
+        StubSettings settings = new();
+        _ = settings.SaveAsync(settings.Current with
+        {
+            ControllerPortAssignments = new Dictionary<string, List<GamepadPortAssignment>>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["atari5200"] =
+                [
+                    new GamepadPortAssignment(1, 0),
+                    new GamepadPortAssignment(2, 1),
+                    new GamepadPortAssignment(3, 2),
+                    new GamepadPortAssignment(4, 3)
+                ]
+            }
+        });
+        FakeGamepad gamepad = new();
+        gamepad.StatesBySlot[0] = new GamepadState(true, 0, GamepadButtons.DPadUp | GamepadButtons.A, 0, 0, 0, 0, 0, 0);
+        gamepad.StatesBySlot[1] = new GamepadState(true, 1, GamepadButtons.DPadDown, 0, 0, 0, 0, 0, 0);
+        gamepad.StatesBySlot[2] = new GamepadState(true, 2, GamepadButtons.DPadLeft, 0, 0, 0, 0, 0, 0);
+        gamepad.StatesBySlot[3] = new GamepadState(true, 3, GamepadButtons.DPadRight | GamepadButtons.B, 0, 0, 0, 0, 0, 0);
+
+        using Atari5200EmulatorSession session = new(new StubLocalization());
+        using Atari5200ViewModel vm = new(session, settings, new StubLocalization(), gamepad);
+        _ = session.StepFrame();
+
+        Assert.Equal(WpfApp4.Emu.Abstractions.JoystickButtons.Up | WpfApp4.Emu.Abstractions.JoystickButtons.Fire, session.GetGamepadButtons(1));
+        Assert.Equal(WpfApp4.Emu.Abstractions.JoystickButtons.Down, session.GetGamepadButtons(2));
+        Assert.Equal(WpfApp4.Emu.Abstractions.JoystickButtons.Left, session.GetGamepadButtons(3));
+        Assert.Equal(WpfApp4.Emu.Abstractions.JoystickButtons.Right | WpfApp4.Emu.Abstractions.JoystickButtons.Fire, session.GetGamepadButtons(4));
+    }
+
+    private sealed class FakeGamepad : IGamepadInputService
+    {
+        public Dictionary<int, GamepadState> StatesBySlot { get; } = [];
+        public GamepadState GetState(int slotIndex, double deadzone = 0.12) =>
+            StatesBySlot.TryGetValue(slotIndex, out GamepadState state) ? state : new(false, slotIndex, GamepadButtons.None, 0, 0, 0, 0, 0, 0);
+        public IReadOnlyList<int> GetConnectedSlots() => [.. StatesBySlot.Keys];
+        public bool SetVibration(int slotIndex, double leftMotor, double rightMotor) => false;
+    }
 }

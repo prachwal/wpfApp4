@@ -100,6 +100,41 @@ public sealed class X68000ModuleTests
     }
 
     [Fact]
+    public void HostGamepadForPortMapsMultipleSlotsToPort1AndPort2Simultaneously()
+    {
+        StubLocalization localization = new();
+        StubSettings settings = new();
+        _ = settings.SaveAsync(settings.Current with
+        {
+            ControllerPortAssignments = new Dictionary<string, List<GamepadPortAssignment>>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["x68000"] =
+                [
+                    new GamepadPortAssignment(1, 0),
+                    new GamepadPortAssignment(2, 1)
+                ]
+            }
+        });
+        StubGamepad gamepad = new(new GamepadState(false, 0, GamepadButtons.None, 0, 0, 0, 0, 0, 0));
+        gamepad.StatesBySlot[0] = new GamepadState(true, 0, GamepadButtons.DPadUp | GamepadButtons.A, 0, 0, 0, 0, 0, 0);
+        gamepad.StatesBySlot[1] = new GamepadState(true, 1, GamepadButtons.DPadRight, 0, 0, 0, 0, 0, 0);
+
+        string iplPath = WriteFixture(new byte[128 * 1024]);
+        try
+        {
+            using X68000EmulatorSession session = new(localization, file => file == "iplrom.dat" ? iplPath : null);
+            using X68000ViewModel viewModel = new(session, settings, localization, gamepadInputService: gamepad);
+
+            _ = session.StepFrame();
+            byte[] joysticks = session.Machine.Bus.Capture().Joysticks!;
+            // Active-low bits: Up=bit0(0x01), Down=bit1(0x02), Left=bit2(0x04), Right=bit3(0x08), Fire=bit5(0x20)
+            Assert.Equal((byte)0xDE, joysticks[0]); // Up | Fire (~0x21 = 0xDE)
+            Assert.Equal((byte)0xF7, joysticks[1]); // Right (~0x08 = 0xF7)
+        }
+        finally { File.Delete(iplPath); }
+    }
+
+    [Fact]
     public void RuntimeControlsStartPauseResumeAndPowerOff()
     {
         string iplPath = WriteFixture(new byte[128 * 1024]);
@@ -349,7 +384,9 @@ public sealed class X68000ModuleTests
     private sealed class StubGamepad(GamepadState state) : IGamepadInputService
     {
         public GamepadState State { get; set; } = state;
-        public GamepadState GetState(int slotIndex, double deadzone = 0.12) => State;
+        public Dictionary<int, GamepadState> StatesBySlot { get; } = [];
+        public GamepadState GetState(int slotIndex, double deadzone = 0.12) =>
+            StatesBySlot.TryGetValue(slotIndex, out GamepadState s) ? s : State;
         public IReadOnlyList<int> GetConnectedSlots() => State.IsConnected ? [State.SlotIndex] : [];
         public bool SetVibration(int slotIndex, double leftMotor, double rightMotor) => false;
     }

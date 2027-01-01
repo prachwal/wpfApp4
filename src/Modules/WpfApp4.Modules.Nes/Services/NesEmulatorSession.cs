@@ -37,7 +37,7 @@ public sealed class NesEmulatorSession : IRasterMachineSession, IMediaHolder, IW
     private readonly WavStreamRecorder _wavRecorder = new();
     private readonly NesButton[] _remoteButtons = new NesButton[2];
     private NesButton _keyboardButtons;
-    private NesButton _gamepadButtons;
+    private readonly NesButton[] _gamepadButtons = new NesButton[2];
     private NesMachine _machine = NesMachine.Create(NesProfile.All[0], null);
     private byte[]? _cartridgeImage;
     private string? _cartridgeHash;
@@ -216,12 +216,15 @@ public sealed class NesEmulatorSession : IRasterMachineSession, IMediaHolder, IW
 
     public bool StepFrame()
     {
-        NesButton gamepadButtons = HostGamepad?.Invoke() ?? NesButton.None;
+        Func<int, NesButton>? perPort = HostGamepadForPort;
+        NesButton pad1 = perPort is not null ? perPort(1) : (HostGamepad?.Invoke() ?? NesButton.None);
+        NesButton pad2 = perPort is not null ? perPort(2) : NesButton.None;
         bool batteryDue;
         bool breakpointHit;
         lock (_sync)
         {
-            _gamepadButtons = gamepadButtons;
+            _gamepadButtons[0] = pad1;
+            _gamepadButtons[1] = pad2;
             ApplyButtons();
             long start = _machine.Bus.MasterClock;
             BreakpointHit = false;
@@ -270,6 +273,10 @@ public sealed class NesEmulatorSession : IRasterMachineSession, IMediaHolder, IW
     }
 
     internal Func<NesButton>? HostGamepad { get; set; }
+
+    internal Func<int, NesButton>? HostGamepadForPort { get; set; }
+
+    internal NesButton GetGamepadButtons(int port) => port is 1 or 2 ? _gamepadButtons[port - 1] : NesButton.None;
 
     public void StepInstruction()
     {
@@ -576,8 +583,8 @@ public sealed class NesEmulatorSession : IRasterMachineSession, IMediaHolder, IW
 
     private void ApplyButtons()
     {
-        _machine.SetButtons(1, (byte)(_remoteButtons[0] | _keyboardButtons | _gamepadButtons));
-        _machine.SetButtons(2, (byte)_remoteButtons[1]);
+        _machine.SetButtons(1, (byte)(_remoteButtons[0] | _keyboardButtons | _gamepadButtons[0]));
+        _machine.SetButtons(2, (byte)(_remoteButtons[1] | _gamepadButtons[1]));
     }
 
     private bool FlushBatteryUnsafe()

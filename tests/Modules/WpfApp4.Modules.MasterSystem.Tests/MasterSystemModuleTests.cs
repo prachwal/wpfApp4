@@ -199,4 +199,40 @@ public sealed class MasterSystemModuleTests
             return Task.FromResult(Current);
         }
     }
+
+    [Fact]
+    public void HostGamepadForPort_RoutesPort1AndPort2Simultaneously()
+    {
+        StubSettings settings = new();
+        _ = settings.SaveAsync(settings.Current with
+        {
+            ControllerPortAssignments = new Dictionary<string, List<GamepadPortAssignment>>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["mastersystem"] =
+                [
+                    new GamepadPortAssignment(1, 0),
+                    new GamepadPortAssignment(2, 1)
+                ]
+            }
+        });
+        FakeGamepad gamepad = new();
+        gamepad.StatesBySlot[0] = new GamepadState(true, 0, GamepadButtons.DPadUp | GamepadButtons.A, 0, 0, 0, 0, 0, 0);
+        gamepad.StatesBySlot[1] = new GamepadState(true, 1, GamepadButtons.DPadLeft, 0, 0, 0, 0, 0, 0);
+
+        using SmsEmulatorSession session = new(new StubLocalization());
+        using MasterSystemViewModel vm = new(session, settings, new StubLocalization(), gamepad);
+        _ = session.StepFrame();
+
+        Assert.Equal(WpfApp4.Emu.Abstractions.JoystickButtons.Up | WpfApp4.Emu.Abstractions.JoystickButtons.Fire, session.GetGamepadButtons(1));
+        Assert.Equal(WpfApp4.Emu.Abstractions.JoystickButtons.Left, session.GetGamepadButtons(2));
+    }
+
+    private sealed class FakeGamepad : IGamepadInputService
+    {
+        public Dictionary<int, GamepadState> StatesBySlot { get; } = [];
+        public GamepadState GetState(int slotIndex, double deadzone = 0.12) =>
+            StatesBySlot.TryGetValue(slotIndex, out GamepadState state) ? state : new(false, slotIndex, GamepadButtons.None, 0, 0, 0, 0, 0, 0);
+        public IReadOnlyList<int> GetConnectedSlots() => [.. StatesBySlot.Keys];
+        public bool SetVibration(int slotIndex, double leftMotor, double rightMotor) => false;
+    }
 }

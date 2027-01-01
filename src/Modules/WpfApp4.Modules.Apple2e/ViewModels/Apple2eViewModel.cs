@@ -26,6 +26,7 @@ public sealed partial class Apple2eViewModel : ProfileConfiguredRasterMachineVie
     private readonly WinMmPcmPlayer _audioPlayer;
     private readonly IGamepadInputService? _gamepad;
     private JoystickButtons _remoteJoystick;
+    private JoystickButtons _remoteJoystick2;
     private string? _tapePath;
     private readonly string _copyKey;
     private readonly PrintoutPreviewViewModel _printout;
@@ -174,11 +175,20 @@ public sealed partial class Apple2eViewModel : ProfileConfiguredRasterMachineVie
     public IReadOnlyList<int> JoystickPorts => _session.HasJoyportCard ? [1, 2] : [1];
     public bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire)
     {
-        _remoteJoystick = (up ? JoystickButtons.Up : JoystickButtons.None)
+        JoystickButtons buttons = (up ? JoystickButtons.Up : JoystickButtons.None)
             | (down ? JoystickButtons.Down : JoystickButtons.None)
             | (left ? JoystickButtons.Left : JoystickButtons.None)
             | (right ? JoystickButtons.Right : JoystickButtons.None)
             | (fire ? JoystickButtons.Fire : JoystickButtons.None);
+        if (port == 2)
+        {
+            if (!_session.HasJoyportCard) return false;
+            _remoteJoystick2 = buttons;
+            return true;
+        }
+
+        if (port != 1) return false;
+        _remoteJoystick = buttons;
         return true;
     }
 
@@ -380,31 +390,53 @@ public sealed partial class Apple2eViewModel : ProfileConfiguredRasterMachineVie
         OnPropertyChanged(nameof(Expansions));
         OnPropertyChanged(nameof(JoystickPorts));
 
-        bool up = (_remoteJoystick & JoystickButtons.Up) != 0;
-        bool down = (_remoteJoystick & JoystickButtons.Down) != 0;
-        bool left = (_remoteJoystick & JoystickButtons.Left) != 0;
-        bool right = (_remoteJoystick & JoystickButtons.Right) != 0;
-        bool fire = (_remoteJoystick & JoystickButtons.Fire) != 0;
+        UserSettings settings = _settings.Current;
+        ApplyPortInput(settings, port: 1, _remoteJoystick);
+
+        if (_session.HasJoyportCard)
+        {
+            ApplyPortInput(settings, port: 2, _remoteJoystick2);
+        }
+    }
+
+    private void ApplyPortInput(UserSettings settings, int port, JoystickButtons remote)
+    {
+        bool up = (remote & JoystickButtons.Up) != 0;
+        bool down = (remote & JoystickButtons.Down) != 0;
+        bool left = (remote & JoystickButtons.Left) != 0;
+        bool right = (remote & JoystickButtons.Right) != 0;
+        bool fire = (remote & JoystickButtons.Fire) != 0;
         byte x = left ? (byte)0 : right ? (byte)255 : (byte)128;
         byte y = up ? (byte)0 : down ? (byte)255 : (byte)128;
 
-        if (_gamepad is not null)
+        GamepadPortAssignment assignment = GamepadBindingEvaluator.ResolveAssignment(
+            settings, port, fallbackPort: 1, machineKey: "apple2e");
+        GamepadState state = GamepadBindingEvaluator.GetStateForPort(
+            _gamepad, settings, port, fallbackPort: 1, machineKey: "apple2e");
+        if (state.IsConnected)
         {
-            var settings = _settings.Current;
-            GamepadState state = _gamepad.GetState(settings.ControllerSlotIndex,
-                Math.Clamp(settings.ControllerDeadzonePercent, 0, 50) / 100.0);
-            if (state.IsConnected)
-            {
-                if (!left && !right) x = (byte)Math.Clamp((int)Math.Round((Math.Clamp(state.LeftThumbX, -1, 1) + 1) * 127.5), 0, 255);
-                if (!up && !down) y = (byte)Math.Clamp((int)Math.Round((Math.Clamp(-state.LeftThumbY, -1, 1) + 1) * 127.5), 0, 255);
-                fire |= (state.Buttons & GamepadButtons.A) != 0;
-            }
+            IReadOnlyDictionary<string, string>? map = GamepadBindingEvaluator.ResolveMappings(settings, assignment, "paddle");
+            string axisX = map is not null && map.TryGetValue("PaddleAxis", out string? ax) && !string.IsNullOrWhiteSpace(ax) ? ax : "LStickX";
+            string axisY = map is not null && map.TryGetValue("PaddleAxisY", out string? ay) && !string.IsNullOrWhiteSpace(ay) ? ay : "LStickY";
+            if (!left && !right) x = (byte)Math.Clamp((int)Math.Round((Math.Clamp(GamepadBindingEvaluator.ReadAxis(axisX, state), -1, 1) + 1) * 127.5), 0, 255);
+            if (!up && !down) y = (byte)Math.Clamp((int)Math.Round((Math.Clamp(-GamepadBindingEvaluator.ReadAxis(axisY, state), -1, 1) + 1) * 127.5), 0, 255);
+            fire |= GamepadBindingEvaluator.IsActionPressed(map, "Fire", "A", state, threshold: 0.5);
         }
 
-        _session.SetPaddle(0, x);
-        _session.SetPaddle(1, y);
-        _session.SetGameButton(0, fire);
-        _session.SetJoyportState(1, y < 64, y > 192, x < 64, x > 192, fire);
+        if (port == 1)
+        {
+            _session.SetPaddle(0, x);
+            _session.SetPaddle(1, y);
+            _session.SetGameButton(0, fire);
+            _session.SetJoyportState(1, y < 64, y > 192, x < 64, x > 192, fire);
+        }
+        else if (state.IsConnected || remote != JoystickButtons.None)
+        {
+            _session.SetPaddle(2, x);
+            _session.SetPaddle(3, y);
+            _session.SetGameButton(1, fire);
+            _session.SetJoyportState(2, y < 64, y > 192, x < 64, x > 192, fire);
+        }
     }
 
     protected override IWavRecordingSession? WavSession => _session;

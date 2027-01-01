@@ -85,4 +85,49 @@ public sealed class Apple2ViewModelTests
         }
         finally { File.Delete(path); }
     }
+
+    [Fact]
+    public async Task JoyportGamepad_MapsMultipleSlotsToPort1AndPort2Simultaneously()
+    {
+        StubSettingsService settings = new();
+        await settings.SaveAsync(settings.Current with
+        {
+            ControllerPortAssignments = new Dictionary<string, List<GamepadPortAssignment>>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["apple2"] =
+                [
+                    new GamepadPortAssignment(1, 0),
+                    new GamepadPortAssignment(2, 1)
+                ]
+            }
+        });
+        FakeGamepad gamepad = new();
+        gamepad.StatesBySlot[0] = new GamepadState(true, 0, GamepadButtons.A, 0, 0, 0, 0, 0, 0);
+        gamepad.StatesBySlot[1] = new GamepadState(true, 1, GamepadButtons.A, 0, 0, 0.5, 0, 0, 0);
+
+        using Apple2EmulatorSession session = new();
+        using Apple2ViewModel vm = new(session, settings, new StubLocalizationService(), gamepad: gamepad);
+        Assert.True(vm.SetExpansionAttached(Apple2Expansions.JoyportId, true));
+        Assert.Equal([1, 2], vm.JoystickPorts);
+
+        vm.StepSingleFrame();
+
+        Assert.Equal(0x80, session.ReadMemory(0xC061, 1)[0] & 0x80);
+        Assert.Equal(0x80, session.ReadMemory(0xC062, 1)[0] & 0x80);
+
+        gamepad.StatesBySlot[1] = new GamepadState(true, 1, GamepadButtons.None, 0, 0, 0, 0, 0, 0);
+        vm.StepSingleFrame();
+
+        Assert.Equal(0x80, session.ReadMemory(0xC061, 1)[0] & 0x80);
+        Assert.Equal(0x00, session.ReadMemory(0xC062, 1)[0] & 0x80);
+    }
+
+    private sealed class FakeGamepad : IGamepadInputService
+    {
+        public Dictionary<int, GamepadState> StatesBySlot { get; } = [];
+        public GamepadState GetState(int slotIndex, double deadzone = 0.12) =>
+            StatesBySlot.TryGetValue(slotIndex, out GamepadState state) ? state : new(false, slotIndex, GamepadButtons.None, 0, 0, 0, 0, 0, 0);
+        public IReadOnlyList<int> GetConnectedSlots() => [.. StatesBySlot.Keys];
+        public bool SetVibration(int slotIndex, double leftMotor, double rightMotor) => false;
+    }
 }

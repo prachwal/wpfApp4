@@ -56,6 +56,8 @@ public sealed class Atari5200EmulatorSession : IRasterMachineSession, IMediaHold
     public uint MaximumDebugAddress => 0xFFFF;
     public CpuMonitorDefinition? MonitorDefinition => Mos6502Monitor.Instance;
     internal Func<JoystickButtons>? HostGamepad { get; set; }
+    internal Func<int, JoystickButtons>? HostGamepadForPort { get; set; }
+    internal JoystickButtons GetGamepadButtons(int port) => port is >= 1 and <= 4 ? _gamepadButtons[port - 1] : JoystickButtons.None;
     public long TotalCycles { get { lock (_sync) return _built.Machine.TotalCpuCycles; } }
     public bool BreakpointHit { get; private set; }
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
@@ -105,10 +107,17 @@ public sealed class Atari5200EmulatorSession : IRasterMachineSession, IMediaHold
 
     public bool StepFrame()
     {
-        JoystickButtons gamepad = HostGamepad?.Invoke() ?? JoystickButtons.None;
+        Func<int, JoystickButtons>? perPort = HostGamepadForPort;
+        JoystickButtons pad1 = perPort is not null ? perPort(1) : (HostGamepad?.Invoke() ?? JoystickButtons.None);
+        JoystickButtons pad2 = perPort is not null ? perPort(2) : JoystickButtons.None;
+        JoystickButtons pad3 = perPort is not null ? perPort(3) : JoystickButtons.None;
+        JoystickButtons pad4 = perPort is not null ? perPort(4) : JoystickButtons.None;
         lock (_sync)
         {
-            _gamepadButtons[0] = gamepad;
+            _gamepadButtons[0] = pad1;
+            _gamepadButtons[1] = pad2;
+            _gamepadButtons[2] = pad3;
+            _gamepadButtons[3] = pad4;
             ApplyInputsUnsafe();
             BreakpointHit = false;
 
