@@ -116,6 +116,42 @@ public sealed class SinclairQlViewModelTests
         }
     }
 
+    [Fact]
+    public void MultiGamepadPortsRouteSimultaneouslyAndPreserveRemoteInput()
+    {
+        StubSettings settings = new();
+        settings.Current.ControllerPortAssignments[SinclairQlModule.ModuleId] =
+        [
+            new GamepadPortAssignment(1, 0),
+            new GamepadPortAssignment(2, 1)
+        ];
+        FakeGamepadInputService gamepad = new();
+        gamepad.StatesBySlot[0] = new GamepadState(true, 0, GamepadButtons.DPadUp | GamepadButtons.A, 0, 0, 0, 0, 0, 0);
+        gamepad.StatesBySlot[1] = new GamepadState(true, 1, GamepadButtons.DPadRight, 0, 0, 0, 0, 0, 0);
+
+        using SinclairQlEmulatorSession session = new(_ => null);
+        using SinclairQlViewModel viewModel = new(session, settings, new StubLocalization(), gamepadInputService: gamepad);
+
+        Assert.True(viewModel.SetJoystick(2, up: false, down: true, left: false, right: false, fire: false));
+        _ = session.StepFrame();
+
+        Assert.Equal(JoystickButtons.Up | JoystickButtons.Fire, session.GetJoystickButtons(1));
+        Assert.Equal(JoystickButtons.Right | JoystickButtons.Down, session.GetJoystickButtons(2));
+        Assert.Equal(0x44, session.GetMatrixRow(1) & 0x44);
+        Assert.Equal(0x18, session.GetMatrixRow(0) & 0x18);
+    }
+
+    private sealed class FakeGamepadInputService : IGamepadInputService
+    {
+        public Dictionary<int, GamepadState> StatesBySlot { get; } = [];
+        public GamepadState GetState(int slotIndex, double deadzone = 0.12) =>
+            StatesBySlot.TryGetValue(slotIndex, out GamepadState state)
+                ? state
+                : new GamepadState(false, slotIndex, GamepadButtons.None, 0, 0, 0, 0, 0, 0);
+        public IReadOnlyList<int> GetConnectedSlots() => [.. StatesBySlot.Where(kv => kv.Value.IsConnected).Select(kv => kv.Key)];
+        public bool SetVibration(int slotIndex, double leftMotor, double rightMotor) => false;
+    }
+
     private sealed class StubLocalization : ILocalizationService
     {
         public CultureInfo CurrentCulture { get; private set; } = CultureInfo.GetCultureInfo("en-US");

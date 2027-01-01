@@ -4,6 +4,8 @@ using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
 using WpfApp4.Behaviors;
+using WpfApp4.Configuration;
+using WpfApp4.Emu.Abstractions;
 using WpfApp4.Modules.CosmacVip.Services;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
@@ -14,17 +16,24 @@ public sealed partial class CosmacVipViewModel : ProfileConfiguredRasterMachineV
 {
     private readonly HashSet<Key> _heldKeys = [];
     private readonly CosmacVipEmulatorSession _session;
+    private readonly IUserSettingsService _settings;
     private readonly ILocalizationService _localization;
 
     public CosmacVipViewModel(
         CosmacVipEmulatorSession session,
         IUserSettingsService settings,
         ILocalizationService localization,
-        IWindowFullscreenService? fullscreenService = null)
+        IWindowFullscreenService? fullscreenService = null,
+        IGamepadInputService? gamepadInputService = null)
         : base(session, settings, localization, CosmacVipModule.ModuleId, "Nav_CosmacVip", "0200", fullscreenService)
     {
         _session = session;
+        _settings = settings;
         _localization = localization;
+        if (gamepadInputService is not null)
+        {
+            _session.HostGamepad = () => ReadGamepadPort(gamepadInputService, _settings.Current, 1);
+        }
     }
 
     public override string StateFileExtension => ".vipstate";
@@ -193,4 +202,33 @@ public sealed partial class CosmacVipViewModel : ProfileConfiguredRasterMachineV
         Key.F => 0x0F,
         _ => null
     };
+
+    private static JoystickButtons ReadGamepadPort(IGamepadInputService gamepad, UserSettings settings, int port)
+    {
+        GamepadPortAssignment assignment = GamepadBindingEvaluator.ResolveAssignment(
+            settings, port, fallbackPort: 1, machineKey: CosmacVipModule.ModuleId);
+        GamepadState state = GamepadBindingEvaluator.GetStateForPort(
+            gamepad, settings, port, fallbackPort: 1, machineKey: CosmacVipModule.ModuleId);
+        if (!state.IsConnected)
+        {
+            return JoystickButtons.None;
+        }
+
+        IReadOnlyDictionary<string, string>? mappings = GamepadBindingEvaluator.ResolveMappings(
+            settings, assignment, "joystick-1btn");
+
+        JoystickButtons buttons = JoystickButtons.None;
+        if (GamepadBindingEvaluator.IsActionPressed(mappings, "Up", "DPadUp", state, threshold: 0.5) || state.LeftThumbY >= 0.5) buttons |= JoystickButtons.Up;
+        if (GamepadBindingEvaluator.IsActionPressed(mappings, "Down", "DPadDown", state, threshold: 0.5) || state.LeftThumbY <= -0.5) buttons |= JoystickButtons.Down;
+        if (GamepadBindingEvaluator.IsActionPressed(mappings, "Left", "DPadLeft", state, threshold: 0.5) || state.LeftThumbX <= -0.5) buttons |= JoystickButtons.Left;
+        if (GamepadBindingEvaluator.IsActionPressed(mappings, "Right", "DPadRight", state, threshold: 0.5) || state.LeftThumbX >= 0.5) buttons |= JoystickButtons.Right;
+        if (GamepadBindingEvaluator.IsActionPressed(mappings, "Fire", "A", state, threshold: 0.5)) buttons |= JoystickButtons.Fire;
+        return buttons;
+    }
+
+    protected override void OnDisposing()
+    {
+        _session.HostGamepad = null;
+        base.OnDisposing();
+    }
 }

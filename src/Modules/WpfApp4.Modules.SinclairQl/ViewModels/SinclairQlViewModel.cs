@@ -1,6 +1,7 @@
 using Microsoft.Win32;
 using System.ComponentModel;
 using System.Windows.Input;
+using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Behaviors;
 using WpfApp4.Modules.SinclairQl.Services;
@@ -12,6 +13,7 @@ namespace WpfApp4.Modules.SinclairQl;
 public sealed partial class SinclairQlViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorMicrodriveController, IEmulatorJoystickController, IEmulatorSerialHost, IConsoleKeyHandler, IEmulatorPortsController
 {
     private readonly SinclairQlEmulatorSession _session;
+    private readonly IUserSettingsService _settings;
     private readonly WinMmPcmPlayer _audioPlayer;
     private readonly HashSet<Key> _pressedHostKeys = [];
     private readonly Dictionary<Key, ModifierKeys> _syntheticModifiers = [];
@@ -34,10 +36,16 @@ public sealed partial class SinclairQlViewModel : ProfileConfiguredRasterMachine
     ];
 
     public SinclairQlViewModel(SinclairQlEmulatorSession session, IUserSettingsService settings, ILocalizationService localization,
-        IEnumerable<ISerialPeripheralFactory>? serialDevices = null, IWindowFullscreenService? fullscreenService = null)
+        IEnumerable<ISerialPeripheralFactory>? serialDevices = null, IWindowFullscreenService? fullscreenService = null,
+        IGamepadInputService? gamepadInputService = null)
         : base(session, settings, localization, "sinclairql", "Nav_SinclairQl", "000000", fullscreenService)
     {
         _session = session;
+        _settings = settings;
+        if (gamepadInputService is not null)
+        {
+            _session.HostGamepadForPort = port => ReadGamepadPort(gamepadInputService, _settings.Current, port);
+        }
         PropertyChanged += OnViewModelPropertyChanged;
         SerialLink serialLink = new(serialDevices ?? []);
         session.SerialSocket.Link = serialLink;
@@ -55,8 +63,32 @@ public sealed partial class SinclairQlViewModel : ProfileConfiguredRasterMachine
     protected override void StopAudio() => _audioPlayer.Stop();
     protected override void SetAudioPaused(bool paused) => _audioPlayer.SetPaused(paused);
 
+    private static JoystickButtons ReadGamepadPort(IGamepadInputService gamepad, UserSettings settings, int port)
+    {
+        GamepadPortAssignment assignment = GamepadBindingEvaluator.ResolveAssignment(
+            settings, port, fallbackPort: 1, machineKey: SinclairQlModule.ModuleId);
+        GamepadState state = GamepadBindingEvaluator.GetStateForPort(
+            gamepad, settings, port, fallbackPort: 1, machineKey: SinclairQlModule.ModuleId);
+        if (!state.IsConnected)
+        {
+            return JoystickButtons.None;
+        }
+
+        IReadOnlyDictionary<string, string>? mappings = GamepadBindingEvaluator.ResolveMappings(
+            settings, assignment, "joystick-1btn");
+
+        JoystickButtons buttons = JoystickButtons.None;
+        if (GamepadBindingEvaluator.IsActionPressed(mappings, "Up", "DPadUp", state, threshold: 0.5) || state.LeftThumbY >= 0.5) buttons |= JoystickButtons.Up;
+        if (GamepadBindingEvaluator.IsActionPressed(mappings, "Down", "DPadDown", state, threshold: 0.5) || state.LeftThumbY <= -0.5) buttons |= JoystickButtons.Down;
+        if (GamepadBindingEvaluator.IsActionPressed(mappings, "Left", "DPadLeft", state, threshold: 0.5) || state.LeftThumbX <= -0.5) buttons |= JoystickButtons.Left;
+        if (GamepadBindingEvaluator.IsActionPressed(mappings, "Right", "DPadRight", state, threshold: 0.5) || state.LeftThumbX >= 0.5) buttons |= JoystickButtons.Right;
+        if (GamepadBindingEvaluator.IsActionPressed(mappings, "Fire", "A", state, threshold: 0.5)) buttons |= JoystickButtons.Fire;
+        return buttons;
+    }
+
     protected override void OnDisposing()
     {
+        _session.HostGamepadForPort = null;
         PropertyChanged -= OnViewModelPropertyChanged;
         base.OnDisposing();
         _audioPlayer.Dispose();

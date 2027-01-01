@@ -27,6 +27,8 @@ public sealed class CosmacVipEmulatorSession : IRasterMachineSession, IMediaHold
     private CosmacVipMachine _machine;
     private byte[]? _programImage;
     private string? _programPath;
+    private byte? _manualKeypadKey;
+    private byte? _gamepadKeypadKey;
     private long _frameVersion;
     private bool _disposed;
 
@@ -49,6 +51,8 @@ public sealed class CosmacVipEmulatorSession : IRasterMachineSession, IMediaHold
     public bool CanWriteRegisters => true;
     public long TotalCycles { get { lock (_sync) return _machine.Machine.TotalCpuCycles; } }
     public bool BreakpointHit { get; private set; }
+    internal Func<JoystickButtons>? HostGamepad { get; set; }
+    internal byte? ActiveKeypadKey { get { lock (_sync) return _manualKeypadKey ?? _gamepadKeypadKey; } }
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
     public string SelectedProfileId => CosmacVipMachine.ProfileName;
     public bool IsCartridgeInserted { get { lock (_sync) return _programImage is not null; } }
@@ -90,6 +94,8 @@ public sealed class CosmacVipEmulatorSession : IRasterMachineSession, IMediaHold
                 _machine.LoadProgram(loadAddr, _programImage, loadAddr);
             }
 
+            ApplyKeypadUnsafe();
+            _machine.SyncPins();
             _frameVersion++;
             BreakpointHit = false;
         }
@@ -97,8 +103,11 @@ public sealed class CosmacVipEmulatorSession : IRasterMachineSession, IMediaHold
 
     public bool StepFrame()
     {
+        JoystickButtons gamepad = HostGamepad?.Invoke() ?? JoystickButtons.None;
         lock (_sync)
         {
+            _gamepadKeypadKey = MapJoystickToKey(gamepad);
+            ApplyKeypadUnsafe();
             _machine.SyncPins();
             BreakpointHit = false;
 
@@ -351,17 +360,33 @@ public sealed class CosmacVipEmulatorSession : IRasterMachineSession, IMediaHold
     {
         lock (_sync)
         {
-            if (key is <= 0x0F)
-            {
-                _machine.Keypad.SetKeyPressed(key.Value);
-            }
-            else
-            {
-                _machine.Keypad.ReleaseKey();
-            }
-
+            _manualKeypadKey = key is <= 0x0F ? key : null;
+            ApplyKeypadUnsafe();
             _machine.SyncPins();
         }
+    }
+
+    private void ApplyKeypadUnsafe()
+    {
+        byte? active = _manualKeypadKey ?? _gamepadKeypadKey;
+        if (active is <= 0x0F)
+        {
+            _machine.Keypad.SetKeyPressed(active.Value);
+        }
+        else
+        {
+            _machine.Keypad.ReleaseKey();
+        }
+    }
+
+    private static byte? MapJoystickToKey(JoystickButtons buttons)
+    {
+        if ((buttons & JoystickButtons.Up) != 0) return 0x02;
+        if ((buttons & JoystickButtons.Down) != 0) return 0x08;
+        if ((buttons & JoystickButtons.Left) != 0) return 0x04;
+        if ((buttons & JoystickButtons.Right) != 0) return 0x06;
+        if ((buttons & JoystickButtons.Fire) != 0) return 0x05;
+        return null;
     }
 
     public bool InsertCartridge(string filePath)

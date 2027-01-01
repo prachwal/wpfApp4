@@ -21,6 +21,8 @@ public sealed class SinclairQlEmulatorSession : IRasterMachineSession, IEmulator
     private const long MaxStateFileBytes = 4 * 1024 * 1024;
     private readonly Lock _sync = new();
     private readonly HashSet<uint> _breakpoints = [];
+    private readonly JoystickButtons[] _remoteButtons = new JoystickButtons[2];
+    private readonly JoystickButtons[] _gamepadButtons = new JoystickButtons[2];
     private readonly QlMicrodriveImage?[] _driveImages = new QlMicrodriveImage?[2];
     private readonly string?[] _drivePaths = new string?[2];
     private readonly MediaFileVersion?[] _driveVersions = new MediaFileVersion?[2];
@@ -43,6 +45,8 @@ public sealed class SinclairQlEmulatorSession : IRasterMachineSession, IEmulator
     }
 
     private readonly Func<string, string?> _findRom;
+    internal Func<int, JoystickButtons>? HostGamepadForPort { get; set; }
+    internal JoystickButtons GetJoystickButtons(int port) { lock (_sync) return port is 1 or 2 ? (_remoteButtons[port - 1] | _gamepadButtons[port - 1]) : JoystickButtons.None; }
     public SinclairQlProfile SelectedProfile { get; private set; }
     public bool HasRom { get { lock (_sync) return _hasRom; } }
     internal string? LastMediaErrorPath { get; private set; }
@@ -93,12 +97,18 @@ public sealed class SinclairQlEmulatorSession : IRasterMachineSession, IEmulator
         lock (_sync) { ReplaceMachine(profile); return true; }
     }
     public void PowerCycle() { lock (_sync) ReplaceMachine(SelectedProfile); }
-    public void Reset() { lock (_sync) { _machine.Reset(); TotalCycles = 0; _frameVersion++; } }
+    public void Reset() { lock (_sync) { _machine.Reset(); ApplyJoysticksUnsafe(); TotalCycles = 0; _frameVersion++; } }
     public bool StepFrame()
     {
+        Func<int, JoystickButtons>? perPort = HostGamepadForPort;
+        JoystickButtons pad1 = perPort is not null ? perPort(1) : JoystickButtons.None;
+        JoystickButtons pad2 = perPort is not null ? perPort(2) : JoystickButtons.None;
         lock (_sync)
         {
             ServeSerialUnsafe();
+            _gamepadButtons[0] = pad1;
+            _gamepadButtons[1] = pad2;
+            ApplyJoysticksUnsafe();
             BreakpointHit = false;
             long budget = ClockHz / FramesPerSecond;
             long executed = 0;
@@ -138,8 +148,32 @@ public sealed class SinclairQlEmulatorSession : IRasterMachineSession, IEmulator
     public bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire)
     {
         if (port is < 1 or > 2) return false;
-        lock (_sync) _machine.Ipc.SetJoystick(port - 1, up, down, left, right, fire);
+        JoystickButtons buttons = (up ? JoystickButtons.Up : 0)
+            | (down ? JoystickButtons.Down : 0)
+            | (left ? JoystickButtons.Left : 0)
+            | (right ? JoystickButtons.Right : 0)
+            | (fire ? JoystickButtons.Fire : 0);
+        lock (_sync)
+        {
+            _remoteButtons[port - 1] = buttons;
+            ApplyJoysticksUnsafe();
+        }
         return true;
+    }
+
+    private void ApplyJoysticksUnsafe()
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            JoystickButtons combined = _remoteButtons[i] | _gamepadButtons[i];
+            _machine.Ipc.SetJoystick(
+                i,
+                (combined & JoystickButtons.Up) != 0,
+                (combined & JoystickButtons.Down) != 0,
+                (combined & JoystickButtons.Left) != 0,
+                (combined & JoystickButtons.Right) != 0,
+                (combined & JoystickButtons.Fire) != 0);
+        }
     }
     public string ReadScreenText() => string.Empty;
     public bool TryRender(ref long lastVersion, Span<uint> bgra)
@@ -319,6 +353,7 @@ public sealed class SinclairQlEmulatorSession : IRasterMachineSession, IEmulator
     {
         _machine = CreateMachine(profile, out _hasRom);
         for (int i = 0; i < 2; i++) if (_driveImages[i] is { } image) _machine.Peripheral.InsertMicrodrive(i, image, _driveWritable[i]);
+        ApplyJoysticksUnsafe();
         SelectedProfile = profile; TotalCycles = 0; BreakpointHit = false; _frameVersion++;
     }
     private static SinclairQlMachine CreateMachine(SinclairQlProfile profile, Func<string, string?> findRom, out bool hasRom)

@@ -27,12 +27,17 @@ public sealed partial class MtxViewModel : ProfileConfiguredRasterMachineViewMod
         IUserSettingsService settings,
         ILocalizationService localization,
         IWindowFullscreenService? fullscreenService = null,
-        IEnumerable<ISerialPeripheralFactory>? serialDevices = null)
+        IEnumerable<ISerialPeripheralFactory>? serialDevices = null,
+        IGamepadInputService? gamepadInputService = null)
         : base(session, settings, localization, MtxModule.ModuleId, "Nav_Mtx", "8000", fullscreenService)
     {
         _session = session;
         _settings = settings;
         _localization = localization;
+        if (gamepadInputService is not null)
+        {
+            _session.HostGamepadForPort = port => ReadGamepadPort(gamepadInputService, _settings.Current, port);
+        }
         _expansions = new(this, MtxExpansions.All, localization, NotifyFdx);
         session.StateChanged += OnFdxStateChanged;
         SerialLink link = new(serialDevices ?? []);
@@ -162,8 +167,32 @@ public sealed partial class MtxViewModel : ProfileConfiguredRasterMachineViewMod
     private void UpdateAudioSettings(UserSettings settings) =>
         _audioPlayer.UpdateSettings(settings.AudioDeviceId, settings.AudioVolumePercent, settings.AudioMuted);
 
+    private static JoystickButtons ReadGamepadPort(IGamepadInputService gamepad, UserSettings settings, int port)
+    {
+        GamepadPortAssignment assignment = GamepadBindingEvaluator.ResolveAssignment(
+            settings, port, fallbackPort: 1, machineKey: MtxModule.ModuleId);
+        GamepadState state = GamepadBindingEvaluator.GetStateForPort(
+            gamepad, settings, port, fallbackPort: 1, machineKey: MtxModule.ModuleId);
+        if (!state.IsConnected)
+        {
+            return JoystickButtons.None;
+        }
+
+        IReadOnlyDictionary<string, string>? mappings = GamepadBindingEvaluator.ResolveMappings(
+            settings, assignment, "joystick-1btn");
+
+        JoystickButtons buttons = JoystickButtons.None;
+        if (GamepadBindingEvaluator.IsActionPressed(mappings, "Up", "DPadUp", state, threshold: 0.5) || state.LeftThumbY >= 0.5) buttons |= JoystickButtons.Up;
+        if (GamepadBindingEvaluator.IsActionPressed(mappings, "Down", "DPadDown", state, threshold: 0.5) || state.LeftThumbY <= -0.5) buttons |= JoystickButtons.Down;
+        if (GamepadBindingEvaluator.IsActionPressed(mappings, "Left", "DPadLeft", state, threshold: 0.5) || state.LeftThumbX <= -0.5) buttons |= JoystickButtons.Left;
+        if (GamepadBindingEvaluator.IsActionPressed(mappings, "Right", "DPadRight", state, threshold: 0.5) || state.LeftThumbX >= 0.5) buttons |= JoystickButtons.Right;
+        if (GamepadBindingEvaluator.IsActionPressed(mappings, "Fire", "A", state, threshold: 0.5)) buttons |= JoystickButtons.Fire;
+        return buttons;
+    }
+
     protected override void OnDisposing()
     {
+        _session.HostGamepadForPort = null;
         _session.StateChanged -= OnFdxStateChanged;
         PrinterPanel.Dispose();
         Serial.Dispose();

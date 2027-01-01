@@ -5,6 +5,7 @@ using System.Windows.Input;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Configuration;
+using WpfApp4.Emu.Abstractions;
 using WpfApp4.Modules.CosmacVip.Services;
 using WpfApp4.Services;
 
@@ -120,6 +121,44 @@ public sealed class CosmacVipModuleTests
                 File.Delete(romPath);
             }
         }
+    }
+
+    [Fact]
+    public void GamepadAssignmentDrivesKeypadAndPreservesRemoteInput()
+    {
+        StubSettings settings = new();
+        settings.Current.ControllerPortAssignments[CosmacVipModule.ModuleId] =
+        [
+            new GamepadPortAssignment(1, 1)
+        ];
+        FakeGamepadInputService gamepad = new();
+        gamepad.StatesBySlot[0] = new GamepadState(true, 0, GamepadButtons.DPadUp, 0, 0, 0, 0, 0, 0);
+        gamepad.StatesBySlot[1] = new GamepadState(true, 1, GamepadButtons.DPadRight, 0, 0, 0, 0, 0, 0);
+
+        using CosmacVipEmulatorSession session = new(new StubLocalization());
+        using CosmacVipViewModel vm = new(session, settings, new StubLocalization(), gamepadInputService: gamepad);
+
+        _ = session.StepFrame();
+        Assert.Equal((byte)0x06, session.ActiveKeypadKey);
+
+        Assert.True(vm.SetJoystick(1, up: true, down: false, left: false, right: false, fire: false));
+        _ = session.StepFrame();
+        Assert.Equal((byte)0x02, session.ActiveKeypadKey);
+
+        Assert.True(vm.SetJoystick(1, up: false, down: false, left: false, right: false, fire: false));
+        _ = session.StepFrame();
+        Assert.Equal((byte)0x06, session.ActiveKeypadKey);
+    }
+
+    private sealed class FakeGamepadInputService : IGamepadInputService
+    {
+        public Dictionary<int, GamepadState> StatesBySlot { get; } = [];
+        public GamepadState GetState(int slotIndex, double deadzone = 0.12) =>
+            StatesBySlot.TryGetValue(slotIndex, out GamepadState state)
+                ? state
+                : new GamepadState(false, slotIndex, GamepadButtons.None, 0, 0, 0, 0, 0, 0);
+        public IReadOnlyList<int> GetConnectedSlots() => [.. StatesBySlot.Where(kv => kv.Value.IsConnected).Select(kv => kv.Key)];
+        public bool SetVibration(int slotIndex, double leftMotor, double rightMotor) => false;
     }
 
     private sealed class StubLocalization : ILocalizationService
