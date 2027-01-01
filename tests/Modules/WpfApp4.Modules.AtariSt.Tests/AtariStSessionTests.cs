@@ -329,4 +329,42 @@ public sealed class AtariStSessionTests
         public Task<UserSettings> UpdateAsync(Func<UserSettings, UserSettings> updater, CancellationToken cancellationToken = default) { Current = updater(Current); return Task.FromResult(Current); }
         public Task<UserSettings> ResetToDefaultsAsync(CancellationToken cancellationToken = default) => Task.FromResult(Current = UserSettings.CreateDefault(AppTheme.System));
     }
+
+    [Fact]
+    public void HostGamepadForPortRoutesMultipleSlotsAndPreservesRemoteJoystick()
+    {
+        StubUserSettingsService settings = new();
+        _ = settings.SaveAsync(settings.Current with
+        {
+            ControllerPortAssignments = new Dictionary<string, List<GamepadPortAssignment>>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["atarist"] =
+                [
+                    new GamepadPortAssignment(1, 0),
+                    new GamepadPortAssignment(2, 1)
+                ]
+            }
+        });
+        FakeGamepad gamepad = new();
+        gamepad.StatesBySlot[0] = new GamepadState(true, 0, GamepadButtons.DPadUp | GamepadButtons.A, 0, 0, 0, 0, 0, 0);
+        gamepad.StatesBySlot[1] = new GamepadState(true, 1, GamepadButtons.DPadLeft, 0, 0, 0, 0, 0, 0);
+
+        using AtariStEmulatorSession session = new(new StubLocalization(), _ => null);
+        using AtariStViewModel vm = new(session, settings, new StubLocalization(), gamepadInputService: gamepad);
+
+        Assert.True(vm.SetJoystick(1, up: false, down: false, left: false, right: false, fire: true));
+        _ = session.StepFrame();
+
+        Assert.Equal(JoystickButtons.Up | JoystickButtons.Fire, session.GetJoystick(0));
+        Assert.Equal(JoystickButtons.Left | JoystickButtons.Fire, session.GetJoystick(1));
+    }
+
+    private sealed class FakeGamepad : IGamepadInputService
+    {
+        public Dictionary<int, GamepadState> StatesBySlot { get; } = [];
+        public GamepadState GetState(int slotIndex, double deadzone = 0.12) =>
+            StatesBySlot.TryGetValue(slotIndex, out GamepadState state) ? state : new(false, slotIndex, GamepadButtons.None, 0, 0, 0, 0, 0, 0);
+        public IReadOnlyList<int> GetConnectedSlots() => [.. StatesBySlot.Keys];
+        public bool SetVibration(int slotIndex, double leftMotor, double rightMotor) => false;
+    }
 }

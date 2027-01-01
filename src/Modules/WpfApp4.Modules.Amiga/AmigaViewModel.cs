@@ -1,6 +1,7 @@
 using System.IO;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
+using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Emu.Cpu.M68000;
@@ -22,6 +23,7 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
     IEmulatorPortsController
 {
     private readonly AmigaEmulatorSession _session;
+    private readonly IUserSettingsService _settings;
     private readonly ILocalizationService _localization;
     private readonly INavigationService? _navigationService;
     private readonly IModuleCatalog? _moduleCatalog;
@@ -44,10 +46,11 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
     public AmigaViewModel(AmigaEmulatorSession session, IUserSettingsService settings, ILocalizationService localization,
         IEnumerable<ISerialPeripheralFactory>? serialDevices = null, IWindowFullscreenService? fullscreenService = null,
         ConfigurationStore? configurationStore = null, INavigationService? navigationService = null, IModuleCatalog? moduleCatalog = null,
-        IPrintoutFullScreenService? printoutFullScreenService = null)
+        IPrintoutFullScreenService? printoutFullScreenService = null, IGamepadInputService? gamepadInputService = null)
         : base(session, settings, localization, "amiga", "Nav_Amiga", "724AA1", fullscreenService, configurationStore)
     {
         _session = session;
+        _settings = settings;
         _localization = localization;
         _navigationService = navigationService;
         _moduleCatalog = moduleCatalog;
@@ -74,6 +77,11 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
             settings.Current.AudioOutputChannelMode,
             sampleRate: _session.SampleRate,
             bufferMs: settings.Current.AudioOutputBufferMs);
+        if (gamepadInputService is not null)
+        {
+            _session.HostGamepadForPort = port => ReadGamepadPort(gamepadInputService, _settings.Current, port);
+        }
+
         NotifyPorts();
     }
     public override string StateFileExtension => ".amigastate";
@@ -138,6 +146,7 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
 
     protected override void OnDisposing()
     {
+        _session.HostGamepadForPort = null;
         _session.PrinterChanged -= OnSessionPrinterChanged;
         PrinterPanel.Dispose();
         base.OnDisposing();
@@ -491,6 +500,33 @@ public sealed partial class AmigaViewModel : ProfileConfiguredRasterMachineViewM
     public DriveActivity Df3Activity => IsPoweredOn ? UiStatus.Disks[3].Activity : DriveActivity.Idle;
     public bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire) =>
         _session.SetJoystick(port, up, down, left, right, fire);
+
+    private static AmigaJoystickInput ReadGamepadPort(IGamepadInputService gamepad, UserSettings settings, int port)
+    {
+        GamepadPortAssignment assignment = GamepadBindingEvaluator.ResolveAssignment(
+            settings, port, fallbackPort: 2, machineKey: AmigaModule.ModuleId);
+        GamepadState state = GamepadBindingEvaluator.GetStateForPort(
+            gamepad, settings, port, fallbackPort: 2, machineKey: AmigaModule.ModuleId);
+        if (!state.IsConnected)
+        {
+            return default;
+        }
+
+        bool twoButton = string.Equals(assignment.TargetProfileId, "joystick-2btn", StringComparison.OrdinalIgnoreCase);
+        IReadOnlyDictionary<string, string>? mappings = GamepadBindingEvaluator.ResolveMappings(
+            settings, assignment, twoButton ? "joystick-2btn" : "joystick-1btn");
+
+        bool up = GamepadBindingEvaluator.IsActionPressed(mappings, "Up", "DPadUp", state, threshold: 0.5) || state.LeftThumbY >= 0.5;
+        bool down = GamepadBindingEvaluator.IsActionPressed(mappings, "Down", "DPadDown", state, threshold: 0.5) || state.LeftThumbY <= -0.5;
+        bool left = GamepadBindingEvaluator.IsActionPressed(mappings, "Left", "DPadLeft", state, threshold: 0.5) || state.LeftThumbX <= -0.5;
+        bool right = GamepadBindingEvaluator.IsActionPressed(mappings, "Right", "DPadRight", state, threshold: 0.5) || state.LeftThumbX >= 0.5;
+        bool fire = twoButton
+            ? GamepadBindingEvaluator.IsActionPressed(mappings, "Fire1", "A", state, threshold: 0.5)
+            : GamepadBindingEvaluator.IsActionPressed(mappings, "Fire", "A", state, threshold: 0.5);
+        bool fire2 = twoButton && GamepadBindingEvaluator.IsActionPressed(mappings, "Fire2", "B", state, threshold: 0.5);
+
+        return new AmigaJoystickInput(up, down, left, right, fire, fire2);
+    }
     public string Df0Label => Loc.Format("Amiga_DriveLabel", 0, DriveName(0));
     public string Df1Label => Loc.Format("Amiga_DriveLabel", 1, DriveName(1));
     public string Df2Label => Loc.Format("Amiga_DriveLabel", 2, DriveName(2));

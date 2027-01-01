@@ -106,8 +106,19 @@ public sealed class AtariStEmulatorSession : IRasterMachineSession, IMediaHolder
 
     public bool StepFrame()
     {
+        Func<int, JoystickButtons>? perPort = HostGamepadForPort;
+        JoystickButtons pad0 = perPort is not null ? perPort(0) : JoystickButtons.None;
+        JoystickButtons pad1 = perPort is not null ? perPort(1) : JoystickButtons.None;
         lock (_sync)
         {
+            if (perPort is not null)
+            {
+                _gamepadJoystick[0] = pad0;
+                _gamepadJoystick[1] = pad1;
+                _machine.Ikbd.SetJoystick(0, _remoteJoystick[0] | pad0);
+                _machine.Ikbd.SetJoystick(1, _remoteJoystick[1] | pad1);
+            }
+
             ServeSerialUnsafe();
             BreakpointHit = false;
             long budget = _profile.CpuClockHz / FramesPerSecond;
@@ -234,7 +245,19 @@ public sealed class AtariStEmulatorSession : IRasterMachineSession, IMediaHolder
     public void ClearBreakpoints() { lock (_sync) _breakpoints.Clear(); }
     public IReadOnlyList<uint> GetBreakpoints() { lock (_sync) return [.. _breakpoints.Order()]; }
 
-    public void SetJoystick(int port, JoystickButtons buttons) { lock (_sync) _machine.Ikbd.SetJoystick(port, buttons); }
+    private readonly JoystickButtons[] _remoteJoystick = new JoystickButtons[2];
+    private readonly JoystickButtons[] _gamepadJoystick = new JoystickButtons[2];
+    internal Func<int, JoystickButtons>? HostGamepadForPort { get; set; }
+
+    public void SetJoystick(int port, JoystickButtons buttons)
+    {
+        if (port is < 0 or > 1) return;
+        lock (_sync)
+        {
+            _remoteJoystick[port] = buttons;
+            _machine.Ikbd.SetJoystick(port, buttons | _gamepadJoystick[port]);
+        }
+    }
     public JoystickButtons GetJoystick(int port) { lock (_sync) return _machine.Ikbd.GetJoystick(port); }
     public bool SetMouse(int deltaX, int deltaY, bool leftButton, bool rightButton = false)
     {

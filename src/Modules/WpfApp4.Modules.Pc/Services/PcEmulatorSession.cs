@@ -102,6 +102,8 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     private int _sbInputSampleRate = AudioSampleRate;
     // Stan drążka trzymany przez MCP: przeżywa przebudowę maszyny (reset po włożeniu karty).
     private JoystickButtons _joystick;
+    private JoystickButtons _gamepadJoystick;
+    internal Func<JoystickButtons>? HostGamepad { get; set; }
     private readonly ILogger _logger;
     private MachineConfiguration _configuration = PcModuleConfigurations.FindBasic(PcModuleConfigurations.DefaultId)!;
     // What the running machine was built from; null while there is no machine.
@@ -498,7 +500,15 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         lock (_sync)
         {
             _joystick = buttons;
-            _build?.Bus?.SetJoystick(1, buttons); // the AT has no game port
+            _build?.Bus?.SetJoystick(1, buttons | _gamepadJoystick); // the AT has no game port
+        }
+    }
+
+    internal JoystickButtons GetEffectiveJoystick()
+    {
+        lock (_sync)
+        {
+            return _build?.Bus?.GetJoystick(1) ?? JoystickButtons.None;
         }
     }
 
@@ -687,6 +697,17 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             if (!EnsureBuiltUnsafe())
             {
                 return false;
+            }
+
+            if (HostGamepad is { } readGamepad && _build!.Bus?.GamePort is not null)
+            {
+                _gamepadJoystick = readGamepad();
+                _build.Bus.SetJoystick(1, _joystick | _gamepadJoystick);
+            }
+            else if (_gamepadJoystick != JoystickButtons.None)
+            {
+                _gamepadJoystick = JoystickButtons.None;
+                _build!.Bus?.SetJoystick(1, _joystick);
             }
 
             var machine = _build!.Built.Machine;
@@ -1257,7 +1278,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
                 sb.InputSampleRate = _sbInputSampleRate;
             }
 
-            _build.Bus?.SetJoystick(1, _joystick);
+            _build.Bus?.SetJoystick(1, _joystick | _gamepadJoystick);
             ReattachMediaUnsafe();
             AttachHostFoldersUnsafe(); // also settles the CMOS disk types // po podpięciu obrazu: typ CMOS 12h liczy się z jego geometrii
             ReattachTapeUnsafe();

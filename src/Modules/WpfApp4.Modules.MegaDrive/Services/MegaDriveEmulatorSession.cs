@@ -93,8 +93,18 @@ public sealed class MegaDriveEmulatorSession : IRasterMachineSession, IMediaHold
 
     public bool StepFrame()
     {
+        Func<int, ushort>? perPort = HostGamepadForPort;
+        ushort pad1 = perPort is not null ? perPort(1) : (ushort)0;
+        ushort pad2 = perPort is not null ? perPort(2) : (ushort)0;
         lock (_sync)
         {
+            if (perPort is not null)
+            {
+                _gamepadButtons[0] = pad1;
+                _gamepadButtons[1] = pad2;
+                ApplyJoysticksUnsafe();
+            }
+
             BreakpointHit = false;
             long budget = _profile.CpuClockHz / FramesPerSecond;
             long cycles = 0;
@@ -222,13 +232,30 @@ public sealed class MegaDriveEmulatorSession : IRasterMachineSession, IMediaHold
     }
     public string? FormatRegisters(IReadOnlyList<CpuRegisterSnapshot> registers) => string.Join("  ", registers.Where(register => register.Name is "PC" or "SR").Select(register => $"{register.Name}={register.Value:X8}"));
 
+    private readonly ushort[] _remoteButtons = new ushort[2];
+    private readonly ushort[] _gamepadButtons = new ushort[2];
+    internal Func<int, ushort>? HostGamepadForPort { get; set; }
+
     public void SetJoystick(int port, ushort buttons)
     {
+        if (port is < 1 or > 2) return;
         lock (_sync)
         {
-            if (port == 1) _machine.Bus.Port1.Buttons = buttons;
-            else if (port == 2) _machine.Bus.Port2.Buttons = buttons;
+            _remoteButtons[port - 1] = buttons;
+            ApplyJoysticksUnsafe();
         }
+    }
+
+    internal ushort GetPortButtons(int port)
+    {
+        if (port is < 1 or > 2) return 0;
+        lock (_sync) return port == 1 ? _machine.Bus.Port1.Buttons : _machine.Bus.Port2.Buttons;
+    }
+
+    private void ApplyJoysticksUnsafe()
+    {
+        _machine.Bus.Port1.Buttons = (ushort)(_remoteButtons[0] | _gamepadButtons[0]);
+        _machine.Bus.Port2.Buttons = (ushort)(_remoteButtons[1] | _gamepadButtons[1]);
     }
 
     public bool InsertCartridge(string filePath)

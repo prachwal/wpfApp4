@@ -1,7 +1,9 @@
 using System.IO;
+using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Devices.Pc;
 using WpfApp4.Modules.Pc.Services;
+using WpfApp4.Services;
 using WpfApp4.ViewModels;
 using Xunit;
 using static WpfApp4.Modules.Pc.Tests.Stubs;
@@ -175,5 +177,43 @@ public sealed class PcSoundCardsModuleTests : IDisposable
         _session.StepFrame();
 
         Assert.Equal(SoundBlasterInputSource.OutputLoopback, _session.ActiveSoundBlasterInputSource);
+    }
+
+    [Fact]
+    public void HostGamepad_DrivesGamePortWhenFittedAndPreservesRemoteJoystick()
+    {
+        string bios = Path.Combine(_folder, "bios-gp.rom");
+        File.WriteAllBytes(bios, PcEmulatorSessionTests.TestBios(PcEmulatorSessionTests.WriteHello));
+        StubUserSettingsService settings = new();
+        _ = settings.SaveAsync(settings.Current with
+        {
+            ControllerPortAssignments = new Dictionary<string, List<GamepadPortAssignment>>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["pc"] = [new GamepadPortAssignment(1, 2)]
+            }
+        });
+        FakeGamepad gamepad = new();
+        gamepad.StatesBySlot[2] = new GamepadState(true, 2, GamepadButtons.DPadRight, 0, 0, 0, 0, 0, 0);
+
+        using PcEmulatorSession session = new(name => name == PcEmulatorSession.BiosFile ? bios : null);
+        using PcViewModel vm = new(session, settings, new StubLocalizationService(),
+            profileMedia: new PcProfileMediaStore(Path.Combine(_folder, "pc-gp-media.json")),
+            gamepadInputService: gamepad);
+        _ = vm.Start();
+
+        Assert.True(vm.SetExpansionAttached("game-joystick", true));
+        Assert.True(vm.SetJoystick(1, up: false, down: false, left: false, right: false, fire: true));
+        _ = session.StepFrame();
+
+        Assert.Equal(JoystickButtons.Right | JoystickButtons.Fire, session.GetEffectiveJoystick());
+    }
+
+    private sealed class FakeGamepad : IGamepadInputService
+    {
+        public Dictionary<int, GamepadState> StatesBySlot { get; } = [];
+        public GamepadState GetState(int slotIndex, double deadzone = 0.12) =>
+            StatesBySlot.TryGetValue(slotIndex, out GamepadState state) ? state : new(false, slotIndex, GamepadButtons.None, 0, 0, 0, 0, 0, 0);
+        public IReadOnlyList<int> GetConnectedSlots() => [.. StatesBySlot.Keys];
+        public bool SetVibration(int slotIndex, double leftMotor, double rightMotor) => false;
     }
 }

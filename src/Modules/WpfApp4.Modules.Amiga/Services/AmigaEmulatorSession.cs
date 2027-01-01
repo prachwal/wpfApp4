@@ -15,6 +15,8 @@ using WpfApp4.Services;
 
 namespace WpfApp4.Modules.Amiga.Services;
 
+internal readonly record struct AmigaJoystickInput(bool Up, bool Down, bool Left, bool Right, bool Fire, bool Fire2);
+
 /// <summary>
 /// A floppy as saved in a state: the file it came from, its write protection, its unsaved writes, the ADF bytes, the
 /// SHA-256 of the file (null when the drive could no longer vouch for the file) and the insertion it belongs to. A load
@@ -75,7 +77,10 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     private bool _hasRom;
     private long _queuedMouseX, _queuedMouseY;
     private readonly WavStreamRecorder _wavRecorder = new();
+    private readonly AmigaJoystickInput[] _remoteJoystick = new AmigaJoystickInput[2];
+    private readonly AmigaJoystickInput[] _gamepadJoystick = new AmigaJoystickInput[2];
     private long _frameVersion;
+    internal Func<int, AmigaJoystickInput>? HostGamepadForPort { get; set; }
     public event EventHandler? PrinterChanged;
     public SerialSocket SerialSocket { get; } = new();
 
@@ -512,10 +517,17 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     public void Reset() { lock (_sync) { _machine.Reset(); _queuedMouseX = _queuedMouseY = 0; TotalCycles = 0; BreakpointHit = false; _frameVersion++; PublishFrontFrameUnsafe(); } }
     public bool StepFrame()
     {
+        Func<int, AmigaJoystickInput>? perPort = HostGamepadForPort;
+        AmigaJoystickInput pad1 = perPort is not null ? perPort(1) : default;
+        AmigaJoystickInput pad2 = perPort is not null ? perPort(2) : default;
         lock (_sync)
         {
             ServeSerialUnsafe();
             if (!_hasRom) return false;
+            _gamepadJoystick[0] = pad1;
+            _gamepadJoystick[1] = pad2;
+            ApplyJoystickUnsafe(1);
+            ApplyJoystickUnsafe(2);
             ApplyQueuedMouseMotionUnsafe();
             BreakpointHit = false;
             long cycles = 0;
@@ -656,8 +668,26 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     public bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire)
     {
         if (port is < 1 or > 2) return false;
-        lock (_sync) _machine.Bus.SetJoystick(port, up, down, left, right, fire);
+        lock (_sync)
+        {
+            _remoteJoystick[port - 1] = new(up, down, left, right, fire, false);
+            ApplyJoystickUnsafe(port);
+        }
         return true;
+    }
+
+    private void ApplyJoystickUnsafe(int port)
+    {
+        AmigaJoystickInput remote = _remoteJoystick[port - 1];
+        AmigaJoystickInput pad = _gamepadJoystick[port - 1];
+        _machine.Bus.SetJoystick(
+            port,
+            remote.Up || pad.Up,
+            remote.Down || pad.Down,
+            remote.Left || pad.Left,
+            remote.Right || pad.Right,
+            remote.Fire || pad.Fire,
+            remote.Fire2 || pad.Fire2);
     }
     public string ReadScreenText() => string.Empty;
     public bool TryRender(ref long lastVersion, Span<uint> bgra)

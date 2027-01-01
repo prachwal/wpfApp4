@@ -1235,4 +1235,53 @@ public sealed class AmigaModuleTests
         { Current=updater(Current); SettingsChanged?.Invoke(this, Current); return Task.FromResult(Current); }
         public Task<UserSettings> ResetToDefaultsAsync(CancellationToken cancellationToken = default) => Task.FromResult(Current=UserSettings.CreateDefault(AppTheme.System));
     }
+
+    [Fact]
+    public void HostGamepadForPortRoutesMultipleSlotsToPort1AndPort2Simultaneously()
+    {
+        string romPath = WriteTestKickstart();
+        try
+        {
+            StubSettings settings = new();
+            _ = settings.SaveAsync(settings.Current with
+            {
+                ControllerPortAssignments = new Dictionary<string, List<GamepadPortAssignment>>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["amiga"] =
+                    [
+                        new GamepadPortAssignment(1, 0),
+                        new GamepadPortAssignment(2, 1)
+                    ]
+                }
+            });
+            FakeGamepad gamepad = new();
+            gamepad.StatesBySlot[0] = new GamepadState(true, 0, GamepadButtons.DPadUp, 0, 0, 0, 0, 0, 0);
+            gamepad.StatesBySlot[1] = new GamepadState(true, 1, GamepadButtons.DPadRight, 0, 0, 0, 0, 0, 0);
+
+            using AmigaEmulatorSession session = new(new StubLocalization(), () => romPath);
+            using AmigaViewModel vm = new(session, settings, new StubLocalization(), gamepadInputService: gamepad);
+
+            _ = session.StepFrame();
+
+            byte[] joy0 = session.ReadMemory(0xDFF00A, 2); // Port 1 (Up = 0x01, 0x00)
+            byte[] joy1 = session.ReadMemory(0xDFF00C, 2); // Port 2 (Right = 0x00, 0x03)
+            Assert.Equal(0x01, joy0[0]);
+            Assert.Equal(0x00, joy0[1]);
+            Assert.Equal(0x00, joy1[0]);
+            Assert.Equal(0x03, joy1[1]);
+        }
+        finally
+        {
+            File.Delete(romPath);
+        }
+    }
+
+    private sealed class FakeGamepad : IGamepadInputService
+    {
+        public Dictionary<int, GamepadState> StatesBySlot { get; } = [];
+        public GamepadState GetState(int slotIndex, double deadzone = 0.12) =>
+            StatesBySlot.TryGetValue(slotIndex, out GamepadState state) ? state : new(false, slotIndex, GamepadButtons.None, 0, 0, 0, 0, 0, 0);
+        public IReadOnlyList<int> GetConnectedSlots() => [.. StatesBySlot.Keys];
+        public bool SetVibration(int slotIndex, double leftMotor, double rightMotor) => false;
+    }
 }

@@ -129,7 +129,8 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
         IModuleCatalog? moduleCatalog = null,
         IWindowFullscreenService? fullscreenService = null,
         IPrintoutFullScreenService? printoutFullScreenService = null,
-        IProfileVerificationService? verification = null)
+        IProfileVerificationService? verification = null,
+        IGamepadInputService? gamepadInputService = null)
         : base(session, userSettingsService, localizationService, PcExpansions.MachineId, "Nav_Pc", "0000", fullscreenService)
     {
         _session = session;
@@ -155,6 +156,13 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
         localizationService.LanguageChanged += OnPcLanguageChanged;
 
         SyncAudioFromSettings(_settings.Current);
+        if (gamepadInputService is not null)
+        {
+            _session.HostGamepad = () => _session.HasGameJoystick
+                ? ReadGamepadPort(gamepadInputService, _settings.Current, port: 1)
+                : JoystickButtons.None;
+        }
+
         if (!session.HasBios)
         {
             StatusMessage = Loc.Format("Pc_RomMissing", session.BiosLocation);
@@ -394,6 +402,29 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
         if (fire) buttons |= JoystickButtons.Fire;
         _session.SetJoystick(buttons);
         return true;
+    }
+
+    private static JoystickButtons ReadGamepadPort(IGamepadInputService gamepad, UserSettings settings, int port)
+    {
+        GamepadPortAssignment assignment = GamepadBindingEvaluator.ResolveAssignment(
+            settings, port, fallbackPort: 1, machineKey: PcExpansions.MachineId);
+        GamepadState state = GamepadBindingEvaluator.GetStateForPort(
+            gamepad, settings, port, fallbackPort: 1, machineKey: PcExpansions.MachineId);
+        if (!state.IsConnected)
+        {
+            return JoystickButtons.None;
+        }
+
+        IReadOnlyDictionary<string, string>? mappings = GamepadBindingEvaluator.ResolveMappings(
+            settings, assignment, "joystick-1btn");
+
+        JoystickButtons buttons = JoystickButtons.None;
+        if (GamepadBindingEvaluator.IsActionPressed(mappings, "Up", "DPadUp", state, threshold: 0.5) || state.LeftThumbY >= 0.5) buttons |= JoystickButtons.Up;
+        if (GamepadBindingEvaluator.IsActionPressed(mappings, "Down", "DPadDown", state, threshold: 0.5) || state.LeftThumbY <= -0.5) buttons |= JoystickButtons.Down;
+        if (GamepadBindingEvaluator.IsActionPressed(mappings, "Left", "DPadLeft", state, threshold: 0.5) || state.LeftThumbX <= -0.5) buttons |= JoystickButtons.Left;
+        if (GamepadBindingEvaluator.IsActionPressed(mappings, "Right", "DPadRight", state, threshold: 0.5) || state.LeftThumbX >= 0.5) buttons |= JoystickButtons.Right;
+        if (GamepadBindingEvaluator.IsActionPressed(mappings, "Fire", "A", state, threshold: 0.5)) buttons |= JoystickButtons.Fire;
+        return buttons;
     }
 
     /// <summary>The IBM PC/AT 5170 profile: its WD1003 and EGA are on the board, and most XT cards are not offered.</summary>
@@ -779,6 +810,7 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
 
     protected override void OnDisposing()
     {
+        _session.HostGamepad = null;
         base.OnDisposing();
         _ = _session.StopWavRecording();
         _audioPlayer.Dispose();

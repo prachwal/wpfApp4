@@ -241,4 +241,49 @@ public sealed class MegaDriveModuleTests
         public Task<UserSettings> UpdateAsync(Func<UserSettings, UserSettings> updater, CancellationToken cancellationToken = default) { Current = updater(Current); SettingsChanged?.Invoke(this, Current); return Task.FromResult(Current); }
         public Task<UserSettings> ResetToDefaultsAsync(CancellationToken cancellationToken = default) => Task.FromResult(Current = UserSettings.CreateDefault(AppTheme.System));
     }
+
+    [Fact]
+    public void HostGamepadForPortRoutesMultipleSlotsToPort1AndPort2Simultaneously()
+    {
+        StubSettings settings = new();
+        _ = settings.SaveAsync(settings.Current with
+        {
+            ControllerPortAssignments = new Dictionary<string, List<GamepadPortAssignment>>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["megadrive"] =
+                [
+                    new GamepadPortAssignment(1, 0),
+                    new GamepadPortAssignment(2, 1)
+                ]
+            }
+        });
+        FakeGamepad gamepad = new();
+        gamepad.StatesBySlot[0] = new GamepadState(true, 0, GamepadButtons.DPadUp | GamepadButtons.A | GamepadButtons.Start, 0, 0, 0, 0, 0, 0);
+        gamepad.StatesBySlot[1] = new GamepadState(true, 1, GamepadButtons.DPadRight | GamepadButtons.X | GamepadButtons.B, 0, 0, 0, 0, 0, 0);
+
+        using MegaDriveEmulatorSession session = new(new StubLocalization());
+        using MegaDriveViewModel vm = new(session, settings, new StubLocalization(), gamepadInputService: gamepad);
+        string rom = WriteZ80EnabledRom();
+        try
+        {
+            Assert.True(vm.InsertCartridge(rom));
+            _ = vm.SetJoystick(2, up: false, down: true, left: false, right: false, fire: false);
+            _ = session.StepFrame();
+
+            // Port 1: Up (1) | B/A (16) | Start (128) = 145
+            Assert.Equal((ushort)(1 | 16 | 128), session.GetPortButtons(1));
+            // Port 2: remote Down (2) | gamepad Right (8) | A/X (64) | C/B (32) = 106
+            Assert.Equal((ushort)(2 | 8 | 64 | 32), session.GetPortButtons(2));
+        }
+        finally { File.Delete(rom); }
+    }
+
+    private sealed class FakeGamepad : IGamepadInputService
+    {
+        public Dictionary<int, GamepadState> StatesBySlot { get; } = [];
+        public GamepadState GetState(int slotIndex, double deadzone = 0.12) =>
+            StatesBySlot.TryGetValue(slotIndex, out GamepadState state) ? state : new(false, slotIndex, GamepadButtons.None, 0, 0, 0, 0, 0, 0);
+        public IReadOnlyList<int> GetConnectedSlots() => [.. StatesBySlot.Keys];
+        public bool SetVibration(int slotIndex, double leftMotor, double rightMotor) => false;
+    }
 }
