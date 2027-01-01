@@ -598,6 +598,24 @@ public sealed class AtariStHardwareTests
         foreach (byte value in bytes) ikbd.Write(1, value);
     }
 
+    [Theory]
+    [InlineData(AtariStProfile.Tos256RomBytes)]
+    [InlineData(AtariStProfile.Tos512RomBytes)]
+    public void Maps256KiBAnd512KiBTosRomsAt0xE00000(int romBytes)
+    {
+        var rom = new byte[romBytes];
+        rom[0] = 0x12;
+        rom[7] = 0x34;
+        rom[romBytes - 1] = 0xAB;
+        var machine = AtariStMachine.Create(AtariStProfile.All[0], rom);
+
+        Assert.Equal(0x12, machine.Bus.ReadByte(0x0000_0000, M68kFunctionCode.SupervisorProgram));
+        Assert.Equal(0x34, machine.Bus.ReadByte(0x0000_0007, M68kFunctionCode.SupervisorProgram));
+        Assert.Equal(0x12, machine.Bus.ReadByte(0x00E0_0000, M68kFunctionCode.SupervisorProgram));
+        Assert.Equal(0xAB, machine.Bus.ReadByte(0x00E0_0000u + (uint)romBytes - 1, M68kFunctionCode.SupervisorProgram));
+        Assert.Equal(0xFF, machine.Bus.ReadByte(0x00FC_0000, M68kFunctionCode.SupervisorProgram));
+    }
+
     private static byte[] ReadIkbd(AtariStIkbd ikbd, int count)
     {
         byte[] bytes = new byte[count];

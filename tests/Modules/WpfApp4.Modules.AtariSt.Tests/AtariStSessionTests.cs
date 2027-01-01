@@ -53,10 +53,14 @@ public sealed class AtariStSessionTests
     {
         using AtariStEmulatorSession session = new(new StubLocalization(), _ => null);
         Assert.Equal("Motorola 68000", session.CpuArchitecture);
-        Assert.Equal(9, session.Profiles.Count);
+        Assert.Equal(13, session.Profiles.Count);
         Assert.Contains(session.Profiles, p => p.Id == "st-1040-pal-hdd");
         Assert.Contains(session.Profiles, p => p.Id == "st-520-ntsc");
         Assert.Contains(session.Profiles, p => p.Id == "st-mega-4-hdd");
+        Assert.Contains(session.Profiles, p => p.Id == "st-1040-tos162");
+        Assert.Contains(session.Profiles, p => p.Id == "st-1040-tos206");
+        Assert.Contains(session.Profiles, p => p.Id == "st-1040-tos206-hdd");
+        Assert.Contains(session.Profiles, p => p.Id == "st-mega-4-tos206-hdd");
         Assert.False(session.HasRom);
         Assert.False(session.StepFrame());
         Assert.InRange(session.TotalCycles, 160_400, 160_500);

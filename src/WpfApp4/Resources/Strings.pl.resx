@@ -3448,6 +3448,10 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="AtariSt_Profile_1040MonoHdd" xml:space="preserve"><value>Atari 1040ST monochromatyczny + dysk ACSI (1 MiB)</value></data>
   <data name="AtariSt_Profile_Mega2Hdd" xml:space="preserve"><value>Atari Mega ST 2 + dysk ACSI (2 MiB)</value></data>
   <data name="AtariSt_Profile_Mega4Hdd" xml:space="preserve"><value>Atari Mega ST 4 + dysk ACSI (4 MiB)</value></data>
+  <data name="AtariSt_Profile_1040Tos162" xml:space="preserve"><value>Atari 1040STe (TOS 1.62, 1 MiB)</value></data>
+  <data name="AtariSt_Profile_1040Tos206" xml:space="preserve"><value>Atari 1040STe (TOS 2.06, 1 MiB)</value></data>
+  <data name="AtariSt_Profile_1040Tos206Hdd" xml:space="preserve"><value>Atari 1040STe + dysk ACSI (TOS 2.06, 1 MiB)</value></data>
+  <data name="AtariSt_Profile_Mega4Tos206Hdd" xml:space="preserve"><value>Atari Mega STe + dysk ACSI (TOS 2.06, 4 MiB)</value></data>
   <data name="AtariSt_InputLabel" xml:space="preserve"><value>Tekst z klawiatury (IKBD)</value></data>
   <data name="AtariSt_MediaHeader" xml:space="preserve"><value>Dyskietka</value></data>
   <data name="AtariSt_NoDisk" xml:space="preserve"><value>Brak dyskietki</value></data>

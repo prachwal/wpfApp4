@@ -68,8 +68,12 @@ public sealed class AtariStEmulatorSession : IRasterMachineSession, IMediaHolder
     public uint MaximumDebugAddress => AtariStBus.AddressMask;
     public long TotalCycles { get; private set; }
     public bool BreakpointHit { get; private set; }
-    public IReadOnlyList<WpfApp4.Emu.Abstractions.Configuration.Machines.RomFileSpec> SystemRomFiles(string profileId) =>
-        [new("tos", ["atarist/etos192k.img", "atarist/etos192.img", "atarist/tos104.img"])];
+    public IReadOnlyList<WpfApp4.Emu.Abstractions.Configuration.Machines.RomFileSpec> SystemRomFiles(string profileId)
+    {
+        AtariStProfile? profile = AtariStProfile.All.FirstOrDefault(candidate => candidate.Id.Equals(profileId, StringComparison.OrdinalIgnoreCase));
+        string[] candidates = profile?.PreferredRomFileNames is { Length: > 0 } preferred ? preferred : RomFileNames;
+        return [new("tos", [.. candidates.Select(name => $"atarist/{name}")])];
+    }
     public bool SystemRomExists(string path) => LocalRomFiles.ExistsInParents(path);
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
     public string SelectedProfileId => _profile.Id;
@@ -400,9 +404,19 @@ public sealed class AtariStEmulatorSession : IRasterMachineSession, IMediaHolder
     private AtariStMachine CreateMachine(AtariStProfile profile)
     {
         byte[] rom = new byte[AtariStProfile.TosRomBytes];
-        foreach (string name in RomFileNames)
+        IEnumerable<string> candidates = profile.PreferredRomFileNames is { Length: > 0 } preferred
+            ? preferred.Concat(RomFileNames)
+            : RomFileNames;
+        foreach (string name in candidates)
         {
-            try { if (_findRom(name) is { } path && new FileInfo(path).Length == rom.Length) { rom = File.ReadAllBytes(path); break; } }
+            try
+            {
+                if (_findRom(name) is { } path && File.Exists(path) && AtariStProfile.IsValidRomLength((int)new FileInfo(path).Length))
+                {
+                    rom = File.ReadAllBytes(path);
+                    break;
+                }
+            }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
@@ -427,7 +441,16 @@ public sealed class AtariStEmulatorSession : IRasterMachineSession, IMediaHolder
         lock (_sync) _machine.Bus.SetPrinterCapture(capture);
     }
     private void OnPrinterHostChanged() => PrinterChanged?.Invoke(this, EventArgs.Empty);
-    public bool HasRom => RomFileNames.Any(name => _findRom(name) is { } path && File.Exists(path) && new FileInfo(path).Length == AtariStProfile.TosRomBytes);
+    public bool HasRom
+    {
+        get
+        {
+            IEnumerable<string> candidates = _profile.PreferredRomFileNames is { Length: > 0 } preferred
+                ? preferred.Concat(RomFileNames)
+                : RomFileNames;
+            return candidates.Any(name => _findRom(name) is { } path && File.Exists(path) && AtariStProfile.IsValidRomLength((int)new FileInfo(path).Length));
+        }
+    }
     private static string? FindLocalRom(string fileName)
     {
         DirectoryInfo? directory = new(AppContext.BaseDirectory);

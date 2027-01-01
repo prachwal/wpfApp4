@@ -16,6 +16,8 @@ public sealed class AtariStBus : IM68kBus, IDevice, IAudioStreamAvailability
     public const uint AddressMask = 0x00FF_FFFF;
     public const uint IoStart = 0x00FF_8000;
     private readonly byte[] _rom;
+    private readonly uint _romBase;
+    private readonly uint _romEnd;
     private readonly byte[] _ram;
     private readonly AtariStProfile _profile;
     private readonly AtariStShifter _shifter;
@@ -40,8 +42,10 @@ public sealed class AtariStBus : IM68kBus, IDevice, IAudioStreamAvailability
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(rom);
-        if (rom.Length != AtariStProfile.TosRomBytes) throw new ArgumentException("Atari ST TOS ROM must be 192 KiB (TOS 1.x).", nameof(rom));
+        if (!AtariStProfile.IsValidRomLength(rom.Length)) throw new ArgumentException("Atari ST TOS ROM must be 192 KiB (TOS 1.x), 256 KiB (TOS 1.6x/2.0x), or 512 KiB (TOS 3.x/4.x).", nameof(rom));
         _profile = profile; _rom = rom.ToArray(); _ram = new byte[profile.RamBytes];
+        _romBase = rom.Length == AtariStProfile.TosRomBytes ? 0x00FC_0000u : 0x00E0_0000u;
+        _romEnd = _romBase + (uint)rom.Length - 1;
         _shifter = shifter; _mfp = mfp; _ikbd = ikbd; _dma = dma; _ym = ym;
         _ym.AttachOutput(_pcm);
         _ym.PortAOutput += _dma.ApplyPsgPort;
@@ -71,7 +75,7 @@ public sealed class AtariStBus : IM68kBus, IDevice, IAudioStreamAvailability
             return _ram[(int)address];
         }
         if (address < 0x0040_0000) return address < _ram.Length ? _ram[(int)address] : (byte)0xFF;
-        if (address is >= 0x00FC_0000 and <= 0x00FE_FFFF) return _rom[(int)(address - 0x00FC_0000)];
+        if (address >= _romBase && address <= _romEnd) return _rom[(int)(address - _romBase)];
         if (address < IoStart) return 0xFF;
         if (IsUser(functionCode) || IsAbsentBlitter(address)) { _busError = true; return 0xFF; }
         if (address is >= 0x00FF_8200 and <= 0x00FF_8260) return _shifter.Read(address - 0x00FF_8200);
