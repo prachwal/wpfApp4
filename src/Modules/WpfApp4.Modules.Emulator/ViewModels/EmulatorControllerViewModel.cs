@@ -86,6 +86,8 @@ public sealed partial class EmulatorControllerViewModel : ObservableObject
     [ObservableProperty]
     public partial int PaddlePosition { get; set; }
 
+    partial void OnSelectedPortChanged(int value) => RefreshFromSettings();
+
     partial void OnSelectedModeChanged(C64ControlPortMode value)
     {
         IsPaddleMode = value == C64ControlPortMode.Paddle;
@@ -107,10 +109,18 @@ public sealed partial class EmulatorControllerViewModel : ObservableObject
     public void RefreshFromSettings()
     {
         UserSettings s = _userSettingsService.Current;
-        string profileLabel = string.Equals(s.ControllerProfileId, "generic", StringComparison.OrdinalIgnoreCase)
+        GamepadPortAssignment assignment = GamepadBindingEvaluator.ResolveAssignment(
+            s, SelectedPort, fallbackPort: SelectedPort, machineKey: "c64");
+        int slot = GamepadBindingEvaluator.ResolveSlotForPort(
+            s, SelectedPort, fallbackPort: SelectedPort, machineKey: "c64");
+        string profileId = assignment.ControllerProfileId ?? s.ControllerProfileId;
+        string profileLabel = string.Equals(profileId, "generic", StringComparison.OrdinalIgnoreCase)
             ? "Generic Gamepad"
             : "Xbox Controller";
-        SourceSummary = string.Create(CultureInfo.InvariantCulture, $"{profileLabel} • Slot {s.ControllerSlotIndex + 1} • DZ {s.ControllerDeadzonePercent}%");
+        int deadzone = Math.Clamp(assignment.DeadzonePercent ?? s.ControllerDeadzonePercent, 0, 50);
+        SourceSummary = slot < 0
+            ? $"{profileLabel} • Unassigned"
+            : string.Create(CultureInfo.InvariantCulture, $"{profileLabel} • Slot {slot + 1} • DZ {deadzone}%");
     }
 
     private readonly Dictionary<int, JoystickButtons> _remoteJoystick = [];
@@ -133,92 +143,77 @@ public sealed partial class EmulatorControllerViewModel : ObservableObject
             return;
         }
 
-        double deadzone = Math.Clamp(settings.ControllerDeadzonePercent, 0, 50) / 100.0;
-        GamepadState state = _gamepadInputService.GetState(settings.ControllerSlotIndex, deadzone);
-        IsGamepadConnected = state.IsConnected;
-
-        if (!state.IsConnected)
+        foreach (int port in AvailablePorts)
         {
-            UpActive = DownActive = LeftActive = RightActive = FireActive = false;
-            _session.SetJoystick(SelectedPort, _remoteJoystick.GetValueOrDefault(SelectedPort));
-            return;
+            bool isSelected = port == SelectedPort;
+            GamepadPortAssignment assignment = GamepadBindingEvaluator.ResolveAssignment(
+                settings, port, fallbackPort: SelectedPort, machineKey: "c64");
+            GamepadState state = GamepadBindingEvaluator.GetStateForPort(
+                _gamepadInputService, settings, port, fallbackPort: SelectedPort, machineKey: "c64");
+
+            if (!state.IsConnected)
+            {
+                if (isSelected)
+                {
+                    IsGamepadConnected = false;
+                    UpActive = DownActive = LeftActive = RightActive = FireActive = false;
+                }
+
+                _session.SetJoystick(port, _remoteJoystick.GetValueOrDefault(port));
+                continue;
+            }
+
+            bool usePaddle = (isSelected && SelectedMode == C64ControlPortMode.Paddle)
+                || string.Equals(assignment.TargetProfileId, "paddle", StringComparison.OrdinalIgnoreCase);
+
+            if (usePaddle)
+            {
+                IReadOnlyDictionary<string, string>? paddleMap = GamepadBindingEvaluator.ResolveMappings(settings, assignment, "paddle");
+                string axisBinding = paddleMap?.GetValueOrDefault("PaddleAxis") ?? "LStickX";
+                string fireBinding = paddleMap?.GetValueOrDefault("Fire") ?? "A";
+
+                double axis = GamepadBindingEvaluator.ReadAxis(axisBinding, state);
+                byte mappedPos = (byte)Math.Clamp((int)Math.Round((axis + 1.0) * 127.5), 0, 255);
+                bool firePressed = GamepadBindingEvaluator.IsPressed(fireBinding, state);
+
+                if (isSelected)
+                {
+                    IsGamepadConnected = true;
+                    PaddlePosition = mappedPos;
+                    FireActive = firePressed;
+                    UpActive = DownActive = LeftActive = RightActive = false;
+                }
+
+                _session.SetPaddle(port, new PaddleState(mappedPos, 0xFF, firePressed));
+                _session.SetJoystick(port, (firePressed ? JoystickButtons.Fire : JoystickButtons.None) | _remoteJoystick.GetValueOrDefault(port));
+                continue;
+            }
+
+            IReadOnlyDictionary<string, string>? joyMap = GamepadBindingEvaluator.ResolveMappings(settings, assignment, "joystick-1btn");
+            bool up = GamepadBindingEvaluator.IsActionPressed(joyMap, "Up", "DPadUp", state) || state.LeftThumbY >= 0.45;
+            bool down = GamepadBindingEvaluator.IsActionPressed(joyMap, "Down", "DPadDown", state) || state.LeftThumbY <= -0.45;
+            bool left = GamepadBindingEvaluator.IsActionPressed(joyMap, "Left", "DPadLeft", state) || state.LeftThumbX <= -0.45;
+            bool right = GamepadBindingEvaluator.IsActionPressed(joyMap, "Right", "DPadRight", state) || state.LeftThumbX >= 0.45;
+            bool fire = GamepadBindingEvaluator.IsActionPressed(joyMap, "Fire", "A", state);
+
+            if (isSelected)
+            {
+                IsGamepadConnected = true;
+                UpActive = up;
+                DownActive = down;
+                LeftActive = left;
+                RightActive = right;
+                FireActive = fire;
+            }
+
+            JoystickButtons buttons = JoystickButtons.None;
+            if (up) buttons |= JoystickButtons.Up;
+            if (down) buttons |= JoystickButtons.Down;
+            if (left) buttons |= JoystickButtons.Left;
+            if (right) buttons |= JoystickButtons.Right;
+            if (fire) buttons |= JoystickButtons.Fire;
+
+            _session.SetJoystick(port, buttons | _remoteJoystick.GetValueOrDefault(port));
         }
-
-        if (SelectedMode == C64ControlPortMode.Paddle)
-        {
-            Dictionary<string, string>? paddleMap = settings.ControllerTargetMappings.GetValueOrDefault("paddle");
-            string axisBinding = paddleMap?.GetValueOrDefault("PaddleAxis") ?? "LStickX";
-            string fireBinding = paddleMap?.GetValueOrDefault("Fire") ?? "A";
-
-            double axis = ReadAxis(axisBinding, state);
-            int mappedPos = (int)Math.Round((axis + 1.0) * 127.5);
-            PaddlePosition = Math.Clamp(mappedPos, 0, 255);
-            FireActive = IsInputPressed(fireBinding, state);
-            UpActive = DownActive = LeftActive = RightActive = false;
-
-            _session.SetPaddle(SelectedPort, new PaddleState((byte)PaddlePosition, 0xFF, FireActive));
-            _session.SetJoystick(SelectedPort, (FireActive ? JoystickButtons.Fire : JoystickButtons.None) | _remoteJoystick.GetValueOrDefault(SelectedPort));
-            return;
-        }
-
-        Dictionary<string, string>? joyMap = settings.ControllerTargetMappings.GetValueOrDefault("joystick-1btn");
-        bool up = IsInputPressed(joyMap?.GetValueOrDefault("Up") ?? "DPadUp", state) || state.LeftThumbY >= 0.45;
-        bool down = IsInputPressed(joyMap?.GetValueOrDefault("Down") ?? "DPadDown", state) || state.LeftThumbY <= -0.45;
-        bool left = IsInputPressed(joyMap?.GetValueOrDefault("Left") ?? "DPadLeft", state) || state.LeftThumbX <= -0.45;
-        bool right = IsInputPressed(joyMap?.GetValueOrDefault("Right") ?? "DPadRight", state) || state.LeftThumbX >= 0.45;
-        bool fire = IsInputPressed(joyMap?.GetValueOrDefault("Fire") ?? "A", state);
-
-        UpActive = up;
-        DownActive = down;
-        LeftActive = left;
-        RightActive = right;
-        FireActive = fire;
-
-        JoystickButtons buttons = JoystickButtons.None;
-        if (up) buttons |= JoystickButtons.Up;
-        if (down) buttons |= JoystickButtons.Down;
-        if (left) buttons |= JoystickButtons.Left;
-        if (right) buttons |= JoystickButtons.Right;
-        if (fire) buttons |= JoystickButtons.Fire;
-
-        _session.SetJoystick(SelectedPort, buttons | _remoteJoystick.GetValueOrDefault(SelectedPort));
-    }
-
-    private static double ReadAxis(string binding, GamepadState state) => binding switch
-    {
-        "LStickX" => state.LeftThumbX,
-        "LStickY" => state.LeftThumbY,
-        "RStickX" => state.RightThumbX,
-        "RStickY" => state.RightThumbY,
-        _ => state.LeftThumbX
-    };
-
-    private static bool IsInputPressed(string binding, GamepadState state)
-    {
-        GamepadButtons b = state.Buttons;
-        return binding switch
-        {
-            "A" => (b & GamepadButtons.A) != 0,
-            "B" => (b & GamepadButtons.B) != 0,
-            "X" => (b & GamepadButtons.X) != 0,
-            "Y" => (b & GamepadButtons.Y) != 0,
-            "LB" => (b & GamepadButtons.LeftShoulder) != 0,
-            "RB" => (b & GamepadButtons.RightShoulder) != 0,
-            "Start" => (b & GamepadButtons.Start) != 0,
-            "Back" => (b & GamepadButtons.Back) != 0,
-            "L3" => (b & GamepadButtons.LeftThumb) != 0,
-            "R3" => (b & GamepadButtons.RightThumb) != 0,
-            "DPadUp" => (b & GamepadButtons.DPadUp) != 0,
-            "DPadDown" => (b & GamepadButtons.DPadDown) != 0,
-            "DPadLeft" => (b & GamepadButtons.DPadLeft) != 0,
-            "DPadRight" => (b & GamepadButtons.DPadRight) != 0,
-            "LT" => state.LeftTrigger >= 0.5,
-            "RT" => state.RightTrigger >= 0.5,
-            "LStickUp" => state.LeftThumbY >= 0.5,
-            "LStickDown" => state.LeftThumbY <= -0.5,
-            "LStickLeft" => state.LeftThumbX <= -0.5,
-            "LStickRight" => state.LeftThumbX >= 0.5,
-            _ => false
-        };
     }
 }

@@ -82,6 +82,9 @@ public abstract partial class CbmEmulatorSession : IRasterMachineSession, IDispo
     /// <summary>The joystick the user holds, read once per frame; null when there is no host controller.</summary>
     public Func<JoystickButtons>? HostJoystick { get; set; }
 
+    /// <summary>Optional per-port host joystick reader (1-based port); when set, takes precedence over <see cref="HostJoystick"/>.</summary>
+    public Func<int, JoystickButtons>? HostJoystickForPort { get; set; }
+
     /// <summary>The control port the host controller is plugged into.</summary>
     public int HostJoystickPort { get; set; } = 1;
 
@@ -270,7 +273,28 @@ public abstract partial class CbmEmulatorSession : IRasterMachineSession, IDispo
 
     public bool StepFrame()
     {
-        JoystickButtons host = HostJoystick?.Invoke() ?? JoystickButtons.None;
+        int portCount = JoystickPortCount;
+        Span<JoystickButtons> hostPorts = portCount <= 8
+            ? stackalloc JoystickButtons[portCount]
+            : new JoystickButtons[portCount];
+
+        Func<int, JoystickButtons>? perPort = HostJoystickForPort;
+        if (perPort is not null)
+        {
+            for (int i = 0; i < portCount; i++)
+            {
+                hostPorts[i] = perPort(i + 1);
+            }
+        }
+        else
+        {
+            JoystickButtons host = HostJoystick?.Invoke() ?? JoystickButtons.None;
+            if (HostJoystickPort >= 1 && HostJoystickPort <= portCount)
+            {
+                hostPorts[HostJoystickPort - 1] = host;
+            }
+        }
+
         lock (Sync)
         {
             BreakpointHit = false;
@@ -279,10 +303,10 @@ public abstract partial class CbmEmulatorSession : IRasterMachineSession, IDispo
                 return false;
             }
 
-            for (int port = 1; port <= JoystickPortCount; port++)
+            for (int port = 1; port <= portCount; port++)
             {
                 ((IJoystickInput)_built.Machine.Bus).SetJoystick(
-                    port, _remoteJoystick[port - 1] | (port == HostJoystickPort ? host : JoystickButtons.None));
+                    port, _remoteJoystick[port - 1] | hostPorts[port - 1]);
             }
 
             OnFrameStarting(_built);

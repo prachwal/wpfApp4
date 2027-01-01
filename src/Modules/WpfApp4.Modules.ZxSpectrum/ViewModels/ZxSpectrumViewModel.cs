@@ -265,6 +265,7 @@ public sealed partial class ZxSpectrumViewModel :
         OnPropertyChanged(nameof(CanAttachKempston));
         OnPropertyChanged(nameof(IsKempstonPlugged));
         OnPropertyChanged(nameof(JoystickPorts));
+        Controller.RefreshFromSettings();
         OnPropertyChanged(nameof(CanAttachInterface1));
         OnPropertyChanged(nameof(CanAttachZxPrinter));
         OnPropertyChanged(nameof(Expansions));

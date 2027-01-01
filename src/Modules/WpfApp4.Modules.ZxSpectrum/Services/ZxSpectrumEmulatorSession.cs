@@ -994,14 +994,15 @@ public sealed partial class ZxSpectrumEmulatorSession : IMediaHolder, IDisposabl
 
     public void SetJoystick(int port, JoystickButtons buttons)
     {
-        if (port != 1)
+        int maxPort = SelectedModel.HasTimexJoysticks ? 2 : 1;
+        if (port < 1 || port > maxPort)
         {
             return;
         }
 
         lock (_sync)
         {
-            if (_built is not null && _built.Devices.TryGetValue("bus", out IDevice? dev) && dev is ZxBus bus)
+            if (_built is not null && _built.Devices.TryGetValue("bus", out IDevice? dev) && dev is ZxBus bus && port <= bus.JoystickPorts)
             {
                 bus.SetJoystick(port, buttons);
             }
@@ -1010,14 +1011,15 @@ public sealed partial class ZxSpectrumEmulatorSession : IMediaHolder, IDisposabl
 
     public JoystickButtons GetJoystick(int port)
     {
-        if (port != 1)
+        int maxPort = SelectedModel.HasTimexJoysticks ? 2 : 1;
+        if (port < 1 || port > maxPort)
         {
             return JoystickButtons.None;
         }
 
         lock (_sync)
         {
-            return _built is not null && _built.Devices.TryGetValue("bus", out IDevice? dev) && dev is ZxBus bus
+            return _built is not null && _built.Devices.TryGetValue("bus", out IDevice? dev) && dev is ZxBus bus && port <= bus.JoystickPorts
                 ? bus.GetJoystick(port)
                 : JoystickButtons.None;
         }

@@ -334,11 +334,40 @@ public sealed class Plus4ViewModelTests : IDisposable
         Assert.IsType<Plus4ViewModel>(provider.GetRequiredService<IEmulatorRuntimeController>());
     }
 
+    [Plus4RomFact]
+    public void MultipleGamepadSlotsDrivePort1AndPort2Simultaneously()
+    {
+        _ = _settings.SaveAsync(_settings.Current with
+        {
+            ControllerPortAssignments = new Dictionary<string, List<WpfApp4.Services.GamepadPortAssignment>>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["plus4"] =
+                [
+                    new WpfApp4.Services.GamepadPortAssignment(1, 0),
+                    new WpfApp4.Services.GamepadPortAssignment(2, 1)
+                ]
+            }
+        });
+
+        StubGamepad pad = new();
+        Plus4ViewModel vm = Booted(pad);
+
+        _ = vm.SendText("FORI=1TO3000:NEXT:PRINT\"J\";JOY(1);JOY(2)\r");
+        Run(vm, 380);
+        pad.ButtonsBySlot[0] = GamepadButtons.DPadUp;
+        pad.ButtonsBySlot[1] = GamepadButtons.DPadRight;
+        Run(vm, 500);
+
+        AssertScreen(vm, "J 1  3");
+    }
+
     private sealed class StubGamepad : IGamepadInputService
     {
         public GamepadButtons Buttons { get; set; }
-        public GamepadState GetState(int slotIndex, double deadzone = 0.12) => new(true, 0, Buttons, 0, 0, 0, 0, 0, 0);
-        public IReadOnlyList<int> GetConnectedSlots() => [0];
+        public Dictionary<int, GamepadButtons> ButtonsBySlot { get; } = [];
+        public GamepadState GetState(int slotIndex, double deadzone = 0.12) =>
+            new(true, slotIndex, ButtonsBySlot.TryGetValue(slotIndex, out GamepadButtons b) ? b : Buttons, 0, 0, 0, 0, 0, 0);
+        public IReadOnlyList<int> GetConnectedSlots() => [0, 1];
         public bool SetVibration(int slotIndex, double leftMotor, double rightMotor) => false;
     }
 }

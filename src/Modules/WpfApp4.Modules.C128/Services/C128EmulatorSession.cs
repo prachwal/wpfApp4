@@ -28,6 +28,7 @@ public sealed class C128EmulatorSession : IRasterMachineSession, IMediaHolder, I
     private byte[] _indices = [];
     private readonly JoystickButtons[] _joysticks = new JoystickButtons[2];
     public Func<JoystickButtons>? HostJoystick { get; set; }
+    public Func<int, JoystickButtons>? HostJoystickForPort { get; set; }
     public int HostJoystickPort { get; set; } = 2;
 
     public C128EmulatorSession(ILocalizationService localization)
@@ -125,9 +126,22 @@ public sealed class C128EmulatorSession : IRasterMachineSession, IMediaHolder, I
         {
             BreakpointHit = false;
             if (!EnsureInitialized()) return false;
-            JoystickButtons host = HostJoystick?.Invoke() ?? JoystickButtons.None;
-            _machine!.SetJoystick(1, _joysticks[0] | (HostJoystickPort == 1 ? host : JoystickButtons.None));
-            _machine.SetJoystick(2, _joysticks[1] | (HostJoystickPort == 2 ? host : JoystickButtons.None));
+            JoystickButtons host1;
+            JoystickButtons host2;
+            Func<int, JoystickButtons>? perPort = HostJoystickForPort;
+            if (perPort is not null)
+            {
+                host1 = perPort(1);
+                host2 = perPort(2);
+            }
+            else
+            {
+                JoystickButtons host = HostJoystick?.Invoke() ?? JoystickButtons.None;
+                host1 = HostJoystickPort == 1 ? host : JoystickButtons.None;
+                host2 = HostJoystickPort == 2 ? host : JoystickButtons.None;
+            }
+            _machine!.SetJoystick(1, _joysticks[0] | host1);
+            _machine.SetJoystick(2, _joysticks[1] | host2);
             long target = _cycles + 19656;
             while (_cycles < target)
             {
@@ -143,6 +157,12 @@ public sealed class C128EmulatorSession : IRasterMachineSession, IMediaHolder, I
         if (port is < 1 or > 2) return false;
         lock (_sync) _joysticks[port - 1] = buttons;
         return true;
+    }
+
+    internal JoystickButtons GetJoystick(int port)
+    {
+        if (port is < 1 or > 2) return JoystickButtons.None;
+        lock (_sync) return _machine?.GetJoystick(port) ?? JoystickButtons.None;
     }
 
     public bool PressExtendedKey(string keyId)

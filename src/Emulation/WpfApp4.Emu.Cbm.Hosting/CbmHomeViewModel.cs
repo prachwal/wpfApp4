@@ -1,6 +1,7 @@
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Services;
 
@@ -31,7 +32,7 @@ public abstract partial class CbmHomeViewModel :
         _session = session;
         if (gamepad is not null)
         {
-            session.HostJoystick = () => ReadGamepad(gamepad.GetState(0));
+            session.HostJoystickForPort = port => ReadGamepadPort(gamepad, port);
         }
 
         JoystickPorts = [.. Enumerable.Range(1, session.JoystickPortCount)];
@@ -101,14 +102,27 @@ public abstract partial class CbmHomeViewModel :
         (up ? JoystickButtons.Up : 0) | (down ? JoystickButtons.Down : 0) | (left ? JoystickButtons.Left : 0)
         | (right ? JoystickButtons.Right : 0) | (fire ? JoystickButtons.Fire : 0);
 
-    private static JoystickButtons ReadGamepad(GamepadState pad) => !pad.IsConnected
-        ? JoystickButtons.None
-        : ToButtons(
-            pad.Buttons.HasFlag(GamepadButtons.DPadUp) || pad.LeftThumbY > StickThreshold,
-            pad.Buttons.HasFlag(GamepadButtons.DPadDown) || pad.LeftThumbY < -StickThreshold,
-            pad.Buttons.HasFlag(GamepadButtons.DPadLeft) || pad.LeftThumbX < -StickThreshold,
-            pad.Buttons.HasFlag(GamepadButtons.DPadRight) || pad.LeftThumbX > StickThreshold,
-            pad.Buttons.HasFlag(GamepadButtons.A));
+    private JoystickButtons ReadGamepadPort(IGamepadInputService gamepad, int port)
+    {
+        UserSettings settings = Settings.Current;
+        GamepadPortAssignment assignment = GamepadBindingEvaluator.ResolveAssignment(
+            settings, port, fallbackPort: _session.HostJoystickPort, machineKey: MachineId);
+        GamepadState pad = GamepadBindingEvaluator.GetStateForPort(
+            gamepad, settings, port, fallbackPort: _session.HostJoystickPort, machineKey: MachineId);
+        if (!pad.IsConnected)
+        {
+            return JoystickButtons.None;
+        }
+
+        IReadOnlyDictionary<string, string>? joyMap = GamepadBindingEvaluator.ResolveMappings(
+            settings, assignment, "joystick-1btn");
+        return ToButtons(
+            GamepadBindingEvaluator.IsActionPressed(joyMap, "Up", "DPadUp", pad) || pad.LeftThumbY >= StickThreshold,
+            GamepadBindingEvaluator.IsActionPressed(joyMap, "Down", "DPadDown", pad) || pad.LeftThumbY <= -StickThreshold,
+            GamepadBindingEvaluator.IsActionPressed(joyMap, "Left", "DPadLeft", pad) || pad.LeftThumbX <= -StickThreshold,
+            GamepadBindingEvaluator.IsActionPressed(joyMap, "Right", "DPadRight", pad) || pad.LeftThumbX >= StickThreshold,
+            GamepadBindingEvaluator.IsActionPressed(joyMap, "Fire", "A", pad));
+    }
 
     [RelayCommand]
     private void InsertCartridgeFile()

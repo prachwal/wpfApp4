@@ -923,6 +923,16 @@ public sealed partial class C64EmulatorSession : IDisposable, IMediaHolder, IWav
         }
     }
 
+    internal JoystickButtons GetJoystick(int port)
+    {
+        lock (_sync)
+        {
+            return _built is not null && _built.Devices.TryGetValue("bus", out IDevice? dev) && dev is C64CycleBus bus
+                ? bus.GetJoystick(port)
+                : JoystickButtons.None;
+        }
+    }
+
     public void SetPaddle(int port, PaddleState state)
     {
         lock (_sync)

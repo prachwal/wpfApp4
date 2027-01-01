@@ -156,7 +156,10 @@ public sealed class ZxSpectrumViewModelTests
     {
         public GamepadState NextState { get; set; } = new(false, 0, GamepadButtons.None, 0, 0, 0, 0, 0, 0);
 
-        public GamepadState GetState(int slotIndex, double deadzone = 0.12) => NextState;
+        public Dictionary<int, GamepadState> StatesBySlot { get; } = [];
+
+        public GamepadState GetState(int slotIndex, double deadzone = 0.12) =>
+            StatesBySlot.TryGetValue(slotIndex, out GamepadState state) ? state : NextState;
 
         public IReadOnlyList<int> GetConnectedSlots() => NextState.IsConnected ? [NextState.SlotIndex] : [];
 
@@ -935,6 +938,46 @@ public sealed class ZxSpectrumViewModelTests
         if (initialized)
         {
             Assert.Equal(JoystickButtons.None, session.GetJoystick(1));
+        }
+    }
+
+    [Fact]
+    public void ZxControllerViewModel_TimexModel_MapsMultipleSlotsToPort1AndPort2Simultaneously()
+    {
+        ZxSpectrumEmulatorSession session = new();
+        StubUserSettingsService settings = new();
+        settings.SaveAsync(settings.Current with
+        {
+            ControllerPortAssignments = new Dictionary<string, List<GamepadPortAssignment>>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["zxspectrum"] =
+                [
+                    new GamepadPortAssignment(1, 0),
+                    new GamepadPortAssignment(2, 1)
+                ]
+            }
+        });
+
+        FakeGamepadInputService gamepad = new();
+        gamepad.StatesBySlot[0] = new GamepadState(true, 0, GamepadButtons.DPadUp | GamepadButtons.A, 0, 0, 0, 0, 0, 0);
+        gamepad.StatesBySlot[1] = new GamepadState(true, 1, GamepadButtons.DPadLeft, 0, 0, 0, 0, 0, 0);
+
+        using ZxSpectrumViewModel vm = new(session, settings, new StubLocalizationService(), gamepad);
+        Assert.Equal([1], vm.Controller.AvailablePorts);
+
+        Assert.True(vm.SelectProfile(ZxSpectrumModel.TimexTs2068.Id));
+        Assert.Equal([1, 2], vm.Controller.AvailablePorts);
+
+        bool initialized = session.EnsureInitialized();
+        vm.Controller.PollAndApply();
+
+        Assert.True(vm.Controller.IsGamepadConnected);
+        Assert.True(vm.Controller.UpActive);
+        Assert.True(vm.Controller.FireActive);
+        if (initialized)
+        {
+            Assert.Equal(JoystickButtons.Up | JoystickButtons.Fire, session.GetJoystick(1));
+            Assert.Equal(JoystickButtons.Left, session.GetJoystick(2));
         }
     }
 

@@ -28,7 +28,7 @@ public sealed partial class C128ViewModel : ProfileConfiguredRasterMachineViewMo
         ApplyAudioSettings(settings.Current);
         settings.SettingsChanged += OnSettingsChanged;
         VideoChoices = [new("40-column", localization.GetString("C128_Video40")), new("80-column", localization.GetString("C128_Video80"))];
-        if (gamepad is not null) session.HostJoystick = () => ReadGamepad(gamepad.GetState(0));
+        if (gamepad is not null) session.HostJoystickForPort = port => ReadGamepadPort(gamepad, port);
         Refresh();
     }
 
@@ -141,11 +141,24 @@ public sealed partial class C128ViewModel : ProfileConfiguredRasterMachineViewMo
         (up ? JoystickButtons.Up : 0) | (down ? JoystickButtons.Down : 0) | (left ? JoystickButtons.Left : 0)
         | (right ? JoystickButtons.Right : 0) | (fire ? JoystickButtons.Fire : 0);
 
-    private static JoystickButtons ReadGamepad(GamepadState pad) => !pad.IsConnected ? JoystickButtons.None
-        : ToButtons(pad.Buttons.HasFlag(GamepadButtons.DPadUp) || pad.LeftThumbY > 0.5,
-            pad.Buttons.HasFlag(GamepadButtons.DPadDown) || pad.LeftThumbY < -0.5,
-            pad.Buttons.HasFlag(GamepadButtons.DPadLeft) || pad.LeftThumbX < -0.5,
-            pad.Buttons.HasFlag(GamepadButtons.DPadRight) || pad.LeftThumbX > 0.5, pad.Buttons.HasFlag(GamepadButtons.A));
+    private JoystickButtons ReadGamepadPort(IGamepadInputService gamepad, int port)
+    {
+        UserSettings settings = _settings.Current;
+        GamepadPortAssignment assignment = GamepadBindingEvaluator.ResolveAssignment(
+            settings, port, fallbackPort: _session.HostJoystickPort, machineKey: C128Module.ModuleId);
+        GamepadState pad = GamepadBindingEvaluator.GetStateForPort(
+            gamepad, settings, port, fallbackPort: _session.HostJoystickPort, machineKey: C128Module.ModuleId);
+        if (!pad.IsConnected) return JoystickButtons.None;
+
+        IReadOnlyDictionary<string, string>? joyMap = GamepadBindingEvaluator.ResolveMappings(
+            settings, assignment, "joystick-1btn");
+        return ToButtons(
+            GamepadBindingEvaluator.IsActionPressed(joyMap, "Up", "DPadUp", pad) || pad.LeftThumbY > 0.5,
+            GamepadBindingEvaluator.IsActionPressed(joyMap, "Down", "DPadDown", pad) || pad.LeftThumbY < -0.5,
+            GamepadBindingEvaluator.IsActionPressed(joyMap, "Left", "DPadLeft", pad) || pad.LeftThumbX < -0.5,
+            GamepadBindingEvaluator.IsActionPressed(joyMap, "Right", "DPadRight", pad) || pad.LeftThumbX > 0.5,
+            GamepadBindingEvaluator.IsActionPressed(joyMap, "Fire", "A", pad));
+    }
     public string VideoConnection => _session.Display80 ? VideoConnectionOptions[1] : VideoConnectionOptions[0];
 
     public string SelectedVideoConnection

@@ -4,6 +4,7 @@ using System.IO;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using WpfApp4.Configuration;
+using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Devices;
 using WpfApp4.Emu.Devices.Sid;
 using WpfApp4.Emu.Machines.C64;
@@ -55,6 +56,7 @@ public sealed class EmulatorViewModelTests
     public void ProfileSelectionPersistsRegionAndSidIncludingLegacyBuiltin()
     {
         using C64EmulatorSession session = new();
+        session.EnsureInitialized();
         StubUserSettingsService settings = new();
         using EmulatorViewModel vm = new(session, settings, new StubLocalizationService());
         Assert.True(vm.SelectProfile("c64-ntsc-builtin"));
@@ -93,7 +95,9 @@ public sealed class EmulatorViewModelTests
     private sealed class FakeGamepadInputService : IGamepadInputService
     {
         public GamepadState State { get; set; } = new(false, 0, GamepadButtons.None, 0, 0, 0, 0, 0, 0);
-        public GamepadState GetState(int slotIndex, double deadzone = 0.12) => State with { SlotIndex = slotIndex };
+        public Dictionary<int, GamepadState> StatesBySlot { get; } = [];
+        public GamepadState GetState(int slotIndex, double deadzone = 0.12) =>
+            StatesBySlot.TryGetValue(slotIndex, out GamepadState state) ? state with { SlotIndex = slotIndex } : State with { SlotIndex = slotIndex };
         public IReadOnlyList<int> GetConnectedSlots() => State.IsConnected ? [State.SlotIndex] : [];
         public bool SetVibration(int slotIndex, double leftMotor, double rightMotor) => true;
     }
@@ -526,5 +530,40 @@ public sealed class EmulatorViewModelTests
                 Directory.Delete(tempDir, recursive: true);
             }
         }
+    }
+
+    [Fact]
+    public void EmulatorControllerViewModel_MapsMultipleSlotsToPort1AndPort2Simultaneously()
+    {
+        using C64EmulatorSession session = new();
+        session.EnsureInitialized();
+        StubUserSettingsService settings = new();
+        settings.SaveAsync(settings.Current with
+        {
+            ControllerPortAssignments = new Dictionary<string, List<GamepadPortAssignment>>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["c64"] =
+                [
+                    new GamepadPortAssignment(2, 0),
+                    new GamepadPortAssignment(1, 1)
+                ]
+            }
+        });
+
+        FakeGamepadInputService gamepad = new();
+        gamepad.StatesBySlot[0] = new GamepadState(true, 0, GamepadButtons.DPadUp | GamepadButtons.A, 0, 0, 0, 0, 0, 0);
+        gamepad.StatesBySlot[1] = new GamepadState(true, 1, GamepadButtons.DPadRight, 0, 0, 0, 0, 0, 0);
+
+        using EmulatorViewModel vm = new(session, settings, new StubLocalizationService(), gamepad);
+        vm.Controller.SelectedPort = 2;
+        vm.Controller.SetRemoteJoystick(1, JoystickButtons.Fire);
+        vm.Controller.PollAndApply();
+
+        Assert.True(vm.Controller.IsGamepadConnected);
+        Assert.True(vm.Controller.UpActive);
+        Assert.True(vm.Controller.FireActive);
+        Assert.False(vm.Controller.RightActive);
+        Assert.Equal(JoystickButtons.Up | JoystickButtons.Fire, session.GetJoystick(2));
+        Assert.Equal(JoystickButtons.Right | JoystickButtons.Fire, session.GetJoystick(1));
     }
 }

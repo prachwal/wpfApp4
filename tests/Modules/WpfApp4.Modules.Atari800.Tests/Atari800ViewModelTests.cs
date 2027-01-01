@@ -127,7 +127,9 @@ public sealed class Atari800ViewModelTests
     private sealed class FakeGamepadInputService : IGamepadInputService
     {
         public GamepadState NextState { get; set; } = new(false, 0, GamepadButtons.None, 0, 0, 0, 0, 0, 0);
-        public GamepadState GetState(int slotIndex, double deadzone = 0.12) => NextState;
+        public Dictionary<int, GamepadState> StatesBySlot { get; } = [];
+        public GamepadState GetState(int slotIndex, double deadzone = 0.12) =>
+            StatesBySlot.TryGetValue(slotIndex, out GamepadState state) ? state : NextState;
         public IReadOnlyList<int> GetConnectedSlots() => NextState.IsConnected ? [NextState.SlotIndex] : [];
         public bool SetVibration(int slotIndex, double leftMotor, double rightMotor) => true;
     }
@@ -520,6 +522,39 @@ public sealed class Atari800ViewModelTests
         Assert.True(vm.Controller.UpActive);
         Assert.True(vm.Controller.FireActive);
         Assert.Equal(JoystickButtons.Up | JoystickButtons.Fire, session.GetJoystick(1));
+    }
+
+    [Fact]
+    public void Atari800ControllerViewModel_MapsMultipleSlotsToPort1AndPort2Simultaneously()
+    {
+        using Atari800EmulatorSession session = new();
+        (byte[] os, byte[]? basic) = CreateSyntheticRoms(Atari800Profile.Atari800XlNtsc);
+        session.ReconfigureWithRoms(Atari800Profile.Atari800XlNtsc, os, basic);
+
+        StubUserSettingsService settings = new();
+        settings.SaveAsync(settings.Current with
+        {
+            ControllerPortAssignments = new Dictionary<string, List<GamepadPortAssignment>>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["atari800"] =
+                [
+                    new GamepadPortAssignment(1, 0),
+                    new GamepadPortAssignment(2, 1)
+                ]
+            }
+        });
+
+        FakeGamepadInputService gamepad = new();
+        gamepad.StatesBySlot[0] = new GamepadState(true, 0, GamepadButtons.DPadLeft | GamepadButtons.A, 0, 0, 0, 0, 0, 0);
+        gamepad.StatesBySlot[1] = new GamepadState(true, 1, GamepadButtons.DPadDown, 0, 0, 0, 0, 0, 0);
+
+        using Atari800ViewModel vm = new(session, settings, new StubLocalizationService(), gamepad);
+        vm.Controller.PollAndApply();
+
+        Assert.True(vm.Controller.LeftActive);
+        Assert.True(vm.Controller.FireActive);
+        Assert.Equal(JoystickButtons.Left | JoystickButtons.Fire, session.GetJoystick(1));
+        Assert.Equal(JoystickButtons.Down, session.GetJoystick(2));
     }
 
     [Fact]

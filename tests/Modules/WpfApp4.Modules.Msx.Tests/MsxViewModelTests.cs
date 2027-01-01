@@ -189,7 +189,10 @@ public sealed class MsxViewModelTests
     {
         public GamepadState NextState { get; set; } = new(false, 0, GamepadButtons.None, 0, 0, 0, 0, 0, 0);
 
-        public GamepadState GetState(int slotIndex, double deadzone = 0.12) => NextState;
+        public Dictionary<int, GamepadState> StatesBySlot { get; } = [];
+
+        public GamepadState GetState(int slotIndex, double deadzone = 0.12) =>
+            StatesBySlot.TryGetValue(slotIndex, out GamepadState state) ? state : NextState;
 
         public IReadOnlyList<int> GetConnectedSlots() => NextState.IsConnected ? [NextState.SlotIndex] : [];
 
@@ -517,6 +520,41 @@ public sealed class MsxViewModelTests
         if (initialized)
         {
             Assert.Equal(JoystickButtons.None, session.GetJoystick(2));
+        }
+    }
+
+    [Fact]
+    public void MsxControllerViewModel_MapsMultipleSlotsToPort1AndPort2Simultaneously()
+    {
+        MsxEmulatorSession session = new();
+        StubUserSettingsService settings = new();
+        settings.SaveAsync(settings.Current with
+        {
+            ControllerPortAssignments = new Dictionary<string, List<GamepadPortAssignment>>(StringComparer.OrdinalIgnoreCase)
+            {
+                [MsxModule.ModuleId] =
+                [
+                    new GamepadPortAssignment(1, 0),
+                    new GamepadPortAssignment(2, 1)
+                ]
+            }
+        });
+
+        FakeGamepadInputService gamepad = new();
+        gamepad.StatesBySlot[0] = new GamepadState(true, 0, GamepadButtons.DPadUp | GamepadButtons.A, 0, 0, 0, 0, 0, 0);
+        gamepad.StatesBySlot[1] = new GamepadState(true, 1, GamepadButtons.DPadRight, 0, 0, 0, 0, 0, 0);
+
+        using MsxViewModel vm = new(session, settings, new StubLocalizationService(), gamepad);
+        bool initialized = session.EnsureInitialized();
+        vm.Controller.PollAndApply();
+
+        Assert.True(vm.Controller.IsGamepadConnected);
+        Assert.True(vm.Controller.UpActive);
+        Assert.True(vm.Controller.FireActive);
+        if (initialized)
+        {
+            Assert.Equal(JoystickButtons.Up | JoystickButtons.Fire, session.GetJoystick(1));
+            Assert.Equal(JoystickButtons.Right, session.GetJoystick(2));
         }
     }
 
