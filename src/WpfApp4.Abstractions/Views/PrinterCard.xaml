@@ -7,7 +7,7 @@
     <BooleanToVisibilityConverter x:Key="BoolToVis" />
   </UserControl.Resources>
   <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12"
-          Visibility="{Binding IsAvailable, Converter={StaticResource BoolToVis}}">
+          Visibility="{Binding IsCardVisible, Converter={StaticResource BoolToVis}}">
     <StackPanel>
       <TextBlock Text="{Binding TitleText}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,8" />
       <ComboBox AutomationProperties.AutomationId="{Binding ComboBoxAutomationId}"

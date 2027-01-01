@@ -52,7 +52,7 @@ public sealed partial class Vic20ViewModel : CbmHomeViewModel, IEmulatorPortsCon
 
     IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
     [
-        new("iec", "IEC Serial", MachinePortKind.Iec, MachinePortGroup.CommodoreBus, "6-pin DIN (1541 / VIC-1540)"),
+        new("iec", "IEC Serial", MachinePortKind.Iec, MachinePortGroup.CommodoreBus, "6-pin DIN (VIC-1540 / 1541 / IEC Printer)"),
         new("user-port", "User Port", MachinePortKind.UserPort, MachinePortGroup.SerialParallel, "24-pin edge (RS-232 / parallel)"),
         new("joy1", "Joystick", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "DE-9 Control Port", IsHotPlugSupported: true),
         new("cassette", "Cassette", MachinePortKind.Tape, MachinePortGroup.CommodoreBus, "6-pin edge (1530 Datasette)"),

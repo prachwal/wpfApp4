@@ -67,6 +67,8 @@ public sealed partial class PrinterPanelViewModel : ObservableObject, IDisposabl
 
     public bool IsAvailable => PrinterStatus is not null;
 
+    public bool IsCardVisible => IsAvailable || (ShowSelector && _printerChoices.Count > 0);
+
     public IReadOnlyList<PrinterPanelChoice> PrinterChoices => ShowSelector
         ? [new(string.Empty, _localization.GetString("Emulator_PrinterNone")), .. _printerChoices]
         : _printerChoices;
@@ -161,6 +163,7 @@ public sealed partial class PrinterPanelViewModel : ObservableObject, IDisposabl
         }
         OnPropertyChanged(nameof(PrinterStatus));
         OnPropertyChanged(nameof(IsAvailable));
+        OnPropertyChanged(nameof(IsCardVisible));
         OnPropertyChanged(nameof(PrinterName));
         OnPropertyChanged(nameof(TitleText));
         OnPropertyChanged(nameof(PrinterStatusText));

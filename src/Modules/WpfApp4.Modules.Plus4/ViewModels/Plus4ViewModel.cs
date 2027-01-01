@@ -34,6 +34,7 @@ public sealed class Plus4ViewModel : CbmHomeViewModel, IEmulatorPortsController
     IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
     [
         new("iec", "IEC Serial", MachinePortKind.Iec, MachinePortGroup.CommodoreBus, "6-pin DIN (1541 / 1551 / IEC Printer)"),
+        new("user-port", "User Port", MachinePortKind.UserPort, MachinePortGroup.SerialParallel, "24-pin edge (6529B / RS-232)", IsAvailable: _session.HasSerialPort),
         new("serial", "Serial (RS-232)", MachinePortKind.Serial, MachinePortGroup.SerialParallel, "ACIA 6551 (Plus/4)", IsAvailable: _session.HasSerialPort),
         new("tape", "Cassette (Tape)", MachinePortKind.Tape, MachinePortGroup.CommodoreBus, "7-pin mini-DIN (1531 Datasette)"),
         new("joy1", "Joy 1", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "8-pin mini-DIN Control Port 1", IsHotPlugSupported: true),

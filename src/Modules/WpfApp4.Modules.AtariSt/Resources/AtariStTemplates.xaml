@@ -28,7 +28,6 @@
         </TextBlock>
         <TextBlock Text="{Binding MediaError}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
         <serial:SerialPortCard DataContext="{Binding Serial}" Margin="0,12,0,0" />
-        <serial:PrinterCard DataContext="{Binding PrinterPanel}" Margin="0,12,0,0" />
         <StackPanel Visibility="{Binding Printout.IsAvailable, Converter={StaticResource BoolToVis}}" Margin="0,12,0,0">
           <serial:PrintoutTabStrip DataContext="{Binding Printout}" />
           <serial:PrintoutPreview DataContext="{Binding Printout}" Height="300" />

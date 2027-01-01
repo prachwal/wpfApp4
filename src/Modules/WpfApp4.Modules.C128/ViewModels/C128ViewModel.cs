@@ -137,7 +137,7 @@ public sealed partial class C128ViewModel : ProfileConfiguredRasterMachineViewMo
 
     IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
     [
-        new("iec", "IEC Serial (Fast/Burst)", MachinePortKind.Iec, MachinePortGroup.CommodoreBus, "6-pin DIN (1571 Fast/Burst IEC)"),
+        new("iec", "IEC Serial (Fast/Burst)", MachinePortKind.Iec, MachinePortGroup.CommodoreBus, "6-pin DIN (1541 / 1571 Fast/Burst IEC / IEC Printer)"),
         new("user-port", "User Port", MachinePortKind.UserPort, MachinePortGroup.SerialParallel, "24-pin edge (RS-232 / parallel)"),
         new("joy1", "Joy 1", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "DE-9 Control Port 1", IsHotPlugSupported: true),
         new("joy2", "Joy 2", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "DE-9 Control Port 2", IsHotPlugSupported: true),
