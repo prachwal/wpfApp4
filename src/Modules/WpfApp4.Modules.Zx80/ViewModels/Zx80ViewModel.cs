@@ -15,7 +15,7 @@ namespace WpfApp4.Modules.Zx80.ViewModels;
 /// <see cref="WpfApp4.Views.RasterMachineView"/> renders the frame, the side panel shows machine
 /// info and the cassette deck.
 /// </summary>
-public sealed partial class Zx80ViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorOnScreenKeyboard, IZxOnScreenKeySink
+public sealed partial class Zx80ViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorOnScreenKeyboard, IZxOnScreenKeySink, IEmulatorPortsController
 {
     private readonly Zx80EmulatorSession _session;
 
@@ -40,6 +40,17 @@ public sealed partial class Zx80ViewModel : ProfileConfiguredRasterMachineViewMo
 
     /// <summary>The on-screen keyboard panel; the side-panel view binds to it.</summary>
     public ZxOnScreenKeyboardViewModel OnScreenKeyboard { get; }
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("cassette", "Cassette (EAR / MIC)", MachinePortKind.Tape, MachinePortGroup.ExpansionStorage, "2x 3.5mm EAR/MIC Tape Interface"),
+        new("video", "Video", MachinePortKind.Video, MachinePortGroup.CoreAv, "RF UHF TV Output")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("expansion", "Expansion Port", MachinePortKind.ExpansionSlot, MachinePortGroup.ExpansionStorage, "Rear Z80 Edge Connector (RAM Pack)")
+    ];
 
     bool IEmulatorOnScreenKeyboard.IsOnScreenKeyboardVisible
     {

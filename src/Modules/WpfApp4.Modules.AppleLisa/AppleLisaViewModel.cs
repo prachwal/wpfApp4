@@ -11,7 +11,7 @@ using WpfApp4.ViewModels;
 namespace WpfApp4.Modules.AppleLisa;
 
 public sealed partial class AppleLisaViewModel : ProfileConfiguredRasterMachineViewModel, IConsoleKeyHandler, IEmulatorSerialHost,
-    IEmulatorPointerInput, IEmulatorPointerPosition, IHostMouseSink, IEmulatorDiskDrives, IEmulatorHardDiskController
+    IEmulatorPointerInput, IEmulatorPointerPosition, IHostMouseSink, IEmulatorDiskDrives, IEmulatorHardDiskController, IEmulatorPortsController
 {
     private readonly AppleLisaEmulatorSession _session;
     private bool _leftButton;
@@ -24,6 +24,20 @@ public sealed partial class AppleLisaViewModel : ProfileConfiguredRasterMachineV
     private readonly Dictionary<byte, int> _pressedKeyCodeCounts = [];
     public SerialPortViewModel Serial { get; }
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("serial-a", "Serial A", MachinePortKind.Serial, MachinePortGroup.SerialParallel, "DB-25 RS-232 (Zilog 8530 Port A)"),
+        new("serial-b", "Serial B", MachinePortKind.Serial, MachinePortGroup.SerialParallel, "DB-25 RS-232 (Zilog 8530 Port B)"),
+        new("parallel", "Parallel (ProFile)", MachinePortKind.Parallel, MachinePortGroup.SerialParallel, "DB-25 Parallel / ProFile Hard Disk"),
+        new("floppy", "Floppy", MachinePortKind.Floppy, MachinePortGroup.ExpansionStorage, "Internal Sony 400K / Twiggy Floppy"),
+        new("keyboard-mouse", "Keyboard / Mouse", MachinePortKind.Keyboard, MachinePortGroup.GameControllers, "TRS Keyboard + DE-9 Quadrature Mouse")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("expansion", "Expansion Slots", MachinePortKind.ExpansionSlot, MachinePortGroup.ExpansionStorage, "3x Lisa Card Cage Expansion Slots")
+    ];
     public AppleLisaViewModel(AppleLisaEmulatorSession session, IUserSettingsService settings, ILocalizationService localization,
         IEnumerable<ISerialPeripheralFactory>? serialDevices = null,
         IWindowFullscreenService? fullscreenService = null)

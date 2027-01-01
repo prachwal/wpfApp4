@@ -39,10 +39,23 @@ public sealed partial class ZxSpectrumViewModel :
     IEmulatorPrinterController,
     IEmulatorProfileSelector,
     IEmulatorStateController,
-    IEmulatorDebuggerController
+    IEmulatorDebuggerController,
+    IEmulatorPortsController
 {
     public const string SpeedRealtime = "100%";
     public const string SpeedUnlimited = "Unlimited";
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("cassette", "Cassette (EAR / MIC)", MachinePortKind.Tape, MachinePortGroup.ExpansionStorage, "2x 3.5mm EAR/MIC Tape Interface"),
+        new("kempston", "Kempston Joystick", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "DE-9 Kempston / Sinclair Joystick", IsHotPlugSupported: true),
+        new("video-audio", "Video / Audio", MachinePortKind.Video, MachinePortGroup.CoreAv, "RF / RGB Video + Beeper / AY-3-8912 Audio")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("expansion", "Expansion / Microdrive", MachinePortKind.ExpansionSlot, MachinePortGroup.ExpansionStorage, "Rear Edge Bus (Interface 1 / Microdrive / Spectranet)")
+    ];
 
     private readonly ZxSpectrumEmulatorSession _session;
     private readonly IUserSettingsService _userSettingsService;

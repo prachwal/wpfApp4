@@ -11,13 +11,29 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.X68000;
 
-public sealed partial class X68000ViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorSerialHost, IEmulatorJoystickController, IEmulatorDiskDrives
+public sealed partial class X68000ViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorSerialHost, IEmulatorJoystickController, IEmulatorDiskDrives, IEmulatorPortsController
 {
     private readonly X68000EmulatorSession _session;
     private readonly IUserSettingsService _settings;
     private readonly WinMmPcmPlayer _audioPlayer;
     public SerialPortViewModel Serial { get; }
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("serial", "Serial (RS-232)", MachinePortKind.Serial, MachinePortGroup.SerialParallel, "DB-25 RS-232C (Z8530 SCC)"),
+        new("parallel", "Parallel (Centronics)", MachinePortKind.Parallel, MachinePortGroup.SerialParallel, "36-pin Centronics Printer"),
+        new("joy1", "Joy 1", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "DE-9 MSX-standard Joystick Port 1", IsHotPlugSupported: true),
+        new("joy2", "Joy 2", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "DE-9 MSX-standard Joystick Port 2", IsHotPlugSupported: true),
+        new("sasi-scsi", "SASI / SCSI", MachinePortKind.HardDisk, MachinePortGroup.ExpansionStorage, "SASI / SCSI Hard Disk Port"),
+        new("floppy", "Floppy", MachinePortKind.Floppy, MachinePortGroup.ExpansionStorage, "Dual 5.25\" / External Floppy"),
+        new("video-audio", "Video / Audio", MachinePortKind.Video, MachinePortGroup.CoreAv, "DB-15 Analog RGB + YM2151 OPM / ADPCM Audio")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("expansion", "Expansion Slots", MachinePortKind.ExpansionSlot, MachinePortGroup.ExpansionStorage, "2x X68000 I/O Expansion Slots")
+    ];
 
     public X68000ViewModel(X68000EmulatorSession session, IUserSettingsService settings, ILocalizationService localization,
         IEnumerable<ISerialPeripheralFactory>? serialDevices = null, IWindowFullscreenService? fullscreenService = null,

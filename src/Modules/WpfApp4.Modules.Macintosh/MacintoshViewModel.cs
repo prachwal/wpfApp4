@@ -10,7 +10,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.Macintosh;
 
-public sealed partial class MacintoshViewModel : ProfileConfiguredRasterMachineViewModel, IConsoleKeyHandler, IEmulatorSerialHost, IEmulatorDiskDrives
+public sealed partial class MacintoshViewModel : ProfileConfiguredRasterMachineViewModel, IConsoleKeyHandler, IEmulatorSerialHost, IEmulatorDiskDrives, IEmulatorPortsController
 {
     private readonly MacintoshEmulatorSession _session;
     private readonly ILocalizationService _localization;
@@ -20,6 +20,20 @@ public sealed partial class MacintoshViewModel : ProfileConfiguredRasterMachineV
     private readonly WinMmPcmPlayer _audioPlayer;
     public SerialPortViewModel Serial { get; }
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("serial", "Serial (Modem / Printer)", MachinePortKind.Serial, MachinePortGroup.SerialParallel, "DB-9 / Mini-DIN 8 SCC (Zilog 8530)"),
+        new("scsi", "SCSI", MachinePortKind.HardDisk, MachinePortGroup.ExpansionStorage, "DB-25 SCSI Bus (Mac Plus)"),
+        new("floppy", "Floppy", MachinePortKind.Floppy, MachinePortGroup.ExpansionStorage, "DB-19 External Sony 400K/800K Floppy"),
+        new("keyboard-mouse", "Keyboard / Mouse", MachinePortKind.Keyboard, MachinePortGroup.GameControllers, "RJ-11 Keyboard + DB-9 Quadrature Mouse / ADB"),
+        new("audio-video", "Audio / Video", MachinePortKind.Video, MachinePortGroup.CoreAv, "Built-in 9\" CRT + 3.5mm Mono Audio")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("internal-floppy", "Internal Floppy Drive", MachinePortKind.Floppy, MachinePortGroup.ExpansionStorage, "Internal Sony 3.5\" Drive")
+    ];
 
     public MacintoshViewModel(MacintoshEmulatorSession session, IUserSettingsService settings, ILocalizationService localization,
         IEnumerable<ISerialPeripheralFactory>? serialDevices = null, IWindowFullscreenService? fullscreenService = null)

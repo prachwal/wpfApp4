@@ -12,7 +12,7 @@ using WpfApp4.ViewModels;
 namespace WpfApp4.Modules.AtariSt;
 
 public sealed partial class AtariStViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorJoystickController, IEmulatorPointerInput,
-    IConsoleKeyHandler, IEmulatorPrinterController, IEmulatorPrinterNotifications, IPrinterExpansionHost, IEmulatorSerialHost
+    IConsoleKeyHandler, IEmulatorPrinterController, IEmulatorPrinterNotifications, IPrinterExpansionHost, IEmulatorSerialHost, IEmulatorPortsController
 {
     private readonly AtariStEmulatorSession _session;
     private readonly ILocalizationService _localization;
@@ -20,6 +20,21 @@ public sealed partial class AtariStViewModel : ProfileConfiguredRasterMachineVie
     private readonly WinMmPcmPlayer _audioPlayer;
     public SerialPortViewModel Serial { get; }
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("midi", "MIDI In / Out / Thru", MachinePortKind.Midi, MachinePortGroup.SerialParallel, "2x 5-pin DIN (MC6850 ACIA)"),
+        new("serial", "Serial (RS-232)", MachinePortKind.Serial, MachinePortGroup.SerialParallel, "DB-25 RS-232 (MFP 68901)"),
+        new("parallel", "Parallel (Centronics)", MachinePortKind.Parallel, MachinePortGroup.SerialParallel, "DB-25 Centronics Printer"),
+        new("joy-mouse", "Joy / Mouse", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "2x DE-9 (Mouse / Joystick 0-1)", IsHotPlugSupported: true),
+        new("acsi", "ACSI Hard Disk", MachinePortKind.HardDisk, MachinePortGroup.ExpansionStorage, "DB-19 ACSI DMA Port"),
+        new("video-audio", "Video / Audio", MachinePortKind.Video, MachinePortGroup.CoreAv, "13-pin DIN (RGB / Mono) + RF / YM2149 Audio")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("cartridge-floppy", "Cartridge / Floppy", MachinePortKind.Cartridge, MachinePortGroup.ExpansionStorage, "128 KB ROM Cartridge Slot + 3.5\" Floppy")
+    ];
     private string? _attemptedDiskPath;
     public AtariStViewModel(AtariStEmulatorSession session, IUserSettingsService settings, ILocalizationService localization,
         IEnumerable<ISerialPeripheralFactory>? serialDevices = null, IWindowFullscreenService? fullscreenService = null,

@@ -9,7 +9,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.SinclairQl;
 
-public sealed partial class SinclairQlViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorMicrodriveController, IEmulatorJoystickController, IEmulatorSerialHost, IConsoleKeyHandler
+public sealed partial class SinclairQlViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorMicrodriveController, IEmulatorJoystickController, IEmulatorSerialHost, IConsoleKeyHandler, IEmulatorPortsController
 {
     private readonly SinclairQlEmulatorSession _session;
     private readonly WinMmPcmPlayer _audioPlayer;
@@ -17,6 +17,21 @@ public sealed partial class SinclairQlViewModel : ProfileConfiguredRasterMachine
     private readonly Dictionary<Key, ModifierKeys> _syntheticModifiers = [];
     public SerialPortViewModel Serial { get; }
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("ser1", "SER1", MachinePortKind.Serial, MachinePortGroup.SerialParallel, "6-pin BT631W RS-232C Serial Port 1"),
+        new("ser2", "SER2", MachinePortKind.Serial, MachinePortGroup.SerialParallel, "6-pin BT631W RS-232C Serial Port 2"),
+        new("microdrive", "Microdrive", MachinePortKind.Tape, MachinePortGroup.ExpansionStorage, "Dual Built-in ZX Microdrive + Expansion"),
+        new("joy1", "Joy 1", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "6-pin BT631W CTL1 Joystick Port", IsHotPlugSupported: true),
+        new("joy2", "Joy 2", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "6-pin BT631W CTL2 Joystick Port", IsHotPlugSupported: true),
+        new("video-audio", "Video / Audio", MachinePortKind.Video, MachinePortGroup.CoreAv, "8-pin DIN RGB / UHF RF + Internal Speaker")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("expansion", "ROM / Expansion Slot", MachinePortKind.ExpansionSlot, MachinePortGroup.ExpansionStorage, "64-pin Eurocard Expansion + Rear ROM Cartridge")
+    ];
 
     public SinclairQlViewModel(SinclairQlEmulatorSession session, IUserSettingsService settings, ILocalizationService localization,
         IEnumerable<ISerialPeripheralFactory>? serialDevices = null, IWindowFullscreenService? fullscreenService = null)

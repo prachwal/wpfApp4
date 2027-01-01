@@ -38,9 +38,24 @@ public sealed partial class AmstradViewModel :
     IEmulatorExpansionController,
     IEmulatorCopyExpansions,
     IEmulatorPrinterController,
-    IEmulatorPrinterNotifications
+    IEmulatorPrinterNotifications,
+    IEmulatorPortsController
 {
     public string? DisplayMode => _session.ReadDisplayMode();
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("parallel", "Parallel (Centronics)", MachinePortKind.Parallel, MachinePortGroup.SerialParallel, "36-pin Edge Centronics Printer"),
+        new("joy", "Joystick", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "DE-9 Atari-standard Joystick (2-in-1 Y-cable)", IsHotPlugSupported: true),
+        new("cassette", "Cassette", MachinePortKind.Tape, MachinePortGroup.ExpansionStorage, "5-pin DIN Cassette / Built-in Deck"),
+        new("floppy", "Floppy", MachinePortKind.Floppy, MachinePortGroup.ExpansionStorage, "3\" Floppy Disk Interface"),
+        new("video-audio", "Video / Audio", MachinePortKind.Video, MachinePortGroup.CoreAv, "6-pin DIN RGB + 3.5mm Stereo Audio")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("expansion", "Expansion Port", MachinePortKind.ExpansionSlot, MachinePortGroup.ExpansionStorage, "50-pin Centronics-style System Expansion Bus")
+    ];
 
     public const string SpeedRealtime = "100%";
     public const string SpeedUnlimited = "Unlimited";

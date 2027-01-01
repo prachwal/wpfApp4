@@ -40,7 +40,8 @@ public sealed partial class MsxViewModel :
     IEmulatorCopyExpansions,
     IEmulatorPrinterController,
     IEmulatorPrinterNotifications,
-    IPrinterExpansionHost
+    IPrinterExpansionHost,
+    IEmulatorPortsController
 {
     public const string SpeedRealtime = "100%";
     public const string SpeedUnlimited = "Unlimited";
@@ -149,6 +150,29 @@ public sealed partial class MsxViewModel :
     public ILocalizationService Loc => _localizationService;
 
     public override string Title => _localizationService.GetString(MachineId == "msx2" ? "Msx2_Title" : "Msx_Title");
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts => MachineId == "msx2"
+        ? [
+            new("parallel", "Parallel (Centronics)", MachinePortKind.Parallel, MachinePortGroup.SerialParallel, "14-pin Centronics Printer"),
+            new("joy1", "Joy 1", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "DE-9 MSX Joystick Port 1", IsHotPlugSupported: true),
+            new("joy2", "Joy 2", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "DE-9 MSX Joystick Port 2", IsHotPlugSupported: true),
+            new("cassette", "Cassette", MachinePortKind.Tape, MachinePortGroup.ExpansionStorage, "8-pin DIN Cassette Interface"),
+            new("floppy", "Floppy", MachinePortKind.Floppy, MachinePortGroup.ExpansionStorage, "3.5\" MSX-DOS Floppy Drive"),
+            new("video-audio", "Video / Audio", MachinePortKind.Video, MachinePortGroup.CoreAv, "SCART RGB / Composite + PSG / Audio")
+          ]
+        : [
+            new("parallel", "Parallel (Centronics)", MachinePortKind.Parallel, MachinePortGroup.SerialParallel, "14-pin Centronics Printer"),
+            new("joy1", "Joy 1", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "DE-9 MSX Joystick Port 1", IsHotPlugSupported: true),
+            new("joy2", "Joy 2", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "DE-9 MSX Joystick Port 2", IsHotPlugSupported: true),
+            new("cassette", "Cassette", MachinePortKind.Tape, MachinePortGroup.ExpansionStorage, "8-pin DIN Cassette Interface"),
+            new("video-audio", "Video / Audio", MachinePortKind.Video, MachinePortGroup.CoreAv, "Composite / RF Video + AY-3-8910 Audio")
+          ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("slot1", "Cartridge Slot 1", MachinePortKind.Cartridge, MachinePortGroup.ExpansionStorage, "50-pin MSX Cartridge Slot 1"),
+        new("slot2", "Cartridge Slot 2", MachinePortKind.Cartridge, MachinePortGroup.ExpansionStorage, "50-pin MSX Cartridge Slot 2")
+    ];
 
     public IReadOnlyList<string> AvailableSpeedModes { get; }
 

@@ -26,7 +26,7 @@ namespace WpfApp4.ViewModels;
 public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpansionController, IEmulatorCopyExpansions, IEmulatorHardDiskController,
     IEmulatorJoystickController, IConsoleKeyHandler, IEmulatorSerialHost, IEmulatorPointerInput, IEmulatorPrinterController, IEmulatorPrinterNotifications,
     IEmulatorPrinterFileOutput, IEmulatorFirstUseMedia, IEmulatorConfigurationController, IEmulatorHostFolderStatus, IEmulatorCdRomController, IEmulatorNetworkStatus,
-    IEmulatorPcmWriteDiagnostics
+    IEmulatorPcmWriteDiagnostics, IEmulatorPortsController
 {
     private static readonly IReadOnlyList<int> JoystickPortList = [1];
     private static readonly IReadOnlyList<int> NoJoystickPorts = [];
@@ -95,6 +95,25 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     public SerialPortViewModel Serial { get; }
 
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("com1", "COM1", MachinePortKind.Serial, MachinePortGroup.SerialParallel, "DB-9 / DB-25 RS-232 (0x3F8)", IsAvailable: _session.HasCom1),
+        new("com2", "COM2", MachinePortKind.Serial, MachinePortGroup.SerialParallel, "DB-9 / DB-25 RS-232 (0x2F8)", IsAvailable: _session.HasCom2),
+        new("lpt1", "LPT1", MachinePortKind.Parallel, MachinePortGroup.SerialParallel, "DB-25 Centronics Parallel (0x378)", IsAvailable: _session.HasLptPrinter),
+        new("gameport", "Gameport", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "DB-15 Analog Joystick (0x201)", IsAvailable: _session.HasGameJoystick, IsHotPlugSupported: true),
+        new("keyboard-mouse", "Keyboard / Mouse", MachinePortKind.Keyboard, MachinePortGroup.GameControllers,
+            _session.HasPs2Mouse ? "5-pin DIN / PS/2 Keyboard & Mouse" : "5-pin DIN Keyboard / Serial Mouse"),
+        new("video", "Video", MachinePortKind.Video, MachinePortGroup.CoreAv, "VGA / EGA / CGA / MDA"),
+        new("audio", "Audio", MachinePortKind.Audio, MachinePortGroup.CoreAv,
+            _session.HasSoundBlaster ? "PC Speaker / AdLib / Sound Blaster" : (_session.HasAdLib ? "PC Speaker / AdLib" : "PC Speaker"))
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("floppy-ide", "Floppy / IDE", MachinePortKind.Floppy, MachinePortGroup.ExpansionStorage, "FDC (A:/B:) & XT-IDE / ATA Controller"),
+        new("isa", "ISA Expansion Slots", MachinePortKind.ExpansionSlot, MachinePortGroup.ExpansionStorage, "8-bit / 16-bit ISA Bus Slots")
+    ];
 
     public void SetPcmWriteDiagnostics(bool enabled, bool reset) => _session.SetPcmWriteDiagnostics(enabled, reset);
 
