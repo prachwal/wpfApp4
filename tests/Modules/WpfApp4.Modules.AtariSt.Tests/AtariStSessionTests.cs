@@ -359,6 +359,51 @@ public sealed class AtariStSessionTests
         Assert.Equal(JoystickButtons.Left | JoystickButtons.Fire, session.GetJoystick(1));
     }
 
+    [Fact]
+    public void RearPanelPortsAndAcsiDiskPropertiesWorkCorrectly()
+    {
+        string acsiPath = Path.Combine(Path.GetTempPath(), $"atarist-acsi-vm-{Guid.NewGuid():N}.img");
+        File.WriteAllBytes(acsiPath, new byte[512]);
+        try
+        {
+            StubLocalization localization = new();
+            using AtariStEmulatorSession session = new(localization, _ => null);
+            using AtariStViewModel vm = new(session, new StubUserSettingsService(), localization);
+
+            IEmulatorPortsController ports = Assert.IsAssignableFrom<IEmulatorPortsController>(vm);
+            MachinePortDescriptor floppyExt = Assert.Single(ports.RearPanelPorts, p => p.Id == "floppy-ext");
+            Assert.True(floppyExt.IsAvailable);
+
+            MachinePortDescriptor steJoy = Assert.Single(ports.RearPanelPorts, p => p.Id == "ste-joy");
+            MachinePortDescriptor steAudio = Assert.Single(ports.RearPanelPorts, p => p.Id == "ste-audio");
+            Assert.False(steJoy.IsAvailable);
+            Assert.False(steAudio.IsAvailable);
+
+            Assert.False(vm.IsAcsiDiskInserted);
+            Assert.Equal("AtariSt_NoAcsiDisk", vm.AcsiDiskName);
+
+            List<string?> changed = [];
+            vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+            Assert.True(vm.InsertDisk(acsiPath, 1));
+            Assert.True(vm.IsAcsiDiskInserted);
+            Assert.Equal(Path.GetFileName(acsiPath), vm.AcsiDiskName);
+            Assert.Contains(nameof(AtariStViewModel.IsAcsiDiskInserted), changed);
+            Assert.Contains(nameof(AtariStViewModel.AcsiDiskName), changed);
+
+            changed.Clear();
+            Assert.True(vm.EjectDisk(1));
+            Assert.False(vm.IsAcsiDiskInserted);
+            Assert.Equal("AtariSt_NoAcsiDisk", vm.AcsiDiskName);
+            Assert.Contains(nameof(AtariStViewModel.IsAcsiDiskInserted), changed);
+            Assert.Contains(nameof(AtariStViewModel.AcsiDiskName), changed);
+        }
+        finally
+        {
+            File.Delete(acsiPath);
+        }
+    }
+
     private sealed class FakeGamepad : IGamepadInputService
     {
         public Dictionary<int, GamepadState> StatesBySlot { get; } = [];

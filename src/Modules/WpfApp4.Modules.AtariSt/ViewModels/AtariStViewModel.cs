@@ -21,14 +21,19 @@ public sealed partial class AtariStViewModel : ProfileConfiguredRasterMachineVie
     public SerialPortViewModel Serial { get; }
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
 
+    private bool IsSteProfile => _session.SelectedProfileId.Contains("ste", StringComparison.OrdinalIgnoreCase);
+
     IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
     [
         new("midi", "MIDI In / Out / Thru", MachinePortKind.Midi, MachinePortGroup.SerialParallel, "2x 5-pin DIN (MC6850 ACIA)"),
         new("serial", "Serial (RS-232)", MachinePortKind.Serial, MachinePortGroup.SerialParallel, "DB-25 RS-232 (MFP 68901)"),
         new("parallel", "Parallel (Centronics)", MachinePortKind.Parallel, MachinePortGroup.SerialParallel, "DB-25 Centronics Printer"),
         new("joy-mouse", "Joy / Mouse", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "2x DE-9 (Mouse / Joystick 0-1)", IsHotPlugSupported: true),
+        new("floppy-ext", "External Floppy (B:)", MachinePortKind.Floppy, MachinePortGroup.ExpansionStorage, "14-pin DIN (SF354 / SF314 Drive B:)"),
         new("acsi", "ACSI Hard Disk", MachinePortKind.HardDisk, MachinePortGroup.ExpansionStorage, "DB-19 ACSI DMA Port"),
-        new("video-audio", "Video / Audio", MachinePortKind.Video, MachinePortGroup.CoreAv, "13-pin DIN (RGB / Mono) + RF / YM2149 Audio")
+        new("video-audio", "Video / Audio", MachinePortKind.Video, MachinePortGroup.CoreAv, "13-pin DIN (RGB / Mono) + RF / YM2149 Audio"),
+        new("ste-joy", "Enhanced Joy A / B (STe)", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "2x DB-15 Analog/Joypad (STe)", IsAvailable: IsSteProfile, IsHotPlugSupported: true),
+        new("ste-audio", "Stereo Audio Out (STe)", MachinePortKind.Audio, MachinePortGroup.CoreAv, "2x RCA (8-bit DMA Stereo, STe)", IsAvailable: IsSteProfile)
     ];
 
     IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
@@ -64,6 +69,8 @@ public sealed partial class AtariStViewModel : ProfileConfiguredRasterMachineVie
     public bool HasRom => _session.HasRom;
     public bool IsDiskInserted => _session.MountedDiskPath is not null;
     public string DiskName => _session.MountedDiskPath is { } path ? Path.GetFileName(path) : Loc.GetString("AtariSt_NoDisk");
+    public bool IsAcsiDiskInserted => _session.MountedAcsiDiskPath is not null;
+    public string AcsiDiskName => _session.MountedAcsiDiskPath is { } path ? Path.GetFileName(path) : Loc.GetString("AtariSt_NoAcsiDisk");
     public string? MediaError => _session.LastError == MediaInUseException.MessageKey && _attemptedDiskPath is { } path
         ? MediaInUseException.Describe(_session.LastError, path, _localization)
         : _session.LastError;
@@ -82,15 +89,28 @@ public sealed partial class AtariStViewModel : ProfileConfiguredRasterMachineVie
     {
         if (driveIndex == 0) _attemptedDiskPath = filePath;
         bool result = driveIndex == 0 ? _session.InsertDisk(filePath) : driveIndex == 1 && _session.InsertAcsiDisk(filePath);
-        OnPropertyChanged(nameof(IsDiskInserted)); OnPropertyChanged(nameof(DiskName)); OnPropertyChanged(nameof(MediaError));
+        NotifyMediaProperties();
         return result;
     }
     public override bool EjectDisk(int driveIndex = 0)
     {
         if (driveIndex == 0) _attemptedDiskPath = null;
         bool result = driveIndex == 0 ? _session.EjectDisk() : driveIndex == 1 && _session.EjectAcsiDisk();
-        OnPropertyChanged(nameof(IsDiskInserted)); OnPropertyChanged(nameof(DiskName)); OnPropertyChanged(nameof(MediaError));
+        NotifyMediaProperties();
         return result;
+    }
+    protected override void AfterStateRestored()
+    {
+        NotifyMediaProperties();
+        base.AfterStateRestored();
+    }
+    private void NotifyMediaProperties()
+    {
+        OnPropertyChanged(nameof(IsDiskInserted));
+        OnPropertyChanged(nameof(DiskName));
+        OnPropertyChanged(nameof(IsAcsiDiskInserted));
+        OnPropertyChanged(nameof(AcsiDiskName));
+        OnPropertyChanged(nameof(MediaError));
     }
 
     public bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire)
@@ -135,6 +155,21 @@ public sealed partial class AtariStViewModel : ProfileConfiguredRasterMachineVie
 
     [RelayCommand]
     private void EjectDisk() => EjectDisk(0);
+
+    [RelayCommand]
+    private void InsertAcsiDisk()
+    {
+        OpenFileDialog dialog = new()
+        {
+            Title = _localization.GetString("AtariSt_AcsiBrowseTitle"),
+            Filter = _localization.GetString("AtariSt_AcsiFilter"),
+            CheckFileExists = true
+        };
+        if (FileDialogs.Show(dialog)) InsertDisk(dialog.FileName, 1);
+    }
+
+    [RelayCommand]
+    private void EjectAcsiDisk() => EjectDisk(1);
 
     private void OnSettingsChanged(object? sender, UserSettings settings) => UpdateAudioSettings(settings);
     private void OnSessionPrinterChanged(object? sender, EventArgs e)

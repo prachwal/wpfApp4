@@ -89,6 +89,7 @@ public sealed class AtariStEmulatorSession : IRasterMachineSession, IMediaHolder
     public bool IsRecordingWav => _wavRecorder.IsRecording;
     public int AudioSampleRate => _machine.Bus.SampleRate;
     public string? MountedDiskPath => _diskPath;
+    public string? MountedAcsiDiskPath => _acsiPath;
     public IReadOnlyList<MediaUse> MediaInUse
     {
         get { lock (_sync) { List<MediaUse> media = []; if (_diskPath is not null) media.Add(new("disk-0", _diskPath, _diskWritable)); if (_acsiPath is not null) media.Add(new("acsi-0", _acsiPath, _acsiWritable)); return media; } }

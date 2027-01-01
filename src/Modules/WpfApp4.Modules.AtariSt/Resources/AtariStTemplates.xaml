@@ -18,6 +18,16 @@
                         EjectCommand="{Binding EjectDiskCommand}"
                         InsertButtonText="{Binding Loc[AtariSt_InsertDisk]}"
                         EjectButtonText="{Binding Loc[AtariSt_EjectDisk]}" />
+        <controls:DriveTile Face="HardDisk"
+                        Margin="0,12,0,0"
+                        Caption="{Binding Loc[AtariSt_AcsiHeader]}"
+                        MediaText="{Binding AcsiDiskName}"
+                        HasMedia="{Binding IsAcsiDiskInserted}"
+                        ShowWritableCheckBox="False"
+                        InsertCommand="{Binding InsertAcsiDiskCommand}"
+                        EjectCommand="{Binding EjectAcsiDiskCommand}"
+                        InsertButtonText="{Binding Loc[AtariSt_InsertDisk]}"
+                        EjectButtonText="{Binding Loc[AtariSt_EjectDisk]}" />
         <TextBlock Text="{Binding Loc[AtariSt_RomMissing]}" Margin="0,8,0,0" TextWrapping="Wrap">
           <TextBlock.Style>
             <Style TargetType="TextBlock">
