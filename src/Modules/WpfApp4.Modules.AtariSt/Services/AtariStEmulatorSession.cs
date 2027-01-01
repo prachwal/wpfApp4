@@ -102,11 +102,24 @@ public sealed class AtariStEmulatorSession : IRasterMachineSession, IMediaHolder
         get { lock (_sync) { List<MediaUse> media = []; if (_diskPath is not null) media.Add(new("disk-0", _diskPath, _diskWritable)); if (_floppyBPath is not null) media.Add(new("disk-1", _floppyBPath, _floppyBWritable)); if (_acsiPath is not null) media.Add(new("acsi-0", _acsiPath, _acsiWritable)); return media; } }
     }
 
+    private static readonly string[] DefaultAcsiHddFileNames = ["atarist-hdd.hd", "atarist.hd", "atarist-hdd.img", "atarist.img"];
+
     public bool SelectProfile(string profileId)
     {
         AtariStProfile? profile = AtariStProfile.All.FirstOrDefault(candidate => candidate.Id.Equals(profileId, StringComparison.OrdinalIgnoreCase));
         if (profile is null) return false;
         lock (_sync) { _profile = profile; _machine = CreateMachine(profile); if (_disk is not null) _machine.Dma.Insert(_disk); if (_floppyB is not null) _machine.Dma.Insert(1, _floppyB); if (_acsiDisk is not null) _machine.Dma.InsertAcsi(_acsiDisk); TotalCycles = 0; BreakpointHit = false; _frameVersion++; }
+        if (profile.HasDefaultAcsiHdd && MountedAcsiDiskPath is null)
+        {
+            foreach (string name in DefaultAcsiHddFileNames)
+            {
+                if (_findRom(name) is { } path && File.Exists(path))
+                {
+                    _ = InsertAcsiDisk(path);
+                    break;
+                }
+            }
+        }
         return true;
     }
     public void PowerCycle() { lock (_sync) { _machine = CreateMachine(_profile); if (_disk is not null) _machine.Dma.Insert(_disk); if (_floppyB is not null) _machine.Dma.Insert(1, _floppyB); if (_acsiDisk is not null) _machine.Dma.InsertAcsi(_acsiDisk); TotalCycles = 0; BreakpointHit = false; _frameVersion++; } }
