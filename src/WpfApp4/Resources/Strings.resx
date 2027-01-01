@@ -853,6 +853,21 @@
   <data name="Settings_ControllerTargetDescription" xml:space="preserve">
     <value>Choose the retro controller profile to map onto (each profile stores its own mappings).</value>
   </data>
+  <data name="Settings_ControllerPortsLabel" xml:space="preserve">
+    <value>Port assignments</value>
+  </data>
+  <data name="Settings_ControllerPortsDescription" xml:space="preserve">
+    <value>Assign up to 4 physical XInput controllers to emulator joystick ports 1–4 globally.</value>
+  </data>
+  <data name="Settings_ControllerPortFormat" xml:space="preserve">
+    <value>Port {0}</value>
+  </data>
+  <data name="Settings_ControllerPortUnassigned" xml:space="preserve">
+    <value>Unassigned</value>
+  </data>
+  <data name="Settings_ControllerPortSlotFormat" xml:space="preserve">
+    <value>Slot {0}</value>
+  </data>
   <data name="Nav_Emulator" xml:space="preserve">
     <value>Commodore 64</value>
   </data>

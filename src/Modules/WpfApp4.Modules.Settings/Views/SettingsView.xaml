@@ -540,7 +540,38 @@
             </StackPanel>
           </controls:SettingRow>
 
-          <!-- Row 2: Emulated Target Device Selection (what we map the controller onto) -->
+          <!-- Row 2: Global Emulator Port Assignments (Ports 1-4 -> XInput Slots) -->
+          <controls:SettingRow Title="{Binding Loc[Settings_ControllerPortsLabel]}"
+                               Description="{Binding Loc[Settings_ControllerPortsDescription]}"
+                               ShowDivider="True">
+            <ItemsControl AutomationProperties.AutomationId="ControllerPortAssignmentsList"
+                          ItemsSource="{Binding PortAssignments}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <StackPanel Orientation="Horizontal"
+                              VerticalAlignment="Center"
+                              Margin="0,2,12,2">
+                    <TextBlock Text="{Binding PortLabel}"
+                               VerticalAlignment="Center"
+                               Opacity="0.8"
+                               Margin="0,0,6,0" />
+                    <ComboBox ItemsSource="{Binding AvailableSlots}"
+                              DisplayMemberPath="Label"
+                              SelectedValuePath="SlotIndex"
+                              SelectedValue="{Binding SelectedSlotIndex, Mode=TwoWay}"
+                              Width="132" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </controls:SettingRow>
+
+          <!-- Row 3: Emulated Target Device Selection (what we map the controller onto) -->
           <controls:SettingRow Title="{Binding Loc[Settings_ControllerTargetLabel]}"
                                Description="{Binding Loc[Settings_ControllerTargetDescription]}"
                                ShowDivider="True">

@@ -853,6 +853,21 @@
   <data name="Settings_ControllerTargetDescription" xml:space="preserve">
     <value>Wybierz emulowany kontroler, do którego mapujesz przyciski (każdy profil ma własne mapowanie).</value>
   </data>
+  <data name="Settings_ControllerPortsLabel" xml:space="preserve">
+    <value>Przypisanie portów</value>
+  </data>
+  <data name="Settings_ControllerPortsDescription" xml:space="preserve">
+    <value>Przypisz globalnie do 4 fizycznych kontrolerów XInput do portów joysticków 1–4.</value>
+  </data>
+  <data name="Settings_ControllerPortFormat" xml:space="preserve">
+    <value>Port {0}</value>
+  </data>
+  <data name="Settings_ControllerPortUnassigned" xml:space="preserve">
+    <value>Nieprzypisany</value>
+  </data>
+  <data name="Settings_ControllerPortSlotFormat" xml:space="preserve">
+    <value>Slot {0}</value>
+  </data>
   <data name="Nav_Emulator" xml:space="preserve">
     <value>Commodore 64</value>
   </data>

@@ -42,6 +42,7 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
     private double _smoothedInputDb = MinAudioDb;
     private double _peakInputDb = MinAudioDb;
     private bool _isSyncing;
+    private bool _hasExplicitGlobalPortAssignments;
     private bool _disposed;
     private string? _statusFeedbackKey;
 
@@ -145,6 +146,16 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
             new AudioOption<int>(16, _localizationService.GetString("Settings_AudioInputBits_16"))
         ];
         AvailableControllerSlots = [0, 1, 2, 3];
+        AvailablePortSlots = BuildPortSlotOptions();
+        PortAssignments =
+        [
+            .. Enumerable.Range(1, IGamepadInputService.MaxSlots)
+                .Select(port => new ControllerPortAssignmentRow(
+                    port,
+                    _localizationService.Format("Settings_ControllerPortFormat", port),
+                    AvailablePortSlots,
+                    OnPortAssignmentChanged))
+        ];
         AvailableTargetDevices = TargetDeviceProfileCatalog.All;
         ControllerProfiles =
         [
@@ -197,6 +208,10 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
     public IReadOnlyList<AudioOption<int>> AvailableInputBitDepths { get; }
 
     public IReadOnlyList<int> AvailableControllerSlots { get; }
+
+    public IReadOnlyList<ControllerSlotOption> AvailablePortSlots { get; }
+
+    public IReadOnlyList<ControllerPortAssignmentRow> PortAssignments { get; }
 
     public IReadOnlyList<ControllerProfileViewModelBase> ControllerProfiles { get; }
 
@@ -451,6 +466,11 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
         try
         {
             SelectedControllerSlotIndex = value.SlotIndex;
+            if (!_hasExplicitGlobalPortAssignments && PortAssignments.Count > 0)
+            {
+                PortAssignments[0].SelectedSlotIndex = Math.Clamp(value.SlotIndex, 0, IGamepadInputService.MaxSlots - 1);
+            }
+
             ControllerProfileViewModelBase nextProfile = ControllerProfiles.FirstOrDefault(
                 p => string.Equals(p.ProfileId, value.ProfileId, StringComparison.OrdinalIgnoreCase))
                 ?? ControllerProfiles[0];
@@ -506,6 +526,19 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
     {
         if (!_isSyncing)
         {
+            if (!_hasExplicitGlobalPortAssignments && PortAssignments.Count > 0)
+            {
+                _isSyncing = true;
+                try
+                {
+                    PortAssignments[0].SelectedSlotIndex = Math.Clamp(value, 0, IGamepadInputService.MaxSlots - 1);
+                }
+                finally
+                {
+                    _isSyncing = false;
+                }
+            }
+
             if (SelectedControllerProfile is { } profile)
             {
                 SyncSelectedSourceController(profile.ProfileId, value);
@@ -927,6 +960,8 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
         Dictionary<string, string> controllerMappings = SelectedControllerProfile?.ExportMappings()
             ?? new Dictionary<string, string>(StringComparer.Ordinal);
         Dictionary<string, Dictionary<string, string>> controllerTargetMappings = BuildPersistedTargetMappings();
+        bool writeGlobalPortAssignments = _hasExplicitGlobalPortAssignments;
+        int[] selectedPortSlots = [.. PortAssignments.Select(r => r.SelectedSlotIndex)];
 
         UserSettings updated = await _userSettingsService.UpdateAsync(
             current => current with
@@ -954,7 +989,11 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
                 ControllerDeadzonePercent = controllerDeadzone,
                 ControllerTargetProfileId = controllerTargetProfileId,
                 ControllerMappings = controllerMappings,
-                ControllerTargetMappings = controllerTargetMappings
+                ControllerTargetMappings = controllerTargetMappings,
+                ControllerPortAssignments = BuildPersistedPortAssignments(
+                    current.ControllerPortAssignments,
+                    writeGlobalPortAssignments,
+                    selectedPortSlots)
             },
             cancellationToken).ConfigureAwait(true);
         _themeService.ApplyTheme(updated.Theme);
@@ -1087,6 +1126,16 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
                 : "Settings_AudioInputBits_16");
         }
 
+        foreach (ControllerSlotOption slotOption in AvailablePortSlots)
+        {
+            slotOption.Label = FormatPortSlotLabel(slotOption.SlotIndex);
+        }
+
+        foreach (ControllerPortAssignmentRow row in PortAssignments)
+        {
+            row.PortLabel = _localizationService.Format("Settings_ControllerPortFormat", row.Port);
+        }
+
         OnPropertyChanged(nameof(AudioInputTestButtonText));
         AudioInputPeakDbText = FormatPeakDbText(AudioInputPeakDb);
         UpdateAudioInputActiveSummary();
@@ -1154,6 +1203,15 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
                 SelectedTargetDevice,
                 _draftTargetMappings.GetValueOrDefault(SelectedTargetDevice.Id));
 
+            List<GamepadPortAssignment>? globalAssignments = settings.ControllerPortAssignments?.GetValueOrDefault(GamepadBindingEvaluator.GlobalAssignmentKey);
+            _hasExplicitGlobalPortAssignments = globalAssignments is not null;
+            foreach (ControllerPortAssignmentRow row in PortAssignments)
+            {
+                int? explicitSlot = globalAssignments?.FirstOrDefault(a => a.Port == row.Port)?.SlotIndex;
+                int rawSlot = explicitSlot ?? (row.Port == 1 ? SelectedControllerSlotIndex : -1);
+                row.SelectedSlotIndex = rawSlot < 0 ? -1 : Math.Clamp(rawSlot, 0, IGamepadInputService.MaxSlots - 1);
+            }
+
             AvailableSourceControllers = BuildSourceControllerList();
             SyncSelectedSourceController(SelectedControllerProfile.ProfileId, SelectedControllerSlotIndex);
         }
@@ -1176,6 +1234,7 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
         string currentProfileId = SelectedControllerProfile?.ProfileId ?? XboxControllerViewModel.Id;
         string currentTargetId = SelectedTargetDevice?.Id ?? TargetDeviceProfileCatalog.DefaultTargetId;
         bool mappingsDirty = !TargetMappingsMatchSaved(saved);
+        bool portAssignmentsDirty = !PortAssignmentsMatchSaved(saved);
 
         HasUnsavedChanges =
             SelectedTheme != saved.Theme
@@ -1200,7 +1259,8 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
             || SelectedControllerSlotIndex != saved.ControllerSlotIndex
             || ControllerDeadzonePercent != saved.ControllerDeadzonePercent
             || !string.Equals(currentTargetId, saved.ControllerTargetProfileId, StringComparison.OrdinalIgnoreCase)
-            || mappingsDirty;
+            || mappingsDirty
+            || portAssignmentsDirty;
     }
 
     private List<SourceControllerInfo> BuildSourceControllerList()
@@ -1311,6 +1371,79 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
         }
 
         return true;
+    }
+
+    private void OnPortAssignmentChanged(ControllerPortAssignmentRow row)
+    {
+        if (_isSyncing)
+        {
+            return;
+        }
+
+        _hasExplicitGlobalPortAssignments = true;
+        ClearStatusFeedback();
+        UpdateDraftState();
+    }
+
+    private List<ControllerSlotOption> BuildPortSlotOptions()
+    {
+        List<ControllerSlotOption> options = [new(-1, FormatPortSlotLabel(-1))];
+        for (int slot = 0; slot < IGamepadInputService.MaxSlots; slot++)
+        {
+            options.Add(new ControllerSlotOption(slot, FormatPortSlotLabel(slot)));
+        }
+
+        return options;
+    }
+
+    private string FormatPortSlotLabel(int slotIndex) => slotIndex < 0
+        ? _localizationService.GetString("Settings_ControllerPortUnassigned")
+        : _localizationService.Format("Settings_ControllerPortSlotFormat", slotIndex + 1);
+
+    private bool PortAssignmentsMatchSaved(UserSettings saved)
+    {
+        List<GamepadPortAssignment>? savedGlobal = saved.ControllerPortAssignments?.GetValueOrDefault(GamepadBindingEvaluator.GlobalAssignmentKey);
+        foreach (ControllerPortAssignmentRow row in PortAssignments)
+        {
+            int? savedExplicit = savedGlobal?.FirstOrDefault(a => a.Port == row.Port)?.SlotIndex;
+            int expectedRaw = savedExplicit ?? (row.Port == 1 ? saved.ControllerSlotIndex : -1);
+            int expectedSlot = expectedRaw < 0 ? -1 : Math.Clamp(expectedRaw, 0, IGamepadInputService.MaxSlots - 1);
+            if (row.SelectedSlotIndex != expectedSlot)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private Dictionary<string, List<GamepadPortAssignment>> BuildPersistedPortAssignments(
+        Dictionary<string, List<GamepadPortAssignment>>? existingAssignments,
+        bool writeGlobalPortAssignments,
+        int[] selectedPortSlots)
+    {
+        Dictionary<string, List<GamepadPortAssignment>> result = existingAssignments is null
+            ? new(StringComparer.OrdinalIgnoreCase)
+            : new(existingAssignments, StringComparer.OrdinalIgnoreCase);
+
+        List<GamepadPortAssignment>? existingGlobal = result.GetValueOrDefault(GamepadBindingEvaluator.GlobalAssignmentKey);
+        if (writeGlobalPortAssignments || existingGlobal is not null)
+        {
+            List<GamepadPortAssignment> nextGlobal = [];
+            for (int i = 0; i < PortAssignments.Count && i < selectedPortSlots.Length; i++)
+            {
+                int port = PortAssignments[i].Port;
+                int slotIndex = selectedPortSlots[i];
+                GamepadPortAssignment? existing = existingGlobal?.FirstOrDefault(a => a.Port == port);
+                nextGlobal.Add(existing is not null
+                    ? existing with { SlotIndex = slotIndex }
+                    : new GamepadPortAssignment(port, slotIndex));
+            }
+
+            result[GamepadBindingEvaluator.GlobalAssignmentKey] = nextGlobal;
+        }
+
+        return result;
     }
 
     private void OnControllerMappingsChanged(object? sender, EventArgs e)

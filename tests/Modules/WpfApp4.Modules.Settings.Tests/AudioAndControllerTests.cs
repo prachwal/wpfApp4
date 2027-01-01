@@ -565,4 +565,80 @@ public sealed class AudioAndControllerTests
         Assert.Equal(11_025, settingsService.Current.AudioInputSampleRate);
         Assert.Equal(8, settingsService.Current.AudioInputBitsPerSample);
     }
+
+    [Fact]
+    public void SettingsViewModel_PortAssignments_LoadsLegacyFallbackAndGlobalOverrides()
+    {
+        UserSettings legacy = new() { ControllerSlotIndex = 2 };
+        InMemoryUserSettingsService legacyService = new(legacy);
+        using SettingsViewModel legacyVm = CreateViewModel(legacyService, new FakeAudioDeviceService(), new FakeGamepadInputService());
+
+        Assert.Equal(4, legacyVm.PortAssignments.Count);
+        Assert.Equal(2, legacyVm.PortAssignments[0].SelectedSlotIndex);
+        Assert.Equal(-1, legacyVm.PortAssignments[1].SelectedSlotIndex);
+        Assert.Equal(-1, legacyVm.PortAssignments[2].SelectedSlotIndex);
+        Assert.Equal(-1, legacyVm.PortAssignments[3].SelectedSlotIndex);
+        Assert.False(legacyVm.HasUnsavedChanges);
+
+        UserSettings global = new()
+        {
+            ControllerSlotIndex = 0,
+            ControllerPortAssignments = new Dictionary<string, List<GamepadPortAssignment>>(StringComparer.OrdinalIgnoreCase)
+            {
+                [GamepadBindingEvaluator.GlobalAssignmentKey] =
+                [
+                    new GamepadPortAssignment(1, 3),
+                    new GamepadPortAssignment(2, 1)
+                ]
+            }
+        };
+        InMemoryUserSettingsService globalService = new(global);
+        using SettingsViewModel globalVm = CreateViewModel(globalService, new FakeAudioDeviceService(), new FakeGamepadInputService());
+
+        Assert.Equal(3, globalVm.PortAssignments[0].SelectedSlotIndex);
+        Assert.Equal(1, globalVm.PortAssignments[1].SelectedSlotIndex);
+        Assert.Equal(-1, globalVm.PortAssignments[2].SelectedSlotIndex);
+        Assert.Equal(-1, globalVm.PortAssignments[3].SelectedSlotIndex);
+        Assert.False(globalVm.HasUnsavedChanges);
+    }
+
+    [Fact]
+    public async Task SettingsViewModel_PortAssignments_PersistsGlobalWhilePreservingMachineOverridesAndSupportsRevert()
+    {
+        List<GamepadPortAssignment> c64Override = [new GamepadPortAssignment(1, 3), new GamepadPortAssignment(2, 2)];
+        UserSettings initial = new()
+        {
+            ControllerSlotIndex = 0,
+            ControllerPortAssignments = new Dictionary<string, List<GamepadPortAssignment>>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["c64"] = c64Override
+            }
+        };
+        InMemoryUserSettingsService settingsService = new(initial);
+        using SettingsViewModel vm = CreateViewModel(settingsService, new FakeAudioDeviceService(), new FakeGamepadInputService());
+
+        vm.PortAssignments[0].SelectedSlotIndex = 1;
+        vm.PortAssignments[1].SelectedSlotIndex = 0;
+        Assert.True(vm.HasUnsavedChanges);
+
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.False(vm.HasUnsavedChanges);
+
+        List<GamepadPortAssignment> savedGlobal = settingsService.Current.ControllerPortAssignments[GamepadBindingEvaluator.GlobalAssignmentKey];
+        Assert.Equal(4, savedGlobal.Count);
+        Assert.Equal(1, savedGlobal[0].SlotIndex);
+        Assert.Equal(0, savedGlobal[1].SlotIndex);
+        Assert.Equal(-1, savedGlobal[2].SlotIndex);
+        Assert.Equal(-1, savedGlobal[3].SlotIndex);
+        Assert.Same(c64Override, settingsService.Current.ControllerPortAssignments["c64"]);
+
+        // Change Port 3 and revert
+        vm.PortAssignments[2].SelectedSlotIndex = 2;
+        Assert.True(vm.HasUnsavedChanges);
+        vm.RevertCommand.Execute(null);
+        Assert.False(vm.HasUnsavedChanges);
+        Assert.Equal(-1, vm.PortAssignments[2].SelectedSlotIndex);
+        Assert.Equal(1, vm.PortAssignments[0].SelectedSlotIndex);
+        Assert.Equal(0, vm.PortAssignments[1].SelectedSlotIndex);
+    }
 }
