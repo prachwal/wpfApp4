@@ -489,13 +489,13 @@ public sealed class AtariStHardwareTests
         void Send6(params byte[] command)
         {
             dma.WriteWord(0xFF8606, 0x88); dma.WriteWord(0xFF8604, command[0]);
-            dma.WriteWord(0xFF8606, 0x89);
+            dma.WriteWord(0xFF8606, 0x8A);
             foreach (byte value in command.Skip(1)) dma.WriteWord(0xFF8604, value);
         }
         void SendIcd(params byte[] cdb)
         {
             dma.WriteWord(0xFF8606, 0x88); dma.WriteWord(0xFF8604, 0x1F);
-            dma.WriteWord(0xFF8606, 0x89);
+            dma.WriteWord(0xFF8606, 0x8A);
             foreach (byte value in cdb) dma.WriteWord(0xFF8604, value);
         }
 
@@ -529,7 +529,7 @@ public sealed class AtariStHardwareTests
         byte[] ram = new byte[4096];
         dma.AttachRam(address => ram[address], (address, value) => ram[address] = value);
         dma.WriteWord(0xFF8606, 0x88); dma.WriteWord(0xFF8604, 0x00);
-        dma.WriteWord(0xFF8606, 0x89);
+        dma.WriteWord(0xFF8606, 0x8A);
         foreach (byte value in new byte[] { 0, 0, 0, 0, 0 }) dma.WriteWord(0xFF8604, value);
         Assert.Equal(0xFF, dma.ReadByte(0xFF8605));
 
@@ -537,7 +537,7 @@ public sealed class AtariStHardwareTests
         dma.WriteByte(0xFF8609, 0); dma.WriteByte(0xFF860B, 0); dma.WriteByte(0xFF860D, 0);
         dma.WriteWord(0xFF8606, 0x98); dma.WriteWord(0xFF8604, 1);
         dma.WriteWord(0xFF8606, 0x88); dma.WriteWord(0xFF8604, 0x0A);
-        dma.WriteWord(0xFF8606, 0x89);
+        dma.WriteWord(0xFF8606, 0x8A);
         foreach (byte value in new byte[] { 0, 0, 0, 1, 0 }) dma.WriteWord(0xFF8604, value);
         Assert.Equal(0x02, dma.ReadByte(0xFF8605));
     }

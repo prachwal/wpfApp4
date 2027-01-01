@@ -175,7 +175,7 @@ public sealed class AtariStDmaFdc : IDevice
 
     private void WriteAcsiCommand(byte value)
     {
-        if ((_mode & 1) == 0)
+        if ((_mode & 0x02) == 0)
         {
             Array.Clear(_acsiCommand);
             _acsiCommandLength = 0;
@@ -185,6 +185,18 @@ public sealed class AtariStDmaFdc : IDevice
         _acsiCommand[_acsiCommandLength++] = value;
         if (_acsiExpectedLength == -1 && _acsiCommandLength == 2) _acsiExpectedLength = 1 + ScsiCdbLength(value);
         if (_acsiCommandLength == _acsiExpectedLength) ExecuteAcsiCommand();
+        else if ((_acsiCommand[0] >> 5) == 0 && _acsiDisk is not null)
+        {
+            _acsiInterruptPending = true;
+            UpdateMfpGpip();
+        }
+    }
+
+    private void UpdateMfpGpip()
+    {
+        if (_mfp is null) return;
+        var gpip = _mfp.GpipInput;
+        _mfp.GpipInput = _fdc.InterruptRequest || _acsiInterruptPending ? (byte)(gpip & 0xDF) : (byte)(gpip | 0x20);
     }
 
     private static int ScsiCdbLength(byte opcode) => (opcode >> 5) switch { 0 => 6, 1 or 2 => 10, 4 => 16, 5 => 12, _ => 6 };

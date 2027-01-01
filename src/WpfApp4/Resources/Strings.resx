@@ -3440,9 +3440,14 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Macintosh_Profile_Plus" xml:space="preserve"><value>Macintosh Plus (1 MiB RAM)</value></data>
   <data name="Nav_AtariSt" xml:space="preserve"><value>Atari ST</value></data>
   <data name="AtariSt_Profile_520Pal" xml:space="preserve"><value>Atari 520ST PAL (512 KiB)</value></data>
+  <data name="AtariSt_Profile_520Ntsc" xml:space="preserve"><value>Atari 520ST NTSC (512 KiB)</value></data>
   <data name="AtariSt_Profile_1040Pal" xml:space="preserve"><value>Atari 1040ST PAL (1 MiB)</value></data>
+  <data name="AtariSt_Profile_1040Ntsc" xml:space="preserve"><value>Atari 1040ST NTSC (1 MiB)</value></data>
   <data name="AtariSt_Profile_1040PalHdd" xml:space="preserve"><value>Atari 1040ST PAL + ACSI HDD (1 MiB)</value></data>
   <data name="AtariSt_Profile_1040Mono" xml:space="preserve"><value>Atari 1040ST monochrome (1 MiB)</value></data>
+  <data name="AtariSt_Profile_1040MonoHdd" xml:space="preserve"><value>Atari 1040ST monochrome + ACSI HDD (1 MiB)</value></data>
+  <data name="AtariSt_Profile_Mega2Hdd" xml:space="preserve"><value>Atari Mega ST 2 + ACSI HDD (2 MiB)</value></data>
+  <data name="AtariSt_Profile_Mega4Hdd" xml:space="preserve"><value>Atari Mega ST 4 + ACSI HDD (4 MiB)</value></data>
   <data name="AtariSt_InputLabel" xml:space="preserve"><value>Keyboard text (IKBD)</value></data>
   <data name="AtariSt_MediaHeader" xml:space="preserve"><value>Floppy disk</value></data>
   <data name="AtariSt_NoDisk" xml:space="preserve"><value>No disk inserted</value></data>

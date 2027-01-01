@@ -102,7 +102,7 @@ public sealed class AtariStEmulatorSession : IRasterMachineSession, IMediaHolder
         get { lock (_sync) { List<MediaUse> media = []; if (_diskPath is not null) media.Add(new("disk-0", _diskPath, _diskWritable)); if (_floppyBPath is not null) media.Add(new("disk-1", _floppyBPath, _floppyBWritable)); if (_acsiPath is not null) media.Add(new("acsi-0", _acsiPath, _acsiWritable)); return media; } }
     }
 
-    private static readonly string[] DefaultAcsiHddFileNames = ["atarist-hdd.hd", "atarist.hd", "atarist-hdd.img", "atarist.img"];
+    private static readonly string[] DefaultAcsiHddFileNames = ["atarist/atarist-hdd.hd", "atarist/atarist.hd", "atarist/atarist-hdd.img", "atarist/atarist.img", "atarist-hdd.hd", "atarist.hd"];
 
     public bool SelectProfile(string profileId)
     {

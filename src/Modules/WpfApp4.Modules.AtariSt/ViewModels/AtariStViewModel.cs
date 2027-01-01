@@ -59,7 +59,7 @@ public sealed partial class AtariStViewModel : ProfileConfiguredRasterMachineVie
         Printout = new PrintoutPreviewViewModel(this, localization, printoutFullScreenService);
         PrinterPanel = new PrinterPanelViewModel(this, localization,
             [.. PrinterProfiles.For(PrinterTransport.Centronics).Select(profile => new PrinterPanelChoice(profile.Id, profile.Name))],
-            SelectPrinter, "AtariSt_Printer", "atarist");
+            SelectPrinter, "AtariSt_Printer", "atarist", titleKey: "Emulator_PrinterCentronicsTitle");
         _session.PrinterChanged += OnSessionPrinterChanged;
         _settings.SettingsChanged += OnSettingsChanged;
         UpdateAudioSettings(_settings.Current);
@@ -106,6 +106,12 @@ public sealed partial class AtariStViewModel : ProfileConfiguredRasterMachineVie
     {
         NotifyMediaProperties();
         base.AfterStateRestored();
+    }
+    protected override void OnMachineTick()
+    {
+        base.OnMachineTick();
+        OnPropertyChanged(nameof(IsAcsiDiskInserted));
+        OnPropertyChanged(nameof(AcsiDiskName));
     }
     private void NotifyMediaProperties()
     {
