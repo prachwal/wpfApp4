@@ -14,7 +14,7 @@ namespace WpfApp4.Modules.SordM5.ViewModels;
 
 public sealed partial class SordM5ViewModel : ProfileConfiguredRasterMachineViewModel,
     IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler, IEmulatorPrinterController, IEmulatorPrinterNotifications, IEmulatorDiskDrives,
-    IEmulatorCopyExpansions, IEmulatorSerialHost, IEmulatorTapeWriter
+    IEmulatorCopyExpansions, IEmulatorSerialHost, IEmulatorTapeWriter, IEmulatorPortsController
 {
     private readonly SordM5EmulatorSession _session;
     private readonly ILocalizationService _localization;
@@ -51,6 +51,20 @@ public sealed partial class SordM5ViewModel : ProfileConfiguredRasterMachineView
 
     public SerialPortViewModel Serial { get; }
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("cassette", "Cassette", MachinePortKind.Tape, MachinePortGroup.ExpansionStorage, "8-pin DIN Cassette Interface"),
+        new("joy1", "Joy 1", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "DE-9 Joystick Port 1", IsHotPlugSupported: true),
+        new("joy2", "Joy 2", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "DE-9 Joystick Port 2", IsHotPlugSupported: true),
+        new("video-audio", "Video / Audio", MachinePortKind.Video, MachinePortGroup.CoreAv, "Composite / RF Video + SN76489 Audio")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("cartridge", "Cartridge Slot", MachinePortKind.Cartridge, MachinePortGroup.ExpansionStorage, "44-pin Top Cartridge Slot"),
+        new("expansion", "Expansion (SI-5 / FD-5 / PI-5)", MachinePortKind.ExpansionSlot, MachinePortGroup.ExpansionStorage, "50-pin Rear Expansion Bus (Serial / Floppy / Centronics)")
+    ];
     public bool Si5Attached => _session.Si5Attached;
     public bool Si5ExternalMemorySelect => _session.Si5ExternalMemorySelect;
     public bool Pi5Attached => _session.Pi5Attached;

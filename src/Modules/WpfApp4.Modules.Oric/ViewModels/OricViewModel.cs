@@ -13,7 +13,7 @@ namespace WpfApp4.Modules.Oric.ViewModels;
 
 public sealed partial class OricViewModel : ProfileConfiguredRasterMachineViewModel,
     IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler, IEmulatorPrinterController,
-    IEmulatorSerialHost, IEmulatorCopyExpansions, IEmulatorTapeWriter, IEmulatorDiskDrives
+    IEmulatorSerialHost, IEmulatorCopyExpansions, IEmulatorTapeWriter, IEmulatorDiskDrives, IEmulatorPortsController
 {
     private readonly OricEmulatorSession _session;
     private readonly ILocalizationService _localization;
@@ -24,6 +24,20 @@ public sealed partial class OricViewModel : ProfileConfiguredRasterMachineViewMo
     private readonly ExpansionSet<OricViewModel> _expansions;
     public SerialPortViewModel Serial { get; }
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("parallel", "Parallel (Printer)", MachinePortKind.Parallel, MachinePortGroup.SerialParallel, "20-pin IDC Centronics Printer"),
+        new("serial", "Serial (ACIA)", MachinePortKind.Serial, MachinePortGroup.SerialParallel, "6551 ACIA RS-232 Interface", IsAvailable: _session.SerialAttached),
+        new("cassette", "Cassette", MachinePortKind.Tape, MachinePortGroup.ExpansionStorage, "7-pin DIN Tape Interface"),
+        new("floppy", "Floppy (Microdisc)", MachinePortKind.Floppy, MachinePortGroup.ExpansionStorage, "Microdisc / Jasmin 3\" Floppy Interface"),
+        new("video-audio", "Video / Audio", MachinePortKind.Video, MachinePortGroup.CoreAv, "5-pin DIN RGB / UHF RF + AY-3-8912 Audio")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("expansion", "Expansion Bus", MachinePortKind.ExpansionSlot, MachinePortGroup.ExpansionStorage, "34-pin Rear Expansion Connector")
+    ];
     public bool SerialAttached => _session.SerialAttached;
     public bool JasminAttached => _session.JasminAttached;
     public IReadOnlyList<EmulatorExpansion> Expansions => _expansions.Expansions;

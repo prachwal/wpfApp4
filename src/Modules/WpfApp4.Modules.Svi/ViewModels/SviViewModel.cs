@@ -14,7 +14,7 @@ namespace WpfApp4.Modules.Svi.ViewModels;
 
 public sealed partial class SviViewModel : ProfileConfiguredRasterMachineViewModel,
     IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler,
-    IEmulatorCopyExpansions, IEmulatorPrinterController, IEmulatorMultiSerialHost, IEmulatorDiskDrives, IEmulatorTapeWriter, IEmulatorVideoConnection
+    IEmulatorCopyExpansions, IEmulatorPrinterController, IEmulatorMultiSerialHost, IEmulatorDiskDrives, IEmulatorTapeWriter, IEmulatorVideoConnection, IEmulatorPortsController
 {
     public bool SaveTape(string filePath) => _session.SaveTape(filePath);
     private readonly SviEmulatorSession _session;
@@ -67,6 +67,20 @@ public sealed partial class SviViewModel : ProfileConfiguredRasterMachineViewMod
         ? MediaInUseException.Describe(_session.LastError, path, _localization)
         : _session.LastError;
     public IReadOnlyList<int> JoystickPorts { get; } = [1, 2];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("parallel", "Parallel (Centronics)", MachinePortKind.Parallel, MachinePortGroup.SerialParallel, "Centronics Printer Interface"),
+        new("cassette", "Cassette", MachinePortKind.Tape, MachinePortGroup.ExpansionStorage, "7-pin DIN SVI-905 Cassette Interface"),
+        new("joy1", "Joy 1", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "DE-9 Joystick Port 1", IsHotPlugSupported: true),
+        new("joy2", "Joy 2", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "DE-9 Joystick Port 2", IsHotPlugSupported: true),
+        new("video-audio", "Video / Audio", MachinePortKind.Video, MachinePortGroup.CoreAv, "Composite / RF Video + AY-3-8910 Audio")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("cartridge-expansion", "Cartridge / Expansion", MachinePortKind.Cartridge, MachinePortGroup.ExpansionStorage, "Top Cartridge Slot + Super Expander Bus")
+    ];
 
     protected override IWavRecordingSession? WavSession => _session;
     protected override void StartAudio() => _audioPlayer.Start();

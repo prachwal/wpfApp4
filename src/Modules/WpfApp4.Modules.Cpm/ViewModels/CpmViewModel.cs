@@ -12,7 +12,7 @@ using WpfApp4.Services;
 namespace WpfApp4.ViewModels;
 
 /// <summary>CP/M screen: the shared raster machine screen plus drive A: and .COM loading.</summary>
-public sealed partial class CpmViewModel : RasterMachineViewModel, IEmulatorProgramController, IEmulatorCopyExpansions, IEmulatorPrinterController, IEmulatorPrinterNotifications, IEmulatorConfigurationController
+public sealed partial class CpmViewModel : RasterMachineViewModel, IEmulatorProgramController, IEmulatorCopyExpansions, IEmulatorPrinterController, IEmulatorPrinterNotifications, IEmulatorConfigurationController, IEmulatorPortsController
 {
     /// <summary>Expansion id that stands for the drive's write enable switch.</summary>
     public const string DriveWriteExpansionId = "drive-a-write";
@@ -28,6 +28,16 @@ public sealed partial class CpmViewModel : RasterMachineViewModel, IEmulatorProg
     public override PrinterPanelViewModel? PrinterPanel { get; }
 
     public event EventHandler? PrinterChanged;
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("console-serial", "Console Serial (BDOS)", MachinePortKind.Serial, MachinePortGroup.TerminalAscii, "ADM-3A / VT-52 Virtual Console Port")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("disk-drives", "Floppy / Disk Drives", MachinePortKind.Floppy, MachinePortGroup.ExpansionStorage, "CP/M Drive A: Host Image / Folder")
+    ];
 
     public CpmViewModel(CpmEmulatorSession session, IUserSettingsService userSettingsService, ILocalizationService localizationService,
         IWindowFullscreenService? fullscreenService = null, IPrintoutFullScreenService? printoutFullScreenService = null)

@@ -11,7 +11,7 @@ using WpfApp4.Services;
 namespace WpfApp4.ViewModels;
 
 /// <summary>Console 6502 screen: the shared raster machine screen plus raw program loading.</summary>
-public sealed partial class Console6502ViewModel : RasterMachineViewModel, IEmulatorProgramController, IEmulatorConfigurationController
+public sealed partial class Console6502ViewModel : RasterMachineViewModel, IEmulatorProgramController, IEmulatorConfigurationController, IEmulatorPortsController
 {
     private readonly Console6502EmulatorSession _session;
     private MachineConfiguration _configuration;
@@ -32,6 +32,13 @@ public sealed partial class Console6502ViewModel : RasterMachineViewModel, IEmul
     public MachineConfiguration Configuration => _configuration;
     public MachineConfiguration? ActiveConfiguration => IsPoweredOn ? _active : null;
     public string? ConfigurationRefusal { get; private set; }
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("serial-terminal", "Serial Terminal", MachinePortKind.Serial, MachinePortGroup.TerminalAscii, "ACIA 6551 / MMIO Console Terminal")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots => [];
 
     public bool SetConfiguration(MachineConfiguration configuration)
     {

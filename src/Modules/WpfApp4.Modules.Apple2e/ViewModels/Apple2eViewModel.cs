@@ -18,7 +18,7 @@ namespace WpfApp4.ViewModels;
 public sealed partial class Apple2eViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorCopyExpansions, IEmulatorJoystickController,
     IEmulatorFirmwareController, IEmulatorDiskFirmwareController, IEmulatorDiskDrives,
     IEmulatorPrinterController, IEmulatorPrinterNotifications, IPrinterExpansionHost, IEmulatorSerialHost,
-    IEmulatorCardFirmwareController, IEmulatorHardDiskController
+    IEmulatorCardFirmwareController, IEmulatorHardDiskController, IEmulatorPortsController
 {
     private readonly Apple2eEmulatorSession _session;
     private readonly ExpansionSet<Apple2eViewModel> _expansions;
@@ -32,6 +32,19 @@ public sealed partial class Apple2eViewModel : ProfileConfiguredRasterMachineVie
 
     public SerialPortViewModel Serial { get; }
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("game-io", "Game I/O", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "DE-9 / 16-pin DIP Joystick & Paddle"),
+        new("cassette", "Cassette", MachinePortKind.Tape, MachinePortGroup.ExpansionStorage, "2x 3.5mm IN/OUT Tape Interface"),
+        new("video-audio", "Video / Audio", MachinePortKind.Video, MachinePortGroup.CoreAv, "RCA Composite Video + Built-in Speaker")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("disk2", "Disk II", MachinePortKind.Floppy, MachinePortGroup.ExpansionStorage, "5.25\" Disk II Drive Controller"),
+        new("aux-slots", "Aux / Expansion Slots", MachinePortKind.ExpansionSlot, MachinePortGroup.ExpansionStorage, "60-pin Aux Slot (80-col/RAM) + 7x 50-pin Slots")
+    ];
     internal static IReadOnlyList<PrinterPanelChoice> PrinterExpansionChoices => [new("fx80", "Epson FX-80")];
     public event EventHandler? PrinterChanged;
 

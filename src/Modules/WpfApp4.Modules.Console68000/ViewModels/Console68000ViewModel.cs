@@ -10,7 +10,7 @@ using WpfApp4.Services;
 namespace WpfApp4.ViewModels;
 
 /// <summary>Console 68000 screen: the shared raster machine screen plus raw program loading.</summary>
-public sealed partial class Console68000ViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorProgramController
+public sealed partial class Console68000ViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorProgramController, IEmulatorPortsController
 {
     private readonly Console68000EmulatorSession _session;
 
@@ -25,6 +25,13 @@ public sealed partial class Console68000ViewModel : ProfileConfiguredRasterMachi
     }
 
     public override string StateFileExtension => ".c68state";
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("serial-terminal", "Serial Terminal", MachinePortKind.Serial, MachinePortGroup.TerminalAscii, "DUART 68681 / MMIO Console Terminal")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots => [];
 
     public override string InputLabel => Loc.GetString("Console68000_InputLabel");
 

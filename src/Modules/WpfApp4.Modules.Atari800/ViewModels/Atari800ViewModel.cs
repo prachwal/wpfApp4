@@ -41,7 +41,8 @@ public sealed partial class Atari800ViewModel :
     IEmulatorStateRefusal,
     IEmulatorPrinterController,
     IEmulatorPrinterNotifications,
-    IEmulatorVideoConnection
+    IEmulatorVideoConnection,
+    IEmulatorPortsController
 {
     public const string SpeedRealtime = "100%";
     public const string SpeedUnlimited = "Unlimited";
@@ -68,6 +69,22 @@ public sealed partial class Atari800ViewModel :
 
     public PrinterPanelViewModel PrinterPanel { get; }
     public event EventHandler? PrinterChanged;
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("sio", "SIO", MachinePortKind.Sio, MachinePortGroup.SerialParallel, "13-pin Atari SIO Bus (Disk / Cassette / Printer)"),
+        new("joy1", "Joy 1", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "DE-9 Controller Port 1", IsHotPlugSupported: true),
+        new("joy2", "Joy 2", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "DE-9 Controller Port 2", IsHotPlugSupported: true),
+        new("joy3", "Joy 3", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "DE-9 Controller Port 3 (400/800)", IsHotPlugSupported: true),
+        new("joy4", "Joy 4", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "DE-9 Controller Port 4 (400/800)", IsHotPlugSupported: true),
+        new("video-audio", "Video / Audio", MachinePortKind.Video, MachinePortGroup.CoreAv, "5-pin DIN (Composite / S-Video) + RF / POKEY Audio")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("slot1", "Cartridge Slot 1", MachinePortKind.Cartridge, MachinePortGroup.ExpansionStorage, "Left Cartridge Slot (.rom / .car)"),
+        new("slot2", "Cartridge Slot 2", MachinePortKind.Cartridge, MachinePortGroup.ExpansionStorage, "Right Cartridge Slot (Atari 800)")
+    ];
 
     public Atari800ViewModel(
         Atari800EmulatorSession session,

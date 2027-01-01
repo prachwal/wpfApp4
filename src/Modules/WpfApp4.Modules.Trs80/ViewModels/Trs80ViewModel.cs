@@ -14,7 +14,7 @@ using WpfApp4.Services;
 namespace WpfApp4.ViewModels;
 
 /// <summary>TRS-80 Model I screen: the shared raster machine screen plus cassette, disk and memory.</summary>
-public sealed partial class Trs80ViewModel : RasterMachineViewModel, IEmulatorExpansionController, IEmulatorCopyExpansions, IEmulatorPrinterController, IEmulatorPrinterNotifications, IEmulatorConfigurationController
+public sealed partial class Trs80ViewModel : RasterMachineViewModel, IEmulatorExpansionController, IEmulatorCopyExpansions, IEmulatorPrinterController, IEmulatorPrinterNotifications, IEmulatorConfigurationController, IEmulatorPortsController
 {
     public const string InterfaceExpansionId = "expansion-interface";
 
@@ -37,6 +37,17 @@ public sealed partial class Trs80ViewModel : RasterMachineViewModel, IEmulatorEx
     public MachineConfiguration Configuration => _configuration ??= CurrentConfiguration();
     public MachineConfiguration? ActiveConfiguration => IsPoweredOn ? _active ??= CurrentConfiguration() : null;
     public string? ConfigurationRefusal { get; private set; }
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("cassette", "Cassette", MachinePortKind.Tape, MachinePortGroup.ExpansionStorage, "5-pin DIN 500 baud Tape Interface"),
+        new("video", "Video", MachinePortKind.Video, MachinePortGroup.CoreAv, "5-pin DIN Composite Monochrome CRT")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("expansion", "Expansion Interface", MachinePortKind.ExpansionSlot, MachinePortGroup.ExpansionStorage, "40-pin Card Edge (FDC / RS-232 / Centronics / RAM)", IsAvailable: _session.HasExpansionInterface)
+    ];
 
     private MachineConfiguration CurrentConfiguration() =>
         Trs80Configurations.For(_session.SelectedProfile, _session.RamKb, _session.HasExpansionInterface);

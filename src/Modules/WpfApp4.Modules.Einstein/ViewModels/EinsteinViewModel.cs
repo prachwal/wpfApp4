@@ -13,7 +13,7 @@ using WpfApp4.ViewModels;
 namespace WpfApp4.Modules.Einstein.ViewModels;
 
 public sealed partial class EinsteinViewModel : ProfileConfiguredRasterMachineViewModel,
-    IEmulatorJoystickController, IEmulatorProfileSelector, IConsoleKeyHandler, IEmulatorSerialHost, IEmulatorPrinterController
+    IEmulatorJoystickController, IEmulatorProfileSelector, IConsoleKeyHandler, IEmulatorSerialHost, IEmulatorPrinterController, IEmulatorPortsController
 {
     private readonly EinsteinEmulatorSession _session;
     private readonly ILocalizationService _localization;
@@ -47,6 +47,19 @@ public sealed partial class EinsteinViewModel : ProfileConfiguredRasterMachineVi
     public override string StateFileExtension => ".einstate";
     public SerialPortViewModel Serial { get; }
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("serial", "Serial (RS-232)", MachinePortKind.Serial, MachinePortGroup.SerialParallel, "DB-25 RS-232C (8251A USART)"),
+        new("parallel", "Parallel (Centronics)", MachinePortKind.Parallel, MachinePortGroup.SerialParallel, "34-pin Centronics Printer"),
+        new("floppy", "Floppy", MachinePortKind.Floppy, MachinePortGroup.ExpansionStorage, "Internal 3\" Floppy + External Shugart Bus"),
+        new("video-audio", "Video / Audio", MachinePortKind.Video, MachinePortGroup.CoreAv, "6-pin DIN RGB / Composite + AY-3-8910 Audio")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("expansion", "Expansion Bus", MachinePortKind.ExpansionSlot, MachinePortGroup.ExpansionStorage, "60-pin Tatung Pipe / 80-Column Expansion")
+    ];
     public override PrinterPanelViewModel PrinterPanel { get; }
     public PrinterStatus? PrinterStatus => _session.PrinterStatus;
     public bool SetPrinter(string? id) => _session.SetPrinter(id);

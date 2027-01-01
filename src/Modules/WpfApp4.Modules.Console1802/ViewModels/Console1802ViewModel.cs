@@ -10,7 +10,7 @@ using WpfApp4.Services;
 namespace WpfApp4.ViewModels;
 
 /// <summary>CDP1802 Console screen: the shared raster machine screen plus raw program loading.</summary>
-public sealed partial class Console1802ViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorProgramController
+public sealed partial class Console1802ViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorProgramController, IEmulatorPortsController
 {
     private readonly Console1802EmulatorSession _session;
 
@@ -25,6 +25,13 @@ public sealed partial class Console1802ViewModel : ProfileConfiguredRasterMachin
     }
 
     public override string StateFileExtension => ".c18state";
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("serial-terminal", "Serial Terminal", MachinePortKind.Serial, MachinePortGroup.TerminalAscii, "CDP1802 Q/EF Bit-bang Serial Terminal")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots => [];
 
     protected override IMachineDebugSession? DebugSession => _session;
 

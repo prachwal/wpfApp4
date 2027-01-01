@@ -13,7 +13,7 @@ using WpfApp4.ViewModels;
 namespace WpfApp4.Modules.BbcMicro.ViewModels;
 
 public sealed partial class BbcMicroViewModel : ProfileConfiguredRasterMachineViewModel,
-    IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler, IEmulatorSerialHost, IEmulatorPrinterController, IEmulatorDiskDrives, IEmulatorTapeWriter, IEmulatorCopyExpansions
+    IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler, IEmulatorSerialHost, IEmulatorPrinterController, IEmulatorDiskDrives, IEmulatorTapeWriter, IEmulatorCopyExpansions, IEmulatorPortsController
 {
     private readonly BbcMicroEmulatorSession _session;
     private readonly ExpansionSet<BbcMicroViewModel> _expansions;
@@ -83,6 +83,21 @@ public sealed partial class BbcMicroViewModel : ProfileConfiguredRasterMachineVi
     public IReadOnlyList<string> SavePrintout(string filePath) => _session.SavePrintout(filePath);
     public void ClearPrintout() => _session.ClearPrintout();
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("rs423", "RS-423 Serial", MachinePortKind.Serial, MachinePortGroup.SerialParallel, "5-pin Domino DIN RS-423 (ACIA 6850)"),
+        new("parallel", "Parallel (Printer)", MachinePortKind.Parallel, MachinePortGroup.SerialParallel, "26-pin IDC Centronics Printer"),
+        new("cassette", "Cassette", MachinePortKind.Tape, MachinePortGroup.ExpansionStorage, "7-pin DIN 1200/300 baud Tape"),
+        new("floppy", "Floppy", MachinePortKind.Floppy, MachinePortGroup.ExpansionStorage, "34-pin Shugart Floppy Disk Interface"),
+        new("joy-analog", "Joy / Analog", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "15-pin D-sub Analog Input (4ch ADC + 2 Fire)", IsHotPlugSupported: true),
+        new("video-audio", "Video / Audio", MachinePortKind.Video, MachinePortGroup.CoreAv, "6-pin DIN RGB / Composite / UHF + SN76489 Audio")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("1mhz-bus", "1 MHz Bus", MachinePortKind.ExpansionSlot, MachinePortGroup.ExpansionStorage, "34-pin 1 MHz Bus / Tube / Econet")
+    ];
     public bool IsTapeLoaded => _session.TapePath is not null;
     public string TapeName => _session.TapePath is { } path ? Path.GetFileName(path) : Loc.GetString("BbcMicro_NoTape");
     public override bool LoadTape(string filePath)

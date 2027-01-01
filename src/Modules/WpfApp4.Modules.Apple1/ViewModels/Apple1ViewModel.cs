@@ -12,7 +12,7 @@ using WpfApp4.Services;
 namespace WpfApp4.ViewModels;
 
 /// <summary>Apple I screen: the shared raster machine screen plus the cassette recorder and listing paste.</summary>
-public sealed partial class Apple1ViewModel : RasterMachineViewModel, IEmulatorExpansionController, IEmulatorConfigurationController
+public sealed partial class Apple1ViewModel : RasterMachineViewModel, IEmulatorExpansionController, IEmulatorConfigurationController, IEmulatorPortsController
 {
     private const long MaxListingBytes = Apple1EmulatorSession.MaxPendingInput;
     private const string RamSettingKey = "apple1.ram";
@@ -32,6 +32,18 @@ public sealed partial class Apple1ViewModel : RasterMachineViewModel, IEmulatorE
     public MachineConfiguration Configuration => _configuration ??= Apple1Configurations.For(_session.SelectedProfile, _session.RamKb);
     public MachineConfiguration? ActiveConfiguration => IsPoweredOn ? _active ??= Apple1Configurations.For(_session.SelectedProfile, _session.RamKb) : null;
     public string? ConfigurationRefusal { get; private set; }
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("keyboard", "Keyboard (ASCII)", MachinePortKind.Keyboard, MachinePortGroup.TerminalAscii, "16-pin DIP Parallel ASCII Keyboard"),
+        new("video", "Video", MachinePortKind.Video, MachinePortGroup.CoreAv, "RCA Composite Video (40x24 Terminal)"),
+        new("cassette", "Cassette (ACI)", MachinePortKind.Tape, MachinePortGroup.ExpansionStorage, "Apple Cassette Interface (3.5mm IN/OUT)")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("expansion", "Expansion Slot", MachinePortKind.ExpansionSlot, MachinePortGroup.ExpansionStorage, "44-pin System Bus Edge Connector")
+    ];
 
     public bool SetConfiguration(MachineConfiguration configuration)
     {

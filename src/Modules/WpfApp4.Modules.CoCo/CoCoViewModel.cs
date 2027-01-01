@@ -12,7 +12,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.CoCo;
 
-public sealed partial class CoCoViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler, IEmulatorCopyExpansions, IEmulatorPrinterController, IEmulatorSerialHost, IEmulatorDiskDrives, IEmulatorTapeWriter
+public sealed partial class CoCoViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorJoystickController, IEmulatorCartridgeController, IConsoleKeyHandler, IEmulatorCopyExpansions, IEmulatorPrinterController, IEmulatorSerialHost, IEmulatorDiskDrives, IEmulatorTapeWriter, IEmulatorPortsController
 {
     private readonly CoCoEmulatorSession _session;
     private readonly ILocalizationService _localization;
@@ -24,6 +24,20 @@ public sealed partial class CoCoViewModel : ProfileConfiguredRasterMachineViewMo
         ? _dragonExpansions : _cocoExpansions;
     public SerialPortViewModel Serial { get; }
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("serial", "Serial (RS-232 / Bit-banger)", MachinePortKind.Serial, MachinePortGroup.SerialParallel, "4-pin DIN Bit-banger / RS-232 Pak"),
+        new("cassette", "Cassette", MachinePortKind.Tape, MachinePortGroup.ExpansionStorage, "5-pin DIN 1500 baud Tape"),
+        new("joy1", "Joy 1", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "6-pin DIN Analog Joystick Right", IsHotPlugSupported: true),
+        new("joy2", "Joy 2", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "6-pin DIN Analog Joystick Left", IsHotPlugSupported: true),
+        new("video-audio", "Video / Audio", MachinePortKind.Video, MachinePortGroup.CoreAv, "RF TV / Composite Video & DAC Audio")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("cartridge", "Cartridge Slot", MachinePortKind.Cartridge, MachinePortGroup.ExpansionStorage, "40-pin Program Pak / Disk Controller Slot")
+    ];
     public bool SerialAvailable => _session.SerialAvailable;
 
     public CoCoViewModel(

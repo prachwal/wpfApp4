@@ -40,7 +40,8 @@ public sealed partial class KayproViewModel :
     IEmulatorPrinterController,
     IEmulatorPrinterNotifications,
     IEmulatorPrinterFileOutput,
-    IEmulatorDebuggerController
+    IEmulatorDebuggerController,
+    IEmulatorPortsController
 {
     public IReadOnlyList<EmulatorExpansion> Expansions =>
         [.. Enumerable.Range(0, 2).Select(i =>
@@ -81,6 +82,19 @@ public sealed partial class KayproViewModel :
     public MachineConfiguration? ActiveConfiguration => IsPoweredOn ? _activeConfiguration ??= KayproConfigurations.For(_session.SelectedProfile) : null;
     public string? ConfigurationRefusal { get; private set; }
     public string ConfigurationSummaryText => ConfigurationSummary.Describe(this, Loc);
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("serial", "Serial (RS-232 SIO)", MachinePortKind.Serial, MachinePortGroup.SerialParallel, "DB-25 RS-232C Serial I/O (Z80 SIO)"),
+        new("parallel", "Parallel (Centronics)", MachinePortKind.Parallel, MachinePortGroup.SerialParallel, "36-pin Centronics Printer"),
+        new("keyboard", "Keyboard", MachinePortKind.Keyboard, MachinePortGroup.TerminalAscii, "RJ-11 Detachable Serial Keyboard"),
+        new("crt-video", "CRT Video", MachinePortKind.Video, MachinePortGroup.CoreAv, "Built-in 9\" Green-Phosphor 80x24 CRT")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("floppy", "Floppy A / B", MachinePortKind.Floppy, MachinePortGroup.ExpansionStorage, "Dual 5.25\" CP/M Floppy Drives (A:/B:)")
+    ];
 
     public bool SetConfiguration(MachineConfiguration configuration)
     {

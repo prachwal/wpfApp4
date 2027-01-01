@@ -12,7 +12,7 @@ using WpfApp4.Emu.Abstractions;
 
 namespace WpfApp4.Modules.Atom.ViewModels;
 
-public sealed partial class AtomViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorCartridgeController, IConsoleKeyHandler, IEmulatorPrinterController, IEmulatorPrinterNotifications, IEmulatorDiskDrives, IEmulatorTapeWriter
+public sealed partial class AtomViewModel : ProfileConfiguredRasterMachineViewModel, IEmulatorCartridgeController, IConsoleKeyHandler, IEmulatorPrinterController, IEmulatorPrinterNotifications, IEmulatorDiskDrives, IEmulatorTapeWriter, IEmulatorPortsController
 {
     private readonly AtomEmulatorSession _session;
     private readonly ILocalizationService _localization;
@@ -39,6 +39,18 @@ public sealed partial class AtomViewModel : ProfileConfiguredRasterMachineViewMo
     }
 
     public override string StateFileExtension => ".atomstate";
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("cassette", "Cassette", MachinePortKind.Tape, MachinePortGroup.ExpansionStorage, "7-pin DIN Kansas City Standard Tape"),
+        new("floppy", "Floppy (8271)", MachinePortKind.Floppy, MachinePortGroup.ExpansionStorage, "Intel 8271 Floppy Disk Controller"),
+        new("video-audio", "Video / Audio", MachinePortKind.Video, MachinePortGroup.CoreAv, "UHF RF / Composite Video + Internal Speaker")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("expansion", "Expansion Bus", MachinePortKind.ExpansionSlot, MachinePortGroup.ExpansionStorage, "Eurocard 64-pin Bus / PL6 & PL7")
+    ];
     public override PrinterPanelViewModel PrinterPanel { get; }
     public event EventHandler? PrinterChanged;
     public PrinterStatus? PrinterStatus => _session.PrinterStatus;

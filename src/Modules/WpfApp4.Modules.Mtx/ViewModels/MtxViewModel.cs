@@ -13,7 +13,7 @@ using WpfApp4.ViewModels;
 namespace WpfApp4.Modules.Mtx.ViewModels;
 
 public sealed partial class MtxViewModel : ProfileConfiguredRasterMachineViewModel,
-    IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler, IEmulatorPrinterController, IEmulatorMultiSerialHost, IEmulatorDiskDrives, IEmulatorDiskDriveConfiguration, IEmulatorTapeWriter, IEmulatorCopyExpansions, IEmulatorHardDiskController
+    IEmulatorJoystickController, IEmulatorCartridgeController, IEmulatorProfileSelector, IConsoleKeyHandler, IEmulatorPrinterController, IEmulatorMultiSerialHost, IEmulatorDiskDrives, IEmulatorDiskDriveConfiguration, IEmulatorTapeWriter, IEmulatorCopyExpansions, IEmulatorHardDiskController, IEmulatorPortsController
 {
     private readonly MtxEmulatorSession _session;
     private readonly ILocalizationService _localization;
@@ -60,6 +60,21 @@ public sealed partial class MtxViewModel : ProfileConfiguredRasterMachineViewMod
     public SerialPortViewModel SerialB { get; }
     public IReadOnlyDictionary<string, IEmulatorSerialController> SerialControllers { get; }
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.RearPanelPorts =>
+    [
+        new("serial", "Serial (RS-232)", MachinePortKind.Serial, MachinePortGroup.SerialParallel, "Dual RS-232C Ports (Z80 DART)"),
+        new("parallel", "Parallel (Centronics)", MachinePortKind.Parallel, MachinePortGroup.SerialParallel, "26-pin Centronics Printer"),
+        new("cassette", "Cassette", MachinePortKind.Tape, MachinePortGroup.ExpansionStorage, "2400 baud Tape Interface"),
+        new("joy1", "Joy 1", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "DE-9 Joystick Port 1", IsHotPlugSupported: true),
+        new("joy2", "Joy 2", MachinePortKind.Joystick, MachinePortGroup.GameControllers, "DE-9 Joystick Port 2", IsHotPlugSupported: true),
+        new("video-audio", "Video / Audio", MachinePortKind.Video, MachinePortGroup.CoreAv, "Composite / RGB Video + SN76489 Audio")
+    ];
+
+    IReadOnlyList<MachinePortDescriptor> IEmulatorPortsController.ExpansionSlots =>
+    [
+        new("expansion", "FDX / HDX Expansion", MachinePortKind.ExpansionSlot, MachinePortGroup.ExpansionStorage, "60-pin System Bus (FDX Floppy / HDX Hard Disk)")
+    ];
     public PrinterStatus? PrinterStatus => _session.PrinterStatus;
     public byte[] RawPrintout() => _session.RawPrintout();
     public IReadOnlyList<PrintoutPage> RenderPrintout() => _session.RenderPrintout();
